@@ -6,6 +6,7 @@ using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.RoomGallery;
 
 namespace RoomToRentRadar.Services.RoomListings;
 
@@ -16,10 +17,17 @@ namespace RoomToRentRadar.Services.RoomListings;
 public class CreateListingService : ICreateListingService
 {
     private readonly IApiClient _apiClient;
+    private readonly IRoomGalleryService? _galleryService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
 
-    public CreateListingService(IApiClient apiClient)
+    public CreateListingService(
+        IApiClient apiClient,
+        IRoomGalleryService? galleryService = null,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
         _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
+        _galleryService = galleryService;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
     }
 
     public async Task<CreateListingResult> CreateListingAsync(CreateListingRequest request, CancellationToken cancellationToken = default)
@@ -41,12 +49,7 @@ public class CreateListingService : ICreateListingService
             multipartContent.Add(new StringContent(request.Title), "title");
             multipartContent.Add(new StringContent(request.Address), "address");
             multipartContent.Add(new StringContent(request.MonthlyRentVnd.ToString(CultureInfo.InvariantCulture)), "monthlyRentVnd");
-
-            if (request.DepositVnd > 0)
-            {
-                multipartContent.Add(new StringContent(request.DepositVnd.ToString(CultureInfo.InvariantCulture)), "depositVnd");
-            }
-
+            multipartContent.Add(new StringContent(request.DepositVnd.ToString(CultureInfo.InvariantCulture)), "depositVnd");
             multipartContent.Add(new StringContent(request.AreaM2.ToString(CultureInfo.InvariantCulture)), "areaM2");
             multipartContent.Add(new StringContent(request.RoomType), "roomType");
 
@@ -61,6 +64,14 @@ public class CreateListingService : ICreateListingService
                 multipartContent.Add(new StringContent(location.Longitude.ToString("R", CultureInfo.InvariantCulture)), "longitude");
             }
 
+            if (request.ExtendedPayload is { Fields.Count: > 0 } extended)
+            {
+                foreach (var entry in extended.Fields)
+                {
+                    multipartContent.Add(new StringContent(entry.Value), entry.Key);
+                }
+            }
+
             if (request.PhotoUrls != null)
             {
                 foreach (var url in request.PhotoUrls)
@@ -72,34 +83,31 @@ public class CreateListingService : ICreateListingService
                 }
             }
 
-            if (request.Photos != null)
+            if (request.PublishImmediately.HasValue)
             {
-                for (int i = 0; i < request.Photos.Count; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var photo = request.Photos[i];
-                    var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false);
-                    var streamContent = new StreamContent(stream);
-                    try
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        if (stream.CanSeek && stream.Length == 0)
-                        {
-                            streamContent.Dispose();
-                            return Failure("ListingSubmit_InvalidPhoto");
-                        }
+                multipartContent.Add(new StringContent(request.PublishImmediately.Value ? "true" : "false"), "publishImmediately");
+            }
 
-                        var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"photo_{i}.jpg" : photo.FileName;
-                        var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
-                        streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-                        multipartContent.Add(streamContent, "photos", fileName);
-                    }
-                    catch
-                    {
-                        streamContent.Dispose();
-                        throw;
-                    }
-                }
+            if (request.CoverPhotoIndex is >= 0)
+            {
+                multipartContent.Add(new StringContent(request.CoverPhotoIndex.Value.ToString(CultureInfo.InvariantCulture)), "coverPhotoIndex");
+            }
+
+            var standardPhotos = (request.Photos ?? []).Where(p => !p.Is360).ToList();
+            var panoramaPhotos = (request.Photos ?? []).Where(p => p.Is360)
+                .Concat(request.PanoramaPhotos ?? [])
+                .ToList();
+
+            var photoAddError = await AddPhotoStreamsAsync(multipartContent, standardPhotos, "photos", "photo", cancellationToken);
+            if (photoAddError is not null)
+            {
+                return photoAddError;
+            }
+
+            var panoramaAddError = await AddPhotoStreamsAsync(multipartContent, panoramaPhotos, "panoramaPhotos", "panorama", cancellationToken);
+            if (panoramaAddError is not null)
+            {
+                return panoramaAddError;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -114,18 +122,33 @@ public class CreateListingService : ICreateListingService
                 return Failure("ListingSubmit_Unconfirmed");
             }
 
+            _galleryService?.InvalidateCache(listingId);
+            if (response.IsPublished)
+            {
+                _exploreRefreshNotifier?.NotifyListingPublished();
+            }
+
             var persisted = response.Latitude is { } latitude && response.Longitude is { } longitude
                 ? new GeoCoordinate(latitude, longitude)
                 : null;
 
             if (ListingLocation.IsValid(persisted))
             {
-                return CreateListingResult.Success(listingId) with { PersistedLocation = persisted };
+                return CreateListingResult.Success(listingId) with
+                {
+                    PersistedLocation = persisted,
+                    IsPublished = response.IsPublished,
+                    CoverImageId = response.CoverImageId,
+                    Images = response.Images
+                };
             }
 
             return CreateListingResult.Success(listingId) with
             {
-                HasLocationResponseWarning = location is not null || response.Latitude.HasValue || response.Longitude.HasValue
+                HasLocationResponseWarning = location is not null || response.Latitude.HasValue || response.Longitude.HasValue,
+                IsPublished = response.IsPublished,
+                CoverImageId = response.CoverImageId,
+                Images = response.Images
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -134,7 +157,11 @@ public class CreateListingService : ICreateListingService
         }
         catch (ApiValidationException ex) when (ex.Fields.Any(IsLocationField))
         {
-            return InvalidLocation();
+            return InvalidLocation() with { ValidationErrorFields = ex.Fields };
+        }
+        catch (ApiValidationException ex)
+        {
+            return Failure("ListingSubmit_InvalidForm") with { ValidationErrorFields = ex.Fields };
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {
@@ -158,6 +185,42 @@ public class CreateListingService : ICreateListingService
         {
             return Failure(requestStarted ? "ListingSubmit_Unconfirmed" : "ListingSubmit_InvalidPhoto");
         }
+    }
+
+    private static async Task<CreateListingResult?> AddPhotoStreamsAsync(
+        MultipartFormDataContent multipartContent,
+        IReadOnlyList<ListingPhotoItem> photos,
+        string formFieldName,
+        string fileNamePrefix,
+        CancellationToken cancellationToken)
+    {
+        for (int i = 0; i < photos.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var photo = photos[i];
+            var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false);
+            if (stream.CanSeek && stream.Length == 0)
+            {
+                await stream.DisposeAsync();
+                return Failure("ListingSubmit_InvalidPhoto");
+            }
+
+            var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"{fileNamePrefix}_{i}.jpg" : photo.FileName;
+            var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
+            var streamContent = new StreamContent(stream);
+            try
+            {
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+                multipartContent.Add(streamContent, formFieldName, fileName);
+            }
+            catch
+            {
+                streamContent.Dispose();
+                throw;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsLocationField(string field) =>
@@ -184,6 +247,9 @@ public sealed class CreateListingApiResponse
     public double? Longitude { get; set; }
     public string? Status { get; set; }
     public string? Message { get; set; }
+    public bool IsPublished { get; set; }
+    public string? CoverImageId { get; set; }
+    public List<ListingImageModel>? Images { get; set; }
 
     [JsonIgnore]
     public string? ResolvedId => !string.IsNullOrWhiteSpace(ListingId) ? ListingId : Id;

@@ -6,6 +6,8 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
@@ -19,6 +21,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private readonly IMediaPickerService _mediaPickerService;
     private readonly INavigationService _navigationService;
     private readonly IAuthSessionState? _sessionState;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
 
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
@@ -30,29 +33,83 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long _loadVersion;
     private string? _pendingListingId;
 
+    private string? _originalAddress;
+
     public EditListingViewModel(
         ILandlordListingManagementService listingManagementService,
         IMediaPickerService mediaPickerService,
         INavigationService navigationService,
-        IAuthSessionState? sessionState = null)
+        IAuthSessionState? sessionState = null,
+        IAdministrativeDivisionService? divisionService = null,
+        IAddressGeocodingService? geocodingService = null,
+        IRoomMediaManagementService? mediaManagementService = null,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
         _listingManagementService = listingManagementService ?? throw new ArgumentNullException(nameof(listingManagementService));
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionState = sessionState;
+        _ = mediaManagementService;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
 
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = [];
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
+        PanoramaPhotos = [];
+        PanoramaPhotos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PanoramaPhotosCountText));
+
+        Extended = new ListingExtendedFormState(divisionService, geocodingService);
+        Extended.ComposedAddressChanged += composed =>
+        {
+            Address = composed;
+            AddressError = null;
+        };
+        Extended.AutoLocationResolved += coordinate =>
+        {
+            SetConfirmedLocation(coordinate, _sessionState?.SessionEpoch, saved: false);
+            HasLocationSubmissionError = false;
+        };
+        Extended.CoordinatesInvalidated += () =>
+        {
+            if (_confirmedLocation is not null)
+            {
+                SetConfirmedLocation(null, _sessionState?.SessionEpoch, saved: false);
+            }
+        };
     }
+
+    public ListingExtendedFormState Extended { get; }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
     public ObservableCollection<EditListingPhotoItem> Photos { get; }
 
+    public ObservableCollection<EditListingPhotoItem> PanoramaPhotos { get; }
+
+    public string PanoramaPhotosCountText => PanoramaPhotos.Count == 0
+        ? "Optional"
+        : $"{PanoramaPhotos.Count} 360° photo(s)";
+
+    [ObservableProperty]
+    public partial string? PanoramaPhotosError { get; set; }
+
+    [ObservableProperty]
+    public partial double UploadProgress { get; set; }
+
+    [ObservableProperty]
+    public partial string UploadProgressText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsUploadProgressVisible { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasFailedUploads { get; set; }
+
     public Func<Task>? NavigationBackHandler { get; set; }
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
+    public Action? ScrollToValidationErrorHandler { get; set; }
 
     internal Func<bool>? IsPageActiveHandler { get; set; }
 
@@ -289,6 +346,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             }
 
             ApplyDetail(detail, sessionEpoch);
+            await Extended.HydrateFromDetailAsync(detail, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -316,6 +374,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         ListingId = detail.ListingId;
         Title = detail.Title;
         Address = detail.Address;
+        _originalAddress = detail.Address?.Trim();
         PriceText = decimal.Truncate(detail.MonthlyRentVnd).ToString(CultureInfo.InvariantCulture);
         DepositText = decimal.Truncate(detail.DepositVnd).ToString(CultureInfo.InvariantCulture);
         AreaText = detail.AreaM2.ToString("0.##", CultureInfo.InvariantCulture);
@@ -326,9 +385,58 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             : $"Current status: {detail.ModerationState}";
 
         Photos.Clear();
-        foreach (var imageUrl in detail.ImageUrls.Where(url => !string.IsNullOrWhiteSpace(url)))
+        PanoramaPhotos.Clear();
+        if (detail.Images is { Count: > 0 })
         {
-            Photos.Add(EditListingPhotoItem.FromRemoteUrl(imageUrl));
+            var orderedImages = detail.Images
+                .Where(i => !string.IsNullOrWhiteSpace(i.Url))
+                .OrderBy(i => i.DisplayOrder)
+                .ToList();
+
+            var standardImages = orderedImages.Where(i => !i.Is360).ToList();
+            var hasExplicitCover = standardImages.Any(i =>
+                i.IsCover ||
+                (!string.IsNullOrWhiteSpace(detail.CoverImageId) &&
+                 string.Equals(i.Id, detail.CoverImageId, StringComparison.Ordinal)));
+
+            foreach (var image in orderedImages)
+            {
+                if (image.Is360)
+                {
+                    PanoramaPhotos.Add(EditListingPhotoItem.FromRemoteUrl(image.Url, is360: true, remotePhotoId: image.Id, isCover: false));
+                }
+                else
+                {
+                    var isCover = image.IsCover ||
+                        (!string.IsNullOrWhiteSpace(detail.CoverImageId) &&
+                         string.Equals(image.Id, detail.CoverImageId, StringComparison.Ordinal));
+                    Photos.Add(EditListingPhotoItem.FromRemoteUrl(image.Url, is360: false, remotePhotoId: image.Id, isCover: isCover));
+                }
+            }
+
+            if (hasExplicitCover && Photos.Count > 0)
+            {
+                // Ensure only the server-selected cover remains marked IsCover (CollectionChanged may have defaulted index 0).
+                var matchedCover = Photos.FirstOrDefault(p =>
+                    (!string.IsNullOrWhiteSpace(detail.CoverImageId) && string.Equals(p.RemotePhotoId, detail.CoverImageId, StringComparison.Ordinal)) ||
+                    standardImages.Any(i => i.IsCover && string.Equals(i.Url, p.RemoteUrl, StringComparison.Ordinal)));
+                if (matchedCover is not null)
+                {
+                    foreach (var item in Photos)
+                    {
+                        item.IsCover = ReferenceEquals(item, matchedCover);
+                    }
+                }
+            }
+        }
+        else
+        {
+            foreach (var imageUrl in detail.ImageUrls.Where(url => !string.IsNullOrWhiteSpace(url)))
+            {
+                var isCover = !string.IsNullOrWhiteSpace(detail.CoverImageUrl) &&
+                    string.Equals(imageUrl, detail.CoverImageUrl, StringComparison.Ordinal);
+                Photos.Add(EditListingPhotoItem.FromRemoteUrl(imageUrl, is360: false, remotePhotoId: null, isCover: isCover));
+            }
         }
 
         SetConfirmedLocation(detail.Location, sessionEpoch, saved: detail.Location is not null);
@@ -389,9 +497,13 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
             HasLocationNavigationError = result.Outcome == ListingLocationPickerOutcome.Failed;
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
-                ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
+                ListingLocation.IsValid(result.Location))
             {
-                SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                Extended.RegisterManualLocationSelected();
+                if (_confirmedLocation != result.Location)
+                {
+                    SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                }
                 HasLocationSubmissionError = false;
             }
         }
@@ -436,9 +548,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             string? batchError = null;
             foreach (var photo in pickedPhotos)
             {
-                if (Photos.Count >= ListingFormValidator.MaxPhotosCount)
+                if (Photos.Count + PanoramaPhotos.Count >= ListingFormValidator.MaxPhotosCount)
                 {
-                    batchError = $"No more than {ListingFormValidator.MaxPhotosCount} photos are allowed.";
+                    batchError = $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
                     break;
                 }
 
@@ -484,6 +596,78 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
+    public async Task PickPanoramaPhotosAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsLoading || IsSubmitting || _isPickingLocation)
+        {
+            return;
+        }
+
+        PanoramaPhotosError = null;
+        try
+        {
+            var pickedPhotos = await _mediaPickerService.PickPhotosAsync(cancellationToken);
+            if (pickedPhotos is null || pickedPhotos.Count == 0)
+            {
+                return;
+            }
+
+            string? batchError = null;
+            foreach (var photo in pickedPhotos)
+            {
+                if (PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount ||
+                    Photos.Count + PanoramaPhotos.Count >= ListingFormValidator.MaxPhotosCount)
+                {
+                    batchError = PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount
+                        ? $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed."
+                        : $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
+                    break;
+                }
+
+                if (ListingFormValidator.ValidateNewPhoto(photo) is { } validationError)
+                {
+                    batchError = validationError;
+                    continue;
+                }
+
+                var isDuplicate = PanoramaPhotos.Any(p =>
+                    !p.IsExisting &&
+                    p.LocalPhoto is not null &&
+                    string.Equals(p.LocalPhoto.FilePath, photo.FilePath, StringComparison.OrdinalIgnoreCase));
+
+                if (!isDuplicate)
+                {
+                    photo.Is360 = true;
+                    photo.IsCover = false;
+                    PanoramaPhotos.Add(EditListingPhotoItem.FromLocalPhoto(photo, is360: true));
+                }
+            }
+
+            PanoramaPhotosError = batchError;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            PanoramaPhotosError = $"Unable to read selected 360° images: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public void RemovePanoramaPhoto(EditListingPhotoItem? photo)
+    {
+        if (photo is null || IsLoading || IsSubmitting)
+        {
+            return;
+        }
+
+        PanoramaPhotos.Remove(photo);
+        PanoramaPhotosError = null;
+    }
+
+    [RelayCommand]
     public async Task SaveListingAsync(CancellationToken cancellationToken = default)
     {
         if (!CanSubmit)
@@ -493,22 +677,49 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         ClearStatusMessages();
 
+        var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
+        var addressChanged = _originalAddress is not null &&
+                             !string.Equals(effectiveAddress, _originalAddress, StringComparison.Ordinal);
+
         var validation = ListingFormValidator.Validate(
             Title,
             SelectedRoomType,
             AreaText,
-            Address,
+            effectiveAddress,
             PriceText,
             DepositText,
             Description,
             Photos,
             RoomTypeOptions);
 
-        ApplyValidationResult(validation);
-        if (!validation.IsValid)
+        if (Photos.Count + PanoramaPhotos.Count > ListingFormValidator.MaxPhotosCount)
         {
+            PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
+        }
+        else if (PanoramaPhotos.Count > ListingFormValidator.MaxPanoramaPhotosCount)
+        {
+            PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
+        }
+        else
+        {
+            PanoramaPhotosError = null;
+        }
+
+        ApplyValidationResult(validation);
+        var extendedValid = Extended.ValidateExtendedFields(ConfirmedLocation, addressChangedOnEdit: addressChanged);
+        if (!validation.IsValid || !extendedValid || PanoramaPhotosError is not null)
+        {
+            var (earliestStep, firstError) = ResolveEarliestValidationError();
+            if (earliestStep.HasValue)
+            {
+                Extended.CurrentStep = earliestStep.Value;
+                ScrollToValidationErrorHandler?.Invoke();
+            }
+
             HasError = true;
-            ErrorMessage = "Please fix the highlighted fields before saving.";
+            ErrorMessage = string.IsNullOrWhiteSpace(firstError)
+                ? "Please fix the highlighted fields before saving."
+                : $"Please fix the highlighted fields before saving. ({firstError})";
             await ShowResultPopupAsync("Check Listing Details", ErrorMessage, isSuccess: false);
             return;
         }
@@ -523,7 +734,31 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         try
         {
+            var localNewItems = Photos
+                .Concat(PanoramaPhotos)
+                .Where(p => !p.IsExisting && p.LocalPhoto is not null)
+                .ToList();
+
+            if (localNewItems.Count > 0)
+            {
+                HasFailedUploads = false;
+                IsUploadProgressVisible = true;
+                UploadProgress = 0.2;
+                UploadProgressText = $"Uploading {localNewItems.Count} photo(s) and saving changes...";
+            }
+            else
+            {
+                IsUploadProgressVisible = false;
+            }
+
+            // Always submit Edit changes atomically via PUT multipart so a failed Save never mutates
+            // the live public gallery or consumes server quota before the update is committed.
             var retainedUrls = Photos
+                .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
+                .Select(p => p.RemoteUrl!)
+                .ToList();
+
+            var retainedPanoramaUrls = PanoramaPhotos
                 .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
                 .Select(p => p.RemoteUrl!)
                 .ToList();
@@ -533,10 +768,34 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 .Select(p => p.LocalPhoto!)
                 .ToList();
 
+            var newPanoramaPhotos = PanoramaPhotos
+                .Where(p => !p.IsExisting && p.LocalPhoto is not null)
+                .Select(p => p.LocalPhoto!)
+                .ToList();
+
+            var selectedCover = Photos.FirstOrDefault(p => p.IsCover) ?? Photos.FirstOrDefault();
+            string? coverImageId = null;
+            int? coverPhotoIndex = null;
+            if (selectedCover is not null)
+            {
+                if (selectedCover.IsExisting && !string.IsNullOrWhiteSpace(selectedCover.RemotePhotoId))
+                {
+                    coverImageId = selectedCover.RemotePhotoId;
+                }
+                else if (!selectedCover.IsExisting && selectedCover.LocalPhoto is not null)
+                {
+                    var idx = newPhotos.IndexOf(selectedCover.LocalPhoto);
+                    if (idx >= 0)
+                    {
+                        coverPhotoIndex = idx;
+                    }
+                }
+            }
+
             var request = new UpdateListingRequest(
                 ListingId: ListingId,
                 Title: Title.Trim(),
-                Address: Address.Trim(),
+                Address: effectiveAddress,
                 MonthlyRentVnd: validation.ParsedPrice,
                 DepositVnd: validation.ParsedDeposit,
                 AreaM2: validation.ParsedArea,
@@ -544,7 +803,12 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 RetainedImageUrls: retainedUrls,
                 NewPhotos: newPhotos,
-                Location: ConfirmedLocation);
+                Location: ConfirmedLocation,
+                ExtendedPayload: ListingExtendedRequestMapper.BuildUpdatePayload(Extended),
+                NewPanoramaPhotos: newPanoramaPhotos,
+                RetainedPanoramaUrls: retainedPanoramaUrls,
+                CoverImageId: coverImageId,
+                CoverPhotoIndex: coverPhotoIndex);
 
             var result = await _listingManagementService.UpdateListingAsync(request, cancellationToken);
             if (sessionEpoch != _sessionState?.SessionEpoch || !IsPageStillActive())
@@ -554,7 +818,29 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
             if (result.IsSuccess)
             {
-                if (result.UpdatedImageUrls is { Count: > 0 })
+                HasFailedUploads = false;
+                UploadProgress = 1.0;
+
+                if (result.Images is { Count: > 0 })
+                {
+                    Photos.Clear();
+                    PanoramaPhotos.Clear();
+                    foreach (var img in result.Images.Where(i => !string.IsNullOrWhiteSpace(i.Url)).OrderBy(i => i.DisplayOrder))
+                    {
+                        if (img.Is360)
+                        {
+                            PanoramaPhotos.Add(EditListingPhotoItem.FromRemoteUrl(img.Url, is360: true, remotePhotoId: img.Id));
+                        }
+                        else
+                        {
+                            var isCover = img.IsCover ||
+                                (!string.IsNullOrWhiteSpace(result.CoverImageId) &&
+                                 string.Equals(img.Id, result.CoverImageId, StringComparison.Ordinal));
+                            Photos.Add(EditListingPhotoItem.FromRemoteUrl(img.Url, is360: false, remotePhotoId: img.Id, isCover: isCover));
+                        }
+                    }
+                }
+                else if (result.UpdatedImageUrls is { Count: > 0 })
                 {
                     Photos.Clear();
                     foreach (var url in result.UpdatedImageUrls)
@@ -568,19 +854,51 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                     SetConfirmedLocation(persisted, sessionEpoch, saved: true);
                 }
 
-                CurrentStatusSummary = "Current status: PendingReview";
+                _originalAddress = effectiveAddress;
+                Extended.CaptureSnapshot(ConfirmedLocation);
+
                 IsSuccess = true;
-                SuccessMessage = "Listing changes were saved and submitted for moderation review.";
-                popupTitle = "Listing Updated!";
-                popupMessage = SuccessMessage;
+                if (result.IsPublished)
+                {
+                    CurrentStatusSummary = "Current status: Published";
+                    UploadProgressText = "Published";
+                    SuccessMessage = "Listing updated and published on Explore.";
+                    popupTitle = "Published";
+                    popupMessage = SuccessMessage;
+                    _exploreRefreshNotifier?.NotifyListingPublished();
+                }
+                else
+                {
+                    CurrentStatusSummary = "Current status: PendingReview";
+                    UploadProgressText = "Saved";
+                    SuccessMessage = "Your listing changes have been saved successfully.";
+                    popupTitle = "Success";
+                    popupMessage = SuccessMessage;
+                }
                 popupIsSuccess = true;
                 shouldNavigateBack = true;
             }
             else
             {
+                IsUploadProgressVisible = false;
+                UploadProgress = 0;
+                UploadProgressText = string.Empty;
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
-                ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
+                ApplyApiValidationFields(result.ValidationErrorFields);
+
+                var (earliestStep, firstError) = ResolveEarliestValidationError();
+                if (earliestStep.HasValue)
+                {
+                    Extended.CurrentStep = earliestStep.Value;
+                    ScrollToValidationErrorHandler?.Invoke();
+                }
+
+                var baseError = result.ErrorMessage ?? "Could not save listing changes.";
+                ErrorMessage = !result.HasLocationError && !string.IsNullOrWhiteSpace(firstError) &&
+                               !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
+                    ? $"{baseError} ({firstError})"
+                    : baseError;
                 popupTitle = "Update Failed";
                 popupMessage = ErrorMessage;
                 popupIsSuccess = false;
@@ -592,6 +910,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception)
         {
+            IsUploadProgressVisible = false;
+            UploadProgress = 0;
+            UploadProgressText = string.Empty;
             if (sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())
             {
                 HasError = true;
@@ -663,14 +984,32 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             ? handler(title, message, isSuccess)
             : Task.CompletedTask;
 
+    [RelayCommand]
+    public void SelectCoverPhoto(EditListingPhotoItem? photo)
+    {
+        if (photo is null || IsLoading || IsSubmitting || !Photos.Contains(photo))
+        {
+            return;
+        }
+
+        foreach (var item in Photos)
+        {
+            item.IsCover = ReferenceEquals(item, photo);
+        }
+    }
+
+    [RelayCommand]
+    public Task RetryFailedUploadsAsync(CancellationToken cancellationToken = default) =>
+        SaveListingAsync(cancellationToken);
+
     private void OnPhotosCollectionChanged()
     {
         OnPropertyChanged(nameof(PhotosCountText));
         OnPropertyChanged(nameof(HasMinimumPhotos));
 
-        for (var i = 0; i < Photos.Count; i++)
+        if (Photos.Count > 0 && !Photos.Any(p => p.IsCover))
         {
-            Photos[i].IsCover = i == 0;
+            Photos[0].IsCover = true;
         }
     }
 
@@ -707,6 +1046,92 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         DepositError = validation.DepositError;
         PhotosError = validation.PhotosError;
         DescriptionError = validation.DescriptionError;
+    }
+
+    private void ApplyApiValidationFields(IReadOnlyCollection<string>? fields)
+    {
+        if (fields is null || fields.Count == 0)
+        {
+            return;
+        }
+
+        Extended.ApplyApiValidationFields(fields);
+
+        foreach (var rawField in fields)
+        {
+            if (string.IsNullOrWhiteSpace(rawField))
+            {
+                continue;
+            }
+
+            var normalized = rawField.Trim().ToLowerInvariant();
+            var leaf = normalized.Contains('.')
+                ? normalized[(normalized.LastIndexOf('.') + 1)..]
+                : normalized;
+
+            switch (leaf)
+            {
+                case "title":
+                    TitleError = "Listing title was rejected by the server.";
+                    break;
+                case "roomtype":
+                    RoomTypeError = "Room type is invalid.";
+                    break;
+                case "area":
+                case "aream2":
+                    AreaError = "Room area is invalid.";
+                    break;
+                case "description":
+                    DescriptionError = "Description is invalid or too long.";
+                    break;
+                case "price":
+                case "monthlyrentvnd":
+                    PriceError = "Monthly rent is invalid.";
+                    break;
+                case "deposit":
+                case "depositvnd":
+                    DepositError = "Deposit amount is invalid.";
+                    break;
+                case "address":
+                    AddressError = "Display address is invalid.";
+                    break;
+                case "latitude":
+                case "longitude":
+                case "coordinates":
+                    HasLocationSubmissionError = true;
+                    break;
+                case "photos":
+                case "photourls":
+                case "imageurlstoretain":
+                case "coverphotoindex":
+                case "panoramaphotos":
+                    PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
+                    break;
+            }
+        }
+    }
+
+    internal (int? Step, string? FirstError) ResolveEarliestValidationError()
+    {
+        var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
+
+        if (!string.IsNullOrWhiteSpace(TitleError)) return (1, TitleError);
+        if (!string.IsNullOrWhiteSpace(RoomTypeError)) return (1, RoomTypeError);
+        if (!string.IsNullOrWhiteSpace(AreaError)) return (1, AreaError);
+        if (extStep == 1) return (1, extError);
+        if (!string.IsNullOrWhiteSpace(DescriptionError)) return (1, DescriptionError);
+
+        if (!string.IsNullOrWhiteSpace(PriceError)) return (2, PriceError);
+        if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
+        if (extStep == 2) return (2, extError);
+        if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+        if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
+
+        if (extStep == 4) return (4, extError);
+        if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
+        if (!string.IsNullOrWhiteSpace(PanoramaPhotosError)) return (4, PanoramaPhotosError);
+
+        return (extStep, extError);
     }
 
     private void ClearFieldErrors()

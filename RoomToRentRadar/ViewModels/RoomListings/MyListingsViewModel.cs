@@ -279,6 +279,19 @@ public partial class MyListingsViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    public async Task OpenManageMediaAsync(LandlordListingSummaryModel? listing)
+    {
+        if (listing is null || string.IsNullOrWhiteSpace(listing.ListingId))
+        {
+            return;
+        }
+
+        var encodedId = Uri.EscapeDataString(listing.ListingId.Trim());
+        var encodedTitle = Uri.EscapeDataString(listing.Title?.Trim() ?? "Room Media");
+        await _navigationService.GoToAsync($"{AppRoutes.ManageRoomMedia}?roomId={encodedId}&title={encodedTitle}");
+    }
+
     [RelayCommand]
     public async Task OpenCreateListingAsync()
     {

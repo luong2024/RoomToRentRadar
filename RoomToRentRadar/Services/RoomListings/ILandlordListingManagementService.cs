@@ -13,5 +13,7 @@ public interface ILandlordListingManagementService
 
     Task<ListingManagementOperationResult> UpdateListingAsync(UpdateListingRequest request, CancellationToken cancellationToken = default);
 
+    Task<ListingManagementOperationResult> PublishListingAsync(string listingId, string? coverImageId = null, CancellationToken cancellationToken = default);
+
     Task<ListingManagementOperationResult> UnpublishListingAsync(string listingId, CancellationToken cancellationToken = default);
 }

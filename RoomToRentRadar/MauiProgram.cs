@@ -24,6 +24,11 @@ namespace RoomToRentRadar
 #if ANDROID
                     handlers.AddHandler<Views.MapSearch.MapSearchMap, Views.MapSearch.MapSearchMapHandler>();
                     handlers.AddHandler<Views.MapSearch.RoomPricePin, Views.MapSearch.RoomPricePinHandler>();
+                    handlers.AddHandler<Views.RoomListings.DraggableListingMap, Views.RoomListings.DraggableListingMapHandler>();
+                    handlers.AddHandler<Views.RoomListings.DraggableListingPin, Views.RoomListings.DraggableListingPinHandler>();
+#endif
+#if IOS || MACCATALYST
+                    handlers.AddHandler<Views.RoomListings.DraggableListingMap, Views.RoomListings.DraggableListingMapHandler>();
 #endif
 #if WINDOWS
                     Platforms.Windows.WindowsMauiHandlerConfigurator.Configure();
@@ -44,7 +49,8 @@ namespace RoomToRentRadar
 
             builder.Services
                 .AddMobileInfrastructure()
-                .AddMobileFeatures();
+                .AddMobileFeatures()
+                .AddAdminModerationFeature();
 
             return builder.Build();
         }

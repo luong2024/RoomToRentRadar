@@ -138,6 +138,45 @@ public class SearchRoomsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteUnifiedAsync_T1_4_ShouldIncludePubliclyPublishedUnverifiedRoomsAndExcludeRejectedOrUnpublished()
+    {
+        var publishedUnverified = CreateValidRoom("r-pub", 1_700_000m, 20, isVerified: false, status: RoomStatus.Available);
+        publishedUnverified.IsPublished = true;
+
+        var legacyVerified = CreateValidRoom("r-ver", 2_000_000m, 25, isVerified: true, status: RoomStatus.Available);
+
+        var unpublished = CreateValidRoom("r-unpub", 1_600_000m, 18, isVerified: false, status: RoomStatus.Available);
+        unpublished.IsPublished = true;
+        unpublished.ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus.Unpublished;
+
+        var rejected = CreateValidRoom("r-rej", 1_600_000m, 18, isVerified: false, status: RoomStatus.Available);
+        rejected.IsPublished = true;
+        rejected.ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus.Rejected;
+
+        var rentedPublished = CreateValidRoom("r-rented", 1_600_000m, 18, isVerified: false, status: RoomStatus.Rented);
+        rentedPublished.IsPublished = true;
+
+        var draftUnverified = CreateValidRoom("r-draft", 1_600_000m, 18, isVerified: false, status: RoomStatus.Available);
+
+        _roomRepository.Add(publishedUnverified);
+        _roomRepository.Add(legacyVerified);
+        _roomRepository.Add(unpublished);
+        _roomRepository.Add(rejected);
+        _roomRepository.Add(rentedPublished);
+        _roomRepository.Add(draftUnverified);
+
+        var result = await _useCase.ExecuteUnifiedAsync(new SearchRoomsQuery());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Listings.Items, Has.Count.EqualTo(2));
+            Assert.That(result.Listings.Items.Select(i => i.Id), Is.EquivalentTo(new[] { "r-pub", "r-ver" }));
+            Assert.That(result.Listings.Items.Single(i => i.Id == "r-pub").IsVerified, Is.False);
+            Assert.That(result.Listings.Items.Single(i => i.Id == "r-ver").IsVerified, Is.True);
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_AC4_MustFilterOutUnavailableRooms()
     {
         // Seed available, rented, pending, under maintenance rooms

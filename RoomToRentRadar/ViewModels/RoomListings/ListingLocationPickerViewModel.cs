@@ -59,6 +59,8 @@ public partial class ListingLocationPickerViewModel : ObservableObject
         }
     }
 
+    internal void SelectDragged(GeoCoordinate coordinate) => Select(coordinate);
+
     internal void EndSession()
     {
         _closed = true;

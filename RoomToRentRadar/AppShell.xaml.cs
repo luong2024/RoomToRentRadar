@@ -9,6 +9,7 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
+using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
@@ -41,12 +42,14 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
+            Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
 
             if (_sessionService != null)
             {
@@ -75,12 +78,14 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
+            Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
 
             if (_sessionService != null)
             {
@@ -303,6 +308,14 @@ namespace RoomToRentRadar
                     _routeGuardService.EvaluateRouteAccess(AppRoutes.MyListings, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
                 MyListingsShellContent.IsVisible = canAccessMyListings;
                 Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
+            }
+
+            if (AdminModerationShellContent != null)
+            {
+                var canAccessAdminModeration = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.AdminModeration, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                AdminModerationShellContent.IsVisible = canAccessAdminModeration;
+                Shell.SetFlyoutItemIsVisible(AdminModerationShellContent, canAccessAdminModeration);
             }
         }
 

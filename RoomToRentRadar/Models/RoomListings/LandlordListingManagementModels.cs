@@ -48,6 +48,7 @@ public sealed record LandlordListingSummaryModel(
     public string StatusDisplayText => ModerationState switch
     {
         "Verified" when IsPubliclyVisible => "Published & Verified",
+        "Published" => "Published",
         "PendingReview" => "Pending Review / Hidden",
         "Rented" => "Rented",
         "UnderMaintenance" => "Under Maintenance",
@@ -63,6 +64,13 @@ public sealed record LandlordListingSummaryModel(
     public string LastUpdatedDisplay =>
         $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";
 }
+
+public sealed record ListingImageModel(
+    string? Id,
+    string Url,
+    bool Is360 = false,
+    bool IsCover = false,
+    int DisplayOrder = 0);
 
 /// <summary>
 /// Full landlord-owned listing projection used to prefill the edit form.
@@ -84,7 +92,19 @@ public sealed record LandlordListingDetailModel(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude)
+    double? Longitude,
+    int? AvailableRoomCount = null,
+    int? MaxOccupants = null,
+    string? AvailableFrom = null,
+    RentalFeesDto? RentalFees = null,
+    AdministrativeAddressDto? AdministrativeAddress = null,
+    ContactInformationDto? ContactInformation = null,
+    IReadOnlyList<string>? Amenities = null,
+    RoomFacilitiesDto? Facilities = null,
+    RentalRulesDto? RentalRules = null,
+    IReadOnlyList<ListingImageModel>? Images = null,
+    string? CoverImageId = null,
+    string? CoverImageUrl = null)
 {
     public GeoCoordinate? Location =>
         Latitude is double lat && Longitude is double lon && ListingLocation.IsValid(new GeoCoordinate(lat, lon))
@@ -98,30 +118,59 @@ public sealed record LandlordListingDetailModel(
 public sealed partial class EditListingPhotoItem : ObservableObject
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string? RemotePhotoId { get; init; }
     public bool IsExisting { get; init; }
+    public bool Is360 { get; init; }
     public string? RemoteUrl { get; init; }
     public ListingPhotoItem? LocalPhoto { get; init; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotCover))]
     public partial bool IsCover { get; set; }
+
+    public bool IsNotCover => !IsCover;
 
     public string DisplaySource => IsExisting
         ? (MediaUrlResolver.ResolveImageUrl(RemoteUrl) ?? string.Empty)
         : (LocalPhoto?.FilePath ?? string.Empty);
 
-    public string DisplayBadgeText => IsExisting ? "Saved" : (LocalPhoto?.FormattedFileSize ?? "New");
+    public string DisplayBadgeText => IsExisting
+        ? "Saved"
+        : (LocalPhoto?.StatusBadgeText ?? "New");
 
-    public static EditListingPhotoItem FromRemoteUrl(string url) => new()
+    public static EditListingPhotoItem FromRemoteUrl(
+        string url,
+        bool is360 = false,
+        string? remotePhotoId = null,
+        bool isCover = false) => new()
     {
         IsExisting = true,
-        RemoteUrl = url
+        Is360 = is360,
+        RemoteUrl = url,
+        RemotePhotoId = remotePhotoId,
+        IsCover = isCover
     };
 
-    public static EditListingPhotoItem FromLocalPhoto(ListingPhotoItem photo) => new()
+    public static EditListingPhotoItem FromLocalPhoto(ListingPhotoItem photo, bool? is360 = null)
     {
-        IsExisting = false,
-        LocalPhoto = photo
-    };
+        var item = new EditListingPhotoItem
+        {
+            IsExisting = false,
+            Is360 = is360 ?? photo.Is360,
+            LocalPhoto = photo,
+            IsCover = photo.IsCover
+        };
+        photo.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(ListingPhotoItem.UploadStatus)
+                or nameof(ListingPhotoItem.StatusBadgeText)
+                or nameof(ListingPhotoItem.UploadError))
+            {
+                item.OnPropertyChanged(nameof(DisplayBadgeText));
+            }
+        };
+        return item;
+    }
 }
 
 /// <summary>
@@ -138,7 +187,12 @@ public sealed record UpdateListingRequest(
     string? Description,
     IReadOnlyList<string> RetainedImageUrls,
     IReadOnlyList<ListingPhotoItem> NewPhotos,
-    GeoCoordinate? Location = null);
+    GeoCoordinate? Location = null,
+    ListingExtendedMultipartPayload? ExtendedPayload = null,
+    IReadOnlyList<ListingPhotoItem>? NewPanoramaPhotos = null,
+    IReadOnlyList<string>? RetainedPanoramaUrls = null,
+    string? CoverImageId = null,
+    int? CoverPhotoIndex = null);
 
 /// <summary>
 /// Result of an update or unpublish listing operation.
@@ -150,17 +204,25 @@ public sealed record ListingManagementOperationResult(
     IReadOnlyList<string>? UpdatedImageUrls = null,
     GeoCoordinate? PersistedLocation = null,
     bool HasLocationError = false,
-    bool HasConflictError = false)
+    bool HasConflictError = false,
+    bool IsPublished = false,
+    string? CoverImageId = null,
+    IReadOnlyList<ListingImageModel>? Images = null,
+    IReadOnlyCollection<string>? ValidationErrorFields = null)
 {
     public static ListingManagementOperationResult Success(
         string? listingId = null,
         IReadOnlyList<string>? updatedImageUrls = null,
-        GeoCoordinate? persistedLocation = null) =>
-        new(true, null, listingId, updatedImageUrls, persistedLocation);
+        GeoCoordinate? persistedLocation = null,
+        bool isPublished = false,
+        string? coverImageId = null,
+        IReadOnlyList<ListingImageModel>? images = null) =>
+        new(true, null, listingId, updatedImageUrls, persistedLocation, false, false, isPublished, coverImageId, images, null);
 
     public static ListingManagementOperationResult Failure(
         string errorMessage,
         bool hasLocationError = false,
-        bool hasConflictError = false) =>
-        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError);
+        bool hasConflictError = false,
+        IReadOnlyCollection<string>? validationErrorFields = null) =>
+        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError, false, null, null, validationErrorFields);
 }

@@ -229,6 +229,76 @@ public class GetRoomListingsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_T1_4_ShouldIncludePubliclyPublishedUnverifiedListingsSortedByDistanceAndExcludeNonDisplayable()
+    {
+        var publishedUnverifiedNear = new RoomListing(
+            "room-published-near",
+            "Phòng mới publish gần trường",
+            "Mô tả phòng mới publish",
+            new Money(1_600_000m),
+            20,
+            "Ngõ 10, Đường Z115",
+            new GeoLocation(21.5855, 105.8074),
+            ListingRoomStatus.Available,
+            VerificationStatus.Unverified,
+            "campus-ictu",
+            isPublished: true);
+        var legacyVerifiedFar = CreateListing(
+            "room-verified-far",
+            new GeoLocation(21.5920, 105.8074),
+            ListingRoomStatus.Available,
+            VerificationStatus.Verified);
+        var rejectedEvenIfPublished = new RoomListing(
+            "room-rejected",
+            "Phòng bị từ chối",
+            "Desc",
+            new Money(1_500_000m),
+            18,
+            "Address",
+            new GeoLocation(21.5853, 105.8074),
+            ListingRoomStatus.Available,
+            VerificationStatus.Rejected,
+            "campus-ictu",
+            isPublished: true);
+        var occupiedPublished = new RoomListing(
+            "room-occupied-pub",
+            "Phòng đã thuê",
+            "Desc",
+            new Money(1_500_000m),
+            18,
+            "Address",
+            new GeoLocation(21.5854, 105.8074),
+            ListingRoomStatus.Occupied,
+            VerificationStatus.Unverified,
+            "campus-ictu",
+            isPublished: true);
+        var unpublishedDraft = CreateListing(
+            "room-unpublished",
+            new GeoLocation(21.5853, 105.8074),
+            ListingRoomStatus.Available,
+            VerificationStatus.Unverified);
+
+        await _roomRepository.AddAsync(legacyVerifiedFar);
+        await _roomRepository.AddAsync(publishedUnverifiedNear);
+        await _roomRepository.AddAsync(rejectedEvenIfPublished);
+        await _roomRepository.AddAsync(occupiedPublished);
+        await _roomRepository.AddAsync(unpublishedDraft);
+
+        var result = await _useCase.ExecuteAsync(new GetRoomListingsQuery("campus-ictu"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TotalCount, Is.EqualTo(2));
+            Assert.That(result.Items, Has.Count.EqualTo(2));
+            Assert.That(result.Items[0].Id, Is.EqualTo("room-published-near"));
+            Assert.That(result.Items[0].IsVerified, Is.False);
+            Assert.That(result.Items[1].Id, Is.EqualTo("room-verified-far"));
+            Assert.That(result.Items[1].IsVerified, Is.True);
+            Assert.That(result.Items[0].DistanceToCampusKm, Is.LessThan(result.Items[1].DistanceToCampusKm));
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_Pagination_ShouldReturnCorrectPageAndTotalCount()
     {
         for (var i = 1; i <= 25; i++)
@@ -321,7 +391,7 @@ public class GetRoomListingsUseCaseTests
         public Task<PagedResult<RoomListing>> GetAvailableVerifiedRoomsByCampusAsync(string campusId, GeoLocation campusLocation, int page, int pageSize, string sortBy, bool descending, CancellationToken cancellationToken = default)
         {
             GetCallCount++;
-            var results = _items.Where(r => r.CampusId == campusId && r.Status == ListingRoomStatus.Available && r.VerificationStatus == VerificationStatus.Verified);
+            var results = _items.Where(r => r.CampusId == campusId && r.IsDisplayable);
             results = sortBy switch
             {
                 "price" => descending ? results.OrderByDescending(r => r.MonthlyRent.Amount).ThenBy(r => r.Id) : results.OrderBy(r => r.MonthlyRent.Amount).ThenBy(r => r.Id),

@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomGallery"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomGallery"
+    x:Name="ManageMediaRoot"
+    Title="360° Room Photos"
+    x:DataType="vm:ManageRoomMediaViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Header -->
+        <Grid
+            Grid.Row="0"
+            Padding="16,14"
+            ColumnDefinitions="Auto,*"
+            ColumnSpacing="12">
+            <Border
+                Grid.Column="0"
+                Padding="12,8"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                StrokeShape="RoundRectangle 12"
+                StrokeThickness="1"
+                VerticalOptions="Center">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout
+                    CascadeInputTransparent="True"
+                    InputTransparent="True"
+                    Spacing="6"
+                    VerticalOptions="Center">
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="18"
+                        InputTransparent="True"
+                        Text="{x:Static f:FluentUI.arrow_left_20_regular}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                        VerticalOptions="Center" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="13"
+                        InputTransparent="True"
+                        Text="Back"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </Border>
+
+            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="18"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="360° Room Photos"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                <Label
+                    FontSize="12.5"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{Binding RoomTitle}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- Content -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout
+                Padding="16,4,16,28"
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="880"
+                Spacing="16">
+
+                <ActivityIndicator
+                    HorizontalOptions="Center"
+                    IsRunning="{Binding IsBusy}"
+                    IsVisible="{Binding IsBusy}"
+                    Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+                <!-- Error Banner -->
+                <Border
+                    Padding="14,10"
+                    BackgroundColor="#FEF2F2"
+                    IsVisible="{Binding HasError}"
+                    Stroke="#FCA5A5"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="1">
+                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="18"
+                            Text="{x:Static f:FluentUI.warning_20_regular}"
+                            TextColor="#DC2626"
+                            VerticalOptions="Center" />
+                        <Label
+                            FontSize="13"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding ErrorMessage}"
+                            TextColor="#DC2626"
+                            VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Success Banner -->
+                <Border
+                    Padding="14,10"
+                    BackgroundColor="#F0FDF4"
+                    IsVisible="{Binding HasStatus}"
+                    Stroke="#86EFAC"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="1">
+                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="18"
+                            Text="{x:Static f:FluentUI.checkmark_circle_20_regular}"
+                            TextColor="#16A34A"
+                            VerticalOptions="Center" />
+                        <Label
+                            FontSize="13"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding StatusMessage}"
+                            TextColor="#15803D"
+                            VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Section 1: 360° Panorama Photos -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="16"
+                                    Text="360° Panorama Photos"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label
+                                    FontSize="12.5"
+                                    Text="Upload equirectangular 2:1 JPG/PNG photos (max 10 MB) so students can rotate 360° inside the room."
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                            </VerticalStackLayout>
+                            <Border
+                                Grid.Column="1"
+                                Padding="10,4"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                StrokeShape="RoundRectangle 8"
+                                StrokeThickness="0"
+                                VerticalOptions="Start">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="11.5"
+                                    Text="{Binding PanoramaCountText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                            </Border>
+                        </Grid>
+
+                        <Border
+                            Padding="12,4"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 10"
+                            StrokeThickness="1">
+                            <Entry
+                                FontSize="13.5"
+                                IsEnabled="{Binding CanInteract}"
+                                Placeholder="Optional caption (e.g., Main room 360° view)"
+                                Text="{Binding PanoramaCaption, Mode=TwoWay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Border>
+
+                        <Button
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                            Command="{Binding Upload360PhotoCommand}"
+                            CornerRadius="12"
+                            FontAttributes="Bold"
+                            FontSize="14"
+                            HeightRequest="46"
+                            IsEnabled="{Binding CanInteract}"
+                            Text="+ Upload 360° Photo from Device"
+                            TextColor="White" />
+
+                        <Label
+                            FontSize="13"
+                            HorizontalTextAlignment="Center"
+                            IsVisible="{Binding HasNoPanoramaPhotos}"
+                            Padding="0,8"
+                            Text="No 360° photos uploaded yet."
+                            TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+
+                        <VerticalStackLayout
+                            BindableLayout.ItemsSource="{Binding PanoramaPhotos}"
+                            IsVisible="{Binding HasPanoramaPhotos}"
+                            Spacing="10">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:RoomPhotoModel">
+                                    <Border
+                                        Padding="10"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="1">
+                                        <Grid ColumnDefinitions="72,*,Auto,Auto" ColumnSpacing="10">
+                                            <Border
+                                                Grid.Column="0"
+                                                HeightRequest="52"
+                                                StrokeShape="RoundRectangle 8"
+                                                StrokeThickness="0"
+                                                WidthRequest="72">
+                                                <Image Aspect="AspectFill" Source="{Binding ThumbnailUrl}" />
+                                            </Border>
+
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                                <Label
+                                                    FontAttributes="Bold"
+                                                    FontSize="13"
+                                                    LineBreakMode="TailTruncation"
+                                                    MaxLines="1"
+                                                    Text="{Binding Caption, TargetNullValue='360° Panorama'}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                                <Label
+                                                    FontSize="11.5"
+                                                    Text="360° Interactive View"
+                                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                            </VerticalStackLayout>
+
+                                            <Button
+                                                Grid.Column="2"
+                                                Padding="10,6"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                                Command="{Binding Source={x:Reference ManageMediaRoot}, Path=BindingContext.PreviewPanoramaCommand}"
+                                                CommandParameter="{Binding .}"
+                                                CornerRadius="8"
+                                                FontAttributes="Bold"
+                                                FontSize="12"
+                                                HeightRequest="36"
+                                                Text="View"
+                                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                                VerticalOptions="Center" />
+
+                                            <Button
+                                                Grid.Column="3"
+                                                Padding="10,6"
+                                                BackgroundColor="#FEE2E2"
+                                                Command="{Binding Source={x:Reference ManageMediaRoot}, Path=BindingContext.DeletePanoramaPhotoCommand}"
+                                                CommandParameter="{Binding .}"
+                                                CornerRadius="8"
+                                                FontAttributes="Bold"
+                                                FontSize="12"
+                                                HeightRequest="36"
+                                                Text="Delete"
+                                                TextColor="#DC2626"
+                                                VerticalOptions="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

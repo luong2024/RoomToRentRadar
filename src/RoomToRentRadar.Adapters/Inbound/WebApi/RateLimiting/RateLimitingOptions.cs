@@ -6,6 +6,8 @@ public static class RateLimitingPolicies
     public const string Routing = "RoutingRateLimit";
     public const string Chat = "ChatRateLimit";
     public const string ListingReports = "ListingReportsRateLimit";
+    public const string ViewingAppointments = "ViewingAppointmentsRateLimit";
+    public const string RentalConfirmations = "RentalConfirmationsRateLimit";
 }
 
 public sealed class RateLimitingOptions
@@ -26,4 +28,12 @@ public sealed class RateLimitingOptions
     public int ListingReportPermitLimit { get; init; } = 10;
 
     public int ListingReportWindowSeconds { get; init; } = 60;
+
+    public int ViewingAppointmentPermitLimit { get; init; } = 30;
+
+    public int ViewingAppointmentWindowSeconds { get; init; } = 60;
+
+    public int RentalConfirmationPermitLimit { get; init; } = 5;
+
+    public int RentalConfirmationWindowSeconds { get; init; } = 60;
 }
