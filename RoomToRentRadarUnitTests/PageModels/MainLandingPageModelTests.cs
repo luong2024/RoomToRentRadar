@@ -348,6 +348,37 @@ public class MainLandingPageModelTests
         await _roomGateway.Received(1).SearchRoomsAsync(Arg.Is<RoomSearchRequest>(r => r == new RoomSearchRequest()));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task S4_ClearFiltersCommand_AfterSavedSearchForDifferentCampus_ReturnsToSelectedCampus(bool withFilter)
+    {
+        var store = new SearchCriteriaStore();
+        store.SetCampus("ICTU", "ICTU");
+        GatewayReturnsRooms(Room());
+        var model = CreateModel(store);
+        await model.InitializeAsync();
+
+        store.Apply(new RoomSearchCriteria
+        {
+            CampusId = "TNUT",
+            CampusDisplayName = "TNUT",
+            MaxRentVnd = withFilter ? 2_000_000 : null
+        });
+        await WaitUntilAsync(() => _roomGateway.ReceivedCalls().Count() >= 2);
+        _roomGateway.ClearReceivedCalls();
+
+        await model.ClearFiltersCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.CampusName, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.HasActiveFilters, Is.False);
+        });
+        await _roomGateway.Received(1).SearchRoomsAsync(Arg.Is<RoomSearchRequest>(r =>
+            r.CampusId == "ICTU" && r.MaxRentVnd == null && r.Sort == null));
+    }
+
     [Test]
     public async Task TotalRoomCount_UsesGatewayTotalCountNotPageItems()
     {

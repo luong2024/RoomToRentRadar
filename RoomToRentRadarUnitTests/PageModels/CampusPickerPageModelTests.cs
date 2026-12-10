@@ -8,6 +8,7 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
@@ -319,5 +320,46 @@ public class CampusPickerPageModelTests
             Assert.That(model.HasContent, Is.True);
             Assert.That(model.VisibleCampuses, Has.Count.EqualTo(8));
         });
+    }
+
+    [Test]
+    public async Task S6_UseThisCampus_SameAsCurrentWhenCriteriaDiffers_ResetsCriteriaToSelectedCampus()
+    {
+        var criteria = new SearchCriteriaStore();
+        criteria.SetCampus("ICTU", "ICTU");
+        criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        var model = new CampusPickerPageModel(_service, _navigation, criteriaStore: criteria);
+        await model.InitializeAsync();
+
+        await model.UseThisCampusCommand.ExecuteAsync(null);
+
+        await AssertNotSelectedAsync();
+        await _navigation.Received(1).GoBackAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(criteria.Current.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(criteria.Current.CampusDisplayName, Is.EqualTo("ICTU"));
+        });
+    }
+
+    [Test]
+    public async Task S7_UseThisCampus_WhenServiceThrows_DoesNotChangeCriteriaAndShowsError()
+    {
+        var criteria = new SearchCriteriaStore();
+        criteria.SetCampus("ICTU", "ICTU");
+        criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        _service.SelectCampusAsync("TUMP", Arg.Any<CancellationToken>()).ThrowsAsync(NetworkError());
+        var model = new CampusPickerPageModel(_service, _navigation, criteriaStore: criteria);
+        await model.InitializeAsync();
+        model.SelectCampusCommand.Execute(Row(model, "TUMP"));
+
+        await model.UseThisCampusCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(criteria.Current.CampusId, Is.EqualTo("TNUT"));
+            Assert.That(model.HasSaveError, Is.True);
+        });
+        await _navigation.DidNotReceive().GoBackAsync();
     }
 }

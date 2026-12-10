@@ -8,6 +8,7 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
@@ -53,17 +54,20 @@ public partial class CampusPickerPageModel : BasePageModel
     private readonly ICampusSelectionService _campusSelection;
     private readonly INavigationService _navigation;
     private readonly ICachedCampusReader? _cachedCampusReader;
+    private readonly ISearchCriteriaStore? _criteriaStore;
     private IReadOnlyList<CampusDto> _campuses = Array.Empty<CampusDto>();
     private Exception? _saveException;
 
     public CampusPickerPageModel(
         ICampusSelectionService campusSelection,
         INavigationService navigation,
-        ICachedCampusReader? cachedCampusReader = null)
+        ICachedCampusReader? cachedCampusReader = null,
+        ISearchCriteriaStore? criteriaStore = null)
     {
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _cachedCampusReader = cachedCampusReader;
+        _criteriaStore = criteriaStore;
         SelectedCampusId = _campusSelection.SelectedCampusId;
     }
 
@@ -213,6 +217,7 @@ public partial class CampusPickerPageModel : BasePageModel
 
         if (string.Equals(SelectedCampusId, _campusSelection.SelectedCampusId, StringComparison.Ordinal))
         {
+            ApplySelectionToSearchCriteria();
             await _navigation.GoBackAsync();
             return;
         }
@@ -234,7 +239,20 @@ public partial class CampusPickerPageModel : BasePageModel
             IsSaving = false;
         }
 
+        ApplySelectionToSearchCriteria();
         await _navigation.GoBackAsync();
+    }
+
+    private void ApplySelectionToSearchCriteria()
+    {
+        var shortName = _campuses
+            .FirstOrDefault(c => string.Equals(c.Id, SelectedCampusId, StringComparison.Ordinal))
+            ?.ShortName
+            ?? (string.Equals(_campusSelection.SelectedCampus?.Id, SelectedCampusId, StringComparison.Ordinal)
+                ? _campusSelection.SelectedCampus?.ShortName
+                : null)
+            ?? SelectedCampusId;
+        _criteriaStore?.SetCampus(SelectedCampusId, shortName);
     }
 
     [RelayCommand]
