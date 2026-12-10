@@ -376,7 +376,8 @@ public partial class MapPageModel
                 .Select(room => new MapPin(
                     room.Id,
                     new(room.Latitude, room.Longitude),
-                    CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, TextCulture)))
+                    CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, TextCulture),
+                    room.RatingTier))
                 .ToArray(),
             SelectedRoomId = _selected?.Id
         };
