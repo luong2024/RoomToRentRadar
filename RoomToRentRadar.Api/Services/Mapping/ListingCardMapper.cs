@@ -18,6 +18,7 @@ public static class ListingCardMapper
         Address = listing.Address,
         ThumbnailUrl = listing.CoverPhotoUrl(),
         Status = listing.Status,
+        Has360 = listing.Photos.Any(photo => photo.Is360),
         IsVerified = listing.IsVerified
     };
 }
