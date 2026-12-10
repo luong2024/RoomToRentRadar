@@ -129,7 +129,7 @@ erDiagram
 
 ### 4.1b Address catalog (reference, seeded) — US08
 
-Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0016).
+Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0017).
 
 **`AddressProvinces`**
 | Column | Type | Constraints | Notes |
@@ -267,7 +267,7 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 
 Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`), `IX_Rooms_ProvinceId_WardId (ProvinceId, WardId)`.
 
-Migration 0016 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a new catalog selection syncs `Ward` to the resolved ward name and keeps the client `District` label (or uses the province name when absent).
+Migration 0017 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a new catalog selection syncs `Ward` to the resolved ward name and keeps the client `District` label (or uses the province name when absent).
 
 Derived (never stored): `DistanceKm` (per campus, BR-CMP-03), `SafetyScore` = count of `RoomSafetyFeatures` with `IsConfirmed = 1` when `IsSafetyVerified = 1`, otherwise count of declared features shown as "Not verified" (BR-LST-08), `CoverPhoto` = first photo by `SortOrder`.
 
@@ -391,7 +391,7 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 | Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch` |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report` |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -402,9 +402,11 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | |
-| RoomId | TEXT | FK→Rooms, NN | |
+| TargetType | TEXT | NN, DEFAULT `'Listing'` | `Listing`·`User` (migration 0016, US18) |
+| RoomId | TEXT | FK→Rooms, NULL | NN when `TargetType = 'Listing'`; NULL when `User` |
+| TargetUserId | TEXT | FK→Users, NULL | NN when `TargetType = 'User'`; NULL when `Listing` |
 | ReporterUserId | TEXT | FK→Users, NN | |
-| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other` |
+| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other`·`Harassment`·`Spam`·`FakeProfile` (target-scoped whitelist, BR-RPT-01) |
 | Note | TEXT | | ≤ 500; required for `Other` |
 | Status | TEXT | NN | `Open`·`Dismissed`·`ActionTaken` |
 | ResolvedByUserId | TEXT | FK→Users | |
@@ -413,7 +415,7 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | ResolvedAtUtc | TEXT | | |
 | Version | INTEGER | NN | |
 
-Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`.
+CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`.
 
 ### 4.15 `TravelTimeEstimates` (cache)
 | Column | Type | Constraints | Notes |
@@ -523,7 +525,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 | 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
-| 0016 | `0016_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
+| 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
+| 0017 | `0017_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 
 Rules:
 

@@ -141,8 +141,10 @@ public static class DependencyInjection
         services.AddScoped<ILockUserUseCase, LockUserUseCase>();
         services.AddScoped<IUnlockUserUseCase, UnlockUserUseCase>();
 
-        // US12 / T12.1 — listing reports and admin moderation queue (UC-15, UC-42, BR-RPT-01..05).
+        // US12 / T12.1 + US18 / T18.1 — listing & user reports, My Reports history, and admin moderation queue (UC-15, UC-19, UC-26, UC-42, BR-RPT-01..08).
         services.AddScoped<IReportRoomUseCase, ReportRoomUseCase>();
+        services.AddScoped<IReportUserUseCase, ReportUserUseCase>();
+        services.AddScoped<IListMyReportsUseCase, ListMyReportsUseCase>();
         services.AddScoped<IListReportsUseCase, ListReportsUseCase>();
         services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
 

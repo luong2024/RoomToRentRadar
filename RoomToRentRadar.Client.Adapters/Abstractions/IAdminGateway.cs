@@ -61,7 +61,12 @@ public interface IAdminGateway
     Task<MyListingDetailDto> AcknowledgeListingChangesAsync(string roomId, long expectedVersion, CancellationToken ct = default);
 
     [ApiOperation("listReports")]
-    Task<PagedResult<ReportDto>> ListReportsAsync(ReportStatus? status = null, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<PagedResult<ReportDto>> ListReportsAsync(
+        ReportStatus? status = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        ReportTargetType? targetType = null,
+        CancellationToken ct = default);
 
     [ApiOperation("resolveReport")]
     Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default);

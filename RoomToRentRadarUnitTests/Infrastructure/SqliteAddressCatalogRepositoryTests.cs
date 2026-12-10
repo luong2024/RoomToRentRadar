@@ -8,7 +8,7 @@ namespace RoomToRentRadarUnitTests.Infrastructure;
 
 /// <summary>
 /// T08.8 / BR-ADDR-01..04: read-only repository over the seeded address catalog
-/// (<c>docs/erd.md</c> §4.1b, migration 0016).
+/// (<c>docs/erd.md</c> §4.1b, migration 0017).
 /// </summary>
 [TestFixture]
 public class SqliteAddressCatalogRepositoryTests

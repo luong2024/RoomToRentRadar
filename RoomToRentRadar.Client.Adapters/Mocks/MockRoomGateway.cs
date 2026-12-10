@@ -4,6 +4,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Mocks.SampleData;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
@@ -104,10 +105,23 @@ public sealed class MockRoomGateway :
         var rooms = normalized.Select(id =>
         {
             var (room, status) = FindDetailRoom(id);
+            // BR-CPR-04: the same pure domain calculator as the API, so the additive value metrics mirror
+            // the real endpoint exactly (RentedSeedRoom included).
+            var metrics = RoomValueMetricsCalculator.Calculate(
+                room.MonthlyRentVnd,
+                room.DepositVnd,
+                room.AreaM2,
+                room.ElectricityPriceVndPerKwh,
+                room.WaterPriceVnd,
+                room.WaterPriceUnit,
+                room.InternetFeeVnd,
+                room.ParkingFeeVnd,
+                room.OtherFeesNote);
             return new CompareRoomDto(
                 room.Id, room.Title, PhotosFor(room).FirstOrDefault()?.ThumbUrl, status, room.MonthlyRentVnd, room.DepositVnd,
                 room.AreaM2, room.RoomType, Distance(campus, room), AmenitiesFor(room),
-                SafetyScore(room), room.IsSafetyVerified, EstimatedMonthlyTotal(room));
+                SafetyScore(room), room.IsSafetyVerified, metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd,
+                ToCompareRoomValueMetricsDto(metrics));
         }).ToList();
         return Task.FromResult(new ComparisonDto(campus.Id, rooms));
     }
@@ -394,6 +408,33 @@ public sealed class MockRoomGateway :
             room.WaterPriceUnit,
             room.InternetFeeVnd,
             room.ParkingFeeVnd);
+
+    // BR-CPR-04: Client.Adapters cannot reference Application.Mappers, so this tiny field-by-field
+    // mapping mirrors RoomMapper.ToCompareRoomValueMetricsDto on purpose.
+    private static CompareRoomValueMetricsDto ToCompareRoomValueMetricsDto(RoomValueMetrics metrics)
+    {
+        var breakdown = metrics.MonthlyCostBreakdown;
+
+        return new CompareRoomValueMetricsDto(
+            RentPerM2Vnd: metrics.RentPerM2Vnd,
+            EstimatedMonthlyCostPerM2Vnd: metrics.EstimatedMonthlyCostPerM2Vnd,
+            EstimatedMoveInCostVnd: metrics.EstimatedMoveInCostVnd,
+            MonthlyCostBreakdown: new MonthlyCostBreakdownDto(
+                MonthlyRentVnd: breakdown.MonthlyRentVnd,
+                ElectricityPriceVndPerKwh: breakdown.ElectricityPriceVndPerKwh,
+                AssumedElectricityKwh: breakdown.AssumedElectricityKwh,
+                EstimatedElectricityVnd: breakdown.EstimatedElectricityVnd,
+                WaterPriceVnd: breakdown.WaterPriceVnd,
+                WaterPriceUnit: breakdown.WaterPriceUnit,
+                AssumedWaterCubicMeters: breakdown.AssumedWaterCubicMeters,
+                EstimatedWaterVnd: breakdown.EstimatedWaterVnd,
+                InternetFeeVnd: breakdown.InternetFeeVnd,
+                ParkingFeeVnd: breakdown.ParkingFeeVnd,
+                OtherFeesNote: breakdown.OtherFeesNote,
+                HasOtherFeesNote: breakdown.HasOtherFeesNote,
+                IsUtilityPricingComplete: breakdown.IsUtilityPricingComplete,
+                EstimatedMonthlyTotalVnd: breakdown.EstimatedMonthlyTotalVnd));
+    }
 
     private static bool Contains(IReadOnlyList<GeoPointDto> polygon, double latitude, double longitude)
     {

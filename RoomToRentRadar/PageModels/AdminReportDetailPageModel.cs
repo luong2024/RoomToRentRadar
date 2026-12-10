@@ -417,7 +417,11 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             var allOpenReports = new List<ReportDto>();
             for (var pageNumber = 1; pageNumber <= MaxReportPages; pageNumber++)
             {
-                var page = await _adminGateway.ListReportsAsync(ReportStatus.Open, pageNumber, ReportPageSize, ct);
+                var page = await _adminGateway.ListReportsAsync(
+                    status: ReportStatus.Open,
+                    pageNumber: pageNumber,
+                    pageSize: ReportPageSize,
+                    ct: ct);
                 if (page.Items.Count > 0)
                 {
                     allOpenReports.AddRange(page.Items);
@@ -500,7 +504,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         var first = _loadedReports[0];
         var culture = CultureInfo.CurrentCulture;
 
-        RoomTitle = _moderationRoom?.Listing.Title ?? first.RoomTitle;
+        RoomTitle = _moderationRoom?.Listing.Title ?? first.RoomTitle ?? first.TargetUserName ?? string.Empty;
 
         var metaParts = new List<string>(3);
         if (_moderationRoom is not null)
