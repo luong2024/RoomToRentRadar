@@ -16,11 +16,11 @@
           Padding="12,10,12,0"
           RowSpacing="10">
 
-        <!-- Thanh đếm phòng, nút Bộ lọc/Bản đồ/Ảnh 360° & Sắp xếp gọn cho Mobile/Windows -->
+        <!-- Thanh đếm phòng, bộ lọc, bản đồ và sắp xếp -->
         <Grid Grid.Row="0"
-              ColumnDefinitions="*,Auto,Auto,Auto,Auto"
+              RowDefinitions="Auto,Auto" RowSpacing="8" ColumnDefinitions="*,Auto,Auto"
               ColumnSpacing="6">
-            <VerticalStackLayout Grid.Column="0"
+            <VerticalStackLayout Grid.Column="0" Grid.ColumnSpan="3"
                                  VerticalOptions="Center">
                 <Label Text="{Binding TotalCount, StringFormat='{0} phòng khả dụng'}"
                        FontSize="14"
@@ -31,33 +31,20 @@
                        TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}" />
             </VerticalStackLayout>
 
-            <Button Grid.Column="1"
+            <Button Grid.Row="1" Grid.Column="1"
                     AutomationId="OpenFilterFromListButton"
                     Text="Lọc"
                     Command="{Binding OpenFilterCommand}"
                     FontSize="12"
                     FontAttributes="Bold"
-                    BackgroundColor="#0D9488"
+                    BackgroundColor="#0F172A"
                     TextColor="White"
                     Padding="9,0"
                     MinimumHeightRequest="38"
                     CornerRadius="5"
                     VerticalOptions="Center" />
 
-            <Button Grid.Column="2"
-                    AutomationId="OpenGalleryShortcutButton"
-                    Text="Ảnh 360°"
-                    Command="{Binding OpenPhotoGalleryCommand}"
-                    FontSize="12"
-                    FontAttributes="Bold"
-                    BackgroundColor="#1D4ED8"
-                    TextColor="White"
-                    Padding="9,0"
-                    MinimumHeightRequest="38"
-                    CornerRadius="5"
-                    VerticalOptions="Center" />
-
-            <Button Grid.Column="3"
+            <Button Grid.Row="1" Grid.Column="2"
                     AutomationId="OpenMapFromListButton"
                     Text="Bản đồ"
                     Command="{Binding OpenMapSearchCommand}"
@@ -70,7 +57,7 @@
                     CornerRadius="5"
                     VerticalOptions="Center" />
 
-            <Border Grid.Column="4"
+            <Border Grid.Row="1" Grid.Column="0"
                     Padding="8,0"
                     MinimumHeightRequest="38"
                     VerticalOptions="Center"
@@ -133,9 +120,9 @@
                             SelectedItem="{Binding SelectedRoom}">
                 <CollectionView.ItemsLayout>
                     <GridItemsLayout Orientation="Vertical"
-                                     Span="{OnIdiom Phone=1, Tablet=2, Desktop=3}"
-                                     HorizontalItemSpacing="12"
-                                     VerticalItemSpacing="12" />
+                                     Span="{OnIdiom Phone=2, Tablet=2, Desktop=3}"
+                                     HorizontalItemSpacing="10"
+                                     VerticalItemSpacing="10" />
                 </CollectionView.ItemsLayout>
 
                 <CollectionView.ItemTemplate>

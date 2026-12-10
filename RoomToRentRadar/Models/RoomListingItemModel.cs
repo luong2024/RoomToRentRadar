@@ -23,6 +23,7 @@ public sealed class RoomListingItemModel : ObservableObject
     public string ThumbnailUrl { get; init; } = string.Empty;
     public string Status { get; init; } = "Available";
     public bool IsVerified { get; init; }
+    public bool Has360 { get; init; }
 
     public bool IsFavourite
     {
@@ -73,6 +74,7 @@ public sealed class RoomListingItemModel : ObservableObject
         Address = dto.Address,
         ThumbnailUrl = dto.ThumbnailUrl,
         Status = dto.Status,
+        Has360 = dto.Has360,
         IsVerified = dto.IsVerified
     };
 
@@ -88,6 +90,7 @@ public sealed class RoomListingItemModel : ObservableObject
         Address = dto.Address,
         ThumbnailUrl = dto.ThumbnailUrl,
         Status = dto.Status,
+        Has360 = dto.Has360,
         IsVerified = dto.IsVerified,
         IsFavourite = true
     };

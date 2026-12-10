@@ -287,20 +287,7 @@ namespace RoomToRentRadar.PageModels
             if (_navigationService is null)
                 return;
 
-            await _navigationService.GoToAsync("//map");
-        }
-
-        [RelayCommand]
-        public async Task OpenPhotoGalleryAsync(RoomListingItemModel? room = null)
-        {
-            if (_navigationService is null)
-                return;
-
-            var listingId = room?.Id ?? Listings.FirstOrDefault()?.Id ?? "room-2026-001";
-            await _navigationService.GoToAsync("photo-gallery", new Dictionary<string, object>
-            {
-                ["listingId"] = listingId
-            });
+            await _navigationService.GoToAsync("//main/map-tab/map");
         }
 
         [RelayCommand]
