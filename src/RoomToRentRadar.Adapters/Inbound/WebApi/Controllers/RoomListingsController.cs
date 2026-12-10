@@ -24,7 +24,7 @@ public sealed class RoomListingsController : ControllerBase
     }
 
     /// <summary>
-    /// Browses, searches, and filters verified rental room listings (unified US01 + US04 endpoint).
+    /// Browses, searches, and filters publicly published rental room listings (unified US01 + US04 endpoint).
     /// </summary>
     [HttpGet]
     [AllowAnonymous]

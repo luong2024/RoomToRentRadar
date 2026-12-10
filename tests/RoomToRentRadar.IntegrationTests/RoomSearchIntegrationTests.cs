@@ -135,6 +135,97 @@ public class RoomSearchIntegrationTests
     }
 
     [Test]
+    public async Task GetRoomsV1_T1_4_ShouldReturnPubliclyPublishedListingsWithoutRequiringVerificationBadge()
+    {
+        // Arrange
+        var publishedUnverified = new Room
+        {
+            Id = "room-t14-pub",
+            Title = "Phòng mới publish công khai",
+            Price = 1_750_000m,
+            Area = 21,
+            Address = "Ngõ 12, Đường Z115, Thái Nguyên",
+            CampusId = "campus-ictu",
+            Latitude = 21.5855,
+            Longitude = 105.8074,
+            Status = RoomStatus.Available,
+            IsVerified = false,
+            IsPublished = true,
+            RoomType = "Khép kín"
+        };
+        var legacyVerified = new Room
+        {
+            Id = "room-t14-ver",
+            Title = "Phòng legacy đã xác thực",
+            Price = 2_100_000m,
+            Area = 24,
+            Address = "Đường Z115, Thái Nguyên",
+            CampusId = "campus-ictu",
+            Latitude = 21.5890,
+            Longitude = 105.8074,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = false,
+            RoomType = "Khép kín"
+        };
+        var rejectedRoom = new Room
+        {
+            Id = "room-t14-rej",
+            Title = "Phòng bị từ chối",
+            Price = 1_500_000m,
+            Area = 18,
+            Address = "Đường Z115, Thái Nguyên",
+            CampusId = "campus-ictu",
+            Latitude = 21.5853,
+            Longitude = 105.8074,
+            Status = RoomStatus.Available,
+            IsVerified = false,
+            IsPublished = true,
+            ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus.Rejected,
+            RoomType = "Khép kín"
+        };
+        var draftRoom = new Room
+        {
+            Id = "room-t14-draft",
+            Title = "Phòng nháp chưa publish",
+            Price = 1_500_000m,
+            Area = 18,
+            Address = "Đường Z115, Thái Nguyên",
+            CampusId = "campus-ictu",
+            Latitude = 21.5853,
+            Longitude = 105.8074,
+            Status = RoomStatus.Available,
+            IsVerified = false,
+            IsPublished = false,
+            RoomType = "Khép kín"
+        };
+
+        _factory.RoomRepository.Upsert(publishedUnverified);
+        _factory.RoomRepository.Upsert(legacyVerified);
+        _factory.RoomRepository.Upsert(rejectedRoom);
+        _factory.RoomRepository.Upsert(draftRoom);
+
+        // Act
+        var response = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu&page=1&pageSize=20&sortBy=distance&sortOrder=asc");
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>();
+        Assert.That(result, Is.Not.Null);
+
+        var itemsById = result!.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(itemsById.ContainsKey(publishedUnverified.Id), Is.True);
+            Assert.That(itemsById[publishedUnverified.Id].IsVerified, Is.False);
+            Assert.That(itemsById.ContainsKey(legacyVerified.Id), Is.True);
+            Assert.That(itemsById[legacyVerified.Id].IsVerified, Is.True);
+            Assert.That(itemsById.ContainsKey(rejectedRoom.Id), Is.False);
+            Assert.That(itemsById.ContainsKey(draftRoom.Id), Is.False);
+        });
+    }
+
+    [Test]
     public async Task SearchRooms_FilterByPriceAndArea_ShouldReturnMatchingRooms()
     {
         // Arrange
