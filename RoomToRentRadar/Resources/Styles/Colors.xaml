@@ -174,6 +174,23 @@
     <SolidColorBrush x:Key="BorderFocusBrush" Color="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}"/>
     <SolidColorBrush x:Key="BorderInputBrush" Color="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"/>
 
+    <!-- Sentiment Map Pin Tokens (US16 AC3, WCAG 2.2 AA >= 4.5:1 text contrast) -->
+    <Color x:Key="MapPinHighFill">#15803D</Color>
+    <Color x:Key="MapPinHighOutline">#14532D</Color>
+    <Color x:Key="MapPinHighText">#FFFFFF</Color>
+
+    <Color x:Key="MapPinMediumFill">#B45309</Color>
+    <Color x:Key="MapPinMediumOutline">#78350F</Color>
+    <Color x:Key="MapPinMediumText">#FFFFFF</Color>
+
+    <Color x:Key="MapPinLowFill">#DC2626</Color>
+    <Color x:Key="MapPinLowOutline">#991B1B</Color>
+    <Color x:Key="MapPinLowText">#FFFFFF</Color>
+
+    <Color x:Key="MapPinUnratedFill">#FFFFFF</Color>
+    <Color x:Key="MapPinUnratedOutline">#CBD5E1</Color>
+    <Color x:Key="MapPinUnratedText">#1E293B</Color>
+
     <!-- ========================================================================= -->
     <!-- BACKWARD COMPATIBILITY KEYS (PRESERVES EXISTING TEMPLATE STYLES)          -->
     <!-- ========================================================================= -->
