@@ -411,8 +411,8 @@
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                         <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.shield_checkmark_16_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
                                         <VerticalStackLayout Grid.Column="1" Spacing="1">
-                                            <Label Style="{StaticResource MainScreenCaptionStrong}" Text="{loc:Translate G4_Profile_24}" />
-                                            <Label FontSize="13" Text="{Binding VerificationStatusDisplay}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                            <Label Style="{StaticResource MainScreenCaptionStrong}" Text="Thông tin trung thực" />
+                                            <Label FontSize="13" Text="Vui lòng đảm bảo thông tin bạn đăng tải là đúng sự thật." TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                         </VerticalStackLayout>
                                     </Grid>
                                 </Border>
@@ -568,7 +568,7 @@
                         <Label
                             Grid.Column="1"
                             FontSize="12.5"
-                            Text="Kiểm tra thông tin đọc từ mã QR trước khi áp dụng. Chủ trọ có thể dùng ảnh để xác minh."
+                            Text="Kiểm tra thông tin đọc từ mã QR trước khi áp dụng. Chủ trọ có thể lưu ảnh căn cước cùng hồ sơ."
                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                     </Grid>
                 </Border>

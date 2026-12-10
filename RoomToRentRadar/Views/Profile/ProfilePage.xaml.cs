@@ -84,7 +84,7 @@ public partial class ProfilePage : ContentPage
                     viewModel.CitizenIdIssueDate = qrData.IssueDate.ToDateTime(TimeOnly.MinValue);
                     viewModel.Address = qrData.Address;
                 }
-                if (viewModel.IsLandlord && await DisplayAlertAsync("Use ID image", "Use this image as the front of your ID card for verification?", "Use image", "No"))
+                if (viewModel.IsLandlord && await DisplayAlertAsync("Ảnh căn cước", "Dùng ảnh này làm mặt trước căn cước trong hồ sơ?", "Dùng ảnh", "Không"))
                 {
                     if (viewModel.ActiveProfileUserId == userId)
                         viewModel.SetKycDocument(isFront: true, imageContent.Content, imageContent.ContentType);

@@ -101,7 +101,7 @@ public class UpdateLandlordProfileUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_WhenSubmittingKycWithValidBlobNames_ShouldValidateDocumentsAndSetPending()
+    public async Task ExecuteAsync_WhenSavingIdentityDocuments_ShouldStoreWithoutPendingReview()
     {
         var userId = Guid.NewGuid();
         var repo = new TrackingUserProfileRepository();
@@ -120,10 +120,12 @@ public class UpdateLandlordProfileUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Landlord?.VerificationStatus, Is.EqualTo("Pending"));
+            Assert.That(result.Landlord?.VerificationStatus, Is.EqualTo("Unverified"));
             Assert.That(fakeStorage.PromotedBlobs, Does.Contain(frontBlob));
             Assert.That(fakeStorage.PromotedBlobs, Does.Contain(backBlob));
         });
+        var saved = await repo.GetByUserIdAsync(userId);
+        Assert.That(saved?.Landlord?.CitizenIdNumber, Is.EqualTo("001200000001"));
     }
 
     [Test]
@@ -368,7 +370,7 @@ public class UpdateLandlordProfileUseCaseTests
             frontBlob, backBlob, "VCB", "123456", "CHU TRO J");
 
         var result = await useCase.ExecuteAsync(userId, cmd);
-        Assert.That(result.Landlord?.VerificationStatus, Is.EqualTo("Pending"));
+        Assert.That(result.Landlord?.VerificationStatus, Is.EqualTo("Unverified"));
     }
 
     [Test]

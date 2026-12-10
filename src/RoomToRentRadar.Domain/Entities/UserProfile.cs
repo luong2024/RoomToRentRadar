@@ -157,6 +157,25 @@ public sealed class UserProfile
         UpdatedAt = utcNow;
     }
 
+    public void SaveIdentityDocuments(
+        string citizenIdNumber, DateOnly issueDate, string frontBlobName, string backBlobName, DateTimeOffset utcNow)
+    {
+        if (Role != UserRole.Landlord || Landlord is null)
+            throw new ProfileRoleMismatchException("Only landlords can save identity documents.");
+        if (string.IsNullOrWhiteSpace(citizenIdNumber) || string.IsNullOrWhiteSpace(frontBlobName) || string.IsNullOrWhiteSpace(backBlobName))
+            throw new KycOperationInvalidException("Citizen ID and both identity photos are required.");
+        if (issueDate > BusinessTime.ToBusinessDate(utcNow))
+            throw new KycOperationInvalidException("Citizen ID issue date cannot be in the future.");
+
+        Landlord = Landlord with
+        {
+            CitizenIdNumber = citizenIdNumber.Trim(), CitizenIdIssueDate = issueDate,
+            IdentityFrontBlobName = frontBlobName.Trim(), IdentityBackBlobName = backBlobName.Trim(),
+            VerificationStatus = KycVerificationStatus.Unverified, VerificationNotes = null, VerifiedAt = null
+        };
+        UpdatedAt = utcNow;
+    }
+
     public void SubmitKycForVerification(
         string citizenIdNumber,
         DateOnly issueDate,

@@ -93,7 +93,7 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
                     userId, "back", command.IdentityBackBlobName, cancellationToken);
                 rollbackBlobs.Add(verifiedBackBlobName);
 
-                profile.SubmitKycForVerification(
+                profile.SaveIdentityDocuments(
                     command.CitizenIdNumber,
                     command.CitizenIdIssueDate.Value,
                     verifiedFrontBlobName,
@@ -135,9 +135,9 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
             profile.Landlord?.CitizenIdIssueDate,
             profile.Landlord?.IdentityFrontBlobName,
             profile.Landlord?.IdentityBackBlobName,
-            profile.Landlord?.VerificationStatus ?? KycVerificationStatus.Unverified,
-            profile.Landlord?.VerificationNotes,
-            profile.Landlord?.VerifiedAt,
+            KycVerificationStatus.Unverified,
+            null,
+            null,
             command.BankName ?? profile.Landlord?.BankName,
             command.BankAccountNumber ?? profile.Landlord?.BankAccountNumber,
             command.BankAccountHolder ?? profile.Landlord?.BankAccountHolder,
