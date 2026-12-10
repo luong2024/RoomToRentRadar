@@ -5,20 +5,25 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadarUnitTests.Application.Admin;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
 
 /// <summary>
-/// UC-33 / BR-LST-04: the five landlord transitions share If-Match (428/412), owner scoping (404) and
-/// the ADR-011 state machine (409 INVALID_STATE_TRANSITION); each success persists the aggregate and
-/// returns the new ETag version.
+/// UC-33 / BR-LST-04: the landlord transitions share If-Match (428/412), owner scoping (404) and the
+/// ADR-011 state machine (409 INVALID_STATE_TRANSITION); republish also re-checks the account in the DB
+/// (BR-AUTH-03) and each success persists the aggregate and returns the new ETag version. Resubmit is
+/// retired (ADR-011 Addendum 2026-12-08) and always yields 409.
 /// </summary>
 [TestFixture]
 public class TransitionMyListingUseCaseTests
 {
     private IRoomRepository _rooms = null!;
     private IRoomPhotoRepository _photos = null!;
+    private IUserRepository _users = null!;
+    private IClock _clock = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private Room _room = null!;
 
@@ -27,7 +32,12 @@ public class TransitionMyListingUseCaseTests
     {
         _rooms = Substitute.For<IRoomRepository>();
         _photos = Substitute.For<IRoomPhotoRepository>();
+        _users = Substitute.For<IUserRepository>();
+        _clock = Substitute.For<IClock>();
         _unitOfWork = new InlineUnitOfWork();
+        _clock.UtcNow.Returns(AdminModerationTestData.Now);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", verified: true));
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 2);
         _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(_room);
         _rooms.UpdateAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
@@ -44,8 +54,6 @@ public class TransitionMyListingUseCaseTests
     [TestCase("unpublish", ListingStatus.Available, ListingStatus.Unpublished)]
     [TestCase("unpublish", ListingStatus.Rented, ListingStatus.Unpublished)]
     [TestCase("republish", ListingStatus.Unpublished, ListingStatus.Available)]
-    [TestCase("resubmit", ListingStatus.Rejected, ListingStatus.PendingReview)]
-    [TestCase("resubmit", ListingStatus.Suspended, ListingStatus.PendingReview)]
     public async Task ExecuteAsync_ValidTransition_PersistsAndReturnsNewStatus(
         string operation,
         ListingStatus from,
@@ -90,6 +98,8 @@ public class TransitionMyListingUseCaseTests
     [TestCase("resubmit", ListingStatus.Available)]
     [TestCase("resubmit", ListingStatus.Rented)]
     [TestCase("resubmit", ListingStatus.Unpublished)]
+    [TestCase("resubmit", ListingStatus.Rejected)]
+    [TestCase("resubmit", ListingStatus.Suspended)]
     public async Task ExecuteAsync_WrongStartingState_ThrowsInvalidStateTransition(
         string operation,
         ListingStatus from)
@@ -237,6 +247,55 @@ public class TransitionMyListingUseCaseTests
             Throws.Exception.SameAs(conflict));
     }
 
+    [Test]
+    public async Task ExecuteAsync_RepublishMissingUser_ThrowsForbiddenBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns((User?)null);
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<ForbiddenRoleException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishLockedLandlord_ThrowsAccountLockedBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord(
+                "landlord-1", lockoutEndUtc: AdminModerationTestData.Now.AddMinutes(5)));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<AccountLockedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishUnverifiedLandlord_ThrowsLandlordNotApprovedBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", verified: false));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<LandlordNotApprovedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    private async Task AssertGuardRejectedBeforeTransition()
+    {
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero, "A blocked publish must not open a transaction.");
+    }
+
     private void ArrangeRoom(ListingStatus status, int version)
     {
         _room = AppTestData.NewRoom("room-1", status: status, version: version);
@@ -253,7 +312,7 @@ public class TransitionMyListingUseCaseTests
             "mark-rented" => new MarkListingRentedUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
             "mark-available" => new MarkListingAvailableUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
             "unpublish" => new UnpublishListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
-            "republish" => new RepublishListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
+            "republish" => new RepublishListingUseCase(_rooms, _photos, _unitOfWork, storage, _users, _clock).ExecuteAsync(command),
             "resubmit" => new ResubmitListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
             _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "Unknown transition.")
         };

@@ -1,27 +1,41 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Events;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Ports.Outbound.Transactions;
+using RoomToRentRadarUnitTests.Application.Admin;
+using RoomToRentRadarUnitTests.Application.Photos;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
 
 /// <summary>
-/// UC-30 / US08 AC1–AC2: <c>createListing</c> enforces BR-LST-11, the BR-MED-01 photo mix and the
-/// ownership/expiry rules of BR-MED-03, builds a PendingReview aggregate with house-rules v1 and
-/// inserts room + attach in one unit of work.
+/// UC-30 / US08 AC1–AC2: <c>createListing</c> reloads the caller from the DB (BR-AUTH-03), enforces
+/// BR-LST-11 before and inside the transaction, validates the BR-MED-01 photo mix and BR-MED-03
+/// ownership/expiry rules, builds an <c>Available</c> aggregate with house-rules v1, inserts room +
+/// attach in one unit of work, and publishes <c>ListingPublished</c> only after the commit.
 /// </summary>
 [TestFixture]
 public class CreateListingUseCaseTests
 {
+    private static readonly DateTime FixedNow = AdminModerationTestData.Now;
+
     private IRoomRepository _rooms = null!;
     private IRoomPhotoRepository _photos = null!;
+    private IUserRepository _users = null!;
+    private IDomainEventPublisher _events = null!;
+    private IClock _clock = null!;
     private InlineUnitOfWork _unitOfWork = null!;
+    private FakePhotoStorage _storage = null!;
+    private CapturingLogger<CreateListingUseCase> _logger = null!;
     private CreateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _availablePhotos = new(StringComparer.Ordinal);
     private List<RoomPhoto> _storedPhotos = new();
@@ -31,12 +45,26 @@ public class CreateListingUseCaseTests
     {
         _rooms = Substitute.For<IRoomRepository>();
         _photos = Substitute.For<IRoomPhotoRepository>();
+        _users = Substitute.For<IUserRepository>();
+        _events = Substitute.For<IDomainEventPublisher>();
+        _clock = Substitute.For<IClock>();
         _unitOfWork = new InlineUnitOfWork();
-        _useCase = new CreateListingUseCase(_rooms, _photos, _unitOfWork, new FakePhotoStorage());
+        _storage = new FakePhotoStorage();
+        _logger = new CapturingLogger<CreateListingUseCase>();
+        _useCase = new CreateListingUseCase(
+            _rooms, _photos, _unitOfWork, _storage, _users, _events, _clock, _logger);
         _availablePhotos.Clear();
         _storedPhotos = new List<RoomPhoto>();
 
-        _rooms.CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(0);
+        _clock.UtcNow.Returns(FixedNow);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", verified: true));
+        _events.PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        _rooms.CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(0));
+        _rooms.AddAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         _photos
             .ListOwnedByIdsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -71,7 +99,7 @@ public class CreateListingUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ValidRequest_CreatesPendingReviewWithChildrenAndHouseRulesV1()
+    public async Task ExecuteAsync_ValidRequest_CreatesAvailableListingWithChildrenAndHouseRulesV1()
     {
         ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard),
             ("p4", PhotoKind.Panorama));
@@ -90,7 +118,11 @@ public class CreateListingUseCaseTests
         Assert.Multiple(() =>
         {
             Assert.That(added!.LandlordId, Is.EqualTo("landlord-1"));
-            Assert.That(added.Status, Is.EqualTo(ListingStatus.PendingReview), "BR-LST-04: luôn chờ duyệt.");
+            Assert.That(added.Status, Is.EqualTo(ListingStatus.Available), "BR-LST-04: verified landlord publishes directly.");
+            Assert.That(added.PublishedAtUtc, Is.EqualTo(FixedNow), "BR-LST-06: published at creation.");
+            Assert.That(added.VerifiedAtUtc, Is.EqualTo(FixedNow), "BR-LST-06: verified at creation.");
+            Assert.That(added.VerifiedByUserId, Is.Null, "The landlord, not an Admin, is the publisher.");
+            Assert.That(added.IsSafetyVerified, Is.False, "BR-LST-08: safety features are not Admin-confirmed yet.");
             Assert.That(added.Version, Is.EqualTo(1));
             Assert.That(added.Amenities, Is.EquivalentTo(new[] { Amenity.Wifi, Amenity.Bed }));
             Assert.That(added.SafetyFeatures, Is.EqualTo(new[]
@@ -108,7 +140,7 @@ public class CreateListingUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Status, Is.EqualTo(ListingStatus.PendingReview));
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(result.Version, Is.EqualTo(1));
             Assert.That(result.Listing.PhotoIds, Is.EqualTo(new[] { "p1", "p2", "p3", "p4" }));
             Assert.That(result.Listing.Amenities, Is.EquivalentTo(new[] { Amenity.Wifi, Amenity.Bed }));
@@ -134,6 +166,179 @@ public class CreateListingUseCaseTests
         {
             Assert.That(added!.CurrentHouseRules, Is.Null);
             Assert.That(result.HouseRules, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MissingUser_ThrowsForbiddenRoleWithoutWritingOrPublishing()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns((User?)null);
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<ForbiddenRoleException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _photos.DidNotReceiveWithAnyArgs().AttachAsync(default!, default!, default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LockedLandlord_ThrowsAccountLockedBeforeWriting()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", lockoutEndUtc: FixedNow.AddMinutes(5)));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_StudentRole_ThrowsForbiddenRole()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", role: UserRole.Student));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<ForbiddenRoleException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UnverifiedLandlord_ThrowsLandlordNotApproved()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", verified: false));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<LandlordNotApprovedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_QuotaReachedInsideTransaction_ThrowsLimitExceededWithoutWritingOrPublishing()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _rooms.CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(0), Task.FromResult(CreateListingUseCase.MaxActiveListings));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<LimitExceededException>().With.Property("ErrorCode").EqualTo("LIMIT_EXCEEDED"));
+
+        Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _photos.DidNotReceiveWithAnyArgs().AttachAsync(default!, default!, default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_AddThrows_DoesNotPublishEvent()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _rooms.AddAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("insert failed")));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<InvalidOperationException>());
+
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_AttachThrows_DoesNotPublishEvent()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _photos
+            .AttachAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("attach failed")));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<InvalidOperationException>());
+
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ValidRequest_PublishesListingPublishedOnlyAfterCommit()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        var tracking = new CompletionTrackingUnitOfWork(new InlineUnitOfWork());
+        var useCase = new CreateListingUseCase(
+            _rooms, _photos, tracking, _storage, _users, _events, _clock, _logger);
+
+        Room? added = null;
+        _rooms.AddAsync(Arg.Do<Room>(room => added = room), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+
+        var eventPublishedAfterCommit = false;
+        _events
+            .PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                eventPublishedAfterCommit = tracking.Completed;
+                return Task.CompletedTask;
+            });
+
+        var result = await useCase.ExecuteAsync(
+            new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" })));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tracking.Completed, Is.True);
+            Assert.That(eventPublishedAfterCommit, Is.True, "C11: event only after the transaction commits.");
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+        });
+
+        await _events.Received(1).PublishListingPublishedAsync(
+            Arg.Is<ListingPublished>(domainEvent =>
+                domainEvent.RoomId == added!.Id &&
+                domainEvent.PublishedAtUtc == FixedNow),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_EventPublisherThrows_StillReturnsCreatedListingAndLogsWarning()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _events
+            .PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("channel down")));
+
+        var result = await _useCase.ExecuteAsync(
+            new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" })));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(result.Listing.PhotoIds, Is.EqualTo(new[] { "p1", "p2", "p3" }));
+            Assert.That(_logger.Entries.Any(entry =>
+                    entry.Level == LogLevel.Warning &&
+                    entry.Message.Contains("Failed to publish ListingPublished", StringComparison.Ordinal)),
+                Is.True, "C12: a lost post-commit event is logged, never surfaced to the client.");
         });
     }
 
@@ -207,7 +412,7 @@ public class CreateListingUseCaseTests
     public async Task ExecuteAsync_ExpiredUnattachedPhoto_ThrowsValidationFailed()
     {
         ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard));
-        _availablePhotos["p3"] = AppTestData.Photo("p3", createdAtUtc: DateTime.UtcNow.AddHours(-25));
+        _availablePhotos["p3"] = AppTestData.Photo("p3", createdAtUtc: FixedNow.AddHours(-25));
 
         await Assert.ThatAsync(
             async () => await _useCase.ExecuteAsync(
@@ -300,6 +505,25 @@ public class CreateListingUseCaseTests
         foreach (var (id, kind) in photos)
         {
             _availablePhotos[id] = AppTestData.Photo(id, kind: kind);
+        }
+    }
+
+    /// <summary>Local wrapper that records when the unit of work has committed (C11 ordering assertion).</summary>
+    private sealed class CompletionTrackingUnitOfWork : IUnitOfWork
+    {
+        private readonly IUnitOfWork _inner;
+
+        public CompletionTrackingUnitOfWork(IUnitOfWork inner)
+        {
+            _inner = inner;
+        }
+
+        public bool Completed { get; private set; }
+
+        public async Task ExecuteAsync(Func<CancellationToken, Task> action, CancellationToken ct = default)
+        {
+            await _inner.ExecuteAsync(action, ct);
+            Completed = true;
         }
     }
 }
