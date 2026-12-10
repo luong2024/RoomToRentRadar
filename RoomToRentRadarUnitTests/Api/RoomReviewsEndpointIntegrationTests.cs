@@ -24,12 +24,14 @@ public class RoomReviewsEndpointIntegrationTests
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
+        _emailCapture = new TestEmailSenderCapture();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -40,6 +42,7 @@ public class RoomReviewsEndpointIntegrationTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
         _client = _factory.CreateClient();
     }
@@ -158,7 +161,11 @@ public class RoomReviewsEndpointIntegrationTests
             TermsVersion: "1.0"));
         resp.EnsureSuccessStatusCode();
 
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync("/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        verifyResp.EnsureSuccessStatusCode();
+
+        using var doc = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         var token = doc.RootElement.GetProperty("accessToken").GetString()!;
         var userId = doc.RootElement.GetProperty("user").GetProperty("id").GetString()!;
         return (token, userId);

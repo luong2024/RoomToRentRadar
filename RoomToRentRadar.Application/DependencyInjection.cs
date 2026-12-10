@@ -38,6 +38,8 @@ public static class DependencyInjection
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
+        services.AddScoped<IVerifyEmailUseCase, VerifyEmailUseCase>();
+        services.AddScoped<IResendEmailVerificationUseCase, ResendEmailVerificationUseCase>();
         services.AddScoped<ILoginUserUseCase, LoginUserUseCase>();
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
         services.AddScoped<IRefreshTokenUseCase, RefreshTokenUseCase>();

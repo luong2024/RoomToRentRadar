@@ -19,13 +19,15 @@ public class AuthProfileDefaultsIntegrationTests
 {
     private const string JwtSigningKey = "integration-test-signing-key-at-least-32-bytes-long!!";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _factory = CreateFactory();
+        _emailCapture = new TestEmailSenderCapture();
+        _factory = CreateFactory(_emailCapture);
         _client = _factory.CreateClient();
     }
 
@@ -37,7 +39,7 @@ public class AuthProfileDefaultsIntegrationTests
     }
 
     // Same UseSetting pattern as RoomsEndpointIntegrationTests: host configuration reaches builder.Configuration.
-    private static WebApplicationFactory<Program> CreateFactory() =>
+    private static WebApplicationFactory<Program> CreateFactory(TestEmailSenderCapture emailCapture) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -47,6 +49,7 @@ public class AuthProfileDefaultsIntegrationTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, emailCapture));
         });
 
     private static RegisterUserRequest StudentRequest() =>
@@ -74,7 +77,10 @@ public class AuthProfileDefaultsIntegrationTests
     {
         var response = await _client.PostAsJsonAsync("/api/auth/register", request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync("/api/auth/verify-email",
+            new VerifyEmailRequest(request.Email, _emailCapture.GetRequiredOtp(request.Email)));
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        return JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
     }
 
     [Test]

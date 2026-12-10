@@ -22,6 +22,7 @@ using RoomToRentRadar.Application;
 using RoomToRentRadar.Datastore.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Configurations;
 using RoomToRentRadar.Infrastructure;
+using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
@@ -178,6 +179,19 @@ if (!useMockPush && string.IsNullOrWhiteSpace(pushSettings.FirebaseCredentialsPa
     Console.WriteLine("DEVELOPMENT WARNING: No Push:FirebaseCredentialsPath configured; FCM pushes will fail unless Push:UseMock is enabled.");
 }
 
+var mailSettings = builder.Configuration.GetSection(MailSettings.SectionName).Get<MailSettings>()
+    ?? new MailSettings();
+if (!mailSettings.IsConfigured)
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "CRITICAL: Mail SMTP settings (Mail:SmtpHost, Mail:SmtpPort, Mail:Username, Mail:Password, Mail:FromAddress) must be configured in Production/Staging environments.");
+    }
+
+    Console.WriteLine("DEVELOPMENT WARNING: Mail SMTP settings are incomplete; email verification sends will fail with 503 EMAIL_DELIVERY_FAILED until configured in appsettings.Development.local.json.");
+}
+
 builder.Services.AddInfrastructure(
     jwtSettings,
     mediaSettings: mediaSettings,
@@ -186,7 +200,8 @@ builder.Services.AddInfrastructure(
     useMockPush: useMockPush,
     pushSettings: pushSettings,
     useMockGoogleAuth: useMockGoogleAuth,
-    googleAuthSettings: googleAuthSettings);
+    googleAuthSettings: googleAuthSettings,
+    mailSettings: mailSettings);
 
 // ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();
@@ -279,6 +294,17 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    // NFR-05 / BR-AUTH-09 (T13.10): 15 email OTP register/verify/resend requests per minute per client IP -> 429 RATE_LIMITED.
+    options.AddPolicy("auth-otp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

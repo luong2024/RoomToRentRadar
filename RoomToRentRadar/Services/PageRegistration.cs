@@ -39,6 +39,7 @@ public static class PageRegistration
         services.AddPage<LoginPage, LoginPageModel>();
         services.AddPage<CompleteGoogleRegistrationPage, CompleteGoogleRegistrationPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
+        services.AddPage<VerifyEmailPage, VerifyEmailPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
         services.AddPage<TermsAndPrivacyPage, TermsAndPrivacyPageModel>();
 

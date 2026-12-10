@@ -43,6 +43,22 @@ public static class ExceptionProblemMap
             AccountLockedException =>
                 new(StatusCodes.Status403Forbidden, "Account Locked", ProblemCodes.AccountLocked),
 
+            // R6a..R6e (BR-AUTH-09 / T13.10 Rev 2): OTP validation, cooldown, and real SMTP delivery errors.
+            InvalidVerificationCodeException =>
+                new(StatusCodes.Status400BadRequest, "Invalid Verification Code", ProblemCodes.InvalidVerificationCode),
+
+            VerificationCodeExpiredException =>
+                new(StatusCodes.Status400BadRequest, "Verification Code Expired", ProblemCodes.VerificationCodeExpired),
+
+            VerificationTooManyAttemptsException =>
+                new(StatusCodes.Status400BadRequest, "Too Many Verification Attempts", ProblemCodes.VerificationTooManyAttempts),
+
+            VerificationCooldownException =>
+                new(StatusCodes.Status429TooManyRequests, "Too Many Requests", ProblemCodes.VerificationCooldown),
+
+            EmailDeliveryException =>
+                new(StatusCodes.Status503ServiceUnavailable, "Email Delivery Failed", ProblemCodes.EmailDeliveryFailed),
+
             // R7
             ForbiddenRoleException =>
                 new(StatusCodes.Status403Forbidden, "Access Forbidden", ProblemCodes.ForbiddenRole),

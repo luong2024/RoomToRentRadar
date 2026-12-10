@@ -33,6 +33,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
 
     private string _dbPath = null!;
     private string _mediaRoot = null!;
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -43,6 +44,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         _dbPath = Path.Combine(Path.GetTempPath(), $"rtrr-admin-us19-{suffix}.db");
         _mediaRoot = Path.Combine(Path.GetTempPath(), $"rtrr-admin-us19-media-{suffix}");
         Directory.CreateDirectory(_mediaRoot);
+        _emailCapture = new TestEmailSenderCapture();
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
@@ -58,6 +60,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             webHost.UseSetting("Media:PublicBaseUrl", "http://localhost:5000");
             webHost.UseSetting("Media:PhotoCleanupEnabled", "false");
             webHost.UseSetting("Push:UseMock", "true");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
 
         _client = _factory.CreateClient();
@@ -541,7 +544,13 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         var payload = await response.Content.ReadAsStringAsync();
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created), payload);
 
-        using var doc = JsonDocument.Parse(payload);
+        using var verifyResponse = await _client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        var verifyPayload = await verifyResponse.Content.ReadAsStringAsync();
+        Assert.That(verifyResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), verifyPayload);
+
+        using var doc = JsonDocument.Parse(verifyPayload);
         var root = doc.RootElement;
         return new AuthSession(
             root.GetProperty("user").GetProperty("id").GetString()!,

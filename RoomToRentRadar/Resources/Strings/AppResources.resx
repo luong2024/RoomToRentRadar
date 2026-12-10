@@ -798,6 +798,72 @@
   <data name="Error_ACCOUNT_LOCKED" xml:space="preserve">
     <value>Your account is temporarily locked, please try again in {time}.</value>
   </data>
+  <data name="Error_INVALID_VERIFICATION_CODE" xml:space="preserve">
+    <value>The verification code is incorrect.</value>
+  </data>
+  <data name="Error_VERIFICATION_CODE_EXPIRED" xml:space="preserve">
+    <value>The verification code has expired. Please request a new code.</value>
+  </data>
+  <data name="Error_VERIFICATION_TOO_MANY_ATTEMPTS" xml:space="preserve">
+    <value>Too many incorrect attempts. Please request a new code.</value>
+  </data>
+  <data name="Error_VERIFICATION_COOLDOWN" xml:space="preserve">
+    <value>Please wait before requesting another verification code.</value>
+  </data>
+  <data name="Error_EMAIL_DELIVERY_FAILED" xml:space="preserve">
+    <value>Could not send the verification email. Please try again shortly.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Title" xml:space="preserve">
+    <value>Verify Email</value>
+  </data>
+  <data name="Auth_VerifyEmail_Headline" xml:space="preserve">
+    <value>Enter verification code</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleFormat" xml:space="preserve">
+    <value>We sent a 6-digit verification code to {0}. Check your inbox or spam folder.</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleShort" xml:space="preserve">
+    <value>We sent a 6-digit code to</value>
+  </data>
+  <data name="Auth_VerifyEmail_CheckSpamHint" xml:space="preserve">
+    <value>Check your inbox or spam folder. Code expires in 10 minutes.</value>
+  </data>
+  <data name="Auth_VerifyEmail_DidntReceiveCode" xml:space="preserve">
+    <value>Didn't receive a code?</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeLabel" xml:space="preserve">
+    <value>Verification code (6 digits)</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodePlaceholder" xml:space="preserve">
+    <value>Enter 6-digit code</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeRequired" xml:space="preserve">
+    <value>Please enter the 6-digit verification code.</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeInvalid" xml:space="preserve">
+    <value>Verification code must contain exactly 6 digits.</value>
+  </data>
+  <data name="Auth_VerifyEmail_VerifyButton" xml:space="preserve">
+    <value>Verify Email</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendButton" xml:space="preserve">
+    <value>Resend code</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendCountdownFormat" xml:space="preserve">
+    <value>Resend code in {0}s</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendSuccess" xml:space="preserve">
+    <value>A new verification code has been sent to your email.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Failed" xml:space="preserve">
+    <value>Could not verify your email. Please check the code and try again.</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendFailed" xml:space="preserve">
+    <value>Could not resend the verification code. Please try again.</value>
+  </data>
+  <data name="Auth_VerifyEmail_BackToLogin" xml:space="preserve">
+    <value>Back to Sign In</value>
+  </data>
   <data name="Error_EMAIL_TAKEN" xml:space="preserve">
     <value>This email address is already in use.</value>
   </data>
