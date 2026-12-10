@@ -36,18 +36,14 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        "getAuditLogs",
-        // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
-        "listRoomReviews",
-        "createRoomReview",
-        "updateRoomReview",
-        "deleteRoomReview"
+        "getAuditLogs"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),
+        ("IRoomReviewGateway", 4),
         ("ICampusGateway", 1),
         ("IDirectionsGateway", 1),
         ("IFavouriteGateway", 3),
@@ -158,10 +154,10 @@ public class GatewayOperationMapTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(11),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(59),
-                "59 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2 and 2 US18 report operations wired in T18.1).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(12),
+                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4) and IRoomReviewGateway (T16.2).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(63),
+                "63 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, and 2 US18 report operations wired in T18.1).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

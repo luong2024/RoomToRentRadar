@@ -27,6 +27,12 @@ public partial class RoomDetailPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
+        if (_viewModel.IsReviewSheetOpen)
+        {
+            _viewModel.CloseReviewSheetCommand.Execute(null);
+            return true;
+        }
+
         if (_viewModel.IsHouseRulesSheetOpen)
         {
             _viewModel.CloseHouseRulesSheetCommand.Execute(null);

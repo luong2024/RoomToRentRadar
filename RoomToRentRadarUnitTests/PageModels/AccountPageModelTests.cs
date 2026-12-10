@@ -217,22 +217,216 @@ public class AccountPageModelTests
         Assert.That(navigatedRoute, Is.EqualTo("saved-searches"));
     }
 
-    [Test]
-    public async Task NavigateLanguageAsync_WhenVietnameseSelected_UpdatesLanguageNameAndBadge()
+    // ----- US15: language picker sheet (SCR-ACC-03, UC-25, BR-I18N-01..03) -----
+    // Replaces NavigateLanguageAsync_WhenVietnameseSelected_UpdatesLanguageNameAndBadge (ActionSheet removed per plan §5.3).
+
+    private static ILanguageService CreateLanguageMock(string current = "en")
     {
-        // Arrange
-        var model = new AccountPageModel(_authGateway, _sessionStore)
+        var service = Substitute.For<ILanguageService>();
+        service.CurrentLanguage.Returns(current);
+        service.SynchronizeAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        return service;
+    }
+
+    // A01: OpenLanguageSheetCommand opens sheet with 2 options (en, vi) and marks current selected
+    [TestCase("en", true, false)]
+    [TestCase("vi", false, true)]
+    public void OpenLanguageSheetCommand_OpensSheetAndMarksCurrentSelected(string current, bool enSelected, bool viSelected)
+    {
+        var language = CreateLanguageMock(current);
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        Assert.Multiple(() =>
         {
-            DisplayActionSheetOverride = (title, cancel, destruction, buttons) =>
-                Task.FromResult("Tiếng Việt (vi-VN)")
-        };
+            Assert.That(model.IsLanguageSheetOpen, Is.True);
+            Assert.That(model.LanguageOptions, Has.Count.EqualTo(2));
+            Assert.That(model.LanguageOptions[0].Code, Is.EqualTo("en"));
+            Assert.That(model.LanguageOptions[0].IsSelected, Is.EqualTo(enSelected));
+            Assert.That(model.LanguageOptions[0].AutomationId, Is.EqualTo("LanguageRowEn"));
+            Assert.That(model.LanguageOptions[1].Code, Is.EqualTo("vi"));
+            Assert.That(model.LanguageOptions[1].IsSelected, Is.EqualTo(viSelected));
+            Assert.That(model.LanguageOptions[1].AutomationId, Is.EqualTo("LanguageRowVi"));
+        });
+    }
 
-        // Act
-        await model.NavigateLanguageCommand.ExecuteAsync(null);
+    // A02: SelectLanguageCommand("vi") calls ChangeLanguage("vi") once, closes sheet, updates LanguageName, triggers sync
+    [Test]
+    public async Task SelectLanguageCommand_WhenVietnameseSelected_ChangesLanguageClosesSheetAndSyncs()
+    {
+        var syncStarted = new TaskCompletionSource();
+        var language = CreateLanguageMock("en");
+        language.When(s => s.ChangeLanguage("vi")).Do(_ =>
+        {
+            language.CurrentLanguage.Returns("vi");
+            RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+        });
+        language.SynchronizeAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            syncStarted.TrySetResult();
+            return Task.CompletedTask;
+        });
 
-        // Assert
-        Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
-        Assert.That(model.RoleBadgeText, Is.EqualTo("Khách · chưa đăng nhập"));
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        model.SelectLanguageCommand.Execute("vi");
+        await syncStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsLanguageSheetOpen, Is.False);
+            Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
+            Assert.That(model.RoleBadgeText, Is.EqualTo("Khách · chưa đăng nhập"));
+        });
+        language.Received(1).ChangeLanguage("vi");
+        await language.Received(1).SynchronizeAsync(Arg.Any<CancellationToken>());
+    }
+
+    // A03: Selecting the already-selected row still closes sheet and calls ChangeLanguage
+    [Test]
+    public void SelectLanguageCommand_WhenCurrentLanguageSelected_ClosesSheetAndCallsChangeLanguage()
+    {
+        var language = CreateLanguageMock("en");
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        model.SelectLanguageCommand.Execute("en");
+
+        Assert.That(model.IsLanguageSheetOpen, Is.False);
+        language.Received(1).ChangeLanguage("en");
+    }
+
+    // A04: CloseLanguageSheetCommand closes sheet without changing language or syncing
+    [Test]
+    public async Task CloseLanguageSheetCommand_ClosesSheetWithoutCallingService()
+    {
+        var language = CreateLanguageMock("en");
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        model.CloseLanguageSheetCommand.Execute(null);
+
+        Assert.That(model.IsLanguageSheetOpen, Is.False);
+        language.DidNotReceive().ChangeLanguage(Arg.Any<string>());
+        await language.DidNotReceive().SynchronizeAsync(Arg.Any<CancellationToken>());
+    }
+
+    // A05: Sample texts are formatted in each row's own culture regardless of active UI culture
+    [TestCase("en-US")]
+    [TestCase("vi-VN")]
+    public void LanguageOptions_SampleText_AlwaysMatchesRowOwnCulture(string activeUiCulture)
+    {
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo(activeUiCulture));
+        var language = CreateLanguageMock(activeUiCulture.StartsWith("vi") ? "vi" : "en");
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.LanguageOptions[0].Name, Is.EqualTo("English"));
+            Assert.That(model.LanguageOptions[0].SampleText, Is.EqualTo("2,500,000 ₫ · 15 Nov 2026"));
+            Assert.That(model.LanguageOptions[1].Name, Is.EqualTo("Tiếng Việt"));
+            Assert.That(model.LanguageOptions[1].SampleText, Is.EqualTo("2.500.000 ₫ · 15/11/2026"));
+        });
+    }
+
+    // A06: Guest user can open and select without blocking even if SynchronizeAsync is slow
+    [Test]
+    public void SelectLanguageCommand_AsGuestWithPendingSync_ReturnsImmediatelyAndClosesSheet()
+    {
+        var neverEndingSync = new TaskCompletionSource();
+        var language = CreateLanguageMock("en");
+        language.SynchronizeAsync(Arg.Any<CancellationToken>()).Returns(neverEndingSync.Task);
+
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        model.SelectLanguageCommand.Execute("vi");
+
+        Assert.That(model.IsLanguageSheetOpen, Is.False);
+        language.Received(1).ChangeLanguage("vi");
+    }
+
+    // A07: Title is always bilingual "Language / Ngôn ngữ"; subtitle switches with active language
+    [Test]
+    public void LanguageSheetText_TitleStaysBilingualAndSubtitleSwitchesWithCulture()
+    {
+        var model = new AccountPageModel(_authGateway, _sessionStore);
+
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("en-US"));
+        var enTitle = model.LanguageSheetTitleText;
+        var enSubtitle = model.LanguageSheetSubtitleText;
+
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+        var viTitle = model.LanguageSheetTitleText;
+        var viSubtitle = model.LanguageSheetSubtitleText;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enTitle, Is.EqualTo("Language / Ngôn ngữ"));
+            Assert.That(viTitle, Is.EqualTo("Language / Ngôn ngữ"));
+            Assert.That(enSubtitle, Does.Contain("Applies to every screen right away"));
+            Assert.That(viSubtitle, Does.Contain("Áp dụng ngay cho mọi màn hình"));
+        });
+    }
+
+    // A08: After switching language, ItemLanguageText, LanguageName and RoleBadgeText update immediately
+    [Test]
+    public void SelectLanguageCommand_UpdatesAccountLabelsAndRoleBadgeImmediately()
+    {
+        var language = CreateLanguageMock("en");
+        language.When(s => s.ChangeLanguage("vi")).Do(_ =>
+        {
+            language.CurrentLanguage.Returns("vi");
+            RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+        });
+
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.SelectLanguageCommand.Execute("vi");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.ItemLanguageText, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Account_Item_Language", new System.Globalization.CultureInfo("vi-VN"))));
+            Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
+            Assert.That(model.RoleBadgeText, Is.EqualTo("Khách · chưa đăng nhập"));
+        });
+    }
+
+    // A10: Opening when already open and closing when already closed are idempotent and do not throw
+    [Test]
+    public void LanguageSheetCommands_CalledRepeatedly_DoNotThrow()
+    {
+        var model = new AccountPageModel(_authGateway, _sessionStore);
+
+        Assert.DoesNotThrow(() =>
+        {
+            model.CloseLanguageSheetCommand.Execute(null);
+            model.OpenLanguageSheetCommand.Execute(null);
+            model.OpenLanguageSheetCommand.Execute(null);
+            model.CloseLanguageSheetCommand.Execute(null);
+            model.CloseLanguageSheetCommand.Execute(null);
+        });
+        Assert.That(model.IsLanguageSheetOpen, Is.False);
+    }
+
+    // A11: SynchronizeAsync failure does not break SelectLanguageCommand
+    [Test]
+    public async Task SelectLanguageCommand_WhenSynchronizeThrows_DoesNotFailCommand()
+    {
+        var language = CreateLanguageMock("en");
+        language.SynchronizeAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("network down")));
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+        model.OpenLanguageSheetCommand.Execute(null);
+
+        Assert.DoesNotThrow(() => model.SelectLanguageCommand.Execute("vi"));
+        await Task.Delay(50);
+
+        Assert.That(model.IsLanguageSheetOpen, Is.False);
+        language.Received(1).ChangeLanguage("vi");
     }
 
     [Test]

@@ -250,6 +250,9 @@
                                 <!-- Landlord Block (Available only) -->
                                 <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
 
+                                <!-- Ratings & Reviews Section (US16 AC1, AC2, AC4) -->
+                                <detail:RoomReviewsSectionControl />
+
                                 <!-- Report Listing Action (US12 AC1: visible on Available, Rented, and Unpublished listings) -->
                                 <detail:ReportListingActionControl />
 
@@ -293,5 +296,8 @@
 
         <!-- Pre-contact house rules summary sheet (US11 AC2, BR-HR-03) -->
         <detail:HouseRulesContactSheetControl IsVisible="{Binding IsHouseRulesSheetOpen}" />
+
+        <!-- Review submission / edit bottom sheet (US16 AC1, AC4) -->
+        <detail:ReviewEditorSheetControl IsVisible="{Binding IsReviewSheetOpen}" />
     </Grid>
 </ContentPage>

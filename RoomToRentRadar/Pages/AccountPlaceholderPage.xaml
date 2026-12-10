@@ -4,6 +4,7 @@
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
              xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:mapPanels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
              xmlns:fonts="clr-namespace:Fonts"
              xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
              x:Class="RoomToRentRadar.Pages.AccountPlaceholderPage"
@@ -171,9 +172,10 @@
                               Padding="16,0"
                               ColumnDefinitions="Auto, *, Auto, Auto"
                               ColumnSpacing="12"
-                              VerticalOptions="Center">
+                              VerticalOptions="Center"
+                              AutomationId="AccountLanguageRow">
                             <Grid.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding NavigateLanguageCommand}" />
+                                <TapGestureRecognizer Command="{Binding OpenLanguageSheetCommand}" />
                             </Grid.GestureRecognizers>
 
                             <Image Grid.Column="0" WidthRequest="20" HeightRequest="20" VerticalOptions="Center">
@@ -430,5 +432,162 @@
         <!-- 6. BOTTOM NAVIGATION BAR (ACTIVE ON ACCOUNT) -->
         <nav:BottomNavBarControl Grid.Row="2"
                                  ActiveRoute="account" />
+
+        <!-- 7. LANGUAGE PICKER BOTTOM SHEET (SCR-ACC-03, US15, UC-25) -->
+        <Grid Grid.RowSpan="3"
+              IsVisible="{Binding IsLanguageSheetOpen}"
+              BackgroundColor="{StaticResource Scrim}"
+              AutomationId="LanguageSheet">
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseLanguageSheetCommand}" />
+            </Grid.GestureRecognizers>
+
+            <Border VerticalOptions="End"
+                    MaximumWidthRequest="640"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 24,24,0,0"
+                    Padding="20,4,20,28"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
+                    Shadow="{StaticResource Elevation2Shadow}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer />
+                </Border.GestureRecognizers>
+
+                <VerticalStackLayout Spacing="{StaticResource Space16}">
+                    <mapPanels:SheetHandle Command="{Binding CloseLanguageSheetCommand}"
+                                           Description="{Binding LanguageSheetCloseA11yText}"
+                                           AutomationId="LanguageSheetHandle" />
+
+                    <!-- Bilingual Header -->
+                    <Grid ColumnDefinitions="Auto, *"
+                          ColumnSpacing="{StaticResource Space12}"
+                          VerticalOptions="Center">
+                        <Image Grid.Column="0"
+                               WidthRequest="{StaticResource Space24}"
+                               HeightRequest="{StaticResource Space24}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False">
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.globe_24_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Size="{StaticResource Space24}"
+                                                 Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                            </Image.Source>
+                        </Image>
+                        <Label Grid.Column="1"
+                               Text="{Binding LanguageSheetTitleText}"
+                               Style="{StaticResource TextH2}"
+                               VerticalOptions="Center" />
+                    </Grid>
+
+                    <!-- Subtitle -->
+                    <Label Text="{Binding LanguageSheetSubtitleText}"
+                           Style="{StaticResource TextBodyMedium}"
+                           LineBreakMode="WordWrap" />
+
+                    <!-- Language Radio Rows -->
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding LanguageOptions}"
+                                         Spacing="{StaticResource Space12}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LanguageOptionItem">
+                                <Border MinimumHeightRequest="{StaticResource Space64}"
+                                        Padding="14,12"
+                                        StrokeShape="RoundRectangle 16"
+                                        StrokeThickness="1"
+                                        Stroke="{StaticResource BorderSubtleBrush}"
+                                        Background="{StaticResource SurfaceCardBrush}"
+                                        AutomationId="{Binding AutomationId}"
+                                        SemanticProperties.Description="{Binding A11yText}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="Stroke" Value="{StaticResource TextBrandBrush}" />
+                                            <Setter Property="Background" Value="{StaticResource SurfaceSelectedBrush}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AccountPageModel}}, Path=SelectLanguageCommand}"
+                                                              CommandParameter="{Binding Code}" />
+                                    </Border.GestureRecognizers>
+
+                                    <Grid ColumnDefinitions="Auto, *, Auto"
+                                          ColumnSpacing="{StaticResource Space12}"
+                                          VerticalOptions="Center">
+                                        <!-- Circular Language Code Badge -->
+                                        <Border Grid.Column="0"
+                                                WidthRequest="{StaticResource Space40}"
+                                                HeightRequest="{StaticResource Space40}"
+                                                Padding="{StaticResource PaddingNone}"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 20"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                                VerticalOptions="Center"
+                                                AutomationProperties.IsInAccessibleTree="False">
+                                            <Label Text="{Binding Badge}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                   HorizontalOptions="Center"
+                                                   VerticalOptions="Center" />
+                                        </Border>
+
+                                        <!-- Native Language Name + Formatted Sample -->
+                                        <VerticalStackLayout Grid.Column="1"
+                                                             Spacing="{StaticResource Space2}"
+                                                             VerticalOptions="Center">
+                                            <Label Text="{Binding Name}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="{StaticResource FontSizeBodyLarge}"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                   LineBreakMode="WordWrap" />
+                                            <Label Text="{Binding SampleText}"
+                                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                                   LineBreakMode="WordWrap" />
+                                        </VerticalStackLayout>
+
+                                        <!-- Radio Indicator -->
+                                        <Grid Grid.Column="2"
+                                              WidthRequest="{StaticResource Space24}"
+                                              HeightRequest="{StaticResource Space24}"
+                                              VerticalOptions="Center"
+                                              AutomationProperties.IsInAccessibleTree="False">
+                                            <Border WidthRequest="22"
+                                                    HeightRequest="22"
+                                                    Padding="{StaticResource PaddingNone}"
+                                                    StrokeShape="RoundRectangle 11"
+                                                    StrokeThickness="1.5"
+                                                    Stroke="{StaticResource BorderInputBrush}"
+                                                    BackgroundColor="{StaticResource Transparent}"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center">
+                                                <Border.Triggers>
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="StrokeThickness" Value="2" />
+                                                        <Setter Property="Stroke" Value="{StaticResource TextBrandBrush}" />
+                                                    </DataTrigger>
+                                                </Border.Triggers>
+                                            </Border>
+                                            <Border WidthRequest="10"
+                                                    HeightRequest="10"
+                                                    Padding="{StaticResource PaddingNone}"
+                                                    StrokeThickness="0"
+                                                    StrokeShape="RoundRectangle 5"
+                                                    Background="{StaticResource TextBrandBrush}"
+                                                    IsVisible="{Binding IsSelected}"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center" />
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
     </Grid>
 </ContentPage>

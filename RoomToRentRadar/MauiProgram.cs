@@ -89,6 +89,9 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IHouseRulesAcknowledgement, HouseRulesAcknowledgement>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
+            builder.Services.AddSingleton<ICultureApplier, LocalizedStringsCultureApplier>();
+            builder.Services.AddSingleton<ILanguageService, LanguageService>();
+            builder.Services.AddSingleton<LanguageSessionBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
             builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
             builder.Services.AddSingleton<IPushTokenProvider, MauiPushTokenProvider>();
@@ -132,6 +135,10 @@ namespace RoomToRentRadar
             builder.Services.AddAppPages();
 
             var app = builder.Build();
+
+            // Apply saved/device language before any page or bridge constructs localized text (US15, BR-I18N-01).
+            app.Services.GetRequiredService<ILanguageService>().ApplyStartupLanguage();
+            app.Services.GetRequiredService<LanguageSessionBridge>();
 
             // Created eagerly: the stored campus must apply before the first search, and sign-in/connectivity must be observed.
             app.Services.GetRequiredService<CampusSearchBridge>();
