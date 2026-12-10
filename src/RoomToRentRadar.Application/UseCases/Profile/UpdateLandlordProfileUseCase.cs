@@ -29,6 +29,8 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
     public async Task<UserProfileDto> ExecuteAsync(Guid userId, UpdateLandlordCommand command, CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow();
+        if (command.DateOfBirth > BusinessTime.ToBusinessDate(now))
+            throw new KycOperationInvalidException("Date of birth cannot be in the future.");
         var existingProfile = await _repository.GetByUserIdAsync(
             userId,
             cancellationToken);
@@ -76,6 +78,8 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
                 throw new KycOperationInvalidException("Citizen ID issue date cannot be in the future.");
             }
 
+            UserProfile.ValidateCitizenIdNumber(command.CitizenIdNumber);
+
             try
             {
                 if (string.Equals(command.IdentityFrontBlobName, command.IdentityBackBlobName, StringComparison.OrdinalIgnoreCase))
@@ -91,7 +95,7 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
                     userId, "back", command.IdentityBackBlobName, cancellationToken);
                 rollbackBlobs.Add(verifiedBackBlobName);
 
-                profile.SubmitKycForVerification(
+                profile.SaveIdentityDocuments(
                     command.CitizenIdNumber,
                     command.CitizenIdIssueDate.Value,
                     verifiedFrontBlobName,
@@ -140,7 +144,8 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
             command.BankAccountNumber ?? profile.Landlord?.BankAccountNumber,
             command.BankAccountHolder ?? profile.Landlord?.BankAccountHolder,
             profile.Landlord?.Rating ?? 5.0,
-            profile.Landlord?.ReviewCount ?? 0);
+            profile.Landlord?.ReviewCount ?? 0,
+            command.DateOfBirth ?? profile.Landlord?.DateOfBirth);
 
         profile.UpdateLandlordDetails(updatedLandlord, now);
 

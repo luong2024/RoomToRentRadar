@@ -410,7 +410,7 @@ public class ProfileIntegrationTests
     }
 
     [Test]
-    public async Task Admin_GetPendingLandlords_WhenAdminAccesses_ShouldReturnPendingListWithSignedUrls()
+    public async Task Landlord_SaveIdentityDocuments_DoesNotExposeRemovedPendingReviewEndpoint()
     {
         var email = $"landlord.pending.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
@@ -449,25 +449,21 @@ public class ProfileIntegrationTests
         getPendingReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminSession.AccessToken);
         var getRes = await _client.SendAsync(getPendingReq);
 
-        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        var list = await getRes.Content.ReadFromJsonAsync<List<AdminLandlordKycDto>>();
-        Assert.That(list, Is.Not.Null);
-
-        var item = list!.FirstOrDefault(x => x.UserId == landlordSession.UserId);
-        Assert.That(item, Is.Not.Null);
+        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        var saved = await putRes.Content.ReadFromJsonAsync<UserProfileDto>();
         Assert.Multiple(() =>
         {
-            Assert.That(item!.CitizenIdNumber, Is.EqualTo("001202007777"), "Admin must see unmasked CitizenIdNumber for KYC audit");
-            Assert.That(item.VerificationStatus, Is.EqualTo("Pending"));
-            Assert.That(item.IdentityFrontPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
-            Assert.That(item.IdentityBackPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
+            Assert.That(saved!.Landlord!.CitizenIdNumber, Is.EqualTo("********7777"));
+            Assert.That(saved.Landlord.VerificationStatus, Is.EqualTo("Unverified"));
+            Assert.That(saved.Landlord.IdentityFrontPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
+            Assert.That(saved.Landlord.IdentityBackPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
         });
     }
 
     [TestCase(-1, 20)]
     [TestCase(0, 0)]
     [TestCase(0, 101)]
-    public async Task Admin_GetPendingLandlords_WhenPaginationParametersAreInvalid_ShouldReturnBadRequest(int skip, int take)
+    public async Task RemovedPendingReviewEndpoint_ReturnsNotFoundForAnyPagination(int skip, int take)
     {
         var adminEmail = $"admin.page.{Guid.NewGuid():N}@ictu.edu.vn";
         await ProvisionAdminInDatabaseAsync(adminEmail, "AdminPass123");
@@ -478,7 +474,7 @@ public class ProfileIntegrationTests
         getReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminSession.AccessToken);
         var getRes = await _client.SendAsync(getReq);
 
-        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     [Test]
@@ -509,7 +505,7 @@ public class ProfileIntegrationTests
     }
 
     [Test]
-    public async Task Admin_GetLandlordKycDetail_WhenAdminAccesses_ShouldReturnDetailWithSignedSasUrls()
+    public async Task RemovedLandlordKycDetailEndpoint_ReturnsNotFoundForAdmin()
     {
         var email = $"landlord.detail.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
@@ -536,7 +532,8 @@ public class ProfileIntegrationTests
         using var putReq = new HttpRequestMessage(HttpMethod.Put, "/api/v1/profiles/me/landlord");
         putReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordSession.AccessToken);
         putReq.Content = JsonContent.Create(submitReq);
-        await _client.SendAsync(putReq);
+        var putResponse = await _client.SendAsync(putReq);
+        Assert.That(putResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var adminEmail = $"admin.detail.{Guid.NewGuid():N}@ictu.edu.vn";
         await ProvisionAdminInDatabaseAsync(adminEmail, "AdminPass123");
@@ -547,19 +544,11 @@ public class ProfileIntegrationTests
         getDetailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminSession.AccessToken);
         var getRes = await _client.SendAsync(getDetailReq);
 
-        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        var detail = await getRes.Content.ReadFromJsonAsync<AdminLandlordKycDto>();
-        Assert.That(detail, Is.Not.Null);
-        Assert.Multiple(() =>
-        {
-            Assert.That(detail!.CitizenIdNumber, Is.EqualTo("001202006666"));
-            Assert.That(detail.IdentityFrontPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
-            Assert.That(detail.IdentityBackPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
-        });
+        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     [Test]
-    public async Task Admin_GetLandlordKycDetail_WhenStudentAccesses_ShouldReturn403Forbidden()
+    public async Task RemovedLandlordKycDetailEndpoint_ReturnsNotFoundForStudent()
     {
         var email = $"student.forbidden.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT"));
@@ -570,11 +559,11 @@ public class ProfileIntegrationTests
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentSession.AccessToken);
         var res = await _client.SendAsync(req);
 
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     [Test]
-    public async Task Admin_GetPendingLandlords_WhenStudentAccesses_ShouldReturn403Forbidden()
+    public async Task RemovedPendingReviewEndpoint_ReturnsNotFoundForStudent()
     {
         var email = $"student.pending.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT"));
@@ -585,11 +574,11 @@ public class ProfileIntegrationTests
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentSession.AccessToken);
         var res = await _client.SendAsync(req);
 
-        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     [Test]
-    public async Task Admin_VerifyLandlord_WhenLandlordNotPending_ShouldReturn400BadRequest()
+    public async Task RemovedLandlordVerificationEndpoint_ReturnsNotFoundForAdmin()
     {
         var email = $"landlord.unverified.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
@@ -613,7 +602,7 @@ public class ProfileIntegrationTests
         postReq.Content = JsonContent.Create(verifyReq);
         var postRes = await _client.SendAsync(postReq);
 
-        Assert.That(postRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(postRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     [Test]
@@ -648,7 +637,7 @@ public class ProfileIntegrationTests
     }
 
     [Test]
-    public async Task UpdateLandlord_WhenVerifiedAndChangesKyc_ShouldRevertToPending()
+    public async Task UpdateLandlord_WhenIdentityDocumentsChange_SavesWithoutReview()
     {
         var email = $"landlord.tamper.{Guid.NewGuid():N}@ictu.edu.vn";
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
@@ -675,22 +664,10 @@ public class ProfileIntegrationTests
         using var putReq1 = new HttpRequestMessage(HttpMethod.Put, "/api/v1/profiles/me/landlord");
         putReq1.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordSession.AccessToken);
         putReq1.Content = JsonContent.Create(submitReq);
-        await _client.SendAsync(putReq1);
-
-        var adminEmail = $"admin.tamper.{Guid.NewGuid():N}@ictu.edu.vn";
-        await ProvisionAdminInDatabaseAsync(adminEmail, "AdminPass123");
-        var adminSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(adminEmail, "AdminPass123")))
-            .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
-
-        var verifyReq = new VerifyLandlordKycRequest(IsApproved: true, Reason: "Approved documents");
-        using var postReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/profiles/admin/landlords/{landlordSession.UserId}/verify");
-        postReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminSession.AccessToken);
-        postReq.Content = JsonContent.Create(verifyReq);
-        var postRes = await _client.SendAsync(postReq);
-        Assert.That(postRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-
-        var verifiedProfile = await postRes.Content.ReadFromJsonAsync<UserProfileDto>();
-        Assert.That(verifiedProfile!.Landlord!.VerificationStatus, Is.EqualTo("Verified"));
+        var firstResponse = await _client.SendAsync(putReq1);
+        Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var firstProfile = await firstResponse.Content.ReadFromJsonAsync<UserProfileDto>();
+        Assert.That(firstProfile!.Landlord!.VerificationStatus, Is.EqualTo("Unverified"));
 
         // Landlord cập nhật CCCD & ảnh mới
         var (newFront, newBack) = await RequestKycUploadBlobsAsync(landlordSession.AccessToken);
@@ -711,7 +688,10 @@ public class ProfileIntegrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(updatedProfile!.Landlord!.VerificationStatus, Is.EqualTo("Pending"));
+            Assert.That(updatedProfile!.Landlord!.VerificationStatus, Is.EqualTo("Unverified"));
+            Assert.That(updatedProfile.Landlord.CitizenIdNumber, Is.EqualTo("********3333"));
+            Assert.That(updatedProfile.Landlord.IdentityFrontPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
+            Assert.That(updatedProfile.Landlord.IdentityBackPhotoUrl, Does.Contain("sp=r").And.Contain("sig="));
             Assert.That(updatedProfile.Landlord.VerifiedAt, Is.Null);
         });
     }

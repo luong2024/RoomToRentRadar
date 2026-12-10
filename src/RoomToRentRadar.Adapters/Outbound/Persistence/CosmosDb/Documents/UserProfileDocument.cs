@@ -88,6 +88,7 @@ public sealed class UserProfileDocument
                 Address = entity.Landlord.Address,
                 CitizenIdNumber = entity.Landlord.CitizenIdNumber,
                 CitizenIdIssueDate = entity.Landlord.CitizenIdIssueDate,
+                DateOfBirth = entity.Landlord.DateOfBirth,
                 IdentityFrontBlobName = entity.Landlord.IdentityFrontBlobName,
                 IdentityBackBlobName = entity.Landlord.IdentityBackBlobName,
                 VerificationStatus = entity.Landlord.VerificationStatus.ToString(),
@@ -148,7 +149,7 @@ public sealed class UserProfileDocument
                 Landlord.BankAccountNumber,
                 Landlord.BankAccountHolder,
                 Landlord.Rating,
-                Landlord.ReviewCount), UpdatedAt);
+                Landlord.ReviewCount, Landlord.DateOfBirth), UpdatedAt);
         }
 
         if (Admin is not null && role == UserRole.Admin)
@@ -190,6 +191,8 @@ public sealed class LandlordSubDocument
     public string? CitizenIdNumber { get; set; }
     [JsonProperty("citizenIdIssueDate")]
     public DateOnly? CitizenIdIssueDate { get; set; }
+    [JsonProperty("dateOfBirth")]
+    public DateOnly? DateOfBirth { get; set; }
     [JsonProperty("identityFrontBlobName")]
     [JsonPropertyName("identityFrontBlobName")]
     public string? IdentityFrontBlobName { get; set; }

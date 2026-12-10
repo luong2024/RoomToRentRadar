@@ -23,8 +23,10 @@ public partial class ProfileViewModel : ObservableObject
     private bool _isSynchronizingProfile;
     private bool _isSaving;
     private bool _hasLoadedProfile;
+    private CancellationTokenSource? _loadCancellation;
 
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _accountEmail = string.Empty;
@@ -41,6 +43,19 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private string? _businessName;
     [ObservableProperty] private string? _address;
     [ObservableProperty] private string? _verificationStatus;
+    [ObservableProperty] private string? _citizenIdNumber;
+    [ObservableProperty] private DateTime? _dateOfBirth;
+    [ObservableProperty] private DateTime? _citizenIdIssueDate;
+    [ObservableProperty] private bool _hasIdentityFrontDocument;
+    [ObservableProperty] private bool _hasIdentityBackDocument;
+    [ObservableProperty] private bool _isProcessingIdentityImage;
+    [ObservableProperty] private ImageSource? _identityFrontPreview;
+    [ObservableProperty] private ImageSource? _identityBackPreview;
+    [ObservableProperty] private ImageSource? _savedIdentityFrontPreview;
+    [ObservableProperty] private ImageSource? _savedIdentityBackPreview;
+    [ObservableProperty] private string? _savedCitizenIdNumber;
+    [ObservableProperty] private bool _hasSavedIdentityFront;
+    [ObservableProperty] private bool _hasSavedIdentityBack;
     [ObservableProperty] private string? _staffCode;
     [ObservableProperty] private string? _department;
     [ObservableProperty] private string? _jobTitle;
@@ -53,7 +68,12 @@ public partial class ProfileViewModel : ObservableObject
         : IsAdmin ? LocalizationResourceManager.Instance["Profile_RoleAdmin"] : Role;
     public string FullNameDisplay => string.IsNullOrWhiteSpace(FullName) ? LocalizationResourceManager.Instance["Profile_NameNotProvided"] : FullName;
     public string VerificationStatusDisplay => VerificationStatus ?? LocalizationResourceManager.Instance["Profile_VerificationNotSubmitted"];
+    public string IdentityFrontDocumentStatus => HasIdentityFrontDocument ? "Front selected" : "Select front";
+    public string IdentityBackDocumentStatus => HasIdentityBackDocument ? "Back selected" : "Select back";
+    public bool IsKycInputStarted => !string.IsNullOrWhiteSpace(CitizenIdNumber) || HasIdentityFrontDocument || HasIdentityBackDocument;
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+    internal Guid? ActiveProfileUserId => _hasLoadedProfile && _sessionService.IsAuthenticated &&
+        _sessionService.CurrentUser?.Id == _loadedProfileUserId ? _loadedProfileUserId : null;
     public bool ShouldLoadOnAppearing
     {
         get
@@ -146,10 +166,13 @@ public partial class ProfileViewModel : ObservableObject
     public async Task LoadAsync()
     {
         var loadVersion = Interlocked.Increment(ref _loadVersion);
+        using var loadCancellation = new CancellationTokenSource();
+        _loadCancellation = loadCancellation;
         Guid? requestedUserId = null;
         try
         {
             IsBusy = true;
+            IsLoading = true;
             StatusMessage = string.Empty;
 
             var currentUser = _sessionService.CurrentUser;
@@ -171,7 +194,8 @@ public partial class ProfileViewModel : ObservableObject
             _hasLoadedProfile = false;
             AccountEmail = currentUser.Email;
             Role = currentUser.Role;
-            var profile = await _profileService.GetMyProfileAsync();
+            var profile = await _profileService.GetMyProfileAsync(loadCancellation.Token);
+            loadCancellation.Token.ThrowIfCancellationRequested();
             if (profile is null) throw new InvalidOperationException("Your profile could not be loaded.");
 
             if (loadVersion != Volatile.Read(ref _loadVersion) ||
@@ -182,6 +206,10 @@ public partial class ProfileViewModel : ObservableObject
 
             Apply(profile);
             RestorePendingAvatarPreview(currentUser.Id);
+        }
+        catch (OperationCanceledException) when (loadCancellation.IsCancellationRequested)
+        {
+            if (loadVersion == Volatile.Read(ref _loadVersion)) StatusMessage = "Đã hủy tải hồ sơ.";
         }
         catch (Exception ex)
         {
@@ -199,8 +227,23 @@ public partial class ProfileViewModel : ObservableObject
             if (loadVersion == Volatile.Read(ref _loadVersion))
             {
                 IsBusy = false;
+                IsLoading = false;
+                _loadCancellation = null;
             }
         }
+    }
+
+    [RelayCommand]
+    private void CancelLoading()
+    {
+        var cancellation = _loadCancellation;
+        if (cancellation is null) return;
+        Interlocked.Increment(ref _loadVersion);
+        _loadCancellation = null;
+        IsLoading = false;
+        IsBusy = false;
+        StatusMessage = "Đã hủy tải hồ sơ.";
+        cancellation.Cancel();
     }
 
     [RelayCommand]
@@ -298,6 +341,12 @@ public partial class ProfileViewModel : ObservableObject
             return;
         }
 
+        if (IsLandlord && HasPartialKycSubmission())
+        {
+            StatusMessage = "Enter the citizen ID number and issue date, then select both sides of the ID card.";
+            return;
+        }
+
         try
         {
             var currentUser = _sessionService.CurrentUser;
@@ -317,6 +366,9 @@ public partial class ProfileViewModel : ObservableObject
 
             requestedUserId = currentUser.Id;
             var saveVersion = Interlocked.Increment(ref _loadVersion);
+            _loadCancellation?.Cancel();
+            _loadCancellation = null;
+            IsLoading = false;
             _isSaving = true;
             IsBusy = true;
             var pendingAvatarData = _pendingAvatar.GetFor(currentUser.Id);
@@ -330,6 +382,7 @@ public partial class ProfileViewModel : ObservableObject
             }
 
             _pendingAvatar.Clear();
+            ClearPendingKyc();
             Apply(saved);
             StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_14"];
         }
@@ -376,6 +429,17 @@ public partial class ProfileViewModel : ObservableObject
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusMessage));
     partial void OnVerificationStatusChanged(string? value) => OnPropertyChanged(nameof(VerificationStatusDisplay));
+    partial void OnHasIdentityFrontDocumentChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IdentityFrontDocumentStatus));
+        OnPropertyChanged(nameof(IsKycInputStarted));
+    }
+
+    partial void OnHasIdentityBackDocumentChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IdentityBackDocumentStatus));
+        OnPropertyChanged(nameof(IsKycInputStarted));
+    }
 
     partial void OnFullNameChanged(string value)
     {
@@ -390,6 +454,13 @@ public partial class ProfileViewModel : ObservableObject
     partial void OnMaxBudgetTextChanged(string? value) => MarkDirty();
     partial void OnBusinessNameChanged(string? value) => MarkDirty();
     partial void OnAddressChanged(string? value) => MarkDirty();
+    partial void OnDateOfBirthChanged(DateTime? value) => MarkDirty();
+    partial void OnCitizenIdNumberChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsKycInputStarted));
+        MarkDirty();
+    }
+    partial void OnCitizenIdIssueDateChanged(DateTime? value) => MarkDirty();
     partial void OnStaffCodeChanged(string? value) => MarkDirty();
     partial void OnDepartmentChanged(string? value) => MarkDirty();
     partial void OnJobTitleChanged(string? value) => MarkDirty();
@@ -433,8 +504,14 @@ public partial class ProfileViewModel : ObservableObject
         {
             Role = profile.Role; FullName = profile.FullName; PhoneNumber = profile.PhoneNumber; Bio = profile.Bio; AvatarUrl = profile.AvatarUrl;
             StudentId = profile.Tenant?.StudentId; University = profile.Tenant?.University; Faculty = profile.Tenant?.Faculty;
+            DateOfBirth = (profile.Tenant?.DateOfBirth ?? profile.Landlord?.DateOfBirth)?.ToDateTime(TimeOnly.MinValue);
             MaxBudgetText = profile.Tenant?.MaxBudget?.ToString(); BusinessName = profile.Landlord?.BusinessName;
             Address = profile.Landlord?.Address; VerificationStatus = profile.Landlord?.VerificationStatus;
+            SavedCitizenIdNumber = profile.Landlord?.CitizenIdNumber;
+            SavedIdentityFrontPreview = ToPrivateImageSource(profile.Landlord?.IdentityFrontPhotoUrl);
+            SavedIdentityBackPreview = ToPrivateImageSource(profile.Landlord?.IdentityBackPhotoUrl);
+            HasSavedIdentityFront = SavedIdentityFrontPreview is not null;
+            HasSavedIdentityBack = SavedIdentityBackPreview is not null;
             StaffCode = profile.Admin?.StaffCode; Department = profile.Admin?.Department; JobTitle = profile.Admin?.Title;
             AvatarPreview = ToImageSource(profile.AvatarUrl);
             _hasLoadedProfile = true;
@@ -467,7 +544,14 @@ public partial class ProfileViewModel : ObservableObject
             MaxBudgetText = null;
             BusinessName = null;
             Address = null;
+            DateOfBirth = null;
             VerificationStatus = null;
+            SavedCitizenIdNumber = null;
+            SavedIdentityFrontPreview = null;
+            SavedIdentityBackPreview = null;
+            HasSavedIdentityFront = false;
+            HasSavedIdentityBack = false;
+            ClearPendingKyc();
             StaffCode = null;
             Department = null;
             JobTitle = null;
@@ -499,9 +583,18 @@ public partial class ProfileViewModel : ObservableObject
 
     private ProfileApiDto BuildProfile(decimal? maxBudget) => new()
     {
-        Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
-        Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget },
-        Landlord = new() { BusinessName = BusinessName, Address = Address },
+        UserId = _loadedProfileUserId ?? Guid.Empty, Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
+        Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget, DateOfBirth = DateOfBirth is { } birthDate ? DateOnly.FromDateTime(birthDate) : null },
+        Landlord = new()
+        {
+            BusinessName = BusinessName,
+            Address = Address,
+            DateOfBirth = DateOfBirth is { } landlordBirthDate ? DateOnly.FromDateTime(landlordBirthDate) : null,
+            CitizenIdNumber = CitizenIdNumber,
+            CitizenIdIssueDate = CitizenIdIssueDate is { } issueDate ? DateOnly.FromDateTime(issueDate) : null,
+            IdentityFrontDocument = _identityFrontDocument,
+            IdentityBackDocument = _identityBackDocument
+        },
         Admin = new() { StaffCode = StaffCode, Department = Department, Title = JobTitle }
     };
 
@@ -515,6 +608,69 @@ public partial class ProfileViewModel : ObservableObject
         return Uri.TryCreate(value, UriKind.Absolute, out var uri)
             ? ImageSource.FromUri(uri)
             : null;
+    }
+
+    private static ImageSource? ToPrivateImageSource(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? new UriImageSource { Uri = uri, CachingEnabled = false }
+            : null;
+
+    private KycDocumentInput? _identityFrontDocument;
+    private KycDocumentInput? _identityBackDocument;
+
+    public void SetKycDocument(bool isFront, byte[] content, string contentType)
+    {
+        if (content.Length == 0)
+        {
+            throw new ArgumentException("The selected ID-card image is empty.", nameof(content));
+        }
+
+        if (contentType is not ("image/jpeg" or "image/png"))
+        {
+            throw new ArgumentException("Only JPEG and PNG ID-card images are supported.", nameof(contentType));
+        }
+
+        if (isFront)
+        {
+            _identityFrontDocument = new KycDocumentInput(content, contentType);
+            IdentityFrontPreview = ImageSource.FromStream(() => new MemoryStream(content, writable: false));
+            HasIdentityFrontDocument = true;
+        }
+        else
+        {
+            _identityBackDocument = new KycDocumentInput(content, contentType);
+            IdentityBackPreview = ImageSource.FromStream(() => new MemoryStream(content, writable: false));
+            HasIdentityBackDocument = true;
+        }
+
+        MarkDirty();
+    }
+
+    private bool HasPartialKycSubmission()
+    {
+        var hasNumber = !string.IsNullOrWhiteSpace(CitizenIdNumber);
+        var hasAny = hasNumber || CitizenIdIssueDate.HasValue || HasIdentityFrontDocument || HasIdentityBackDocument;
+        return hasAny && !(hasNumber && CitizenIdIssueDate.HasValue && HasIdentityFrontDocument && HasIdentityBackDocument);
+    }
+
+    [RelayCommand]
+    private void DiscardKycDraft()
+    {
+        ClearPendingKyc();
+        MarkDirty();
+        StatusMessage = "KYC draft discarded.";
+    }
+
+    private void ClearPendingKyc()
+    {
+        CitizenIdNumber = null;
+        CitizenIdIssueDate = null;
+        _identityFrontDocument = null;
+        _identityBackDocument = null;
+        IdentityFrontPreview = null;
+        IdentityBackPreview = null;
+        HasIdentityFrontDocument = false;
+        HasIdentityBackDocument = false;
     }
 
 }
