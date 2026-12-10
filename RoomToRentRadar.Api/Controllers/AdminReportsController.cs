@@ -38,17 +38,22 @@ public sealed class AdminReportsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedResult<ReportDto>>> ListReports(
         [FromQuery] string? status = null,
+        [FromQuery] string? targetType = null,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        // Preserve an explicit empty ?status= so the use case rejects it as 400 VALIDATION_FAILED.
+        // Preserve explicit empty ?status= / ?targetType= so the use case rejects them as 400 VALIDATION_FAILED.
         var rawStatus = status ?? (HttpContext?.Request.Query.ContainsKey("status") == true
             ? string.Empty
             : null);
 
+        var rawTargetType = targetType ?? (HttpContext?.Request.Query.ContainsKey("targetType") == true
+            ? string.Empty
+            : null);
+
         var result = await _listReportsUseCase.ExecuteAsync(
-            new ListReportsQuery(rawStatus, pageNumber, pageSize),
+            new ListReportsQuery(rawStatus, pageNumber, pageSize, rawTargetType),
             ct);
         return Ok(result);
     }

@@ -106,4 +106,16 @@
   <data name="ReportResolved_LandlordFix_Body" xml:space="preserve">
     <value>Một báo cáo về tin "{0}" đã được xác nhận. Vui lòng kiểm tra và cập nhật tin đăng. Ghi chú: {1}</value>
   </data>
+  <data name="ReportResolved_Reporter_User_Dismissed_Body" xml:space="preserve">
+    <value>Báo cáo của bạn về người dùng "{0}" đã được xem xét và bác bỏ.</value>
+  </data>
+  <data name="ReportResolved_Reporter_User_ActionTaken_Body" xml:space="preserve">
+    <value>Báo cáo của bạn về người dùng "{0}" đã được xem xét và đã có biện pháp xử lý.</value>
+  </data>
+  <data name="ReportResolved_UserWarning_Title" xml:space="preserve">
+    <value>Thông báo kiểm duyệt tài khoản</value>
+  </data>
+  <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
+    <value>Một báo cáo liên quan đến tài khoản của bạn đã được xác nhận. Ghi chú: {0}</value>
+  </data>
 </root>

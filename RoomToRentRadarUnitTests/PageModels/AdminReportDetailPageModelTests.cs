@@ -43,7 +43,7 @@ public class AdminReportDetailPageModelTests
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(CreateSampleReports(), 1, 50, 3));
 
         _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
@@ -124,7 +124,7 @@ public class AdminReportDetailPageModelTests
     [Test]
     public async Task InitializeAsync_WhenNoOpenReportsMatch_SetsEmptyState()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>([], 1, 50, 0));
 
         await _sut.InitializeAsync();
@@ -157,7 +157,7 @@ public class AdminReportDetailPageModelTests
     [Test]
     public async Task InitializeAsync_WhenNetworkError_SetsErrorAndOfflineAndRetryRecovers()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns<PagedResult<ReportDto>>(_ => throw new ApiException("offline", 0, ApiErrorCodes.NetworkError));
 
         await _sut.InitializeAsync();
@@ -168,7 +168,7 @@ public class AdminReportDetailPageModelTests
             Assert.That(_sut.IsOffline, Is.True);
         });
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(CreateSampleReports(), 1, 50, 3));
 
         await _sut.RetryCommand.ExecuteAsync(null);
@@ -383,6 +383,7 @@ public class AdminReportDetailPageModelTests
             Arg.Any<ReportStatus?>(),
             Arg.Any<int>(),
             Arg.Any<int>(),
+            Arg.Any<ReportTargetType?>(),
             Arg.Any<CancellationToken>());
     }
 
