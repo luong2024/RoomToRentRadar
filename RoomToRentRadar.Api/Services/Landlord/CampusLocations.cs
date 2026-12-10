@@ -1,20 +1,39 @@
+using System.Diagnostics.CodeAnalysis;
 using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Services.Landlord;
 
-/// <summary>Tọa độ campus (GeoJSON [lng, lat]) và khoảng cách Haversine tới campus.</summary>
+/// <summary>Một cơ sở trường đích (tọa độ GeoJSON [lng, lat]).</summary>
+public sealed record CampusLocation(string Id, string Name, double Longitude, double Latitude)
+{
+    public double[] Point => [Longitude, Latitude];
+}
+
+/// <summary>Danh mục campus và khoảng cách Haversine tới campus (dùng cho T08.2 và T09.1).</summary>
 public static class CampusLocations
 {
     private const double EarthRadiusMeters = 6_371_000;
 
-    private static readonly Dictionary<string, double[]> Campuses = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>Cùng danh sách campus với MAUI T09.2 (<c>MockCommuteService</c>).</summary>
+    private static readonly Dictionary<string, CampusLocation> Campuses = new CampusLocation[]
     {
-        [CampusIds.IctuMain] = [105.8066, 21.5850]
-    };
+        new(CampusIds.IctuMain, "Cổng chính ICTU (Z115)", 105.8066, 21.5850),
+        new(CampusIds.IctuDorm, "Ký túc xá ĐH CNTT&TT", 105.8045, 21.5868),
+        new(CampusIds.TnuCenter, "Đại học Thái Nguyên (Trung tâm)", 105.8144, 21.5889),
+        new(CampusIds.TuafMain, "ĐH Nông Lâm Thái Nguyên", 105.8082, 21.5945)
+    }.ToDictionary(c => c.Id, StringComparer.OrdinalIgnoreCase);
+
+    public static IReadOnlyCollection<CampusLocation> All => Campuses.Values;
+
+    public static bool TryFind(string? campusId, [NotNullWhen(true)] out CampusLocation? campus)
+    {
+        campus = null;
+        return campusId is not null && Campuses.TryGetValue(campusId.Trim(), out campus);
+    }
 
     /// <summary>Tọa độ campus; campus không biết =&gt; campus mặc định.</summary>
     public static double[] Get(string? campusId) =>
-        campusId is not null && Campuses.TryGetValue(campusId, out var point) ? point : Campuses[CampusIds.Default];
+        (TryFind(campusId, out var campus) ? campus : Campuses[CampusIds.Default]).Point;
 
     /// <summary>Khoảng cách (mét) từ campus tới điểm [lng, lat].</summary>
     public static double DistanceFromCampusMeters(string? campusId, double[] point) =>

@@ -50,6 +50,7 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<IVerifiedListingNotificationProcessor, VerifiedListingNotificationProcessor>();
         services.AddHostedService<VerifiedListingNotificationWorker>();
         services.AddPhotoPipeline(configuration);
+        services.AddCommuteRouting(configuration);
         return services;
     }
 

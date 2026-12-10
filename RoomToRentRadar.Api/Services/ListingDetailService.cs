@@ -20,7 +20,7 @@ public sealed class ListingDetailService(IListingRepository repository) : IListi
         CancellationToken cancellationToken = default)
     {
         var listing = await repository.GetByIdAsync(id, cancellationToken);
-        if (listing is null || !IsPubliclyVisible(listing))
+        if (listing is null || !listing.IsDetailVisible())
         {
             return null;
         }
@@ -34,14 +34,6 @@ public sealed class ListingDetailService(IListingRepository repository) : IListi
         var similarRooms = PickTopSimilar(listing, candidates, SimilarRoomsCount);
         return MapDetail(listing, isAuthenticated, isAvailable: false, UnavailableMessage, similarRooms);
     }
-
-    /// <summary>
-    /// US08 AC2: tin chưa được duyệt (PendingReview / Rejected) hoặc đã xóa mềm không hiển thị công khai;
-    /// chủ trọ xem tin của mình qua GET /api/v1/landlord/listings/{id}.
-    /// </summary>
-    private static bool IsPubliclyVisible(ListingDocument listing) =>
-        string.Equals(listing.ModerationStatus, ListingModerationStatus.Approved, StringComparison.OrdinalIgnoreCase)
-        && !string.Equals(listing.Status, ListingAvailabilityStatus.Archived, StringComparison.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<ListingCardDto> PickTopSimilar(
         ListingDocument source,
