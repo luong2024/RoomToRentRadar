@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -125,6 +126,8 @@ public static class RoomMapper
         var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
             candidate.Latitude, candidate.Longitude, campus.Latitude, campus.Longitude);
 
+        var ratingTier = RoomRatingSummary.ClassifyTier(candidate.AverageRating, candidate.ReviewCount);
+
         return new RoomCardDto(
             Id: candidate.Id,
             Title: candidate.Title,
@@ -139,7 +142,10 @@ public static class RoomMapper
             Longitude: candidate.Longitude,
             PublishedAtUtc: candidate.PublishedAtUtc,
             IsFavourite: false,
-            Furnishing: candidate.Furnishing);
+            Furnishing: candidate.Furnishing,
+            AverageRating: candidate.AverageRating,
+            ReviewCount: candidate.ReviewCount,
+            RatingTier: ratingTier);
     }
 
     public static CompareRoomDto ToCompareRoomDto(

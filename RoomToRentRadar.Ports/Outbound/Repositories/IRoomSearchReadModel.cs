@@ -16,7 +16,9 @@ public sealed record RoomSearchCandidate(
     double Latitude,
     double Longitude,
     DateTime? PublishedAtUtc,
-    Furnishing? Furnishing = null
+    Furnishing? Furnishing = null,
+    double? AverageRating = null,
+    int ReviewCount = 0
 );
 
 /// <summary>
