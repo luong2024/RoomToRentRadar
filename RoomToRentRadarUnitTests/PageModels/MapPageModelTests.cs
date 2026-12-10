@@ -35,6 +35,7 @@ public partial class MapPageModelTests
     private List<AreaSearchRequest> _requests = null!;
     private Func<AreaSearchRequest, Task<AreaSearchResultDto>> _answer = null!;
     private MapPageModel _model = null!;
+    private IDirectionsGateway _directions = null!;
     private IShareService _share = null!;
     private ISessionStore _sessionStore = null!;
     private IHouseRulesAcknowledgement _houseRulesAcknowledgement = null!;
@@ -68,6 +69,13 @@ public partial class MapPageModelTests
         // By default the user chose "Not now" earlier, so the map opens at the campus without asking.
         _preferences = new MemoryPreferences();
         _preferences.SetString("map.locationExplained", "1");
+        _directions = Substitute.For<IDirectionsGateway>();
+        _directions.GetRoomDirectionsAsync(Arg.Any<string>(), Arg.Any<DirectionsRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var req = call.Arg<DirectionsRequest>();
+                return Task.FromResult(new DirectionsDto(req.Mode, false, 200, 300, 60, [], []));
+            });
         _share = Substitute.For<IShareService>();
         _sessionStore = Substitute.For<ISessionStore>();
         _houseRulesAcknowledgement = Substitute.For<IHouseRulesAcknowledgement>();
@@ -1465,12 +1473,164 @@ public partial class MapPageModelTests
         });
     }
 
+    // ----------------------------------------------------------------- T00.24 M1-M7: campus of active search & null marker
+
+    [Test]
+    public async Task M1_Initialize_WhenCriteriaCampusDiffersFromSelectedCampus_FollowsCriteriaCampus()
+    {
+        Select(Ictu);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.CampusName, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Single().CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus, Is.Not.Null);
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus.Position, Is.EqualTo(new GeoPoint(Tnut.Latitude, Tnut.Longitude)));
+        });
+    }
+
+    [Test]
+    public async Task M2_OnCriteriaChanged_WhenCriteriaCampusChanges_ResearchesUpdatesMarkerAndDropsSelection()
+    {
+        _answer = _ => Task.FromResult(Rooms(Room("a")));
+        await OpenWithRoomsAsync();
+        await TapPinAsync("a");
+        Assert.That(_model.SelectedRoom, Is.Not.Null);
+
+        _criteria.SetCampus("TNUT", "TNUT");
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.SelectedRoom, Is.Null);
+            Assert.That(_model.Panel, Is.EqualTo(MapPanel.None));
+            Assert.That(_model.CampusName, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus, Is.Not.Null);
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus.Position, Is.EqualTo(new GeoPoint(Tnut.Latitude, Tnut.Longitude)));
+            Assert.That(_requests.Last().CampusId, Is.EqualTo("TNUT"));
+        });
+    }
+
+    [Test]
+    public async Task M3_StartDirections_WhenCriteriaCampusIsTnutAndNoUserLocation_StartsFromTnut()
+    {
+        Select(Ictu);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        _answer = _ => Task.FromResult(Rooms(Room("a", 2_000_000, Tnut.Latitude + 0.001, Tnut.Longitude + 0.001)));
+        DirectionsRequest? captured = null;
+        _directions.GetRoomDirectionsAsync("a", Arg.Do<DirectionsRequest>(r => captured = r), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var req = call.Arg<DirectionsRequest>();
+                return Task.FromResult(new DirectionsDto(req.Mode, false, 200, 300, 60, [], []));
+            });
+
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+        await TapPinAsync("a");
+        await _model.StartDirectionsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Directions.OriginText, Is.EqualTo("TNUT"));
+            Assert.That(captured, Is.Not.Null);
+            Assert.That(captured!.Origin.Latitude, Is.EqualTo(Tnut.Latitude).Within(1e-6));
+            Assert.That(captured.Origin.Longitude, Is.EqualTo(Tnut.Longitude).Within(1e-6));
+        });
+    }
+
+    [Test]
+    public async Task M4_OpenDetails_WhenCriteriaCampusIsTnut_PassesTnutCampusId()
+    {
+        Select(Ictu);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        _answer = _ => Task.FromResult(Rooms(Room("a", 2_000_000, Tnut.Latitude + 0.001, Tnut.Longitude + 0.001)));
+        _rooms.GetRoomDetailAsync("a", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Detail("a")));
+
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+        await TapPinAsync("a");
+        await _model.OpenDetailsCommand.ExecuteAsync(null);
+
+        await _rooms.Received(1).GetRoomDetailAsync("a", "TNUT", Arg.Any<CancellationToken>());
+        Assert.That(_model.Detail!.CampusId, Is.EqualTo("TNUT"));
+    }
+
+    [Test]
+    public async Task M5_Initialize_WhenCriteriaCampusIdIsNull_UsesSelectedCampus()
+    {
+        Select(Tnut);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = null, CampusDisplayName = "ICTU" });
+
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.CampusName, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Single().CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus!.Position, Is.EqualTo(new GeoPoint(Tnut.Latitude, Tnut.Longitude)));
+        });
+    }
+
+    [Test]
+    public async Task M6_Initialize_WhenCampusListUnavailableAndSelectedCampusNull_LeavesCampusMarkerNull()
+    {
+        _campus.SelectedCampus.Returns((CampusDto?)null);
+        _campus.SelectedCampusId.Returns("TNUT");
+        _campus.CachedCampuses.Returns((IReadOnlyList<CampusDto>?)null);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        _campus.GetCampusesAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<CampusDto>>>(_ => throw Offline());
+
+        await _model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Scene.Campus, Is.Null);
+            Assert.That(_model.Camera!.Center, Is.EqualTo(new GeoPoint(21.5851, 105.8066)));
+        });
+    }
+
+    [Test]
+    public async Task M7_Initialize_AfterM6WhenCampusesLoadAndCriteriaChanges_PlacesTnutMarkerAtTnutCoordinates()
+    {
+        _campus.SelectedCampus.Returns((CampusDto?)null);
+        _campus.SelectedCampusId.Returns("ICTU");
+        _campus.CachedCampuses.Returns((IReadOnlyList<CampusDto>?)null);
+        _criteria.Apply(new RoomSearchCriteria { CampusId = "ICTU", CampusDisplayName = "ICTU" });
+        _campus.GetCampusesAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(
+                _ => Task.FromException<IReadOnlyList<CampusDto>>(Offline()),
+                _ => Task.FromResult<IReadOnlyList<CampusDto>>([Ictu, Tnut]));
+
+        await _model.InitializeAsync();
+        Assert.That(_model.Scene.Campus, Is.Null);
+
+        await _model.InitializeAsync();
+        _criteria.SetCampus("TNUT", "TNUT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Scene.Campus, Is.Not.Null);
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus.Position, Is.EqualTo(new GeoPoint(Tnut.Latitude, Tnut.Longitude)));
+        });
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private MapPageModel CreateModel(ISavedSearchDraftStore? savedSearchDraftStore = null) => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
         () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>(), _houseRulesAcknowledgement),
-        Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero,
+        _directions, Substitute.For<IScreenService>(), TimeSpan.Zero,
         savedSearchDraftStore: savedSearchDraftStore);
 
     private void Grant(GeoPoint position)

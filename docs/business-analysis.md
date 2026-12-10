@@ -118,6 +118,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-CMP-01 | Campuses are reference data seeded from [erd.md §4.1](erd.md#41-campuses-reference-seeded) (8 Thái Nguyên University campuses). Default campus is **ICTU** (`21.5851, 105.8066`). Adding a campus = adding one seed row; no code change. |
 | BR-CMP-02 | A signed-in user's selected campus is stored in the profile (`Users.SelectedCampusId`) and syncs across devices; a guest's selection is stored on the device only. |
 | BR-CMP-03 | Every distance, distance filter, distance sort and travel time is relative to the *selected* campus at request time; it is never stored on the listing. |
+| BR-CMP-04 | Running a saved search uses that search's campus for the current list and map without changing the user's selected campus; clearing filters or choosing a campus returns the search to the selected campus. |
 
 ### 7.2a Language (`BR-I18N`) — US15
 | ID | Rule |
