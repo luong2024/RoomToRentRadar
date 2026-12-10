@@ -168,7 +168,7 @@ public partial class MapPageModel : BasePageModel
     public partial MapCamera? Camera { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton), nameof(ShowClearInEmptyState), nameof(ShowAreaKept))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsShapingArea), nameof(ShowTabBar), nameof(ShowDrawStatus),
@@ -177,14 +177,14 @@ public partial class MapPageModel : BasePageModel
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool IsGuest { get; set; }
 
     /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowLocateButton))]
+    [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowLocateButton))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool ShowLocationPrompt { get; set; }
 
@@ -197,7 +197,7 @@ public partial class MapPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowLocateButton),
-        nameof(ShowDragHint))]
+        nameof(ShowDragHint), nameof(ShowMapLegend))]
     public partial bool ShowNoRoomsNearby { get; set; }
 
     [ObservableProperty]
@@ -286,6 +286,15 @@ public partial class MapPageModel : BasePageModel
 
     /// <summary>The campus chip, filters and quick radius row; shaping an area replaces them with its own bar.</summary>
     public bool ShowControls => !IsDirecting && !IsGuest && !ShowLocationPrompt && !IsShapingArea;
+
+    [ObservableProperty]
+    public partial bool IsLegendExpanded { get; set; }
+
+    /// <summary>Rating tier map legend (US16 AC3): shown over the map when browsing without open sheets.</summary>
+    public bool ShowMapLegend => ShowControls && IsNoPanel && !ShowNoRoomsNearby;
+
+    [RelayCommand]
+    private void ToggleLegend() => IsLegendExpanded = !IsLegendExpanded;
 
     public bool IsEditing => Mode == MapMode.Editing;
 

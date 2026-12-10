@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Grid xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+      xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+      xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+      xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+      xmlns:fonts="clr-namespace:Fonts"
+      x:Class="RoomToRentRadar.Pages.Controls.MapPanels.MapLegendControl"
+      x:DataType="vm:MapPageModel"
+      HorizontalOptions="End"
+      InputTransparent="True"
+      CascadeInputTransparent="False">
+
+    <!-- Collapsed toggle pill (touch target >= 48 dp) -->
+    <Button HeightRequest="{StaticResource Space48}"
+            MinimumWidthRequest="{StaticResource Space48}"
+            CornerRadius="24"
+            Padding="14,0"
+            HorizontalOptions="End"
+            ContentLayout="Left, 6"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}"
+            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+            FontFamily="{StaticResource FontFamilySemibold}"
+            FontSize="{StaticResource FontSizeLabel}"
+            Shadow="{StaticResource Elevation1Shadow}"
+            Text="{strings:LocalizedStrings Key=Map_Legend_Title}"
+            Command="{Binding ToggleLegendCommand}"
+            SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Legend_ToggleDescription}">
+        <Button.ImageSource>
+            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                             Glyph="{x:Static fonts:FluentUI.info_20_regular}"
+                             Size="18"
+                             Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+        </Button.ImageSource>
+        <Button.Triggers>
+            <DataTrigger TargetType="Button" Binding="{Binding IsLegendExpanded}" Value="True">
+                <Setter Property="IsVisible" Value="False" />
+            </DataTrigger>
+        </Button.Triggers>
+    </Button>
+
+    <!-- Expanded legend card (US16 AC3) -->
+    <Border StrokeShape="RoundRectangle 16"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+            Padding="12,8,8,12"
+            HorizontalOptions="End"
+            MaximumWidthRequest="230"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+            Shadow="{StaticResource Elevation2Shadow}"
+            IsVisible="{Binding IsLegendExpanded}">
+        <VerticalStackLayout Spacing="{StaticResource Space8}">
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space8}">
+                <Label Text="{strings:LocalizedStrings Key=Map_Legend_Title}"
+                       Style="{StaticResource TextLabel}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       VerticalOptions="Center"
+                       SemanticProperties.HeadingLevel="Level2" />
+                <Button Grid.Column="1"
+                        Style="{StaticResource GhostButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        HeightRequest="{StaticResource Space48}"
+                        Padding="0"
+                        Command="{Binding ToggleLegendCommand}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Legend_ToggleDescription}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.dismiss_16_regular}"
+                                         Size="16"
+                                         Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+
+            <!-- High tier (>= 4.0) -->
+            <Grid ColumnDefinitions="Auto, Auto, *" ColumnSpacing="{StaticResource Space8}">
+                <Border WidthRequest="20"
+                        HeightRequest="14"
+                        StrokeShape="RoundRectangle 7"
+                        StrokeThickness="1"
+                        BackgroundColor="{StaticResource MapPinHighFill}"
+                        Stroke="{StaticResource MapPinHighOutline}"
+                        VerticalOptions="Center" />
+                <Label Grid.Column="1"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="12"
+                       Text="{x:Static fonts:FluentUI.star_12_regular}"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Label Grid.Column="2"
+                       Style="{StaticResource TextCaption}"
+                       Text="{strings:LocalizedStrings Key=Map_Legend_High}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <!-- Medium tier (2.5 - 3.9) -->
+            <Grid ColumnDefinitions="Auto, Auto, *" ColumnSpacing="{StaticResource Space8}">
+                <Border WidthRequest="20"
+                        HeightRequest="14"
+                        StrokeShape="RoundRectangle 7"
+                        StrokeThickness="1"
+                        BackgroundColor="{StaticResource MapPinMediumFill}"
+                        Stroke="{StaticResource MapPinMediumOutline}"
+                        VerticalOptions="Center" />
+                <Label Grid.Column="1"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="12"
+                       Text="{x:Static fonts:FluentUI.star_12_regular}"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Label Grid.Column="2"
+                       Style="{StaticResource TextCaption}"
+                       Text="{strings:LocalizedStrings Key=Map_Legend_Medium}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <!-- Low tier (< 2.5) -->
+            <Grid ColumnDefinitions="Auto, Auto, *" ColumnSpacing="{StaticResource Space8}">
+                <Border WidthRequest="20"
+                        HeightRequest="14"
+                        StrokeShape="RoundRectangle 7"
+                        StrokeThickness="1"
+                        BackgroundColor="{StaticResource MapPinLowFill}"
+                        Stroke="{StaticResource MapPinLowOutline}"
+                        VerticalOptions="Center" />
+                <Label Grid.Column="1"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="12"
+                       Text="{x:Static fonts:FluentUI.star_12_regular}"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Label Grid.Column="2"
+                       Style="{StaticResource TextCaption}"
+                       Text="{strings:LocalizedStrings Key=Map_Legend_Low}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <!-- Unrated (0 reviews) -->
+            <Grid ColumnDefinitions="Auto, Auto, *" ColumnSpacing="{StaticResource Space8}">
+                <Border WidthRequest="20"
+                        HeightRequest="14"
+                        StrokeShape="RoundRectangle 7"
+                        StrokeThickness="1"
+                        BackgroundColor="{StaticResource MapPinUnratedFill}"
+                        Stroke="{StaticResource MapPinUnratedOutline}"
+                        VerticalOptions="Center" />
+                <Label Grid.Column="1"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="12"
+                       Text="{x:Static fonts:FluentUI.star_12_regular}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Label Grid.Column="2"
+                       Style="{StaticResource TextCaption}"
+                       Text="{strings:LocalizedStrings Key=Map_Legend_Unrated}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       VerticalOptions="Center" />
+            </Grid>
+        </VerticalStackLayout>
+    </Border>
+</Grid>

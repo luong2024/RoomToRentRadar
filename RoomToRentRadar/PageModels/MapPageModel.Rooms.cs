@@ -33,7 +33,7 @@ public partial class MapPageModel
     private IReadOnlySet<string>? _listOnly;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNoPanel), nameof(ShowTopRow), nameof(ShowMapBackButton))]
+    [NotifyPropertyChangedFor(nameof(IsNoPanel), nameof(ShowTopRow), nameof(ShowMapBackButton), nameof(ShowMapLegend))]
     [NotifyPropertyChangedFor(nameof(ShowPreview), nameof(ShowDetails), nameof(ShowFullDetails), nameof(ShowList))]
     public partial MapPanel Panel { get; set; }
 
