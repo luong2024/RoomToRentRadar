@@ -1,3 +1,4 @@
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.Profile;
 
@@ -18,6 +19,12 @@ public partial class ProfilePage : ContentPage
         {
             await shell.RequestLogoutAsync();
         }
+    }
+
+    private async void OnRentalHistoryClicked(object? sender, EventArgs e)
+    {
+        if (Shell.Current is { } shell)
+            await ShellNavigationService.NavigateAsync(shell, AppRoutes.RentalConfirmationHistory);
     }
 
     protected override async void OnAppearing()

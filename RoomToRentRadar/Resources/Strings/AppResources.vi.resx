@@ -366,4 +366,127 @@
   <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Không có thông tin chủ trọ</value></data>
   <data name="Nav_AdminModeration" xml:space="preserve"><value>Kiểm duyệt tin đăng</value></data>
   <data name="Nav_AdminModeration_Hint" xml:space="preserve"><value>Duyệt hoặc từ chối tin đăng phòng trọ chờ kiểm duyệt</value></data>
+  <data name="Rental_FormTitle" xml:space="preserve">
+    <value>Yêu cầu xác nhận thuê</value>
+  </data>
+  <data name="Rental_HistoryTitle" xml:space="preserve">
+    <value>Yêu cầu xác nhận thuê phòng</value>
+  </data>
+  <data name="Rental_DetailTitle" xml:space="preserve">
+    <value>Chi tiết yêu cầu xác nhận thuê</value>
+  </data>
+  <data name="Rental_RoomLabel" xml:space="preserve">
+    <value>Phòng đã chọn</value>
+  </data>
+  <data name="Rental_MoveInDate" xml:space="preserve">
+    <value>Ngày thực tế nhận phòng</value>
+  </data>
+  <data name="Rental_ContractLabel" xml:space="preserve">
+    <value>Hợp đồng thuê</value>
+  </data>
+  <data name="Rental_ContractLimits" xml:space="preserve">
+    <value>Chọn một ảnh JPEG, PNG hoặc PDF tối đa 5 MiB.</value>
+  </data>
+  <data name="Rental_RedactionHelp" xml:space="preserve">
+    <value>Che số giấy tờ, thông tin thanh toán và thông tin nhạy cảm không cần thiết trước khi chọn tệp.</value>
+  </data>
+  <data name="Rental_ChooseFile" xml:space="preserve">
+    <value>Chọn hoặc thay tệp</value>
+  </data>
+  <data name="Rental_RemoveFile" xml:space="preserve">
+    <value>Bỏ tệp đã chọn</value>
+  </data>
+  <data name="Rental_NoFile" xml:space="preserve">
+    <value>Chưa chọn tệp</value>
+  </data>
+  <data name="Rental_KeepFile" xml:space="preserve">
+    <value>Giữ hợp đồng đã nộp</value>
+  </data>
+  <data name="Rental_Submit" xml:space="preserve">
+    <value>Gửi yêu cầu</value>
+  </data>
+  <data name="Rental_Cancel" xml:space="preserve">
+    <value>Hủy gửi</value>
+  </data>
+  <data name="Rental_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="Rental_Refresh" xml:space="preserve">
+    <value>Cập nhật trạng thái</value>
+  </data>
+  <data name="Rental_LoadMore" xml:space="preserve">
+    <value>Tải thêm</value>
+  </data>
+  <data name="Rental_LoadError" xml:space="preserve">
+    <value>Không tải được thông tin. Vui lòng thử lại.</value>
+  </data>
+  <data name="Rental_NotFound" xml:space="preserve">
+    <value>Không tìm thấy phòng hoặc hồ sơ này.</value>
+  </data>
+  <data name="Rental_DateRequired" xml:space="preserve">
+    <value>Hãy chọn ngày thực tế nhận phòng.</value>
+  </data>
+  <data name="Rental_DateFuture" xml:space="preserve">
+    <value>Ngày nhận phòng không được ở tương lai.</value>
+  </data>
+  <data name="Rental_FileRequired" xml:space="preserve">
+    <value>Hãy chọn tệp hợp đồng thuê.</value>
+  </data>
+  <data name="Rental_FileTooLarge" xml:space="preserve">
+    <value>Tệp hợp đồng lớn hơn 5 MiB.</value>
+  </data>
+  <data name="Rental_FileFormat" xml:space="preserve">
+    <value>Hãy chọn tệp JPEG, PNG hoặc PDF.</value>
+  </data>
+  <data name="Rental_FileUnreadable" xml:space="preserve">
+    <value>Không đọc được tệp này. Hãy chọn tệp khác.</value>
+  </data>
+  <data name="Rental_RoomInvalid" xml:space="preserve">
+    <value>Quay về chi tiết phòng và kiểm tra lại phòng đã chọn.</value>
+  </data>
+  <data name="Rental_RateLimited" xml:space="preserve">
+    <value>Bạn đã gửi quá nhiều lượt. Vui lòng đợi rồi thử lại.</value>
+  </data>
+  <data name="Rental_RequestChanged" xml:space="preserve">
+    <value>Hồ sơ đã thay đổi. Hãy kiểm tra trạng thái hiện tại trước khi gửi lại.</value>
+  </data>
+  <data name="Rental_SessionError" xml:space="preserve">
+    <value>Hãy kiểm tra phiên đăng nhập và quyền của tài khoản.</value>
+  </data>
+  <data name="Rental_SubmitError" xml:space="preserve">
+    <value>Không gửi được yêu cầu. Hãy kiểm tra form rồi thử lại.</value>
+  </data>
+  <data name="Rental_UnknownResult" xml:space="preserve">
+    <value>Chưa xác định được kết quả. Hãy thử gửi lại lượt này hoặc kiểm tra lịch sử.</value>
+  </data>
+  <data name="Rental_ResolveBeforeEditing" xml:space="preserve">
+    <value>Hãy kiểm tra lịch sử trước khi gửi nội dung khác.</value>
+  </data>
+  <data name="Rental_SavedOpenHistory" xml:space="preserve">
+    <value>Đã lưu yêu cầu. Mở lịch sử để xem hồ sơ.</value>
+  </data>
+  <data name="Rental_HistoryDates" xml:space="preserve">
+    <value>Nhận phòng {0} · Gửi {1}</value>
+  </data>
+  <data name="Rental_SubmittedAt" xml:space="preserve">
+    <value>Ngày gửi gần nhất</value>
+  </data>
+  <data name="Rental_StatusPending" xml:space="preserve">
+    <value>Đang chờ xác nhận</value>
+  </data>
+  <data name="Rental_StatusNeedsInfo" xml:space="preserve">
+    <value>Cần bổ sung thông tin</value>
+  </data>
+  <data name="Rental_StatusUnknown" xml:space="preserve">
+    <value>Chưa có thông tin trạng thái</value>
+  </data>
+  <data name="Rental_ReasonUnavailable" xml:space="preserve">
+    <value>Chưa có lý do bổ sung từ hệ thống.</value>
+  </data>
+  <data name="Rental_Resubmit" xml:space="preserve">
+    <value>Sửa và gửi lại</value>
+  </data>
+  <data name="Rental_Empty" xml:space="preserve">
+    <value>Bạn chưa có yêu cầu xác nhận thuê nào.</value>
+  </data>
 </root>

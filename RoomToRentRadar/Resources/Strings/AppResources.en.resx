@@ -295,4 +295,127 @@
   <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Landlord information unavailable</value></data>
   <data name="Nav_AdminModeration" xml:space="preserve"><value>Room Moderation</value></data>
   <data name="Nav_AdminModeration_Hint" xml:space="preserve"><value>Review and moderate pending room listings</value></data>
+  <data name="Rental_FormTitle" xml:space="preserve">
+    <value>Request rental confirmation</value>
+  </data>
+  <data name="Rental_HistoryTitle" xml:space="preserve">
+    <value>Rental confirmation requests</value>
+  </data>
+  <data name="Rental_DetailTitle" xml:space="preserve">
+    <value>Rental confirmation details</value>
+  </data>
+  <data name="Rental_RoomLabel" xml:space="preserve">
+    <value>Selected room</value>
+  </data>
+  <data name="Rental_MoveInDate" xml:space="preserve">
+    <value>Actual move-in date</value>
+  </data>
+  <data name="Rental_ContractLabel" xml:space="preserve">
+    <value>Rental contract</value>
+  </data>
+  <data name="Rental_ContractLimits" xml:space="preserve">
+    <value>Choose one JPEG, PNG, or PDF up to 5 MiB.</value>
+  </data>
+  <data name="Rental_RedactionHelp" xml:space="preserve">
+    <value>Cover unnecessary identity numbers, bank details, or other sensitive information before choosing the file.</value>
+  </data>
+  <data name="Rental_ChooseFile" xml:space="preserve">
+    <value>Choose or replace file</value>
+  </data>
+  <data name="Rental_RemoveFile" xml:space="preserve">
+    <value>Remove selected file</value>
+  </data>
+  <data name="Rental_NoFile" xml:space="preserve">
+    <value>No file selected</value>
+  </data>
+  <data name="Rental_KeepFile" xml:space="preserve">
+    <value>The current contract will be kept</value>
+  </data>
+  <data name="Rental_Submit" xml:space="preserve">
+    <value>Submit request</value>
+  </data>
+  <data name="Rental_Cancel" xml:space="preserve">
+    <value>Cancel submission</value>
+  </data>
+  <data name="Rental_Retry" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="Rental_Refresh" xml:space="preserve">
+    <value>Refresh status</value>
+  </data>
+  <data name="Rental_LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="Rental_LoadError" xml:space="preserve">
+    <value>Unable to load this information. Try again.</value>
+  </data>
+  <data name="Rental_NotFound" xml:space="preserve">
+    <value>This room or request could not be found.</value>
+  </data>
+  <data name="Rental_DateRequired" xml:space="preserve">
+    <value>Choose the actual move-in date.</value>
+  </data>
+  <data name="Rental_DateFuture" xml:space="preserve">
+    <value>The move-in date cannot be in the future.</value>
+  </data>
+  <data name="Rental_FileRequired" xml:space="preserve">
+    <value>Choose a rental contract.</value>
+  </data>
+  <data name="Rental_FileTooLarge" xml:space="preserve">
+    <value>The contract exceeds 5 MiB.</value>
+  </data>
+  <data name="Rental_FileFormat" xml:space="preserve">
+    <value>Choose a JPEG, PNG, or PDF file.</value>
+  </data>
+  <data name="Rental_FileUnreadable" xml:space="preserve">
+    <value>This file could not be read. Choose another file.</value>
+  </data>
+  <data name="Rental_RoomInvalid" xml:space="preserve">
+    <value>Return to Room Details and check the selected room.</value>
+  </data>
+  <data name="Rental_RateLimited" xml:space="preserve">
+    <value>Too many submissions. Wait a moment and try again.</value>
+  </data>
+  <data name="Rental_RequestChanged" xml:space="preserve">
+    <value>This request has changed. Check its current status before resubmitting.</value>
+  </data>
+  <data name="Rental_SessionError" xml:space="preserve">
+    <value>Check your sign-in and account permissions.</value>
+  </data>
+  <data name="Rental_SubmitError" xml:space="preserve">
+    <value>Unable to submit the request. Check the form and try again.</value>
+  </data>
+  <data name="Rental_UnknownResult" xml:space="preserve">
+    <value>The result is uncertain. Retry this submission or check your request history.</value>
+  </data>
+  <data name="Rental_ResolveBeforeEditing" xml:space="preserve">
+    <value>Check your request history before starting a different submission.</value>
+  </data>
+  <data name="Rental_SavedOpenHistory" xml:space="preserve">
+    <value>Your request was saved. Open the history to view it.</value>
+  </data>
+  <data name="Rental_HistoryDates" xml:space="preserve">
+    <value>Move-in {0} · Submitted {1}</value>
+  </data>
+  <data name="Rental_SubmittedAt" xml:space="preserve">
+    <value>Last submitted</value>
+  </data>
+  <data name="Rental_StatusPending" xml:space="preserve">
+    <value>Pending confirmation</value>
+  </data>
+  <data name="Rental_StatusNeedsInfo" xml:space="preserve">
+    <value>Needs more information</value>
+  </data>
+  <data name="Rental_StatusUnknown" xml:space="preserve">
+    <value>Status unavailable</value>
+  </data>
+  <data name="Rental_ReasonUnavailable" xml:space="preserve">
+    <value>No additional details were provided.</value>
+  </data>
+  <data name="Rental_Resubmit" xml:space="preserve">
+    <value>Edit and resubmit</value>
+  </data>
+  <data name="Rental_Empty" xml:space="preserve">
+    <value>You have no rental confirmation requests yet.</value>
+  </data>
 </root>

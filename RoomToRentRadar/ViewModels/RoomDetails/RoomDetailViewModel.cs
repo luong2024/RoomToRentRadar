@@ -150,6 +150,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private Task OpenComparisonAsync() => NavigateAsync(AppRoutes.RoomComparison);
 
+    [RelayCommand]
+    private Task OpenRentalConfirmationAsync() =>
+        !IsBusy && Room is { } room && !string.IsNullOrWhiteSpace(room.Id)
+            ? NavigateAsync($"{AppRoutes.RentalConfirmationForm}?roomId={Uri.EscapeDataString(room.Id)}")
+            : Task.CompletedTask;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial bool IsReportSubmitting { get; set; }
