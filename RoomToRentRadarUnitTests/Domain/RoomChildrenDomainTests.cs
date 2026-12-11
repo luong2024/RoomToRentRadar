@@ -150,16 +150,16 @@ public class RoomChildrenDomainTests
     }
 
     [Test]
-    public void Room_DeclareSafetyFeatures_WhenListingAlreadyAvailable_FlagsNeedsReReview()
+    public void Room_DeclareSafetyFeatures_WhenListingAlreadyAvailable_DoesNotFlagNeedsReReview()
     {
         var room = CreateTestRoom();
-        room.Approve(FixedNow);
+        Assert.That(room.Status, Is.EqualTo(ListingStatus.Available)); // direct publish on create
         Assert.That(room.NeedsReReview, Is.False);
 
-        // Landlord adds a new safety feature to an active listing (docs/erd.md §4.6)
+        // Landlord adds a new safety feature to an active listing (BR-LST-05: edits apply immediately)
         room.DeclareSafetyFeatures(new[] { SafetyFeature.FireSafety });
 
-        Assert.That(room.NeedsReReview, Is.True, "Adding safety features to an active listing flags NeedsReReview = 1");
+        Assert.That(room.NeedsReReview, Is.False, "safety-feature edits never open the retired re-review queue");
     }
 
     // ----------------------------------------------------------------- House Rules Tests (BR-HR-01..02)

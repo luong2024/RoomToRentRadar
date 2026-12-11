@@ -29,6 +29,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
     private readonly ITravelTimeCacheRepository _travelTimeCacheRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IClock _clock;
     private readonly ILogger<UpdateListingUseCase> _logger;
 
@@ -38,6 +39,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
         ITravelTimeCacheRepository travelTimeCacheRepository,
+        IUserRepository userRepository,
         IClock clock,
         ILogger<UpdateListingUseCase> logger)
     {
@@ -46,6 +48,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(travelTimeCacheRepository);
+        ArgumentNullException.ThrowIfNull(userRepository);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -54,6 +57,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         _unitOfWork = unitOfWork;
         _storage = storage;
         _travelTimeCacheRepository = travelTimeCacheRepository;
+        _userRepository = userRepository;
         _clock = clock;
         _logger = logger;
     }
@@ -81,6 +85,12 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
 
         var expectedVersion = IfMatchParser.ParseRequiredVersion(command.IfMatch);
 
+        // BR-AUTH-03 / C19: edits apply immediately to a live listing, so reload the caller before
+        // trusting a still-valid JWT that predates an Admin lock or unverification.
+        await LandlordPublishGuard
+            .EnsureVerifiedPublisherAsync(command.LandlordId, _userRepository, _clock.UtcNow, ct)
+            .ConfigureAwait(false);
+
         var room = await _roomRepository
             .GetOwnedByIdAsync(command.RoomId, command.LandlordId, ct)
             .ConfigureAwait(false)
@@ -102,7 +112,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var pinMoved = !room.Latitude.Equals(listing.Location.Latitude)
             || !room.Longitude.Equals(listing.Location.Longitude);
 
-        room.UpdateDetails(ToDetails(listing, photos.HasAddedNewPhotos));
+        room.UpdateDetails(ToDetails(listing));
 
         var removedPhotos = new List<Domain.Entities.RoomPhoto>();
         await _unitOfWork.ExecuteAsync(
@@ -149,7 +159,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         await _photoRepository.AttachAsync(landlordId, room.Id, photoIds, ct).ConfigureAwait(false);
     }
 
-    private static RoomDetails ToDetails(UpsertListingRequest listing, bool hasAddedNewPhotos) =>
+    private static RoomDetails ToDetails(UpsertListingRequest listing) =>
         new(
             Title: listing.Title,
             Description: listing.Description,
@@ -174,6 +184,5 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             ParkingFeeVnd: listing.Utilities?.ParkingFeeVnd,
             OtherFeesNote: listing.Utilities?.OtherFeesNote,
             Amenities: listing.Amenities ?? Array.Empty<Amenity>(),
-            SafetyFeatures: listing.SafetyFeatures ?? Array.Empty<SafetyFeature>(),
-            HasAddedNewPhotos: hasAddedNewPhotos);
+            SafetyFeatures: listing.SafetyFeatures ?? Array.Empty<SafetyFeature>());
 }

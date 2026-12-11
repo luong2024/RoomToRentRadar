@@ -14,8 +14,8 @@ namespace RoomToRentRadarUnitTests.Application.Landlord;
 
 /// <summary>
 /// UC-32 / US08 AC3: <c>updateListing</c> requires If-Match (428/412), scopes the load to the owner
-/// (404 anti-IDOR), re-validates the photo mix, ignores <c>houseRules</c> and keeps the BR-LST-05
-/// NeedsReReview semantics (reorder = no re-review, new photo = re-review).
+/// (404 anti-IDOR), re-validates the photo mix, ignores <c>houseRules</c> and applies BR-LST-05 edits
+/// immediately: status/reason are kept and the retired NeedsReReview flag stays false.
 /// </summary>
 [TestFixture]
 public class UpdateListingUseCaseTests
@@ -25,6 +25,7 @@ public class UpdateListingUseCaseTests
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
+    private IUserRepository _users = null!;
     private IClock _clock = null!;
     private CapturingLogger<UpdateListingUseCase> _logger = null!;
     private UpdateListingUseCase _useCase = null!;
@@ -41,10 +42,15 @@ public class UpdateListingUseCaseTests
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
+        _users = Substitute.For<IUserRepository>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(_ => DateTime.UtcNow);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: true));
         _logger = new CapturingLogger<UpdateListingUseCase>();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
+        _useCase = new UpdateListingUseCase(
+            _rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _users, _clock, _logger);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -135,6 +141,36 @@ public class UpdateListingUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_AdminLockedLandlord_ThrowsAccountLockedWithoutLoadingOrSaving()
+    {
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UnverifiedLandlord_ThrowsLandlordNotApprovedWithoutSaving()
+    {
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: false));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<LandlordNotApprovedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
     public async Task ExecuteAsync_ReorderedPhotos_DoesNotRaiseNeedsReReview()
     {
         var result = await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p3", "p1", "p2"));
@@ -155,7 +191,7 @@ public class UpdateListingUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_NewPhotoRaisedNeedsReReview()
+    public async Task ExecuteAsync_NewPhotoOnAvailable_KeepsStatusAvailableWithoutReReview()
     {
         _photosById["p4"] = AppTestData.Photo("p4");
 
@@ -163,8 +199,11 @@ public class UpdateListingUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_room.NeedsReReview, Is.True,
-                "BR-LST-05: gắn ảnh mới vào phòng Available phải đưa tin về hàng chờ duyệt lại.");
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Available),
+                "BR-LST-05: sửa tin Available áp dụng ngay, không quay lại hàng chờ.");
+            Assert.That(_room.NeedsReReview, Is.False,
+                "BR-LST-05: cờ NeedsReReview đã ngừng dùng cho tin mới.");
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(result.Listing.PhotoIds, Has.Count.EqualTo(4));
         });
     }
@@ -245,7 +284,7 @@ public class UpdateListingUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_RejectedListing_ReturnsToPendingReviewAndClearsTheReason()
+    public async Task ExecuteAsync_RejectedListing_EditKeepsRejectedStatusAndReason()
     {
         _room = AppTestData.NewRoom(
             "room-1", status: ListingStatus.Rejected, version: 3, statusReason: "Ảnh mờ, thiếu thông tin.");
@@ -255,9 +294,10 @@ public class UpdateListingUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Status, Is.EqualTo(ListingStatus.PendingReview),
-                "BR-LST-05: sửa tin Rejected đưa tin về PendingReview.");
-            Assert.That(result.StatusReason, Is.Null);
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Rejected),
+                "BR-LST-05: hàng chờ duyệt lại đã bỏ, sửa tin Rejected không mở lại PendingReview.");
+            Assert.That(result.StatusReason, Is.EqualTo("Ảnh mờ, thiếu thông tin."),
+                "BR-LST-05: lý do lưu trữ được giữ nguyên.");
         });
     }
 

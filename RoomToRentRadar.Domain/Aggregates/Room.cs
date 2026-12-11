@@ -180,8 +180,10 @@ public sealed class Room
     }
 
     /// <summary>
-    /// BR-LST-04/06: a new listing always starts in <see cref="ListingStatus.PendingReview"/> and is
-    /// never verified or published before an Admin approves it.
+    /// BR-LST-04/06: a verified landlord publishes directly, so a new listing starts in
+    /// <see cref="ListingStatus.Available"/> and is verified and published at creation. The landlord,
+    /// not an Admin, is the publisher: <see cref="VerifiedByUserId"/> stays null and
+    /// <see cref="IsSafetyVerified"/> is false until an Admin confirms safety features (BR-LST-08).
     /// </summary>
     public static Room Create(
         string landlordId,
@@ -211,7 +213,6 @@ public sealed class Room
     {
         var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         var initialSafetyFeatures = safetyFeatures?
-            .Distinct()
             .Select(f => new RoomSafetyFeatureEntry(f, IsConfirmed: false))
             .ToList();
 
@@ -238,13 +239,13 @@ public sealed class Room
             internetFeeVnd: internetFeeVnd,
             parkingFeeVnd: parkingFeeVnd,
             otherFeesNote: otherFeesNote,
-            status: ListingStatus.PendingReview,
+            status: ListingStatus.Available,
             statusReason: null,
             needsReReview: false,
             isSafetyVerified: false,
-            verifiedAtUtc: null,
+            verifiedAtUtc: now,
             verifiedByUserId: null,
-            publishedAtUtc: null,
+            publishedAtUtc: now,
             lastUpdatedAtUtc: now,
             createdAtUtc: now,
             version: 1,
@@ -374,16 +375,13 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(features);
         var requested = NormalizeEnumList(features, "Safety feature", "INVALID_SAFETY_FEATURE");
         var existingConfirmed = SafetyFeatures.Where(f => f.IsConfirmed).Select(f => f.Feature).ToHashSet();
-        var addedAnyNew = requested.Any(f => !SafetyFeatures.Any(existing => existing.Feature == f));
 
         SafetyFeatures = requested
             .Select(f => new RoomSafetyFeatureEntry(f, existingConfirmed.Contains(f)))
             .ToList();
 
-        if (addedAnyNew && (Status == ListingStatus.Available || IsSafetyVerified))
-        {
-            NeedsReReview = true;
-        }
+        // BR-LST-05: edits apply immediately and never open the retired pre-publish re-review queue.
+        NeedsReReview = false;
 
         Touch();
     }
@@ -547,14 +545,11 @@ public sealed class Room
     }
 
     /// <summary>
-    /// Applies a landlord edit (BR-LST-05, BR-LST-09, ERD §4.6). Status rules:
-    /// <list type="bullet">
-    /// <item><c>Rejected</c> → back to <c>PendingReview</c> with the reason cleared.</item>
-    /// <item><c>Available</c>/<c>Rented</c>/<c>Unpublished</c> → keep the status; a material change
-    /// (address, pin, room type, newly added photos or safety feature) raises <see cref="NeedsReReview"/>.</item>
-    /// <item><c>PendingReview</c> → keep the status, no re-review needed.</item>
-    /// <item><c>Suspended</c> → untouched until the landlord calls <see cref="Resubmit"/>.</item>
-    /// </list>
+    /// Applies a landlord edit (BR-LST-05, BR-LST-09, ERD §4.6). Edits always apply immediately and
+    /// never open the retired pre-publish re-review queue: <paramref name="details"/> is written and
+    /// <see cref="Status"/>/<see cref="StatusReason"/> are kept for every status, including the legacy
+    /// <c>Rejected</c>/<c>PendingReview</c>/<c>Suspended</c> rows, while <see cref="NeedsReReview"/> is
+    /// reset to false.
     /// Confirmed safety features stay confirmed; a newly declared feature starts unconfirmed.
     /// </summary>
     public void UpdateDetails(RoomDetails details)
@@ -565,15 +560,6 @@ public sealed class Room
         var requestedSafetyFeatures = NormalizeEnumList(details.SafetyFeatures, "Safety feature", "INVALID_SAFETY_FEATURE"); // BR-LST-08
 
         var confirmedByFeature = SafetyFeatures.ToDictionary(entry => entry.Feature, entry => entry.IsConfirmed);
-        var isMaterialChange =
-            !string.Equals(AddressLine, details.AddressLine, StringComparison.Ordinal) || // BR-LST-05
-            !string.Equals(Ward, details.Ward, StringComparison.Ordinal) ||
-            !string.Equals(District, details.District, StringComparison.Ordinal) ||
-            RoomType != details.RoomType ||
-            !Latitude.Equals(details.Latitude) ||
-            !Longitude.Equals(details.Longitude) ||
-            details.HasAddedNewPhotos ||
-            requestedSafetyFeatures.Any(feature => !confirmedByFeature.ContainsKey(feature));
 
         Title = (details.Title ?? string.Empty).Trim();
         Description = details.Description;
@@ -602,23 +588,7 @@ public sealed class Room
                 confirmedByFeature.TryGetValue(feature, out var isConfirmed) && isConfirmed))
             .ToArray();
 
-        if (Status == ListingStatus.Rejected)
-        {
-            Status = ListingStatus.PendingReview;
-            StatusReason = null;
-            NeedsReReview = false;
-        }
-        else if (Status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished)
-        {
-            if (isMaterialChange)
-            {
-                NeedsReReview = true;
-            }
-        }
-        else if (Status == ListingStatus.PendingReview)
-        {
-            NeedsReReview = false;
-        }
+        NeedsReReview = false;
 
         EnsureInvariants();
         Touch();
@@ -743,20 +713,17 @@ public sealed class Room
         Touch(utcNow);
     }
 
+    /// <summary>
+    /// Retired (ADR-011 Addendum 2026-12-08, BR-LST-04): the pre-publish moderation queue (UC-41) no
+    /// longer exists, so this method always rejects with a 409 invalid-state-transition for every
+    /// status, including the legacy <c>Rejected</c>/<c>Suspended</c> rows. Kept only for the API contract.
+    /// </summary>
     public void Resubmit(DateTime? utcNow = null)
     {
-        if (Status != ListingStatus.Rejected && Status != ListingStatus.Suspended)
-        {
-            throw InvalidTransition(
-                nameof(Resubmit),
-                Status,
-                $"{ListingStatus.Rejected}, {ListingStatus.Suspended} -> {ListingStatus.PendingReview}");
-        }
-
-        Status = ListingStatus.PendingReview;
-        StatusReason = null;
-        NeedsReReview = false;
-        Touch(utcNow);
+        throw InvalidTransition(
+            nameof(Resubmit),
+            Status,
+            "retired pre-publish moderation queue (UC-41)");
     }
 
     public void MarkRented()
@@ -789,13 +756,23 @@ public sealed class Room
         Touch();
     }
 
-    public void Republish()
+    /// <summary>
+    /// <c>Unpublished → Available</c>. The first republish of a migrated legacy room assigns
+    /// <see cref="PublishedAtUtc"/>/<see cref="VerifiedAtUtc"/> once (BR-LST-06, BR-ALR-02); later
+    /// republishes keep them. The retired <see cref="NeedsReReview"/> flag is preserved for compatibility.
+    /// </summary>
+    public void Republish(DateTime? utcNow = null)
     {
         EnsureTransition(ListingStatus.Unpublished, nameof(Republish), ListingStatus.Available);
 
+        var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         Status = ListingStatus.Available;
-        // NeedsReReview is deliberately preserved: a republished material edit must stay in the queue (D2).
-        Touch();
+        // The legacy pre-publish re-review queue is retired, so republishing clears the stale flag.
+        NeedsReReview = false;
+        StatusReason = null;
+        PublishedAtUtc ??= now;
+        VerifiedAtUtc ??= now;
+        Touch(now);
     }
 
     /// <summary>
