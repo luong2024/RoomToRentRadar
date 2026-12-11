@@ -635,7 +635,8 @@ public class SqliteMigratorTests
             );
             """);
 
-        var applied = SqliteMigrator.Migrate(connection);
+        var scriptsUpTo16 = SqliteMigrator.LoadEmbedded().Where(s => s.Version <= 16).ToList();
+        var applied = SqliteMigrator.Migrate(connection, scriptsUpTo16);
 
         Assert.Multiple(() =>
         {
