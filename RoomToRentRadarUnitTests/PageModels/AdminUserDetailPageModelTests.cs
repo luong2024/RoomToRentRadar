@@ -210,11 +210,28 @@ public class AdminUserDetailPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(sut.FullName, Is.Empty);
+            Assert.That(sut.Initials, Is.Empty);
             Assert.That(sut.Email, Is.Empty);
+            Assert.That(sut.FormattedPhoneNumber, Is.Empty);
             Assert.That(sut.IsRejectFormVisible, Is.False);
             Assert.That(sut.RejectReason, Is.Empty);
             Assert.That(sut.HasContent, Is.False);
             Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_ComputesInitialsAndFormattedPhoneNumber()
+    {
+        _adminGateway.GetAdminUserAsync("ll-1", Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("ll-1", UserRole.Landlord, version: 1, isVerified: false, verificationStatus: LandlordVerificationStatus.Pending));
+
+        await _sut.InitializeAsync("ll-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Initials, Is.EqualTo("NB"));
+            Assert.That(_sut.FormattedPhoneNumber, Is.EqualTo("0912 345 678"));
         });
     }
 

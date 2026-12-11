@@ -107,15 +107,36 @@
                     </Border>
 
                     <!-- Account Profile & Details Card -->
-                    <Border StrokeShape="RoundRectangle 12"
+                    <Border StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="16">
+                        <Border.Shadow>
+                            <Shadow Brush="{StaticResource Gray950Brush}"
+                                    Offset="0,2"
+                                    Radius="8"
+                                    Opacity="0.06" />
+                        </Border.Shadow>
                         <VerticalStackLayout Spacing="12">
-                            <!-- Header row: Left = Name + Email, Right = Semantic Role & Status Badges -->
-                            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12">
-                                <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                            <!-- Header row: Circular Avatar + Name/Email + Semantic Role & Status Badges -->
+                            <Grid ColumnDefinitions="52, *" ColumnSpacing="12">
+                                <Border Grid.Column="0"
+                                        WidthRequest="52"
+                                        HeightRequest="52"
+                                        StrokeShape="RoundRectangle 26"
+                                        StrokeThickness="0"
+                                        VerticalOptions="Start"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Label Text="{Binding Initials}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="18"
+                                           HorizontalTextAlignment="Center"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                </Border>
+
+                                <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                                     <Label Text="{Binding FullName}"
                                            Style="{StaticResource TextH3}"
                                            LineBreakMode="WordWrap"
@@ -124,44 +145,44 @@
                                            Style="{StaticResource TextBodyMedium}"
                                            LineBreakMode="TailTruncation"
                                            MaxLines="1" />
+
+                                    <HorizontalStackLayout Spacing="6" Margin="0,4,0,0">
+                                        <Border StrokeShape="RoundRectangle 9999"
+                                                StrokeThickness="0"
+                                                HeightRequest="{StaticResource BadgeHeight}"
+                                                Padding="10,0"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                            <Label Text="{Binding RoleLabel}"
+                                                   Style="{StaticResource TextBadgeLabel}"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                        </Border>
+
+                                        <Border StrokeShape="RoundRectangle 9999"
+                                                StrokeThickness="1"
+                                                HeightRequest="{StaticResource BadgeHeight}"
+                                                Padding="10,0"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsPendingLandlord}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsVerifiedLandlord}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsDangerStatus}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Label Text="{Binding StatusLabel}"
+                                                   Style="{StaticResource TextBadgeLabel}"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                        </Border>
+                                    </HorizontalStackLayout>
                                 </VerticalStackLayout>
-
-                                <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
-                                    <Border StrokeShape="RoundRectangle 9999"
-                                            StrokeThickness="0"
-                                            HeightRequest="{StaticResource BadgeHeight}"
-                                            Padding="10,0"
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                        <Label Text="{Binding RoleLabel}"
-                                               Style="{StaticResource TextBadgeLabel}"
-                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                    </Border>
-
-                                    <Border StrokeShape="RoundRectangle 9999"
-                                            StrokeThickness="1"
-                                            HeightRequest="{StaticResource BadgeHeight}"
-                                            Padding="10,0"
-                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                        <Border.Triggers>
-                                            <DataTrigger TargetType="Border" Binding="{Binding IsPendingLandlord}" Value="True">
-                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
-                                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
-                                            </DataTrigger>
-                                            <DataTrigger TargetType="Border" Binding="{Binding IsVerifiedLandlord}" Value="True">
-                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
-                                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
-                                            </DataTrigger>
-                                            <DataTrigger TargetType="Border" Binding="{Binding IsDangerStatus}" Value="True">
-                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
-                                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
-                                            </DataTrigger>
-                                        </Border.Triggers>
-                                        <Label Text="{Binding StatusLabel}"
-                                               Style="{StaticResource TextBadgeLabel}"
-                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                    </Border>
-                                </HorizontalStackLayout>
                             </Grid>
 
                             <BoxView HeightRequest="1"
@@ -178,7 +199,7 @@
                                         <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_Phone}"
                                                Style="{StaticResource TextCaption}"
                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                        <Label Text="{Binding PhoneNumber}"
+                                        <Label Text="{Binding FormattedPhoneNumber}"
                                                FontFamily="{StaticResource FontFamilySemibold}"
                                                FontSize="{StaticResource FontSizeBodyMedium}"
                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
@@ -239,11 +260,17 @@
 
                     <!-- Landlord Verification Card -->
                     <Border IsVisible="{Binding IsLandlord}"
-                            StrokeShape="RoundRectangle 12"
+                            StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="16">
+                        <Border.Shadow>
+                            <Shadow Brush="{StaticResource Gray950Brush}"
+                                    Offset="0,2"
+                                    Radius="8"
+                                    Opacity="0.06" />
+                        </Border.Shadow>
                         <VerticalStackLayout Spacing="12">
                             <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
                                 <Label Grid.Column="0"
@@ -279,18 +306,57 @@
                             <Grid IsVisible="{Binding CanVerifyLandlord}"
                                   ColumnDefinitions="*, *"
                                   ColumnSpacing="10"
-                                  MaximumWidthRequest="360"
+                                  MaximumWidthRequest="420"
                                   HorizontalOptions="{OnIdiom Default=Fill, Desktop=Start}">
-                                <Button Grid.Column="0"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
-                                        Command="{Binding ApproveLandlordCommand}" />
-                                <Button Grid.Column="1"
-                                        Style="{StaticResource OutlineButton}"
-                                        Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
-                                        Command="{Binding ToggleRejectFormCommand}"
-                                        BorderColor="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
-                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Border Grid.Column="0"
+                                        HeightRequest="48"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="0"
+                                        Padding="12,0"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                        SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Approve}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ApproveLandlordCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" VerticalOptions="Center">
+                                        <Label Text="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                               FontSize="16"
+                                               VerticalTextAlignment="Center"
+                                               AutomationProperties.IsInAccessibleTree="False"
+                                               TextColor="{StaticResource White}" />
+                                        <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               FontSize="14"
+                                               VerticalTextAlignment="Center"
+                                               TextColor="{StaticResource White}" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                                <Border Grid.Column="1"
+                                        HeightRequest="48"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="1"
+                                        Padding="12,0"
+                                        Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                                        SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Reject}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleRejectFormCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" VerticalOptions="Center">
+                                        <Label Text="{x:Static fonts:FluentUI.dismiss_16_regular}"
+                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                               FontSize="14"
+                                               VerticalTextAlignment="Center"
+                                               AutomationProperties.IsInAccessibleTree="False"
+                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                        <Label Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               FontSize="14"
+                                               VerticalTextAlignment="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                    </HorizontalStackLayout>
+                                </Border>
                             </Grid>
 
                             <VerticalStackLayout IsVisible="{Binding IsRejectFormVisible}" Spacing="8">
@@ -330,11 +396,17 @@
                     </Border>
 
                     <!-- Account Lock & Security Card -->
-                    <Border StrokeShape="RoundRectangle 12"
+                    <Border StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="16">
+                        <Border.Shadow>
+                            <Shadow Brush="{StaticResource Gray950Brush}"
+                                    Offset="0,2"
+                                    Radius="8"
+                                    Opacity="0.06" />
+                        </Border.Shadow>
                         <VerticalStackLayout Spacing="12">
                             <Label Text="{loc:LocalizedStrings Key=AdminUser_Section_Security}"
                                    Style="{StaticResource TextH3}"

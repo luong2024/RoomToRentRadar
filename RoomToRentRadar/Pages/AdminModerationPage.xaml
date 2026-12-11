@@ -12,28 +12,47 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
-    <!-- SCR-ADM-01: Admin Moderation Hub — 2 tabs: Users (UC-40 + UC-45) & Reports (UC-42) -->
+    <!-- SCR-ADM-01: Admin Moderation Hub — 2 KPI Tabs: Users (UC-40 + UC-45) & Reports (UC-42) -->
     <Grid x:Name="RootGrid" RowDefinitions="Auto, *, Auto">
 
-        <!-- 1. TOP APP BAR + COMPACT SEGMENTED TABS -->
-        <Border x:Name="HeaderBar"
-                Grid.Row="0"
-                StrokeThickness="0"
-                Padding="{OnPlatform Default='16,10,16,12', iOS='16,48,16,12'}"
-                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-            <VerticalStackLayout Spacing="10"
+        <!-- 1. TOP APP BAR + 2 KPI TAB TILES -->
+        <Grid x:Name="HeaderBar"
+              Grid.Row="0"
+              RowDefinitions="Auto, 1"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <VerticalStackLayout Grid.Row="0"
+                                 Padding="{OnPlatform Default='16,12,16,14', iOS='16,48,16,14'}"
+                                 Spacing="14"
                                  MaximumWidthRequest="920"
                                  HorizontalOptions="Fill">
-                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+
+                <!-- Title + Admin Pill + Refresh -->
+                <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="8">
                     <Label Grid.Column="0"
                            Text="{loc:LocalizedStrings Key=AdminMod_Title}"
-                           Style="{StaticResource TextH2}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="24"
                            VerticalOptions="Center"
                            LineBreakMode="TailTruncation"
                            MaxLines="1"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                            SemanticProperties.HeadingLevel="Level1" />
 
-                    <Grid Grid.Column="1"
+                    <Border Grid.Column="1"
+                            StrokeShape="RoundRectangle 9999"
+                            StrokeThickness="0"
+                            Padding="14,6"
+                            VerticalOptions="Center"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Label Text="{loc:LocalizedStrings Key=AdminMod_AdminBadge}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="13"
+                               VerticalTextAlignment="Center"
+                               HorizontalTextAlignment="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    </Border>
+
+                    <Grid Grid.Column="2"
                           WidthRequest="{StaticResource MinTouchTarget}"
                           HeightRequest="{StaticResource MinTouchTarget}"
                           SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Refresh_Description}">
@@ -50,11 +69,11 @@
                     </Grid>
                 </Grid>
 
-                <!-- Compact Segmented Switch: Users | Reports (Padding on Border, clean centered Label for WinUI/Android) -->
+                <!-- 2-Tile KPI Switcher: Users | Reports (Listings & Changes retired) -->
                 <Grid ColumnDefinitions="*, *"
-                      ColumnSpacing="8"
+                      ColumnSpacing="10"
+                      MaximumWidthRequest="440"
                       HorizontalOptions="{OnIdiom Default=Fill, Desktop=Start}"
-                      WidthRequest="{OnIdiom Default=-1, Desktop=280}"
                       InputTransparent="{Binding IsBusyAction}">
                     <Grid.Triggers>
                         <DataTrigger TargetType="Grid" Binding="{Binding IsBusyAction}" Value="True">
@@ -62,72 +81,103 @@
                         </DataTrigger>
                     </Grid.Triggers>
 
+                    <!-- Tile 1: Users -->
                     <Border Grid.Column="0"
-                            HeightRequest="{StaticResource ButtonHeightMd}"
-                            Padding="14,0"
-                            StrokeShape="RoundRectangle 8"
-                            StrokeThickness="1"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            MinimumHeightRequest="64"
+                            Padding="12,10"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Tab_Users}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding SelectUsersTabCommand}" />
                         </Border.GestureRecognizers>
                         <Border.Triggers>
                             <DataTrigger TargetType="Border" Binding="{Binding IsUsersTab}" Value="True">
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
                             </DataTrigger>
                         </Border.Triggers>
-                        <Label Text="{Binding UsersTabTitle}"
-                               FontFamily="{StaticResource FontFamilySemibold}"
-                               FontSize="{StaticResource FontSizeBodyMedium}"
-                               HorizontalTextAlignment="Center"
-                               VerticalTextAlignment="Center"
-                               LineBreakMode="TailTruncation"
-                               MaxLines="1"
-                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
-                            <Label.Triggers>
-                                <DataTrigger TargetType="Label" Binding="{Binding IsUsersTab}" Value="True">
-                                    <Setter Property="TextColor" Value="{StaticResource White}" />
-                                </DataTrigger>
-                            </Label.Triggers>
-                        </Label>
+                        <VerticalStackLayout Spacing="2"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding UsersCountText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="20"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsUsersTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Tab_Users}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="12"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsUsersTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
                     </Border>
 
+                    <!-- Tile 2: Reports -->
                     <Border Grid.Column="1"
-                            HeightRequest="{StaticResource ButtonHeightMd}"
-                            Padding="14,0"
-                            StrokeShape="RoundRectangle 8"
-                            StrokeThickness="1"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            MinimumHeightRequest="64"
+                            Padding="12,10"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Tab_Reports}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding SelectReportsTabCommand}" />
                         </Border.GestureRecognizers>
                         <Border.Triggers>
                             <DataTrigger TargetType="Border" Binding="{Binding IsReportsTab}" Value="True">
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
                             </DataTrigger>
                         </Border.Triggers>
-                        <Label Text="{Binding ReportsTabTitle}"
-                               FontFamily="{StaticResource FontFamilySemibold}"
-                               FontSize="{StaticResource FontSizeBodyMedium}"
-                               HorizontalTextAlignment="Center"
-                               VerticalTextAlignment="Center"
-                               LineBreakMode="TailTruncation"
-                               MaxLines="1"
-                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
-                            <Label.Triggers>
-                                <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
-                                    <Setter Property="TextColor" Value="{StaticResource White}" />
-                                </DataTrigger>
-                            </Label.Triggers>
-                        </Label>
+                        <VerticalStackLayout Spacing="2"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding ReportsCountText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="20"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Tab_Reports}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="12"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
                     </Border>
                 </Grid>
             </VerticalStackLayout>
-        </Border>
+
+            <BoxView Grid.Row="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
 
         <!-- 2. MAIN CONTENT (bounded width on desktop) -->
         <Grid Grid.Row="1"
@@ -141,9 +191,9 @@
             <!-- Feedback Banner (Success / Error) -->
             <Border Grid.Row="1"
                     IsVisible="{Binding HasFeedback}"
-                    Margin="16,10,16,0"
-                    Padding="12,10"
-                    StrokeShape="RoundRectangle 8"
+                    Margin="16,12,16,0"
+                    Padding="14,10"
+                    StrokeShape="RoundRectangle 12"
                     StrokeThickness="1"
                     Stroke="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
@@ -159,7 +209,7 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
             </Border>
 
-            <!-- Compact Search & Dropdown Filter Bar (Users tab) -->
+            <!-- Search, Role/Status Filter Bar & Verification Hint (Users tab) -->
             <VerticalStackLayout Grid.Row="2"
                                  IsVisible="{Binding IsUsersTab}"
                                  InputTransparent="{Binding IsBusyAction}"
@@ -171,12 +221,12 @@
                     </DataTrigger>
                 </VerticalStackLayout.Triggers>
 
-                <!-- Search input with leading icon and clear button -->
-                <Border StrokeShape="RoundRectangle 8"
+                <!-- Search input -->
+                <Border StrokeShape="RoundRectangle 12"
                         StrokeThickness="1"
                         HeightRequest="{StaticResource InputHeight}"
                         Padding="12,0,4,0"
-                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
                     <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="8" VerticalOptions="Center">
                         <Label Grid.Column="0"
@@ -218,51 +268,351 @@
                     </Grid>
                 </Border>
 
-                <!-- Compact Role + Status dropdowns, Reset button, and total count -->
-                <Grid ColumnDefinitions="*, *, Auto" ColumnSpacing="8">
-                    <Border Grid.Column="0"
-                            StrokeShape="RoundRectangle 8"
-                            StrokeThickness="1"
-                            HeightRequest="{StaticResource InputHeight}"
-                            Padding="10,0"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                        <Picker ItemsSource="{Binding RoleFilterOptions}"
-                                SelectedIndex="{Binding SelectedRoleIndex, Mode=TwoWay}"
-                                FontFamily="{StaticResource FontFamilyRegular}"
-                                FontSize="{StaticResource FontSizeBodyMedium}"
-                                VerticalOptions="Center"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                                TitleColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    </Border>
+                <!-- Status Filter Chips (1-tap, 48 dp touch targets per NFR-08; avoids MAUI Picker SelectedIndex bugs on WinUI/Android) -->
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                    <ScrollView Grid.Column="0"
+                                Orientation="Horizontal"
+                                HorizontalScrollBarVisibility="Never">
+                        <HorizontalStackLayout Spacing="6" Padding="0">
+                            <!-- Status: All -->
+                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                  VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding FilterStatusCommand}" CommandParameter="All" />
+                                </Grid.GestureRecognizers>
+                                <Border HeightRequest="36"
+                                        VerticalOptions="Center"
+                                        Padding="12,0"
+                                        StrokeShape="RoundRectangle 9999"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusAll}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_All}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusAll}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
 
-                    <Border Grid.Column="1"
-                            StrokeShape="RoundRectangle 8"
-                            StrokeThickness="1"
-                            HeightRequest="{StaticResource InputHeight}"
-                            Padding="10,0"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                        <Picker ItemsSource="{Binding StatusFilterOptions}"
-                                SelectedIndex="{Binding SelectedStatusIndex, Mode=TwoWay}"
-                                FontFamily="{StaticResource FontFamilyRegular}"
-                                FontSize="{StaticResource FontSizeBodyMedium}"
-                                VerticalOptions="Center"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                                TitleColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    </Border>
+                            <!-- Status: Pending Landlord -->
+                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                  VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding FilterStatusCommand}" CommandParameter="PendingLandlord" />
+                                </Grid.GestureRecognizers>
+                                <Border HeightRequest="36"
+                                        VerticalOptions="Center"
+                                        Padding="12,0"
+                                        StrokeShape="RoundRectangle 9999"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusPendingLandlord}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Status_PendingLandlord}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusPendingLandlord}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
 
-                    <Button Grid.Column="2"
+                            <!-- Status: Active -->
+                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                  VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding FilterStatusCommand}" CommandParameter="Active" />
+                                </Grid.GestureRecognizers>
+                                <Border HeightRequest="36"
+                                        VerticalOptions="Center"
+                                        Padding="12,0"
+                                        StrokeShape="RoundRectangle 9999"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusActive}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Status_Active}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusActive}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
+
+                            <!-- Status: Locked -->
+                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                  VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding FilterStatusCommand}" CommandParameter="Locked" />
+                                </Grid.GestureRecognizers>
+                                <Border HeightRequest="36"
+                                        VerticalOptions="Center"
+                                        Padding="12,0"
+                                        StrokeShape="RoundRectangle 9999"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusLocked}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Status_Locked}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusLocked}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
+
+                            <!-- Status: Rejected Landlord -->
+                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                  VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding FilterStatusCommand}" CommandParameter="RejectedLandlord" />
+                                </Grid.GestureRecognizers>
+                                <Border HeightRequest="36"
+                                        VerticalOptions="Center"
+                                        Padding="12,0"
+                                        StrokeShape="RoundRectangle 9999"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusRejectedLandlord}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Status_RejectedLandlord}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="12"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusRejectedLandlord}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+
+                    <Button Grid.Column="1"
                             IsVisible="{Binding HasActiveFilters}"
                             Style="{StaticResource GhostButton}"
                             Text="{loc:LocalizedStrings Key=AdminMod_Filter_Reset}"
                             Command="{Binding ResetFiltersCommand}"
-                            HeightRequest="{StaticResource InputHeight}"
+                            HeightRequest="{StaticResource MinTouchTarget}"
+                            MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                            VerticalOptions="Center"
+                            FontSize="12"
                             Padding="10,0" />
                 </Grid>
 
-                <Label Text="{Binding UsersTotalSummaryText}"
-                       Style="{StaticResource TextCaption}"
+                <!-- Role Filter Chips (48 dp touch targets per NFR-08) -->
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="6" Padding="0">
+                        <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_RoleLabel}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="12"
+                               VerticalTextAlignment="Center"
+                               Margin="2,0,4,0"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <!-- Role: All -->
+                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                              VerticalOptions="Center">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding FilterRoleCommand}" CommandParameter="All" />
+                            </Grid.GestureRecognizers>
+                            <Border HeightRequest="32"
+                                    VerticalOptions="Center"
+                                    Padding="12,0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsRoleAll}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_All}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="12"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsRoleAll}" Value="True">
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+                        </Grid>
+
+                        <!-- Role: Student -->
+                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                              VerticalOptions="Center">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding FilterRoleCommand}" CommandParameter="Student" />
+                            </Grid.GestureRecognizers>
+                            <Border HeightRequest="32"
+                                    VerticalOptions="Center"
+                                    Padding="12,0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsRoleStudent}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Role_Student}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="12"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsRoleStudent}" Value="True">
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+                        </Grid>
+
+                        <!-- Role: Landlord -->
+                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                              VerticalOptions="Center">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding FilterRoleCommand}" CommandParameter="Landlord" />
+                            </Grid.GestureRecognizers>
+                            <Border HeightRequest="32"
+                                    VerticalOptions="Center"
+                                    Padding="12,0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsRoleLandlord}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Role_Landlord}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="12"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsRoleLandlord}" Value="True">
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+                        </Grid>
+
+                        <!-- Role: Admin -->
+                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                              VerticalOptions="Center">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding FilterRoleCommand}" CommandParameter="Admin" />
+                            </Grid.GestureRecognizers>
+                            <Border HeightRequest="32"
+                                    VerticalOptions="Center"
+                                    Padding="12,0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsRoleAdmin}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_Role_Admin}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="12"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsRoleAdmin}" Value="True">
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+                        </Grid>
+                    </HorizontalStackLayout>
+                </ScrollView>
+
+                <!-- Verification Guidance Note (shown when pending landlords exist or filter is active) -->
+                <Label IsVisible="{Binding ShowLandlordCallHint}"
+                       Text="{loc:LocalizedStrings Key=AdminMod_LandlordCallHint}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="13"
+                       LineBreakMode="WordWrap"
+                       Margin="2,2,2,0"
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             </VerticalStackLayout>
 
@@ -282,25 +632,33 @@
                         <!-- Inline Reject Reason Panel for Pending Landlords (BR-ADM-01) -->
                         <Border Grid.Row="0"
                                 IsVisible="{Binding IsRejectPanelVisible}"
-                                Margin="16,4,16,8"
-                                StrokeShape="RoundRectangle 12"
+                                Margin="16,4,16,10"
+                                StrokeShape="RoundRectangle 16"
                                 StrokeThickness="1"
                                 Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                Padding="14">
-                            <VerticalStackLayout Spacing="8">
+                                Padding="16">
+                            <VerticalStackLayout Spacing="10">
                                 <Label Text="{loc:LocalizedStrings Key=AdminMod_Reject_Title}"
                                        Style="{StaticResource TextH3}" />
                                 <Label Text="{Binding RejectingLandlord.FullName}"
-                                       Style="{StaticResource TextBodyMedium}" />
-                                <Editor Text="{Binding RejectReason}"
-                                        Placeholder="{loc:LocalizedStrings Key=AdminMod_Reject_Placeholder}"
-                                        AutoSize="TextChanges"
-                                        MinimumHeightRequest="76"
-                                        MaxLength="500"
-                                        FontSize="{StaticResource FontSizeBodyMedium}"
-                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="{StaticResource FontSizeBodyMedium}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Border StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                        Padding="10,6">
+                                    <Editor Text="{Binding RejectReason}"
+                                            Placeholder="{loc:LocalizedStrings Key=AdminMod_Reject_Placeholder}"
+                                            AutoSize="TextChanges"
+                                            MinimumHeightRequest="76"
+                                            MaxLength="500"
+                                            FontSize="{StaticResource FontSizeBodyMedium}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                            PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
+                                </Border>
                                 <Grid ColumnDefinitions="*, Auto">
                                     <Label Grid.Column="0"
                                            IsVisible="{Binding HasRejectReasonError}"
@@ -327,7 +685,7 @@
                             </VerticalStackLayout>
                         </Border>
 
-                        <!-- Paginated Users List (horizontal card layout, explicit page controls) -->
+                        <!-- Paginated Users List -->
                         <RefreshView Grid.Row="1"
                                      IsRefreshing="{Binding IsRefreshing}"
                                      Command="{Binding RefreshCommand}">
@@ -335,128 +693,257 @@
                                             SelectionMode="None"
                                             Margin="16,4,16,0">
                                 <CollectionView.ItemsLayout>
-                                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
                                 </CollectionView.ItemsLayout>
                                 <CollectionView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AdminUserListItemModel">
-                                        <Border StrokeShape="RoundRectangle 12"
+                                        <Border StrokeShape="RoundRectangle 16"
                                                 StrokeThickness="1"
                                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                                Padding="14,12">
+                                                Padding="16">
+                                            <Border.Shadow>
+                                                <Shadow Brush="{StaticResource Gray950Brush}"
+                                                        Offset="0,2"
+                                                        Radius="8"
+                                                        Opacity="0.06" />
+                                            </Border.Shadow>
                                             <Border.GestureRecognizers>
                                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=OpenUserDetailCommand, x:DataType=vm:AdminModerationPageModel}"
                                                                       CommandParameter="{Binding .}" />
                                             </Border.GestureRecognizers>
-                                            <VerticalStackLayout Spacing="10">
-                                                <!-- Main horizontal row: Left = Name + Email, Right = Role + Status badges + Call + Chevron -->
-                                                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12">
-                                                    <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+
+                                            <VerticalStackLayout Spacing="12">
+                                                <!-- Top Profile Row: Circular Initials Avatar + User Info + Chevron -->
+                                                <Grid ColumnDefinitions="48, *, Auto" ColumnSpacing="12">
+                                                    <!-- Initials Avatar -->
+                                                    <Border Grid.Column="0"
+                                                            WidthRequest="48"
+                                                            HeightRequest="48"
+                                                            StrokeShape="RoundRectangle 24"
+                                                            StrokeThickness="0"
+                                                            VerticalOptions="Start"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                        <Label Text="{Binding Initials}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="16"
+                                                               HorizontalTextAlignment="Center"
+                                                               VerticalTextAlignment="Center"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                                    </Border>
+
+                                                    <!-- Name, Email, Relative Registered Time & Badges -->
+                                                    <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
                                                         <Label Text="{Binding FullName}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
-                                                               FontSize="{StaticResource FontSizeBodyMedium}"
+                                                               FontSize="16"
                                                                LineBreakMode="TailTruncation"
                                                                MaxLines="1"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
                                                         <Label Text="{Binding Email}"
-                                                               FontSize="{StaticResource FontSizeCaption}"
+                                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                                               FontSize="13"
                                                                LineBreakMode="TailTruncation"
                                                                MaxLines="1"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                                        <Label Text="{Binding RelativeRegisteredText}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="12"
+                                                               LineBreakMode="TailTruncation"
+                                                               MaxLines="1"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                            <Label.Triggers>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding IsPendingLandlord}" Value="True">
+                                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                                </DataTrigger>
+                                                            </Label.Triggers>
+                                                        </Label>
+
+                                                        <!-- Role & Status Badges -->
+                                                        <HorizontalStackLayout Spacing="6" Margin="0,4,0,0">
+                                                            <Border StrokeShape="RoundRectangle 9999"
+                                                                    StrokeThickness="0"
+                                                                    HeightRequest="{StaticResource BadgeHeight}"
+                                                                    Padding="10,0"
+                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                                <Label Text="{Binding RoleLabel}"
+                                                                       Style="{StaticResource TextBadgeLabel}"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                            </Border>
+
+                                                            <Border StrokeShape="RoundRectangle 9999"
+                                                                    StrokeThickness="1"
+                                                                    HeightRequest="{StaticResource BadgeHeight}"
+                                                                    Padding="10,0"
+                                                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                                <Border.Triggers>
+                                                                    <DataTrigger TargetType="Border" Binding="{Binding IsPendingLandlord}" Value="True">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
+                                                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border" Binding="{Binding IsVerifiedLandlord}" Value="True">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border" Binding="{Binding IsDangerStatus}" Value="True">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                                                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
+                                                                    </DataTrigger>
+                                                                </Border.Triggers>
+                                                                <Label Text="{Binding StatusLabel}"
+                                                                       Style="{StaticResource TextBadgeLabel}"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                            </Border>
+                                                        </HorizontalStackLayout>
                                                     </VerticalStackLayout>
 
-                                                    <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
-                                                        <!-- Role Badge -->
-                                                        <Border StrokeShape="RoundRectangle 9999"
-                                                                StrokeThickness="0"
-                                                                HeightRequest="{StaticResource BadgeHeight}"
-                                                                Padding="10,0"
-                                                                VerticalOptions="Center"
-                                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                                            <Label Text="{Binding RoleLabel}"
-                                                                   Style="{StaticResource TextBadgeLabel}"
-                                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                        </Border>
+                                                    <!-- Chevron -->
+                                                    <Label Grid.Column="2"
+                                                           Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                           FontSize="18"
+                                                           VerticalTextAlignment="Center"
+                                                           AutomationProperties.IsInAccessibleTree="False"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                </Grid>
 
-                                                        <!-- Semantic Status Badge (AA contrast) -->
-                                                        <Border StrokeShape="RoundRectangle 9999"
-                                                                StrokeThickness="1"
-                                                                HeightRequest="{StaticResource BadgeHeight}"
+                                                <!-- Pending Landlord Actions (UC-40): [Call Phone] + [Approve] + subtle [Reject] -->
+                                                <VerticalStackLayout IsVisible="{Binding IsPendingLandlord}" Spacing="8">
+                                                    <!-- Primary Row when landlord has phone number: 50/50 Call + Approve -->
+                                                    <Grid IsVisible="{Binding CanCallPendingLandlord}"
+                                                          ColumnDefinitions="*, *"
+                                                          ColumnSpacing="10">
+                                                        <!-- Outlined Call Button -->
+                                                        <Border Grid.Column="0"
+                                                                HeightRequest="48"
+                                                                StrokeShape="RoundRectangle 12"
+                                                                StrokeThickness="1.5"
                                                                 Padding="10,0"
-                                                                VerticalOptions="Center"
-                                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                                            <Border.Triggers>
-                                                                <DataTrigger TargetType="Border" Binding="{Binding IsPendingLandlord}" Value="True">
-                                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
-                                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger TargetType="Border" Binding="{Binding IsVerifiedLandlord}" Value="True">
-                                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
-                                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger TargetType="Border" Binding="{Binding IsDangerStatus}" Value="True">
-                                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
-                                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
-                                                                </DataTrigger>
-                                                            </Border.Triggers>
-                                                            <Label Text="{Binding StatusLabel}"
-                                                                   Style="{StaticResource TextBadgeLabel}"
-                                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                        </Border>
-
-                                                        <!-- Call button (pending landlord with phone) -->
-                                                        <Grid IsVisible="{Binding CanCallPendingLandlord}"
-                                                              WidthRequest="{StaticResource MinTouchTarget}"
-                                                              HeightRequest="{StaticResource MinTouchTarget}"
-                                                              SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_CallLandlord_Description}">
-                                                            <Grid.GestureRecognizers>
+                                                                Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                                                SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_CallLandlord_Description}">
+                                                            <Border.GestureRecognizers>
                                                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=CallUserCommand, x:DataType=vm:AdminModerationPageModel}"
                                                                                       CommandParameter="{Binding .}" />
-                                                            </Grid.GestureRecognizers>
-                                                            <Label Text="{x:Static fonts:FluentUI.call_20_regular}"
+                                                            </Border.GestureRecognizers>
+                                                            <HorizontalStackLayout Spacing="6"
+                                                                                   HorizontalOptions="Center"
+                                                                                   VerticalOptions="Center">
+                                                                <Label Text="{x:Static fonts:FluentUI.call_20_regular}"
+                                                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                       FontSize="16"
+                                                                       VerticalTextAlignment="Center"
+                                                                       AutomationProperties.IsInAccessibleTree="False"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                                                <Label Text="{Binding FormattedPhoneNumber}"
+                                                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                                                       FontSize="14"
+                                                                       VerticalTextAlignment="Center"
+                                                                       LineBreakMode="TailTruncation"
+                                                                       MaxLines="1"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                            </HorizontalStackLayout>
+                                                        </Border>
+
+                                                        <!-- Solid Primary Approve Button -->
+                                                        <Border Grid.Column="1"
+                                                                HeightRequest="48"
+                                                                StrokeShape="RoundRectangle 12"
+                                                                StrokeThickness="0"
+                                                                Padding="10,0"
+                                                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                                                SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Approve}">
+                                                            <Border.GestureRecognizers>
+                                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=ApproveLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
+                                                                                      CommandParameter="{Binding .}" />
+                                                            </Border.GestureRecognizers>
+                                                            <HorizontalStackLayout Spacing="6"
+                                                                                   HorizontalOptions="Center"
+                                                                                   VerticalOptions="Center">
+                                                                <Label Text="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                       FontSize="16"
+                                                                       VerticalTextAlignment="Center"
+                                                                       AutomationProperties.IsInAccessibleTree="False"
+                                                                       TextColor="{StaticResource White}" />
+                                                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
+                                                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                                                       FontSize="14"
+                                                                       VerticalTextAlignment="Center"
+                                                                       LineBreakMode="TailTruncation"
+                                                                       MaxLines="1"
+                                                                       TextColor="{StaticResource White}" />
+                                                            </HorizontalStackLayout>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Full-width Approve Button when landlord has no phone number -->
+                                                    <Border IsVisible="{Binding IsPendingWithoutPhone}"
+                                                            HeightRequest="48"
+                                                            StrokeShape="RoundRectangle 12"
+                                                            StrokeThickness="0"
+                                                            Padding="12,0"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                                            SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Approve}">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=ApproveLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
+                                                                                  CommandParameter="{Binding .}" />
+                                                        </Border.GestureRecognizers>
+                                                        <HorizontalStackLayout Spacing="6"
+                                                                               HorizontalOptions="Center"
+                                                                               VerticalOptions="Center">
+                                                            <Label Text="{x:Static fonts:FluentUI.checkmark_20_regular}"
                                                                    FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                                   FontSize="18"
-                                                                   HorizontalTextAlignment="Center"
+                                                                   FontSize="16"
                                                                    VerticalTextAlignment="Center"
                                                                    AutomationProperties.IsInAccessibleTree="False"
-                                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
-                                                        </Grid>
+                                                                   TextColor="{StaticResource White}" />
+                                                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
+                                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                                   FontSize="14"
+                                                                   VerticalTextAlignment="Center"
+                                                                   TextColor="{StaticResource White}" />
+                                                        </HorizontalStackLayout>
+                                                    </Border>
 
-                                                        <Label Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
-                                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                               FontSize="18"
-                                                               VerticalTextAlignment="Center"
-                                                               AutomationProperties.IsInAccessibleTree="False"
-                                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                                    </HorizontalStackLayout>
-                                                </Grid>
-
-                                                <!-- Inline Approve / Reject actions for pending landlords (UC-40) -->
-                                                <Grid IsVisible="{Binding IsPendingLandlord}"
-                                                      ColumnDefinitions="*, *"
-                                                      ColumnSpacing="10"
-                                                      MaximumWidthRequest="360"
-                                                      HorizontalOptions="{OnIdiom Default=Fill, Desktop=Start}">
-                                                    <Button Grid.Column="0"
-                                                            Style="{StaticResource PrimaryButton}"
-                                                            Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=ApproveLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
-                                                            CommandParameter="{Binding .}" />
-                                                    <Button Grid.Column="1"
-                                                            Style="{StaticResource OutlineButton}"
-                                                            Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=BeginRejectLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
-                                                            CommandParameter="{Binding .}"
-                                                            BorderColor="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
-                                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                </Grid>
+                                                    <!-- Secondary Reject Action (preserves UC-40 BR-ADM-01 inline rejection) -->
+                                                    <Border HeightRequest="48"
+                                                            StrokeShape="RoundRectangle 12"
+                                                            StrokeThickness="1"
+                                                            Padding="12,0"
+                                                            Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                                                            SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Reject}">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=BeginRejectLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
+                                                                                  CommandParameter="{Binding .}" />
+                                                        </Border.GestureRecognizers>
+                                                        <HorizontalStackLayout Spacing="6"
+                                                                               HorizontalOptions="Center"
+                                                                               VerticalOptions="Center">
+                                                            <Label Text="{x:Static fonts:FluentUI.dismiss_16_regular}"
+                                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                   FontSize="14"
+                                                                   VerticalTextAlignment="Center"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
+                                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                                   FontSize="14"
+                                                                   VerticalTextAlignment="Center"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                        </HorizontalStackLayout>
+                                                    </Border>
+                                                </VerticalStackLayout>
                                             </VerticalStackLayout>
                                         </Border>
                                     </DataTemplate>
                                 </CollectionView.ItemTemplate>
                                 <CollectionView.Footer>
-                                    <!-- Explicit Server-Side Pagination Bar (always shown when items exist) -->
+                                    <!-- Explicit Server-Side Pagination Bar -->
                                     <Grid IsVisible="{Binding HasContent}"
                                           ColumnDefinitions="Auto, *, Auto"
                                           ColumnSpacing="12"
@@ -491,76 +978,112 @@
                                  Command="{Binding RefreshCommand}">
                         <CollectionView ItemsSource="{Binding Reports}"
                                         SelectionMode="None"
-                                        Margin="16,10,16,0">
+                                        Margin="16,12,16,0">
                             <CollectionView.Header>
                                 <Label Text="{Binding ReportsTotalSummaryText}"
                                        Style="{StaticResource TextCaption}"
-                                       Margin="0,0,0,8"
+                                       Margin="2,0,2,8"
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                             </CollectionView.Header>
                             <CollectionView.ItemsLayout>
-                                <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                                <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
                             </CollectionView.ItemsLayout>
                             <CollectionView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:AdminReportQueueItemModel">
-                                    <Border StrokeShape="RoundRectangle 12"
+                                    <Border StrokeShape="RoundRectangle 16"
                                             StrokeThickness="1"
                                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                            Padding="14,12">
+                                            Padding="16">
+                                        <Border.Shadow>
+                                            <Shadow Brush="{StaticResource Gray950Brush}"
+                                                    Offset="0,2"
+                                                    Radius="8"
+                                                    Opacity="0.06" />
+                                        </Border.Shadow>
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=OpenReportDetailCommand, x:DataType=vm:AdminModerationPageModel}"
                                                                   CommandParameter="{Binding .}" />
                                         </Border.GestureRecognizers>
-                                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12">
-                                            <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                        <Grid ColumnDefinitions="44, *, Auto" ColumnSpacing="12">
+                                            <!-- Leading Flag Avatar -->
+                                            <Border Grid.Column="0"
+                                                    WidthRequest="44"
+                                                    HeightRequest="44"
+                                                    StrokeShape="RoundRectangle 22"
+                                                    StrokeThickness="0"
+                                                    VerticalOptions="Start"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                <Border.Triggers>
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsHighPriority}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                                                    </DataTrigger>
+                                                </Border.Triggers>
+                                                <Label Text="{x:Static fonts:FluentUI.flag_24_regular}"
+                                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                       FontSize="20"
+                                                       HorizontalTextAlignment="Center"
+                                                       VerticalTextAlignment="Center"
+                                                       AutomationProperties.IsInAccessibleTree="False"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsHighPriority}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+                                            </Border>
+
+                                            <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                                                 <Label Text="{Binding RoomTitle}"
                                                        FontFamily="{StaticResource FontFamilySemibold}"
-                                                       FontSize="{StaticResource FontSizeBodyMedium}"
+                                                       FontSize="15"
                                                        LineBreakMode="TailTruncation"
                                                        MaxLines="1"
                                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
                                                 <Label Text="{Binding Note}"
                                                        IsVisible="{Binding HasNote}"
-                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       FontSize="13"
                                                        MaxLines="2"
                                                        LineBreakMode="TailTruncation"
                                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
                                                 <Label Text="{Binding ReporterMetaText}"
-                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       FontSize="12"
                                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                                <HorizontalStackLayout Spacing="6" Margin="0,4,0,0">
+                                                    <Border IsVisible="{Binding IsHighPriority}"
+                                                            StrokeShape="RoundRectangle 9999"
+                                                            StrokeThickness="1"
+                                                            HeightRequest="{StaticResource BadgeHeight}"
+                                                            Padding="10,0"
+                                                            Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}">
+                                                        <Label Text="{Binding HighPriorityLabel}"
+                                                               Style="{StaticResource TextBadgeLabel}"
+                                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                    </Border>
+                                                    <Border StrokeShape="RoundRectangle 9999"
+                                                            StrokeThickness="0"
+                                                            HeightRequest="{StaticResource BadgeHeight}"
+                                                            Padding="10,0"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                        <Label Text="{Binding ReasonLabel}"
+                                                               Style="{StaticResource TextBadgeLabel}"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                    </Border>
+                                                </HorizontalStackLayout>
                                             </VerticalStackLayout>
 
-                                            <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
-                                                <Border IsVisible="{Binding IsHighPriority}"
-                                                        StrokeShape="RoundRectangle 9999"
-                                                        StrokeThickness="1"
-                                                        HeightRequest="{StaticResource BadgeHeight}"
-                                                        Padding="10,0"
-                                                        Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}">
-                                                    <Label Text="{Binding HighPriorityLabel}"
-                                                           Style="{StaticResource TextBadgeLabel}"
-                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                </Border>
-                                                <Border StrokeShape="RoundRectangle 9999"
-                                                        StrokeThickness="0"
-                                                        HeightRequest="{StaticResource BadgeHeight}"
-                                                        Padding="10,0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                                    <Label Text="{Binding ReasonLabel}"
-                                                           Style="{StaticResource TextBadgeLabel}"
-                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                </Border>
-                                                <Label Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
-                                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                       FontSize="18"
-                                                       VerticalTextAlignment="Center"
-                                                       AutomationProperties.IsInAccessibleTree="False"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                            </HorizontalStackLayout>
+                                            <Label Grid.Column="2"
+                                                   Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                   FontSize="18"
+                                                   VerticalTextAlignment="Center"
+                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
