@@ -26,7 +26,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
 {
     private readonly IRoomRepository _roomRepository;
     private readonly IRoomPhotoRepository _photoRepository;
-    private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
     private readonly ITravelTimeCacheRepository _travelTimeCacheRepository;
@@ -37,7 +36,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IRoomPhotoRepository photoRepository,
-        IUserRepository userRepository,
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
         ITravelTimeCacheRepository travelTimeCacheRepository,
@@ -47,7 +45,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
-        ArgumentNullException.ThrowIfNull(userRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(travelTimeCacheRepository);
@@ -57,7 +54,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
-        _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _storage = storage;
         _travelTimeCacheRepository = travelTimeCacheRepository;
@@ -86,11 +82,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         {
             throw new DomainValidationException("The listing address and location are required.", ProblemCodes.ValidationFailed);
         }
-
-        // BR-AUTH-03 / BR-LST-06 / C19: editing a live listing must not trust a stale verified JWT.
-        await LandlordPublishGuard
-            .EnsureVerifiedPublisherAsync(command.LandlordId, _userRepository, _clock.UtcNow, ct)
-            .ConfigureAwait(false);
 
         var expectedVersion = IfMatchParser.ParseRequiredVersion(command.IfMatch);
 
