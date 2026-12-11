@@ -1,8 +1,8 @@
 # ADR-010: Firebase Cloud Messaging + in-process alert matcher
 
-- **Status:** Accepted
-- **Date:** 2026-11-11
-- **Related:** US07, US14, BR-ALR-01..06, ERD `SavedSearches`, `SavedSearchAlertLogs`, `DeviceRegistrations`, `Notifications`
+- **Status:** Accepted (revised 2026-12-08)
+- **Date:** 2026-11-11 (revised 2026-12-08)
+- **Related:** US07, US14, BR-ALR-01..06, ADR-011, ERD `SavedSearches`, `SavedSearchAlertLogs`, `DeviceRegistrations`, `Notifications`
 
 ## Context
 US07 requires push alerts within 15 minutes, max 3 per saved search per day, pause/delete at any time. Chat (ADR-009) and moderation outcomes also need push. Free tools preferred; one API instance.

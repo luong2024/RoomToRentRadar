@@ -56,7 +56,7 @@ RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 
 **P3 — Cô Hoa, landlord with 12 rooms (Landlord).** 50+, uses Zalo daily, not tech-savvy. Wants: post quickly from her phone, get calls/Zalo from serious students, mark rooms as rented. Pain: long forms, typing on phone.
 
-**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, manage accounts, resolve listing reports — each in < 1 minute.
+**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, manage accounts, resolve listing and user reports — each in < 1 minute.
 
 ## 5. As-is vs to-be process
 
@@ -94,7 +94,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | Alert | Thông báo tin mới | Push + inbox notification for a new matching listing. |
 | Safety Score | Điểm an ninh | 0–5 score from the listing's 5 landlord-declared safety criteria (`BR-LST-08`); explicitly labelled as verified or self-declared ("Not verified" / "Chưa xác minh"). |
 | House rules | Nội quy | Quiet hours, guests, cooking, parking, other rules; versioned. |
-| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlord verification and account management (Users, `UC-40`/`UC-45`) and listing reports (Reports, `UC-42`). |
+| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlord verification and account management (Users, `UC-40`/`UC-45`) and listing/user reports (Reports, `UC-42`, US18). |
 | Conversation | Cuộc trò chuyện | Chat thread between one student and one landlord about one listing. |
 
 ## 7. Business Rules Catalog
@@ -136,7 +136,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-LST-04 | **State machine** (direct status assignment forbidden): Verified landlords publish directly to `Available`. Transitions: `CreateListing → Available`; `Available ⇄ Rented`; `Available`/`Rented → Unpublished`; `Unpublished → Available`; Admin `Available`/`Rented`/`Unpublished → Suspended` via report resolution (`UC-42`). `Suspended` does not allow a landlord `Resubmit` or self-restore; Admin-only restoration is deferred to US20. Legacy `PendingReview`/`Rejected` records are backfilled to `Unpublished` by `T08.11`, not auto-published. Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |
 | BR-LST-04a | Public visibility of the detail page: `Available`/`Rented`/`Unpublished` are viewable by anyone (the last two with an "unavailable" banner, US02 AC3); `Suspended` and any not-yet-migrated legacy `PendingReview`/`Rejected` return 404 to everyone except the owner and Admin (a hidden listing may be a scam — never expose its contact). Favourites show hidden rooms as "Ngừng hiển thị" without opening them. |
 | BR-LST-05 | Edits to an `Available`/`Rented`/`Unpublished` listing apply immediately after full validation (`BR-LST-01..03`, `BR-MED-01..04`); there is no pre-publish re-review queue. `NeedsReReview` is deprecated: the column/DTO field is kept for compatibility and always `false`, and `T08.11` stops setting it `true`. Post-publish content issues are handled through user reports (`US12`, `UC-42`). |
-| BR-LST-06 | `Users.IsVerified = true` is the landlord trust gate; `Room.PublishedAtUtc` is assigned on the first publication and immutable afterwards; `Room.VerifiedAtUtc` is recorded at that first publication under a verified landlord; `Room.VerifiedByUserId = null` for direct publish (no per-listing Admin approval). `CreateListing` and `Republish` must re-read the DB and require `Users.IsVerified = true`, `IsLockedByAdmin = 0` and not temporarily locked out (`LockoutEndUtc`/`IsLockedOut`), so a stale 30-minute JWT cannot publish; denial is `403`. Public feed/search shows only rooms with `r.Status = 'Available'`, `u.IsVerified = 1`, `u.IsLockedByAdmin = 0`, `r.VerifiedAtUtc IS NOT NULL`. (US01 AC4) |
+| BR-LST-06 | `Users.IsVerified = true` is the landlord trust gate; `Room.PublishedAtUtc` is assigned on the first publication and immutable afterwards; `Room.VerifiedAtUtc` is recorded at that first publication under a verified landlord; `Room.VerifiedByUserId = null` for direct publish (no per-listing Admin approval). `CreateListing`, `UpdateListing`, `Republish` and `MarkAvailable` must re-read the DB and require `Users.IsVerified = true`, `IsLockedByAdmin = 0` and not temporarily locked out (`LockoutEndUtc`/`IsLockedOut`), so a stale 30-minute JWT cannot publish, edit live content or re-activate a room; denial is `403`. Public feed/search shows only rooms with `r.Status = 'Available'`, `u.IsVerified = 1`, `u.IsLockedByAdmin = 0`, `r.VerifiedAtUtc IS NOT NULL`. (US01 AC4) |
 | BR-LST-07 | Only the owning landlord can edit/unpublish/republish/mark rented/mark available (anti-IDOR, GUARDRAILS 1.5.6); Admin resolves reports and suspends violating listings (`UC-42`). `CreateListing` creates a new row (no `If-Match`, Version 1), while every later mutation requires strong `If-Match` (`Version`, optimistic concurrency). |
 | BR-LST-08 | **Safety Score** = number of landlord-declared safety criteria met, 0–5: (1) CCTV, (2) secure entrance (gate/smart or fingerprint lock), (3) fire safety (extinguisher **and** emergency exit), (4) owner or guard on site, (5) well-lit access path. `IsSafetyVerified` is separate from the listing `IsVerified` badge. Landlord declares all criteria; direct publish sets `IsSafetyVerified = false` and every landlord-declared criterion `IsConfirmed = false`, and the UI labels them "Not verified" / "Chưa xác minh". Read compatibility is kept for existing rows that already have `IsSafetyVerified = true`. Standalone Admin safety confirmation is Deferred/Post-MVP. |
 | BR-LST-09 | `LastUpdatedAtUtc` changes on any landlord-visible content edit; shown on detail (US02 AC2). |
@@ -188,7 +188,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | ID | Rule |
 |---|---|
 | BR-ALR-01 | Alerts can be toggled per saved search (US07 AC1); states: `Off`, `Active`, `Paused` (US07 AC3). Deleting the saved search deletes its alert. |
-| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** (first publication by a verified landlord; `PublishedAtUtc` is assigned then). `MarkAvailable`/`Republish` do not trigger. |
+| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** — `CreateListing` by a verified landlord, or the first `Republish` of a migrated legacy room whose `PublishedAtUtc` is still null (`PublishedAtUtc`/`VerifiedAtUtc` are assigned then; `ListingPublished` fires once). `MarkAvailable` and any later `Republish` of an already-published room do not trigger. |
 | BR-ALR-03 | Matching runs immediately on the `ListingPublished` event (first publication) and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
 | BR-ALR-04 | Max 3 push alerts per saved search per calendar day (Asia/Ho_Chi_Minh) (US07 AC4). Matches beyond the cap go to the inbox only. |
 | BR-ALR-05 | A listing is alerted at most once per saved search (idempotency key `(SavedSearchId, RoomId)`). |

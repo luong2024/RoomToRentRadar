@@ -23,7 +23,7 @@ SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by defau
 | Guest | Primary | Anonymous user. Can browse, search, view details (no phone), compare. Opening the map asks to sign in. |
 | Student | Primary | Signed-in `Student` (local or ICTU SSO). Guest capabilities + map and directions, favourites, saved searches/alerts, contact, chat, report. |
 | Landlord | Primary | Signed-in `Landlord`. **Unverified**: profile only. **Verified**: manage listings, reply to chats. |
-| Admin | Primary | Moderation of landlords/users and listing reports; audit logs. Has every Student permission too. |
+| Admin | Primary | Moderation of landlords/users and listing/user reports; audit logs. Has every Student permission too. |
 | Scheduler | Secondary (system) | Background jobs inside the API (alert matcher, photo cleanup). |
 | Routing service | Secondary (external) | OpenRouteService — travel time and directions. |
 | Push service | Secondary (external) | Firebase Cloud Messaging. |
@@ -72,7 +72,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Main:** 1) User taps a card/pin/favourite/alert. 2) App shows header from the card data immediately, requests `getRoomDetail` (campusId). 3) Screen shows gallery, title, rent, status, last-updated, key facts, monthly cost breakdown, amenities, Safety Score, house rules, location map, travel time (UC-12), landlord block, sticky contact bar.
 - **A1 Guest:** landlord phone is `null`; contact bar shows "Sign in to contact" → UC-21 → returns to detail.
 - **A2 Unavailable** (`Rented`/`Unpublished`, BR-LST-04a): banner "This room is no longer available", contact disabled, section "Similar rooms" from `getSimilarRooms` (BR-LST-10).
-- **E1:** listing not found / `PendingReview`/`Rejected`/`Suspended` for non-owner → `404` → "Listing does not exist" + back.
+- **E1:** listing not found / `Suspended` / legacy `PendingReview`/`Rejected` for non-owner/non-admin → `404` → "Listing does not exist" + back.
 - **Rules:** BR-AUTH-07, BR-LST-03, -06, -08, -09, -10, BR-HR-01, -03, BR-CNT-01.
 
 #### UC-04 View gallery & 360°
@@ -236,10 +236,10 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-32 Edit listing
 - **Actor:** Landlord (owner) · **Story:** US08 AC3
 - **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved immediately after full validation; `NeedsReReview` is deprecated and stays `false`; post-publish moderation happens through user reports (`UC-15`/`UC-42`).
-- **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`.
+- **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`. **E3:** account verification revoked or account locked by Admin after the JWT was issued → server DB check returns `403` (`BR-AUTH-03`, `BR-LST-06`, `BR-ADM-02`).
 
 #### UC-33 Change availability / unpublish / republish
-- **Main:** Actions on a SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`, requires a verified and active landlord). `resubmitListing` is deprecated and returns `409 INVALID_STATE_TRANSITION`; a `Suspended` listing cannot be reopened by the landlord in US08 MVP (Admin unsuspend is deferred to US20); other invalid transitions return `409` (`BR-LST-04`).
+- **Main:** Actions on a SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`, requires a verified and active landlord). `MarkAvailable` and `Republish` re-read the account in the DB and return `403` if verification was revoked or the account is locked (`BR-LST-06`, `BR-ADM-02`). `resubmitListing` is deprecated and returns `409 INVALID_STATE_TRANSITION`; a `Suspended` listing cannot be reopened by the landlord in US08 MVP (Admin unsuspend is deferred to US20); other invalid transitions return `409` (`BR-LST-04`).
 
 #### UC-34 Update house rules
 - **Actor:** Landlord (owner) · **Story:** US11 AC3
@@ -280,7 +280,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
-| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing` |
+| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing` (`resubmitListing` is deprecated) |
 | US09 | UC-12 | SCR-ROOM-01 | `getRoomTravelTimes` |
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |

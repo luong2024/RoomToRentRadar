@@ -1,9 +1,9 @@
 # Architecture Decision Records (ADR)
 
 <!--
-CONTEXT NOTE (2026-11-12): ADR-005, -006, -007, -009, -010, -012 and -013 were revised IN PLACE on 2026-11-11/12 (review fixes and course-scope cut of external
-services) instead of being superseded, because none of those decisions had been implemented yet. From now on follow the rule below:
-a changed decision = a new ADR that supersedes the old one.
+CONTEXT NOTE (2026-12-08): ADR-005, -006, -007, -009, -010, -011, -012 and -013 were revised IN PLACE on 2026-11-11/12 and 2026-12-08
+(review fixes, course-scope cut of external services, and the direct-publication revision) instead of being superseded, because none of
+those decisions had been implemented yet. From now on follow the rule below: a changed decision = a new ADR that supersedes the old one.
 -->
 
 An ADR records **one** significant decision: context, options considered, the decision and its consequences. ADRs are immutable once `Accepted`; to change a decision write a new ADR that `Supersedes` the old one and mark the old one `Superseded by ADR-xxx`.
@@ -23,7 +23,7 @@ File naming: `adr-<NNN>-<kebab-case-title>.md` (the number is a permanent ID, no
 | [ADR-007](adr-007-routing-and-travel-time.md) | OpenRouteService for travel time, cached, with straight-line fallback; in-app directions | Accepted (revised) | 2026-11-29 |
 | [ADR-008](adr-008-media-storage-and-360-viewer.md) | Photo storage behind a port, SkiaSharp renditions, Pannellum 360° viewer | Accepted | 2026-11-11 |
 | [ADR-009](adr-009-in-app-chat.md) | In-app chat: HTTP send + SignalR receive + FCM offline | Accepted | 2026-11-11 |
-| [ADR-010](adr-010-push-notifications-and-alerts.md) | Firebase Cloud Messaging + in-process alert matcher | Accepted | 2026-11-11 |
+| [ADR-010](adr-010-push-notifications-and-alerts.md) | Firebase Cloud Messaging + in-process alert matcher | Accepted (revised) | 2026-12-08 |
 | [ADR-011](adr-011-listing-moderation-state-machine.md) | Listing lifecycle state machine, direct publication and post-publish moderation | Accepted (revised) | 2026-12-08 |
 | [ADR-012](adr-012-api-contract-and-error-model.md) | Design-first OpenAPI, ProblemDetails + errorCode, offset paging, ETag concurrency | Accepted | 2026-11-11 |
 | [ADR-013](adr-013-hosting-and-environments.md) | Environments and demo setup — course scope (laptop + Dev Tunnels, no public hosting) | Accepted (revised) | 2026-11-12 |
