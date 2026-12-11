@@ -972,7 +972,7 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
-    public async Task Submit_ValidForm_CreatesPendingReviewListingAndShowsSuccess()
+    public async Task Submit_ValidForm_CreatesAvailableListingAndShowsSuccess()
     {
         await _sut.InitializeAsync();
         await ReachReviewAsync();
@@ -982,8 +982,8 @@ public sealed class ListingEditorPageModelTests
             {
                 captured = call.Arg<UpsertListingRequest>();
                 return new MyListingDetailDto(
-                    "room-1", ListingStatus.PendingReview, null, false, false, false, 1,
-                    captured, [], null, null, FixedUtcNow, FixedUtcNow);
+                    "room-1", ListingStatus.Available, null, false, true, false, 1,
+                    captured, [], null, FixedUtcNow, FixedUtcNow, FixedUtcNow);
             });
 
         Assert.That(_sut.CanSubmit, Is.True);
@@ -1024,11 +1024,11 @@ public sealed class ListingEditorPageModelTests
             Assert.That(draftAfterFailure, Is.Not.Null);
         });
 
-        _gateway.ListMyListingsAsync(ListingStatus.PendingReview, 1, 20, Arg.Any<CancellationToken>())
+        _gateway.ListMyListingsAsync(ListingStatus.Available, 1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedMyListings(
                 [
                     new MyListingSummaryDto(
-                        "room-existing", "Phòng sạch gần ICTU", ListingStatus.PendingReview, null, false, false,
+                        "room-existing", "Phòng sạch gần ICTU", ListingStatus.Available, null, false, true,
                         null, 2_500_000, FixedUtcNow.AddMinutes(1), FixedUtcNow.AddMinutes(1))
                 ],
                 1, 1, 20, new Dictionary<ListingStatus, int>()));
@@ -1186,8 +1186,8 @@ public sealed class ListingEditorPageModelTests
         var first = _sut.SubmitCommand.ExecuteAsync(null);
         var second = _sut.SubmitCommand.ExecuteAsync(null);
         gate.SetResult(new MyListingDetailDto(
-            "room-1", ListingStatus.PendingReview, null, false, false, false, 1,
-            null!, [], null, null, FixedUtcNow, FixedUtcNow));
+            "room-1", ListingStatus.Available, null, false, true, false, 1,
+            null!, [], null, FixedUtcNow, FixedUtcNow, FixedUtcNow));
         await Task.WhenAll(first, second);
 
         await _gateway.Received(1).CreateListingAsync(Arg.Any<UpsertListingRequest>(), Arg.Any<CancellationToken>());

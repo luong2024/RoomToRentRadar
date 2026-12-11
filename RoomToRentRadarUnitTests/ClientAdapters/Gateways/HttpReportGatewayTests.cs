@@ -166,4 +166,67 @@ public class HttpReportGatewayTests
 
         await Task.CompletedTask;
     }
+
+    [Test]
+    public async Task ReportUserAsync_ValidRequest_PostsCamelCaseJsonAndEscapesUserId()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport("rpt-u1"));
+        using var _ = client;
+
+        var result = await gateway.ReportUserAsync(
+            "user/with space",
+            new CreateReportRequest(ReportReason.Harassment, "Abusive messages."));
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Uri.AbsolutePath, Is.EqualTo("/api/users/user%2Fwith%20space/reports"));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"Harassment","note":"Abusive messages."}"""));
+            Assert.That(result.Id, Is.EqualTo("rpt-u1"));
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
+        });
+    }
+
+    [Test]
+    public async Task ListMyReportsAsync_WithFilters_SendsExpectedQueryAndDeserializesPagedMyReports()
+    {
+        var expectedItem = new MyReportDto(
+            Id: "rpt-u1",
+            TargetType: ReportTargetType.User,
+            TargetId: "landlord-1",
+            TargetSummary: "Nguyen Chu Tro",
+            Reason: ReportReason.Scam,
+            Note: "Deposit scam",
+            Status: ReportStatus.ActionTaken,
+            CreatedAtUtc: FixedCreatedAt,
+            ResolvedAtUtc: FixedCreatedAt.AddHours(2),
+            ResolutionNote: "Account locked.");
+
+        var payload = new PagedResult<MyReportDto>([expectedItem], 1, 2, 10);
+        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(payload, ApiResponseReader.JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        });
+        using var _ = client;
+
+        var result = await gateway.ListMyReportsAsync(
+            status: ReportStatus.ActionTaken,
+            targetType: ReportTargetType.User,
+            pageNumber: 2,
+            pageSize: 10);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Path, Is.EqualTo("/api/me/reports"));
+            Assert.That(recorded.Uri.Query, Is.EqualTo("?status=ActionTaken&targetType=User&pageNumber=2&pageSize=10"));
+            Assert.That(result.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items[0], Is.EqualTo(expectedItem));
+        });
+    }
 }

@@ -56,6 +56,7 @@ flowchart LR
   ROOM --> GAL[SCR-ROOM-02 Gallery] --> PANO[SCR-ROOM-03 360°]
   ROOM --> REPORT[SCR-ROOM-04 Report sheet]
   ROOM --> CHAT[SCR-CHAT-02 Conversation]
+  CHAT --> REPORT
   ROOM --> CMP[SCR-CMP-01 Compare]
   ROOM -. protected action .-> AUTH[SCR-AUTH-01 Sign in] -. resume .-> ROOM
   SAVED[SCR-FAV-01 / SCR-SAVED-01] --> ROOM
@@ -259,7 +260,7 @@ Order (inverted pyramid, US11 AC2 rules before contact):
 7. **Safety**: Safety Score `4/5 · Verified` + checklist.
 8. **House rules** (quiet hours, guests, cooking, parking, other) — always expanded summary (US11).
 9. Location: static map + address; **Getting to ICTU**: [motorbike] 8 mins · [bus] ~19 mins (est.) · [walk] 25 mins; fallback text (US09).
-10. Landlord block: name, *Verified*, member since.
+10. Landlord block: name, *Verified*, member since, and *Report landlord* action (hidden for the listing's own landlord; also shown beside *Report this listing* when unavailable — US18 AC1–AC2).
 11. If unavailable: **Similar rooms** carousel (US02 AC3).
 12. `StickyContactBar` (disabled when unavailable).
 States: header renders from card data instantly; sections skeleton; 404 → "Listing does not exist". First contact tap → house-rules summary sheet (BR-HR-03). API: `getRoomDetail`, `getSimilarRooms`, `getRoomTravelTimes`. US02, US03, US09, US11.
@@ -268,7 +269,7 @@ States: header renders from card data instantly; sections skeleton; 404 → "Lis
 Full-screen viewer that follows the app light/dark theme, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
 
 ### SCR-ROOM-04 Report sheet
-Reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*; confirmation state "Thank you…". US12.
+Dual-mode sheet for reporting a **listing** (`report?roomId=`, US12) or a **user** (`report-user?targetType=User&userId=`, US18). User mode displays a compact target summary card (initials, name, role when supplied), user-scoped reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*, confirmation state "Thank you…", guest sign-in prompt with return route (BR-AUTH-07), and self-report guard (BR-RPT-06). API: `reportRoom`, `reportUser`. US12, US18.
 
 ### SCR-FAV-01 Saved › Rooms
 Segmented control *Rooms | Searches*. Cards show current price & availability (unavailable greyed with label). Swipe or [heart] to remove → snackbar *Removed from saved · Undo* (5 s). Empty: "Tap the heart icon to save rooms you like". API: `listMyFavourites`, `removeFavourite`. US06.
@@ -283,7 +284,7 @@ List grouped *Today / Earlier*; unread dot; tap deep-links; *Mark all as read*. 
 Horizontal table, sticky first column (row labels), up to 3 columns with cover + title; rows BR-CPR-02; best value cell highlighted (Verified colour + "Best Value"); *Remove* per column; primary *Share as image*. Empty (<2 rooms): "Add at least 2 rooms to compare". API: `compareRooms`. US10.
 
 ### SCR-CHAT-01 Conversations · SCR-CHAT-02 Conversation
-List: listing thumb, other party name, last message, time, unread badge. Conversation: pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14.
+List: listing thumb, other party name, last message, time, unread badge. Conversation: header with back, avatar, name/role, and a top-right flag button to report the other participant (hidden for self or Admin, opens SCR-ROOM-04 user mode — US18 AC1–AC2), pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14, US18.
 
 ### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language
 Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), *Help, terms & privacy* (opens SCR-AUTH-03 in read-only mode), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus*, *Language* and *Help, terms & privacy* rows. API: `getCurrentUser`, `updateMyProfile`. US13.

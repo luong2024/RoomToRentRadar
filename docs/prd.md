@@ -82,6 +82,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E5 Trust | **US13** | Register, sign in, role-based access | 5 | Must |
 | E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
+| E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
 
 > **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
 
@@ -228,6 +229,15 @@ Rules: `BR-CHT-01..07`, [ADR-009](adr/adr-009-in-app-chat.md). Text only in MVP.
 - AC4: The choice is remembered after the app restarts; for signed-in users it is saved to the profile, and new push notifications and inbox items arrive in that language.
 
 Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--formatting-rules-en-us-vi-vn), SCR-ACC-03; UC-25.
+
+### US18 — Report listings & abusive users + My Reports
+*As a signed-in user, I want to report both suspicious listings and abusive users and track the status of reports I submitted, so that I know my reports are being handled transparently.*
+- AC1: Signed-in users can report a listing (existing flow) OR a user (landlord/student from listing detail or chat) by selecting a category reason and adding a note (required for Other).
+- AC2: Users cannot report themselves and cannot have more than one Open report against the same target.
+- AC3: A "My Reports" screen (under Account) lists all submitted reports with target summary, type (Listing/User), reason, submitted date, current status (Open, Dismissed, ActionTaken), and Admin resolution note when resolved.
+- AC4: Reporter receives an in-app/push notification when their report status changes.
+
+Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is rejected (`400 VALIDATION_FAILED`); Listing and User reports share the daily 10-report UTC+7 quota (`BR-RPT-02`); reporter notifications carry `targetType = Report` (`targetId = reportId`) for deep-linking to *My Reports*.
 
 ## 7. Non-functional requirements
 

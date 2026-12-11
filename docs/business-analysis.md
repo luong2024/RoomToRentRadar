@@ -208,6 +208,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-CPR-01 | Compare tray holds max 3 rooms, stored on device; adding a 4th asks to replace one (US10 AC1). |
 | BR-CPR-02 | Rows: rent, deposit, area, distance, room type, amenities (✓/✗ per amenity), Safety Score, estimated monthly cost (US10 AC2). Best value per numeric row is highlighted. |
 | BR-CPR-03 | Share produces a PNG of the table with app name and date via the OS share sheet (US10 AC3). |
+| BR-CPR-04 | **Value-based comparison metrics (US10, T10.3):** Each compared room exposes `valueMetrics`: (1) `rentPerM2Vnd = round(monthlyRentVnd / areaM2)` (integer VND/m²/month, `MidpointRounding.AwayFromZero`, `null` if area ≤ 0); (2) `estimatedMonthlyCostPerM2Vnd = round(estimatedMonthlyTotalVnd / areaM2)` (integer VND/m²/month, labelled estimate per `BR-LST-03`); (3) `estimatedMoveInCostVnd = monthlyRentVnd + depositVnd` (first month's rent + deposit, labelled upfront estimate excluding unpriced contract/moving fees); and (4) `monthlyCostBreakdown` derived from the single `BR-LST-03` formula, preserving `null` for undeclared utility fees vs `0` for free/`Included` utilities, `isUtilityPricingComplete` (`true` iff electricity, water [`Included` or priced], internet, and parking are all declared), and `hasOtherFeesNote` (`otherFeesNote` non-empty). For Best Value highlighting (`BR-CPR-02`), lower wins on all three value metrics among `Available` rooms (`>= 2` eligible candidates; all-tie highlights none; partial tie highlights all tied winners), and on `estimatedMonthlyCostPerM2Vnd` only `Available` rooms with `isUtilityPricingComplete = true` are eligible to win. |
 
 ### 7.10 House rules (`BR-HR`)
 | ID | Rule |
@@ -219,11 +220,14 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 ### 7.11 Reports & moderation (`BR-RPT`)
 | ID | Rule |
 |---|---|
-| BR-RPT-01 | Reasons (whitelist): `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`. Note optional (≤ 500), **required** for `Other` (US12 AC2). |
-| BR-RPT-02 | Signed-in users only; one `Open` report per (user, listing); max 10 reports per user per day. |
-| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3). |
-| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing, or notify landlord to fix). Resolution note required. |
-| BR-RPT-05 | 3 distinct open reports with reason `Scam` auto-flag the listing as high priority in the queue (not auto-suspend). |
+| BR-RPT-01 | Reasons (whitelist): Listing reports accept `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`; User reports accept `Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other` (US12 AC2, US18 AC1). Note optional (≤ 500), **required** for `Other`. |
+| BR-RPT-02 | Signed-in users only; at most one `Open` report per `(user, listing)` or `(user, targetUser)` (`409 ALREADY_REPORTED`); shared max 10 reports per user per Vietnam calendar day (`UTC+7`) across both listing and user reports (`429 RATE_LIMITED`). |
+| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3, US18 AC1). |
+| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing for Listing reports, or notify landlord to fix). Resolution note required (1–500 chars). |
+| BR-RPT-05 | 3 distinct open reports with reason `Scam` against the same listing or the same user auto-flag those open reports as high priority in the queue (not auto-suspend / not auto-lock). |
+| BR-RPT-06 | User reporting (US18 AC1–AC2): any signed-in user may report an existing `Student` or `Landlord` (`404 NOT_FOUND` if missing). Self-reporting (`targetUserId == reporterUserId`) and reporting `Admin` accounts are rejected (`400 VALIDATION_FAILED`). |
+| BR-RPT-07 | My Reports history (US18 AC3): `GET /api/me/reports` returns only reports submitted by the authenticated user (anti-IDOR), newest first (`CreatedAtUtc DESC, Id DESC`), with optional `status` and `targetType` filters, target summary (`Room.Title` or `User.FullName`), and Admin `resolutionNote` when resolved (`null` while `Open`). |
+| BR-RPT-08 | Admin user-report resolution & reporter notification (US18 AC4, UC-42): resolving a User report supports `ActionTaken` with optional `lockUser = true` (locks the target user via `User.LockByAdmin` and revokes refresh tokens atomically in the same transaction; idempotent if already admin-locked; cross-flags `suspendListing` on User report, `lockUser` on Listing report, or either flag on `Dismissed` → `400 VALIDATION_FAILED`). On every resolution (Listing or User), the reporter receives a localized `ReportResolved` in-app + push notification (`BR-I18N-04`) with `targetType = Report` and `targetId = reportId`; for `ActionTaken && !lockUser` on a User report, the reported user receives a localized warning notification (`ReportResolved`, `targetType = null`). |
 
 ### 7.12 Contact & chat (`BR-CNT`, `BR-CHT`)
 | ID | Rule |

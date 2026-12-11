@@ -10,8 +10,9 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 namespace RoomToRentRadar.Application.UseCases.Reports;
 
 /// <summary>
-/// <c>operationId: listReports</c> (US12, UC-42, BR-RPT-05).
-/// Lists moderation reports with optional status filter, dynamic Scam high-priority flag, and pagination.
+/// <c>operationId: listReports</c> (US12, US18, UC-42, BR-RPT-05).
+/// Lists moderation reports with optional status and targetType filters, dynamic Scam high-priority
+/// flag (for both Listings and Users), and pagination.
 /// </summary>
 public sealed class ListReportsUseCase : IListReportsUseCase
 {
@@ -31,11 +32,13 @@ public sealed class ListReportsUseCase : IListReportsUseCase
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        ReportStatus? statusFilter = null;
-        if (query.Status is not null)
-        {
-            statusFilter = ParseStatus(query.Status);
-        }
+        ReportStatus? statusFilter = query.Status is not null
+            ? ReportFilterParser.ParseStatus(query.Status)
+            : null;
+
+        ReportTargetType? targetTypeFilter = query.TargetType is not null
+            ? ReportFilterParser.ParseTargetType(query.TargetType)
+            : null;
 
         if (query.PageNumber < 1)
         {
@@ -52,7 +55,7 @@ public sealed class ListReportsUseCase : IListReportsUseCase
         }
 
         var rows = await _reportRepository
-            .ListQueueAsync(statusFilter, query.PageNumber, query.PageSize, ct)
+            .ListQueueAsync(statusFilter, targetTypeFilter, query.PageNumber, query.PageSize, ct)
             .ConfigureAwait(false);
 
         var items = rows.Items
@@ -64,28 +67,5 @@ public sealed class ListReportsUseCase : IListReportsUseCase
             rows.TotalCount,
             rows.PageNumber,
             rows.PageSize);
-    }
-
-    private static ReportStatus ParseStatus(string rawStatus)
-    {
-        var trimmed = rawStatus.Trim();
-        if (string.Equals(trimmed, nameof(ReportStatus.Open), StringComparison.OrdinalIgnoreCase))
-        {
-            return ReportStatus.Open;
-        }
-
-        if (string.Equals(trimmed, nameof(ReportStatus.Dismissed), StringComparison.OrdinalIgnoreCase))
-        {
-            return ReportStatus.Dismissed;
-        }
-
-        if (string.Equals(trimmed, nameof(ReportStatus.ActionTaken), StringComparison.OrdinalIgnoreCase))
-        {
-            return ReportStatus.ActionTaken;
-        }
-
-        throw new DomainValidationException(
-            "Status must be 'Open', 'Dismissed', or 'ActionTaken'.",
-            ProblemCodes.ValidationFailed);
     }
 }

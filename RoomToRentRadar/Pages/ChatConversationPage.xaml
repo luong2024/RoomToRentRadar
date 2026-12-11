@@ -14,10 +14,10 @@
     <!-- SCR-CHAT-02 Conversation: header, pinned listing, bubbles, composer (US14, UC-17). -->
     <Grid RowDefinitions="Auto, Auto, Auto, *, Auto">
 
-        <!-- Header: back, initials avatar, name, role -->
+        <!-- Header: back, initials avatar, name, role, report user (US18 AC1-AC2) -->
         <Grid Grid.Row="0"
-              Padding="8,8,16,8"
-              ColumnDefinitions="48, 40, *"
+              Padding="8,8,8,8"
+              ColumnDefinitions="48, 40, *, Auto"
               ColumnSpacing="{StaticResource Space8}"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
             <Grid Grid.Column="0"
@@ -68,6 +68,23 @@
                        MaxLines="1"
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             </VerticalStackLayout>
+
+            <Grid Grid.Column="3"
+                  IsVisible="{Binding CanReportUser}"
+                  WidthRequest="{StaticResource Space48}"
+                  HeightRequest="{StaticResource Space48}"
+                  SemanticProperties.Description="{Binding ReportUserDescription}">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ReportUserCommand}" />
+                </Grid.GestureRecognizers>
+                <Label Text="{x:Static fonts:FluentUI.flag_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="22"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </Grid>
         </Grid>
         <BoxView Grid.Row="0"
                  VerticalOptions="End"

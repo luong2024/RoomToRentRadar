@@ -89,8 +89,9 @@ namespace RoomToRentRadar
             // Register real RoomGalleryPage (US03 / T03.2)
             Routing.RegisterRoute(AppRoutes.RoomGallery, typeof(Pages.RoomGalleryPage));
 
-            // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
+            // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04; US18 / T18.2 user mode)
             Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
+            Routing.RegisterRoute(AppRoutes.UserReport, typeof(Pages.ReportListingPage));
 
             // Register real AdminReportDetailPage (US12 / T12.3, SCR-ADM-03)
             Routing.RegisterRoute(AppRoutes.AdminReport, typeof(Pages.AdminReportDetailPage));

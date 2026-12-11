@@ -25,7 +25,8 @@ public class SqliteMigratorTests
         "IX_DeviceRegistrations_UserId",
         "IX_Favourites_UserId_CreatedAtUtc",
         "IX_ListingReports_Reporter_CreatedAt", "IX_ListingReports_Room_Status_Reason",
-        "IX_ListingReports_Status_CreatedAt",
+        "IX_ListingReports_Status_CreatedAt", "IX_ListingReports_TargetType_Status_CreatedAt",
+        "IX_ListingReports_TargetUser_Status_Reason",
         "IX_Messages_ConversationId_SentAtUtc",
         "IX_Notifications_UserId_CreatedAtUtc",
         "IX_PendingEmailRegistrations_ExpiresAtUtc", "IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc",
@@ -36,7 +37,7 @@ public class SqliteMigratorTests
         "IX_SavedSearchAlertLogs_DailyCap", "IX_SavedSearches_AlertState",
         "IX_TravelTimeEstimates_ComputedAtUtc",
         "IX_UserRefreshTokens_UserId", "IX_Users_LandlordVerificationStatus", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId",
-        "UX_ListingReports_Open_Room_Reporter"
+        "UX_ListingReports_Open_Room_Reporter", "UX_ListingReports_Open_User_Reporter"
     ];
 
     private static readonly string[] RoomColumnNames =
@@ -67,7 +68,9 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }));
+            Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetType"));
+            Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetUserId"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsVersion"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("LandlordVerificationStatus"));
@@ -285,7 +288,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -438,11 +441,78 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE IsLockedByAdmin = 0 AND AdminLockReason IS NULL AND AdminLockedAtUtc IS NULL;"), Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void Migrate_Version17_BackfillsLegacyQueueRowsWithoutTouchingPublishedRows()
+    {
+        using var connection = OpenMemoryConnection();
+        var upTo15 = SqliteMigrator.LoadEmbedded().Where(script => script.Version <= 15).ToList();
+        SqliteMigrator.Migrate(connection, upTo15);
+        InsertIctuCampus(connection);
+        InsertVersionOneUser(connection, "landlord-legacy");
+
+        Execute(connection, """
+            INSERT INTO Rooms (
+                Id, LandlordId, Title, RoomType, MonthlyRentVnd, DepositVnd, AreaM2, AddressLine, Ward, District,
+                Latitude, Longitude, Status, StatusReason, NeedsReReview, IsSafetyVerified, VerifiedAtUtc,
+                VerifiedByUserId, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
+            ) VALUES
+                ('legacy-pending', 'landlord-legacy', 'Legacy pending', 'BoardingRoom', 1800000, 1800000, 20.0,
+                 'So 1', 'Ward', 'District', 21.5851, 105.8066, 'PendingReview', NULL, 1, 0, NULL, NULL, NULL,
+                 '2026-11-20T08:00:00.0000000Z', '2026-11-20T08:00:00.0000000Z', 3),
+                ('legacy-rejected', 'landlord-legacy', 'Legacy rejected', 'BoardingRoom', 1800000, 1800000, 20.0,
+                 'So 2', 'Ward', 'District', 21.5851, 105.8066, 'Rejected', 'Photos do not match.', 1, 0, NULL,
+                 NULL, NULL, '2026-11-20T08:00:00.0000000Z', '2026-11-20T08:00:00.0000000Z', 2),
+                ('published-available', 'landlord-legacy', 'Published available', 'BoardingRoom', 1800000, 1800000, 20.0,
+                 'So 3', 'Ward', 'District', 21.5851, 105.8066, 'Available', NULL, 0, 0,
+                 '2026-11-20T08:00:00.0000000Z', NULL, '2026-11-20T08:00:00.0000000Z',
+                 '2026-11-20T08:00:00.0000000Z', '2026-11-20T08:00:00.0000000Z', 5),
+                ('published-rented', 'landlord-legacy', 'Published rented', 'BoardingRoom', 1800000, 1800000, 20.0,
+                 'So 4', 'Ward', 'District', 21.5851, 105.8066, 'Rented', NULL, 0, 0,
+                 '2026-11-20T08:00:00.0000000Z', NULL, '2026-11-20T08:00:00.0000000Z',
+                 '2026-11-20T08:00:00.0000000Z', '2026-11-20T08:00:00.0000000Z', 7);
+            """);
+
+        var applied = SqliteMigrator.Migrate(connection);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied, Is.EqualTo(new[] { 16, 17 }));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(17));
+            Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'legacy-pending';"),
+                Is.EqualTo("Unpublished"));
+            Assert.That(ReadScalarLong(connection, "SELECT NeedsReReview FROM Rooms WHERE Id = 'legacy-pending';"),
+                Is.Zero);
+            Assert.That(ReadScalarLong(connection, "SELECT Version FROM Rooms WHERE Id = 'legacy-pending';"),
+                Is.EqualTo(4), "The migration invalidates stale ETags on the rows it changes.");
+
+            Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'legacy-rejected';"),
+                Is.EqualTo("Unpublished"));
+            Assert.That(ReadScalarLong(connection, "SELECT NeedsReReview FROM Rooms WHERE Id = 'legacy-rejected';"),
+                Is.Zero);
+            Assert.That(ReadScalarText(connection, "SELECT StatusReason FROM Rooms WHERE Id = 'legacy-rejected';"),
+                Is.EqualTo("Photos do not match."), "Legacy moderation data must not be deleted.");
+
+            Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'published-available';"),
+                Is.EqualTo("Available"));
+            Assert.That(ReadScalarText(connection, "SELECT PublishedAtUtc FROM Rooms WHERE Id = 'published-available';"),
+                Is.EqualTo("2026-11-20T08:00:00.0000000Z"));
+            Assert.That(ReadScalarLong(connection, "SELECT Version FROM Rooms WHERE Id = 'published-available';"),
+                Is.EqualTo(5), "Already-published rows must be untouched.");
+
+            Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'published-rented';"),
+                Is.EqualTo("Rented"));
+            Assert.That(ReadScalarText(connection, "SELECT PublishedAtUtc FROM Rooms WHERE Id = 'published-rented';"),
+                Is.EqualTo("2026-11-20T08:00:00.0000000Z"));
+            Assert.That(ReadScalarLong(connection, "SELECT Version FROM Rooms WHERE Id = 'published-rented';"),
+                Is.EqualTo(7));
         });
     }
 
@@ -536,5 +606,55 @@ public class SqliteMigratorTests
         command.Parameters.AddWithValue("@email", id + "@example.com");
         command.Parameters.AddWithValue("@normalizedEmail", id.ToUpperInvariant() + "@EXAMPLE.COM");
         command.ExecuteNonQuery();
+    }
+
+    [Test]
+    public void Migrate_FromVersion15WithExistingListingReports_ToVersion16_PreservesRowsAndEnforcesConstraints()
+    {
+        using var connection = OpenMemoryConnection();
+        var scriptsUpTo15 = SqliteMigrator.LoadEmbedded().Where(s => s.Version <= 15).ToList();
+        SqliteMigrator.Migrate(connection, scriptsUpTo15);
+
+        InsertIctuCampus(connection);
+        InsertVersionOneUser(connection, "landlord-1");
+        InsertVersionOneUser(connection, "student-1");
+        Execute(connection, """
+            INSERT INTO Rooms (
+                Id, LandlordId, Title, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
+                AddressLine, Ward, District, Latitude, Longitude,
+                Status, NeedsReReview, Version, CreatedAtUtc, LastUpdatedAtUtc
+            ) VALUES (
+                'room-1', 'landlord-1', 'Room 1', 'BoardingRoom', 2000000, 2000000, 20.0,
+                '12 Z115', 'Quyet Thang', 'TP. Thai Nguyen', 21.5851, 105.8066,
+                'Available', 0, 1, '2026-12-08T01:00:00.0000000Z', '2026-12-08T01:00:00.0000000Z'
+            );
+            INSERT INTO ListingReports (
+                Id, RoomId, ReporterUserId, Reason, Note, Status, CreatedAtUtc, Version
+            ) VALUES (
+                'rpt-legacy', 'room-1', 'student-1', 'Scam', 'Legacy report', 'Open', '2026-12-08T01:00:00.0000000Z', 1
+            );
+            """);
+
+        var scriptsUpTo16 = SqliteMigrator.LoadEmbedded().Where(s => s.Version <= 16).ToList();
+        var applied = SqliteMigrator.Migrate(connection, scriptsUpTo16);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied, Is.EqualTo(new[] { 16 }));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(16));
+            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM pragma_foreign_key_check;"), Is.Zero);
+            Assert.That(ReadScalarText(connection, "SELECT TargetType FROM ListingReports WHERE Id = 'rpt-legacy';"), Is.EqualTo("Listing"));
+            Assert.That(ReadScalarText(connection, "SELECT RoomId FROM ListingReports WHERE Id = 'rpt-legacy';"), Is.EqualTo("room-1"));
+            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM ListingReports WHERE Id = 'rpt-legacy' AND TargetUserId IS NULL;"), Is.EqualTo(1));
+        });
+
+        // CHECK constraint rejects a User report that also specifies RoomId.
+        Assert.Throws<SqliteException>(() => Execute(connection, """
+            INSERT INTO ListingReports (
+                Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version
+            ) VALUES (
+                'rpt-bad', 'User', 'room-1', 'landlord-1', 'student-1', 'Harassment', 'Open', '2026-12-08T02:00:00.0000000Z', 1
+            );
+            """));
     }
 }

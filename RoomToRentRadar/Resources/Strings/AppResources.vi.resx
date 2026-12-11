@@ -1951,6 +1951,59 @@
     <value>Quay lại</value>
   </data>
 
+  <!-- Report User (US18 / T18.2) -->
+  <data name="RoomDetail_ReportLandlord" xml:space="preserve">
+    <value>Báo cáo chủ trọ</value>
+  </data>
+  <data name="Chat_ReportUser_Description" xml:space="preserve">
+    <value>Báo cáo người dùng</value>
+  </data>
+  <data name="ReportReason_Harassment" xml:space="preserve">
+    <value>Quấy rối hoặc hành vi xúc phạm</value>
+  </data>
+  <data name="ReportReason_Spam" xml:space="preserve">
+    <value>Spam hoặc tin nhắn rác</value>
+  </data>
+  <data name="ReportReason_FakeProfile" xml:space="preserve">
+    <value>Tài khoản giả mạo hoặc sai lệch</value>
+  </data>
+  <data name="ReportUser_Title" xml:space="preserve">
+    <value>Báo cáo người dùng này</value>
+  </data>
+  <data name="ReportUser_NotePlaceholder" xml:space="preserve">
+    <value>Thêm chi tiết để đội ngũ kiểm duyệt dễ xem xét tài khoản này...</value>
+  </data>
+  <data name="ReportUser_Guest_Title" xml:space="preserve">
+    <value>Đăng nhập để báo cáo người dùng</value>
+  </data>
+  <data name="ReportUser_Guest_Message" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản của bạn để đội ngũ kiểm duyệt xử lý báo cáo và hạn chế spam.</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Title" xml:space="preserve">
+    <value>Không tìm thấy người dùng</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Message" xml:space="preserve">
+    <value>Không xác định được người dùng cần báo cáo. Vui lòng quay lại và thử lại.</value>
+  </data>
+  <data name="ReportUser_SelfReport_Title" xml:space="preserve">
+    <value>Không thể tự báo cáo</value>
+  </data>
+  <data name="ReportUser_SelfReport_Message" xml:space="preserve">
+    <value>Bạn không thể gửi báo cáo đối với tài khoản của chính mình.</value>
+  </data>
+  <data name="ReportUser_Error_AlreadyReported" xml:space="preserve">
+    <value>Bạn đã báo cáo người dùng này.</value>
+  </data>
+  <data name="ReportUser_Error_NotFound" xml:space="preserve">
+    <value>Không tìm thấy tài khoản người dùng này.</value>
+  </data>
+  <data name="ReportUser_TargetCard_Accessibility" xml:space="preserve">
+    <value>Đang báo cáo {0}, {1}</value>
+  </data>
+  <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
+    <value>Đang báo cáo {0}</value>
+  </data>
+
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
     <value>Phòng đã lưu</value>

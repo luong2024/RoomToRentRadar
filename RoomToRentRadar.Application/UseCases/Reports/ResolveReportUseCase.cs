@@ -17,9 +17,10 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 namespace RoomToRentRadar.Application.UseCases.Reports;
 
 /// <summary>
-/// <c>operationId: resolveReport</c> (US12, UC-42, BR-RPT-04, BR-AUD-01, BR-I18N-04).
-/// Resolves a single Open listing report, optionally suspending the listing in the same unit-of-work
-/// transaction, then writes audit log(s) and dispatches localized post-commit notifications.
+/// <c>operationId: resolveReport</c> (US12, US18, UC-42, BR-RPT-04, BR-RPT-08, BR-AUD-01, BR-I18N-04).
+/// Resolves a single Open listing or user report, optionally suspending the listing or locking the
+/// reported user in the same unit-of-work transaction, then writes audit log(s) and dispatches
+/// localized post-commit notifications.
 /// </summary>
 public sealed class ResolveReportUseCase : IResolveReportUseCase
 {
@@ -95,11 +96,18 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
 
         var trimmedNote = ListingReport.ValidateResolutionNote(command.Request.Note);
 
-        // BR-RPT-04: suspendListing is only allowed when resolution is ActionTaken.
+        // BR-RPT-04 / BR-RPT-08: destructive action flags are only permitted with ActionTaken.
         if (command.Request.Resolution == ReportResolution.Dismissed && command.Request.SuspendListing)
         {
             throw new DomainValidationException(
                 "Cannot suspend a listing when dismissing a report.",
+                ProblemCodes.ValidationFailed);
+        }
+
+        if (command.Request.Resolution == ReportResolution.Dismissed && command.Request.LockUser)
+        {
+            throw new DomainValidationException(
+                "Cannot lock a user when dismissing a report.",
                 ProblemCodes.ValidationFailed);
         }
 
@@ -119,8 +127,27 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 $"Report '{report.Id}' is already in terminal state '{report.Status}' and cannot be resolved again.");
         }
 
+        return report.TargetType == ReportTargetType.Listing
+            ? await ResolveListingReportAsync(report, normalizedAdminId, command.Request, trimmedNote, ct).ConfigureAwait(false)
+            : await ResolveUserReportAsync(report, normalizedAdminId, command.Request, trimmedNote, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ReportDto> ResolveListingReportAsync(
+        ListingReport report,
+        string normalizedAdminId,
+        ResolveReportRequest request,
+        string trimmedNote,
+        CancellationToken ct)
+    {
+        if (request.LockUser)
+        {
+            throw new DomainValidationException(
+                "Cannot lock a user when resolving a listing report.",
+                ProblemCodes.ValidationFailed);
+        }
+
         var room = await _roomRepository
-            .GetByIdAsync(report.RoomId, ct)
+            .GetByIdAsync(report.RoomId!, ct)
             .ConfigureAwait(false)
             ?? throw new EntityNotFoundException(
                 ProblemCodes.RoomNotFound,
@@ -131,7 +158,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         var previousNeedsReReview = room.NeedsReReview;
         var didSuspendRoom = false;
 
-        if (command.Request.Resolution == ReportResolution.ActionTaken && command.Request.SuspendListing)
+        if (request.Resolution == ReportResolution.ActionTaken && request.SuspendListing)
         {
             if (room.Status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished)
             {
@@ -151,7 +178,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             }
         }
 
-        report.Resolve(normalizedAdminId, command.Request.Resolution, trimmedNote, now);
+        report.Resolve(normalizedAdminId, request.Resolution, trimmedNote, now);
 
         await _unitOfWork.ExecuteAsync(
             async innerCt =>
@@ -164,11 +191,11 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             },
             ct).ConfigureAwait(false);
 
-        await WriteAuditLogsAsync(
+        await WriteListingAuditLogsAsync(
             normalizedAdminId,
             report,
             room,
-            command.Request,
+            request,
             previousRoomStatus,
             previousNeedsReReview,
             didSuspendRoom,
@@ -177,19 +204,19 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
 
         var reporterDisplayName = await NotifyReporterAsync(
             report,
-            room,
-            command.Request.Resolution,
+            room.Title,
+            request.Resolution,
             now,
             ct).ConfigureAwait(false);
 
-        if (command.Request.Resolution == ReportResolution.ActionTaken)
+        if (request.Resolution == ReportResolution.ActionTaken)
         {
             if (didSuspendRoom)
             {
                 await NotifyLandlordSuspendedAsync(room, room.StatusReason!, now, ct)
                     .ConfigureAwait(false);
             }
-            else if (!command.Request.SuspendListing)
+            else if (!request.SuspendListing)
             {
                 await NotifyLandlordActionRequiredAsync(room, trimmedNote, now, ct)
                     .ConfigureAwait(false);
@@ -218,10 +245,113 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             IsHighPriority: false,
             CreatedAtUtc: report.CreatedAtUtc,
             ResolvedAtUtc: report.ResolvedAtUtc,
-            ResolutionNote: report.ResolutionNote);
+            ResolutionNote: report.ResolutionNote,
+            TargetType: ReportTargetType.Listing);
     }
 
-    private async Task WriteAuditLogsAsync(
+    private async Task<ReportDto> ResolveUserReportAsync(
+        ListingReport report,
+        string normalizedAdminId,
+        ResolveReportRequest request,
+        string trimmedNote,
+        CancellationToken ct)
+    {
+        if (request.SuspendListing)
+        {
+            throw new DomainValidationException(
+                "Cannot suspend a listing when resolving a user report.",
+                ProblemCodes.ValidationFailed);
+        }
+
+        var targetUser = await _userRepository
+            .GetByIdAsync(report.TargetUserId!, ct)
+            .ConfigureAwait(false)
+            ?? throw new UserNotFoundException(report.TargetUserId!);
+
+        var now = _clock.UtcNow;
+        var didLockUser = false;
+
+        if (request.Resolution == ReportResolution.ActionTaken && request.LockUser)
+        {
+            if (!targetUser.IsLockedByAdmin)
+            {
+                // BR-RPT-08 / BR-ADM-02: forbids self-lock & locking Admin (403) and revokes refresh tokens.
+                targetUser.LockByAdmin(normalizedAdminId, trimmedNote, now);
+                didLockUser = true;
+            }
+            else
+            {
+                // Idempotent: target user is already admin-locked; resolve the report without error.
+                didLockUser = false;
+            }
+        }
+
+        report.Resolve(normalizedAdminId, request.Resolution, trimmedNote, now);
+
+        await _unitOfWork.ExecuteAsync(
+            async innerCt =>
+            {
+                await _reportRepository.UpdateAsync(report, innerCt).ConfigureAwait(false);
+                if (didLockUser)
+                {
+                    await _userRepository.UpdateAsync(targetUser, innerCt).ConfigureAwait(false);
+                }
+            },
+            ct).ConfigureAwait(false);
+
+        await WriteUserReportAuditLogsAsync(
+            normalizedAdminId,
+            report,
+            targetUser,
+            request,
+            didLockUser,
+            now,
+            ct).ConfigureAwait(false);
+
+        var reporterDisplayName = await NotifyReporterAsync(
+            report,
+            targetUser.FullName,
+            request.Resolution,
+            now,
+            ct).ConfigureAwait(false);
+
+        // BR-RPT-08: warn reported user on ActionTaken without lock; locked users have tokens revoked (matches US19).
+        if (request.Resolution == ReportResolution.ActionTaken && !request.LockUser)
+        {
+            await NotifyReportedUserWarningAsync(targetUser, trimmedNote, now, ct)
+                .ConfigureAwait(false);
+        }
+
+        var detailRow = await _reportRepository
+            .GetDetailRowByIdAsync(report.Id, ct)
+            .ConfigureAwait(false);
+
+        if (detailRow is not null)
+        {
+            return ReportMapper.ToDto(detailRow);
+        }
+
+        return new ReportDto(
+            Id: report.Id,
+            RoomId: null,
+            RoomTitle: null,
+            RoomStatus: null,
+            ReporterId: report.ReporterUserId,
+            ReporterName: reporterDisplayName,
+            Reason: report.Reason,
+            Note: report.Note,
+            Status: report.Status,
+            IsHighPriority: false,
+            CreatedAtUtc: report.CreatedAtUtc,
+            ResolvedAtUtc: report.ResolvedAtUtc,
+            ResolutionNote: report.ResolutionNote,
+            TargetType: ReportTargetType.User,
+            TargetUserId: targetUser.Id,
+            TargetUserName: targetUser.FullName,
+            TargetUserRole: targetUser.Role);
+    }
+
+    private async Task WriteListingAuditLogsAsync(
         string adminUserId,
         ListingReport report,
         Room room,
@@ -234,6 +364,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
     {
         var reportDetailsJson = JsonSerializer.Serialize(new
         {
+            targetType = report.TargetType.ToString(),
             roomId = report.RoomId,
             reporterUserId = report.ReporterUserId,
             reason = report.Reason.ToString(),
@@ -276,9 +407,61 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         }
     }
 
+    private async Task WriteUserReportAuditLogsAsync(
+        string adminUserId,
+        ListingReport report,
+        User targetUser,
+        ResolveReportRequest request,
+        bool didLockUser,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var reportDetailsJson = JsonSerializer.Serialize(new
+        {
+            targetType = report.TargetType.ToString(),
+            targetUserId = targetUser.Id,
+            reporterUserId = report.ReporterUserId,
+            reason = report.Reason.ToString(),
+            resolution = request.Resolution.ToString(),
+            lockUser = request.LockUser,
+            didLockUser,
+            note = report.ResolutionNote
+        });
+
+        await ModerationAuditWriter.WriteEntityAsync(
+            _auditLogRepository,
+            action: "REPORT_RESOLVED",
+            adminUserId: adminUserId,
+            entityType: "ListingReport",
+            entityId: report.Id,
+            utcNow: now,
+            detailsJson: reportDetailsJson,
+            ct: ct).ConfigureAwait(false);
+
+        if (didLockUser)
+        {
+            var lockDetailsJson = JsonSerializer.Serialize(new
+            {
+                adminUserId,
+                targetUserId = targetUser.Id,
+                reason = targetUser.AdminLockReason,
+                reportId = report.Id
+            });
+
+            await AdminUserAuditWriter.WriteAsync(
+                _auditLogRepository,
+                action: "USER_LOCKED",
+                adminUserId: adminUserId,
+                targetUserId: targetUser.Id,
+                utcNow: now,
+                detailsJson: lockDetailsJson,
+                ct: ct).ConfigureAwait(false);
+        }
+    }
+
     private async Task<string> NotifyReporterAsync(
         ListingReport report,
-        Room room,
+        string targetSummary,
         ReportResolution resolution,
         DateTime now,
         CancellationToken ct)
@@ -296,9 +479,11 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
 
             var (title, body) = NotificationTextLocalizer.FormatReportResolvedForReporter(
                 reporter.PreferredLanguage,
-                room.Title,
-                resolution);
+                targetSummary,
+                resolution,
+                report.TargetType);
 
+            // US18 AC4 / BR-RPT-08: reporter notification always points at NotificationTargetType.Report + report.Id.
             await ModerationNotificationDispatcher.DispatchAsync(
                 _notificationRepository,
                 _deviceRepository,
@@ -307,7 +492,8 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 NotificationType.ReportResolved,
                 title,
                 body,
-                room.Id,
+                NotificationTargetType.Report,
+                report.Id,
                 now,
                 ct).ConfigureAwait(false);
 
@@ -323,6 +509,43 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 "Notifying reporter '{0}' about report '{1}' failed: {2}",
                 report.ReporterUserId, report.Id, ex.GetType().Name);
             return string.Empty;
+        }
+    }
+
+    private async Task NotifyReportedUserWarningAsync(
+        User targetUser,
+        string note,
+        DateTime now,
+        CancellationToken ct)
+    {
+        try
+        {
+            var (title, body) = NotificationTextLocalizer.FormatReportWarningForReportedUser(
+                targetUser.PreferredLanguage,
+                note);
+
+            await ModerationNotificationDispatcher.DispatchAsync(
+                _notificationRepository,
+                _deviceRepository,
+                _pushPort,
+                targetUser.Id,
+                NotificationType.ReportResolved,
+                title,
+                body,
+                targetType: null,
+                targetId: null,
+                now,
+                ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning(
+                "Notifying reported user '{0}' about upheld report failed: {1}",
+                targetUser.Id, ex.GetType().Name);
         }
     }
 
