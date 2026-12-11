@@ -507,6 +507,17 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [RelayCommand]
     public Task DoneAsync() => _navigation.GoBackAsync();
 
+    [RelayCommand]
+    public Task ViewMyReportsAsync()
+    {
+        var reportId = CreatedReport?.Id;
+        var route = string.IsNullOrWhiteSpace(reportId)
+            ? AppRoutes.MyReports
+            : $"{AppRoutes.MyReports}?reportId={Uri.EscapeDataString(reportId.Trim())}";
+
+        return _navigation.GoToAsync(route);
+    }
+
     /// <summary>Subscribes to live language changes while the page is visible and refreshes displayed strings.</summary>
     public void ResumeCultureUpdates()
     {
