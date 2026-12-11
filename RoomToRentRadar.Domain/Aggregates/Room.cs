@@ -628,18 +628,28 @@ public sealed class Room
         var requestedAmenities = NormalizeEnumList(details.Amenities, "Amenity", "INVALID_AMENITY");
         var requestedSafetyFeatures = NormalizeEnumList(details.SafetyFeatures, "Safety feature", "INVALID_SAFETY_FEATURE"); // BR-LST-08
 
+        // Normalize catalog fields before both the material-change comparison and the assignment so
+        // " 19 " does not look different from "19" and a fake re-review is not triggered.
+        var provinceId = NormalizeOptional(details.ProvinceId);
+        var provinceName = NormalizeOptional(details.ProvinceName);
+        var wardId = NormalizeOptional(details.WardId);
+        var wardName = NormalizeOptional(details.WardName);
+        var hamletId = NormalizeOptional(details.HamletId);
+        var hamletName = NormalizeOptional(details.HamletName);
+        var streetName = details.StreetName is null ? null : details.StreetName.Trim();
+
         var confirmedByFeature = SafetyFeatures.ToDictionary(entry => entry.Feature, entry => entry.IsConfirmed);
         var isMaterialChange =
             !string.Equals(AddressLine, details.AddressLine, StringComparison.Ordinal) || // BR-LST-05
             !string.Equals(Ward, details.Ward, StringComparison.Ordinal) ||
             !string.Equals(District, details.District, StringComparison.Ordinal) ||
-            !string.Equals(ProvinceId, details.ProvinceId, StringComparison.Ordinal) || // BR-ADDR-03
-            !string.Equals(ProvinceName, details.ProvinceName, StringComparison.Ordinal) ||
-            !string.Equals(WardId, details.WardId, StringComparison.Ordinal) ||
-            !string.Equals(WardName, details.WardName, StringComparison.Ordinal) ||
-            !string.Equals(HamletId, details.HamletId, StringComparison.Ordinal) ||
-            !string.Equals(HamletName, details.HamletName, StringComparison.Ordinal) ||
-            !string.Equals(StreetName, details.StreetName, StringComparison.Ordinal) ||
+            !string.Equals(ProvinceId, provinceId, StringComparison.Ordinal) || // BR-ADDR-03
+            !string.Equals(ProvinceName, provinceName, StringComparison.Ordinal) ||
+            !string.Equals(WardId, wardId, StringComparison.Ordinal) ||
+            !string.Equals(WardName, wardName, StringComparison.Ordinal) ||
+            !string.Equals(HamletId, hamletId, StringComparison.Ordinal) ||
+            !string.Equals(HamletName, hamletName, StringComparison.Ordinal) ||
+            !string.Equals(StreetName, streetName, StringComparison.Ordinal) ||
             RoomType != details.RoomType ||
             !Latitude.Equals(details.Latitude) ||
             !Longitude.Equals(details.Longitude) ||
@@ -658,13 +668,13 @@ public sealed class Room
         AddressLine = details.AddressLine;
         Ward = details.Ward;
         District = details.District;
-        ProvinceId = NormalizeOptional(details.ProvinceId);
-        ProvinceName = NormalizeOptional(details.ProvinceName);
-        WardId = NormalizeOptional(details.WardId);
-        WardName = NormalizeOptional(details.WardName);
-        HamletId = NormalizeOptional(details.HamletId);
-        HamletName = NormalizeOptional(details.HamletName);
-        StreetName = details.StreetName is null ? null : details.StreetName.Trim();
+        ProvinceId = provinceId;
+        ProvinceName = provinceName;
+        WardId = wardId;
+        WardName = wardName;
+        HamletId = hamletId;
+        HamletName = hamletName;
+        StreetName = streetName;
         Latitude = details.Latitude;
         Longitude = details.Longitude;
         ElectricityPriceVndPerKwh = details.ElectricityPriceVndPerKwh;
