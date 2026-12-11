@@ -26,9 +26,10 @@ public sealed class AddressHamlet
             throw new DomainValidationException("Address hamlet Id is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(wardId))
+        var trimmedWardId = wardId?.Trim() ?? string.Empty;
+        if (trimmedWardId.Length != 5 || !trimmedWardId.All(char.IsAsciiDigit))
         {
-            throw new DomainValidationException("Address hamlet WardId is required (BR-ADDR-03).");
+            throw new DomainValidationException("Address hamlet WardId must be a 5-digit GSO code (BR-ADDR-03).");
         }
 
         if (string.IsNullOrWhiteSpace(nameVi))
@@ -47,7 +48,7 @@ public sealed class AddressHamlet
         }
 
         Id = id.Trim();
-        WardId = wardId.Trim();
+        WardId = trimmedWardId;
         NameVi = nameVi.Trim();
         Kind = kind;
         IsActive = isActive;

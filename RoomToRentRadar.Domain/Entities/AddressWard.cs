@@ -27,14 +27,16 @@ public sealed class AddressWard
         bool isActive,
         int sortOrder)
     {
-        if (string.IsNullOrWhiteSpace(id) || id.Trim().Length != 5)
+        var trimmedId = id?.Trim() ?? string.Empty;
+        if (trimmedId.Length != 5 || !trimmedId.All(char.IsAsciiDigit))
         {
             throw new DomainValidationException("Address ward Id must be a 5-digit GSO code (BR-ADDR-01).");
         }
 
-        if (string.IsNullOrWhiteSpace(provinceId))
+        var trimmedProvinceId = provinceId?.Trim() ?? string.Empty;
+        if (trimmedProvinceId.Length != 2 || !trimmedProvinceId.All(char.IsAsciiDigit))
         {
-            throw new DomainValidationException("Address ward ProvinceId is required (BR-ADDR-03).");
+            throw new DomainValidationException("Address ward ProvinceId must be a 2-digit GSO code (BR-ADDR-03).");
         }
 
         if (string.IsNullOrWhiteSpace(nameVi))
@@ -53,8 +55,8 @@ public sealed class AddressWard
             throw new DomainValidationException("Address ward sort order must be zero or greater.");
         }
 
-        Id = id.Trim();
-        ProvinceId = provinceId.Trim();
+        Id = trimmedId;
+        ProvinceId = trimmedProvinceId;
         NameVi = nameVi.Trim();
         UnitType = normalizedUnitType;
         IsActive = isActive;

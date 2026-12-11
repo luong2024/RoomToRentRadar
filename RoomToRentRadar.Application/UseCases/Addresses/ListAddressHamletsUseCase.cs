@@ -11,7 +11,7 @@ namespace RoomToRentRadar.Application.UseCases.Addresses;
 /// <summary>
 /// Lists the active hamlets/streets of a ward, optionally filtered by kind
 /// (<c>operationId: listAddressHamlets</c>, BR-ADDR-01..03, <c>docs/erd.md</c> §4.1b).
-/// A blank/inactive ward or an undefined kind is rejected before querying.
+/// A blank/inactive ward, an inactive parent province or an undefined kind is rejected before querying.
 /// </summary>
 public sealed class ListAddressHamletsUseCase : IListAddressHamletsUseCase
 {
@@ -48,6 +48,17 @@ public sealed class ListAddressHamletsUseCase : IListAddressHamletsUseCase
             .GetWardByIdAsync(query.WardId.Trim(), ct)
             .ConfigureAwait(false);
         if (ward is null || !ward.IsActive)
+        {
+            throw new DomainValidationException(
+                "The selected ward is not valid.",
+                ProblemCodes.InvalidAddressSelection);
+        }
+
+        // BR-ADDR-03: a ward under an inactive province is not a usable catalog selection.
+        var province = await _catalogRepository
+            .GetProvinceByIdAsync(ward.ProvinceId, ct)
+            .ConfigureAwait(false);
+        if (province is null || !province.IsActive)
         {
             throw new DomainValidationException(
                 "The selected ward is not valid.",

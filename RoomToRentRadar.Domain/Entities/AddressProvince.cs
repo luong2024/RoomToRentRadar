@@ -28,7 +28,8 @@ public sealed class AddressProvince
         bool isListingSupported,
         int sortOrder)
     {
-        if (string.IsNullOrWhiteSpace(id) || id.Trim().Length != 2)
+        var trimmedId = id?.Trim() ?? string.Empty;
+        if (trimmedId.Length != 2 || !trimmedId.All(char.IsAsciiDigit))
         {
             throw new DomainValidationException("Address province Id must be a 2-digit GSO code (BR-ADDR-01).");
         }
@@ -54,7 +55,7 @@ public sealed class AddressProvince
             throw new DomainValidationException("Address province sort order must be zero or greater.");
         }
 
-        Id = id.Trim();
+        Id = trimmedId;
         NameVi = nameVi.Trim();
         ShortNameVi = shortNameVi.Trim();
         UnitType = normalizedUnitType;
