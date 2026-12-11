@@ -154,7 +154,7 @@ Fluent System Icons (bundled `FluentSystemIcons-Regular.ttf`). Icons accompany m
 |---|---|
 | `RoomCard` | 16:10 cover (thumb), verified badge overlay top-left, [heart] top-right (48 dp hit), **price "2.5M/mo"**, title (2 lines max), `25 m² · Boarding room · 1.2 km to ICTU`, *Compare* text button. Fixed height for scroll perf. |
 | `FilterChip` | removable chip `Under 3M [x]`; *Clear filters* text chip at end. |
-| `StatusBanner` | full-width under header: Warning colour for `Rented`/`Unpublished` (public) and `PendingReview`/`Rejected`/`Suspended` (owner/admin views), Verified colour for approvals. |
+| `StatusBanner` | full-width under header: Warning colour for `Rented`/`Unpublished` (public), `Suspended` (owner/admin views), a landlord account awaiting verification (owner), and offline; Verified colour for the verified-landlord badge. |
 | `StickyContactBar` | bottom of detail: price + *Call* · *Zalo* · primary *Message*. Guest: single primary *Sign in to contact*. |
 | `Skeleton` | grey blocks matching final layout; shimmer ≤ 1.2 s cycle. |
 | `EmptyState` | illustration-free: icon + title + 1-line hint + one action. |
@@ -291,10 +291,10 @@ Account: profile, role badge, landlord verification status, *Campus*, *Language*
 Language (SCR-ACC-03): bottom sheet titled "Language / Ngôn ngữ" (always bilingual so a user who picked the wrong language can find it), two radio rows each written in its own language — *English*, *Tiếng Việt* — current one checked; selecting applies immediately and closes the sheet. API: `updateMyProfile { preferredLanguage }` when signed in. US15, UC-25.
 
 ### SCR-LL-01 My listings (landlord)
-Header counts by status (chips filter); card with status badge, views placeholder (post-MVP), actions per state (BR-LST-04): *Edit*, *Mark rented*/*Mark available*, *Unpublish*/*Republish*, *Resubmit*; rejection/suspension reason visible. Unverified landlord: banner + disabled *Post listing*. Primary FAB-style *+ Post listing*. API: `listMyListings` + transitions. US08.
+Header counts/filter chips use the effective statuses: *Available*, *Rented*, *Unpublished*, *Suspended*. Card shows status badge, views placeholder (post-MVP), and actions per state (`BR-LST-04`): *Edit*, *Mark rented*/*Mark available*, *Unpublish*/*Republish*; no *Resubmit* action. The suspended reason (`StatusReason`) is visible on the card. Legacy `PendingReview`/`Rejected` rows become *Unpublished* after the T08.11 migration (not auto-published). Unverified landlord: banner + disabled *Post listing*. Primary FAB-style *+ Post listing*. API: `listMyListings` + transitions. US08.
 
 ### SCR-LL-02 Listing editor (wizard, 4 steps + review)
-Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (address fields + draggable pin, starts at campus) → **Amenities & safety** (chips, utilities) → **Review** → primary *Submit for review*. Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
+Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (address fields + draggable pin, starts at campus) → **Amenities & safety** (chips, utilities) → **Review** → primary *Publish listing* (Vietnamese: *Đăng tin*). Completion shows the listing is published publicly (not submitted for review). Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
 
 ### SCR-LL-03 House rules editor
 Time pickers (quiet hours, curfew), policy segmented controls, parking text, flags, other rules; *Save* creates a version; *History* list. API: `updateHouseRules`, `listHouseRulesVersions`. US11 AC3.

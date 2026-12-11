@@ -22,10 +22,10 @@ ICTU (University of Information and Communication Technology, Thái Nguyên Univ
 RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 
 ```
- Landlords ──publish──▶ [ Moderation (Admin) ] ──verified listings──▶ Students
-     ▲                                                                   │
-     └──────────── contact (call / Zalo / in-app chat) ◀─────────────────┘
-                 reports ─────────▶ [ Moderation (Admin) ]
+ Verified Landlords ──publish directly to Available──▶ Students
+   ▲ (Admin verifies accounts, UC-40)                        │
+   └────────── contact (call / Zalo / in-app chat) ◀─────────┘
+        Students ──reports (US12)──▶ [ Reports queue (Admin, UC-42) ] ──suspend──▶ Suspended
 ```
 
 ## 2. Reference & competitor analysis
@@ -56,7 +56,7 @@ RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 
 **P3 — Cô Hoa, landlord with 12 rooms (Landlord).** 50+, uses Zalo daily, not tech-savvy. Wants: post quickly from her phone, get calls/Zalo from serious students, mark rooms as rented. Pain: long forms, typing on phone.
 
-**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, approve listings, resolve reports — each in < 1 minute.
+**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, manage accounts, resolve listing and user reports — each in < 1 minute.
 
 ## 5. As-is vs to-be process
 
@@ -75,7 +75,7 @@ RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 ### 5.2 Landlord publishes a room
 
 As-is: write a Facebook post, repost daily, answer the same questions repeatedly.
-To-be: register as Landlord (phone required) → Admin approves the landlord → create listing (form + ≥ 3 photos + pin on map) → `PendingReview` → Admin approves → `Available` → alerts fire → landlord receives calls/Zalo/chat → marks `Rented`.
+To-be: register as Landlord (phone required) → Admin verifies the landlord account (`UC-40`) → create listing (form + ≥ 3 photos + pin on map) → immediately `Available` → saved-search alerts fire → landlord receives calls/Zalo/chat → marks `Rented` (post-publish violations are reported by users and suspended by Admin via Reports, `UC-42`).
 
 ## 6. Domain glossary (EN ↔ VI)
 
@@ -87,14 +87,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | Deposit | Tiền cọc | Integer VND. |
 | Area | Diện tích | m², decimal(1). |
 | Utilities | Chi phí dịch vụ | Electricity (₫/kWh), water (₫/m³ or ₫/person), internet, parking, other fees. |
-| Verified listing | Tin đã xác minh | Listing approved by Admin at least once and owned by a verified landlord. |
+| Verified listing | Tin đã xác minh | Listing published by a verified, active landlord (`Users.IsVerified = true`, `VerifiedAtUtc` recorded on first publication — `BR-LST-06`); distinct from safety verification (`IsSafetyVerified`, `BR-LST-08`). |
 | Verified landlord | Chủ trọ đã xác minh | Landlord account approved by Admin (`IsVerified = true`). |
 | Campus | Cơ sở / Trường | Reference point for distance and travel time. |
 | Saved search | Tìm kiếm đã lưu | Named set of filters and/or polygon area; may have alerts. |
 | Alert | Thông báo tin mới | Push + inbox notification for a new matching listing. |
-| Safety Score | Điểm an ninh | 0–5 score from verified safety features of the listing. |
+| Safety Score | Điểm an ninh | 0–5 score from the listing's 5 landlord-declared safety criteria (`BR-LST-08`); explicitly labelled as verified or self-declared ("Not verified" / "Chưa xác minh"). |
 | House rules | Nội quy | Quiet hours, guests, cooking, parking, other rules; versioned. |
-| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlords, listings, reports. |
+| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlord verification and account management (Users, `UC-40`/`UC-45`) and listing/user reports (Reports, `UC-42`, US18). |
 | Conversation | Cuộc trò chuyện | Chat thread between one student and one landlord about one listing. |
 
 ## 7. Business Rules Catalog
@@ -133,12 +133,12 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-LST-01 | Required on create: title (10–100 chars), address line (≤ 200), ward, district (default "TP. Thái Nguyên"), pin location (lat/lng inside Thái Nguyên province bounding box), monthly rent (100,000–50,000,000 ₫), deposit (0–3× rent), area (5–200 m²), room type, ≥ 3 standard photos. (US08 AC1) |
 | BR-LST-02 | Optional: description (≤ 2,000), max occupants (1–10), furnishing (`Unfurnished`, `Basic`, `Full`), available-from date, amenities (catalog codes), safety features (catalog codes), house rules. |
 | BR-LST-03 | Utilities: electricity price ₫/kWh (0–10,000), water price with unit (`PerCubicMeter`, `PerPerson`, `Included`), internet fee ₫/month (0 = included), parking fee ₫/month, other fees note (≤ 200). Displayed as a monthly cost breakdown with an **estimated monthly total** = rent + 100 kWh × electricity price + water (4 m³ × price, or 1 × per-person price, or 0 if included) + internet + parking; labelled "est." (estimate). |
-| BR-LST-04 | **State machine** (direct status assignment is forbidden):<br>*(Updated 2026-12-08 — pre-publish listing approval queue UC-41 retired per team decision; backend transition in `CreateListingUseCase` tracked as a follow-up US08 task)* Verified landlords publish directly to `Available`; post-publish moderation is handled via the Admin *Reports* queue (`UC-42`, `Available/Rented/Unpublished → Suspended`). Landlord transitions: `Available ⇄ Rented` · `Available/Rented → Unpublished` · `Unpublished → Available`. Legacy `PendingReview`/`Rejected` transitions remain in backend code until the US08 follow-up migrates `CreateListingUseCase`. Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |
-| BR-LST-04a | Public visibility of the detail page: `Available`, `Rented`, `Unpublished` are viewable by anyone (the last two with an "unavailable" banner, US02 AC3). `PendingReview`, `Rejected`, `Suspended` return 404 to everyone except the owner and Admin (a suspended listing may be a scam — never expose its contact). Favourites keep showing such rooms as "Ngừng hiển thị" without opening them. |
-| BR-LST-05 | Edits to an `Available`/`Rented` listing apply immediately. *(Updated 2026-12-08 — pre-publish & re-review listing queues UC-41 retired; post-publish issues are moderated via Admin Reports, US12. Legacy `NeedsReReview` backend flag cleanup is tracked in the US08 follow-up task.)* |
-| BR-LST-06 | A listing is **Verified** when published by a verified landlord (`Users.IsVerified = true`, `VerifiedAtUtc` set on publish; legacy first-Admin-approval path retained until US08 follow-up). Public feed/search shows only `Status = Available` **and** landlord `IsVerified = true`. (US01 AC4) |
-| BR-LST-07 | Only the owning landlord can edit/unpublish/mark rented (anti-IDOR, GUARDRAILS 1.5.6); Admin can approve/reject/suspend. Every mutation uses optimistic concurrency (`Version`, HTTP `If-Match`). |
-| BR-LST-08 | **Safety Score** = number of verified safety criteria met, 0–5: (1) CCTV, (2) secure entrance (gate/smart or fingerprint lock), (3) fire safety (extinguisher **and** emergency exit), (4) owner or guard on site, (5) well-lit access path. Landlord declares; at approval the Admin confirms a subset (`confirmedSafetyFeatures` → `RoomSafetyFeatures.IsConfirmed`) and the room gets `IsSafetyVerified = true`. Verified score = confirmed features; before verification the declared count is shown as "Not verified". |
+| BR-LST-04 | **State machine** (direct status assignment forbidden): Verified landlords publish directly to `Available`. Transitions: `CreateListing → Available`; `Available ⇄ Rented`; `Available`/`Rented → Unpublished`; `Unpublished → Available`; Admin `Available`/`Rented`/`Unpublished → Suspended` via report resolution (`UC-42`). `Suspended` does not allow a landlord `Resubmit` or self-restore; Admin-only restoration is deferred to US20. Legacy `PendingReview`/`Rejected` records are backfilled to `Unpublished` by `T08.11`, not auto-published. Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |
+| BR-LST-04a | Public visibility of the detail page: `Available`/`Rented`/`Unpublished` are viewable by anyone (the last two with an "unavailable" banner, US02 AC3); `Suspended` and any not-yet-migrated legacy `PendingReview`/`Rejected` return 404 to everyone except the owner and Admin (a hidden listing may be a scam — never expose its contact). Favourites show hidden rooms as "Ngừng hiển thị" without opening them. |
+| BR-LST-05 | Edits to an `Available`/`Rented`/`Unpublished` listing apply immediately after full validation (`BR-LST-01..03`, `BR-MED-01..04`); there is no pre-publish re-review queue. `NeedsReReview` is deprecated: the column/DTO field is kept for compatibility and always `false`, and `T08.11` stops setting it `true`. Post-publish content issues are handled through user reports (`US12`, `UC-42`). |
+| BR-LST-06 | `Users.IsVerified = true` is the landlord trust gate; `Room.PublishedAtUtc` is assigned on the first publication and immutable afterwards; `Room.VerifiedAtUtc` is recorded at that first publication under a verified landlord; `Room.VerifiedByUserId = null` for direct publish (no per-listing Admin approval). `CreateListing`, `UpdateListing`, `Republish` and `MarkAvailable` must re-read the DB and require `Users.IsVerified = true`, `IsLockedByAdmin = 0` and not temporarily locked out (`LockoutEndUtc`/`IsLockedOut`), so a stale 30-minute JWT cannot publish, edit live content or re-activate a room; denial is `403`. Public feed/search shows only rooms with `r.Status = 'Available'`, `u.IsVerified = 1`, `u.IsLockedByAdmin = 0`, `r.VerifiedAtUtc IS NOT NULL`. (US01 AC4) |
+| BR-LST-07 | Only the owning landlord can edit/unpublish/republish/mark rented/mark available (anti-IDOR, GUARDRAILS 1.5.6); Admin resolves reports and suspends violating listings (`UC-42`). `CreateListing` creates a new row (no `If-Match`, Version 1), while every later mutation requires strong `If-Match` (`Version`, optimistic concurrency). |
+| BR-LST-08 | **Safety Score** = number of landlord-declared safety criteria met, 0–5: (1) CCTV, (2) secure entrance (gate/smart or fingerprint lock), (3) fire safety (extinguisher **and** emergency exit), (4) owner or guard on site, (5) well-lit access path. `IsSafetyVerified` is separate from the listing `IsVerified` badge. Landlord declares all criteria; direct publish sets `IsSafetyVerified = false` and every landlord-declared criterion `IsConfirmed = false`, and the UI labels them "Not verified" / "Chưa xác minh". Read compatibility is kept for existing rows that already have `IsSafetyVerified = true`. Standalone Admin safety confirmation is Deferred/Post-MVP. |
 | BR-LST-09 | `LastUpdatedAtUtc` changes on any landlord-visible content edit; shown on detail (US02 AC2). |
 | BR-LST-10 | **Similar rooms** for an unavailable listing: `Available`, rent within ±20%, within 2 km of the original pin, same room type preferred, ordered by distance to the original, max 5. If fewer than 2 found, relax room type. (US02 AC3) |
 | BR-LST-11 | A landlord may have at most 50 non-archived listings (abuse guard). |
@@ -188,8 +188,8 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | ID | Rule |
 |---|---|
 | BR-ALR-01 | Alerts can be toggled per saved search (US07 AC1); states: `Off`, `Active`, `Paused` (US07 AC3). Deleting the saved search deletes its alert. |
-| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** (verified landlord's direct `createListing`). Republish/mark-available does not trigger. |
-| BR-ALR-03 | Matching runs immediately on the approval event and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
+| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** — `CreateListing` by a verified landlord, or the first `Republish` of a migrated legacy room whose `PublishedAtUtc` is still null (`PublishedAtUtc`/`VerifiedAtUtc` are assigned then; `ListingPublished` fires once). `MarkAvailable` and any later `Republish` of an already-published room do not trigger. |
+| BR-ALR-03 | Matching runs immediately on the `ListingPublished` event (first publication) and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
 | BR-ALR-04 | Max 3 push alerts per saved search per calendar day (Asia/Ho_Chi_Minh) (US07 AC4). Matches beyond the cap go to the inbox only. |
 | BR-ALR-05 | A listing is alerted at most once per saved search (idempotency key `(SavedSearchId, RoomId)`). |
 | BR-ALR-06 | Push requires the user's device token; if none, inbox only. Invalid tokens reported by FCM are deleted. |
@@ -264,7 +264,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | Academic workload | Contract-first specs (this doc set) enable parallel work; feature PRs ≤ 1 task. |
 | Cloud cost | SQLite single datastore ([ADR-002](adr/adr-002-sqlite-single-datastore.md)); free tiers only. |
 | Map/geolocation API limits | Mapsui with OpenStreetMap tiles (no key or billing), tile usage policy followed, no paid geocoding (pin-drop), routing cache ([ADR-006](adr/adr-006-maps-and-spatial-search.md), [ADR-007](adr/adr-007-routing-and-travel-time.md)). |
-| Fake listings & privacy | Two-level verification, Safety Score verification, reports, EXIF stripping, phone gating, minimal data. |
+| Fake listings & privacy | Mandatory landlord account verification (`BR-AUTH-03`), post-publish report moderation with high-priority scam flagging (`BR-RPT-04..05`), transparent "Not verified" labelling on self-declared safety features (`BR-LST-08`), EXIF stripping, phone gating, minimal data. |
 | Older, non-technical landlords (persona P3) do not read English | Vietnamese UI with in-app switch (US15, BR-I18N-01..04); short labels, icons with text, landlord wizard with examples; Admin can help landlords publish during the pilot. |
 | ICTU Google Workspace may block unknown third-party OAuth apps | Test early with one real `DTC…@ictu.edu.vn` account; only if it shows *Access blocked*, ask ICTU IT to trust the team's client ID; email/password sign-in stays the fallback (ADR-005). |
 | Free public map and routing services change or have no guarantee (OpenStreetMap tiles, openrouteservice) | Tile address in one client setting so the provider can change (ADR-006); straight-line fallback for routing; every server-side external service sits behind a port with a Development mock (§10). |
