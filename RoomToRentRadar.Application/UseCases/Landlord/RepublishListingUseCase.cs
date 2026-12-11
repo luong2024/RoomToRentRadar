@@ -105,15 +105,13 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
         {
             try
             {
+                // C11/C12: the row is already committed; an in-process enqueue must not be cancelled by a
+                // dropped client connection, otherwise the fast-path alert is silently lost.
                 await _domainEventPublisher
                     .PublishListingPublishedAsync(
                         new ListingPublished(firstPublicationRoomId, publishedAtUtc),
-                        ct)
+                        CancellationToken.None)
                     .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
             }
             catch (Exception ex)
             {
