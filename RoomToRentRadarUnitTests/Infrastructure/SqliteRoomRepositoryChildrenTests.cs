@@ -389,8 +389,7 @@ public class SqliteRoomRepositoryChildrenTests
             ParkingFeeVnd: room.ParkingFeeVnd,
             OtherFeesNote: room.OtherFeesNote,
             Amenities: amenities,
-            SafetyFeatures: safetyFeatures,
-            HasAddedNewPhotos: false);
+            SafetyFeatures: safetyFeatures);
 
     private static HouseRuleVersion NewHouseRules(
         string id,

@@ -116,7 +116,7 @@ public class LandlordRoomsControllerTests
     public async Task CreateListing_Returns201WithEtagAndLocation()
     {
         var listing = SampleListing();
-        var detail = Detail(version: 1, id: "room-1", status: ListingStatus.PendingReview);
+        var detail = Detail(version: 1, id: "room-1", status: ListingStatus.Available);
         CreateListingCommand? captured = null;
 
         _createListingUseCase
@@ -249,7 +249,7 @@ public class LandlordRoomsControllerTests
     private static MyListingDetailDto Detail(
         int version,
         string id = "room-1",
-        ListingStatus status = ListingStatus.PendingReview) => new(
+        ListingStatus status = ListingStatus.Available) => new(
         Id: id,
         Status: status,
         StatusReason: null,
@@ -260,7 +260,7 @@ public class LandlordRoomsControllerTests
         Listing: SampleListing(),
         Photos: Array.Empty<PhotoDto>(),
         HouseRules: null,
-        PublishedAtUtc: null,
+        PublishedAtUtc: FixedNow,
         LastUpdatedAtUtc: FixedNow,
         CreatedAtUtc: FixedNow);
 }

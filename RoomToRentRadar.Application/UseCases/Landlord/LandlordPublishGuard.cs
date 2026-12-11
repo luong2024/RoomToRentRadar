@@ -25,12 +25,8 @@ internal static class LandlordPublishGuard
         }
 
         user.EnsureNotLockedOut(utcNow);
-        user.EnsureCanPublishListing();
 
-        // BR-AUTH-03 / C13: the public feed only exposes listings of verified landlords.
-        if (!user.IsVerified)
-        {
-            throw new LandlordNotApprovedException(user.Id);
-        }
+        // BR-AUTH-03: a Landlord must still be verified; Admin is allowed by policy (VerifiedLandlordPolicy).
+        user.EnsureCanPublishListing();
     }
 }

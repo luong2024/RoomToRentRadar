@@ -188,6 +188,49 @@ public class SqliteNotificationRepositoriesTests
     }
 
     [Test]
+    public async Task ListRecentlyPublishedRoomIds_ExcludesUnverifiedOrLockedLandlords()
+    {
+        var ssRepo = new SqliteSavedSearchRepository(_dbContext);
+        var active = SavedSearch.Create(
+            "ss-eligible", "user-1", "Active",
+            new SavedSearchCriteria("ICTU", null, 3_000_000, null, null, null, null, "distance", null),
+            AlertState.Active, FixedNow);
+        await ssRepo.AddAsync(active);
+
+        var conn = _dbContext.CreateOpenConnection();
+        SeedRoom(conn, "room-eligible", "Available", FixedNow.AddMinutes(-5));
+
+        using (var unverify = conn.CreateCommand())
+        {
+            unverify.CommandText = "UPDATE Users SET IsVerified = 0 WHERE Id = 'user-2';";
+            unverify.ExecuteNonQuery();
+        }
+
+        Assert.That(await _queryRepo.ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-30)), Is.Empty,
+            "BR-LST-06: an unverified landlord must not receive alert matches.");
+
+        using (var lockUser = conn.CreateCommand())
+        {
+            lockUser.CommandText =
+                "UPDATE Users SET IsVerified = 1, IsLockedByAdmin = 1, AdminLockReason = 'Admin lock' WHERE Id = 'user-2';";
+            lockUser.ExecuteNonQuery();
+        }
+
+        Assert.That(await _queryRepo.ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-30)), Is.Empty,
+            "BR-ADM-02: a locked landlord must not receive alert matches.");
+
+        using (var unlock = conn.CreateCommand())
+        {
+            unlock.CommandText =
+                "UPDATE Users SET IsLockedByAdmin = 0, AdminLockReason = NULL WHERE Id = 'user-2';";
+            unlock.ExecuteNonQuery();
+        }
+
+        Assert.That(await _queryRepo.ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-30)),
+            Is.EqualTo(new[] { "room-eligible" }));
+    }
+
+    [Test]
     public async Task AlertLogRepository_TryReserveAsync_EnforcesDailyPushCapAtomicallyAndOnConcurrency()
     {
         var ssRepo = new SqliteSavedSearchRepository(_dbContext);

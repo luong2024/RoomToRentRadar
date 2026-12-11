@@ -99,8 +99,7 @@ public class RoomListingLifecycleAndEditTests
         room.ParkingFeeVnd,
         room.OtherFeesNote,
         room.Amenities,
-        room.SafetyFeatures.Select(entry => entry.Feature).ToArray(),
-        HasAddedNewPhotos: false);
+        room.SafetyFeatures.Select(entry => entry.Feature).ToArray());
 
     // ----------------------------------------------------------------- BR-LST-01 bounding box
 
@@ -458,21 +457,11 @@ public class RoomListingLifecycleAndEditTests
     }
 
     [Test]
-    public void UpdateDetails_AddingNewPhotos_DoesNotSetNeedsReReview()
+    public void UpdateDetails_EditsNeverSetNeedsReReview()
     {
         var room = CreateRoomInStatus(ListingStatus.Available);
 
-        room.UpdateDetails(DetailsFrom(room) with { HasAddedNewPhotos = true });
-
-        Assert.That(room.NeedsReReview, Is.False);
-    }
-
-    [Test]
-    public void UpdateDetails_ReorderingOrRemovingPhotos_DoesNotSetNeedsReReview()
-    {
-        var room = CreateRoomInStatus(ListingStatus.Available);
-
-        room.UpdateDetails(DetailsFrom(room) with { HasAddedNewPhotos = false });
+        room.UpdateDetails(DetailsFrom(room));
 
         Assert.That(room.NeedsReReview, Is.False);
     }

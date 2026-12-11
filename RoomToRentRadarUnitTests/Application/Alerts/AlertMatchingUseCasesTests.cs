@@ -21,6 +21,7 @@ public class AlertMatchingUseCasesTests
     private IAlertLogRepository _alertLogRepo = null!;
     private INotificationRepository _notificationRepo = null!;
     private IDeviceRegistrationRepository _deviceRepo = null!;
+    private IUserRepository _userRepo = null!;
     private IPushNotificationPort _pushPort = null!;
     private IClock _clock = null!;
 
@@ -33,9 +34,13 @@ public class AlertMatchingUseCasesTests
         _alertLogRepo = Substitute.For<IAlertLogRepository>();
         _notificationRepo = Substitute.For<INotificationRepository>();
         _deviceRepo = Substitute.For<IDeviceRegistrationRepository>();
+        _userRepo = Substitute.For<IUserRepository>();
         _pushPort = Substitute.For<IPushNotificationPort>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(FixedNow);
+        _userRepo.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: true));
 
         _campusRepo.GetAllAsync(Arg.Any<CancellationToken>())
             .Returns([new Campus("ICTU", "ICTU", "ICTU", 21.5851, 105.8066, true, 1)]);
@@ -194,6 +199,27 @@ public class AlertMatchingUseCasesTests
         var count = await useCase.ExecuteAsync(room.Id);
 
         Assert.That(count, Is.EqualTo(0));
+        await _notificationRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _pushPort.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MatchListing_LandlordNotEligible_SkipsAlerts(bool locked)
+    {
+        // M5: never push a listing whose landlord lost verification or was locked after publishing.
+        var room = CreatePublishedRoom();
+        var search = CreateSavedSearch();
+        _roomRepo.GetByIdAsync(room.Id, Arg.Any<CancellationToken>()).Returns(room);
+        _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([search]);
+        _userRepo.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: locked, isLockedByAdmin: locked));
+
+        var count = await BuildMatchUseCase().ExecuteAsync(room.Id);
+
+        Assert.That(count, Is.Zero);
+        await _queryRepo.DidNotReceiveWithAnyArgs().ListActiveSavedSearchesAsync(default);
         await _notificationRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
         await _pushPort.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
     }
@@ -359,6 +385,7 @@ public class AlertMatchingUseCasesTests
             _alertLogRepo,
             _notificationRepo,
             _deviceRepo,
+            _userRepo,
             _pushPort,
             _clock,
             new PushRetryOptions([TimeSpan.FromMilliseconds(50)]));
@@ -398,6 +425,7 @@ public class AlertMatchingUseCasesTests
             _alertLogRepo,
             _notificationRepo,
             _deviceRepo,
+            _userRepo,
             _pushPort,
             _clock,
             new PushRetryOptions([TimeSpan.FromSeconds(10)]));
@@ -480,6 +508,7 @@ public class AlertMatchingUseCasesTests
             _alertLogRepo,
             _notificationRepo,
             _deviceRepo,
+            _userRepo,
             _pushPort,
             _clock,
             new PushRetryOptions([TimeSpan.FromSeconds(10)]));
@@ -501,6 +530,7 @@ public class AlertMatchingUseCasesTests
             _alertLogRepo,
             _notificationRepo,
             _deviceRepo,
+            _userRepo,
             _pushPort,
             _clock);
 }

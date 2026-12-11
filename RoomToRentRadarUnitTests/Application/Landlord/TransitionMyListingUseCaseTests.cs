@@ -276,6 +276,20 @@ public class TransitionMyListingUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_RepublishAdminLockedLandlord_ThrowsAccountLockedBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<AccountLockedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
     public async Task ExecuteAsync_RepublishUnverifiedLandlord_ThrowsLandlordNotApprovedBeforeLoadingRoom()
     {
         ArrangeRoom(ListingStatus.Unpublished, version: 2);
@@ -285,6 +299,81 @@ public class TransitionMyListingUseCaseTests
         await Assert.ThatAsync(
             async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
             Throws.TypeOf<LandlordNotApprovedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MarkAvailableLockedLandlord_ThrowsAccountLockedBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Rented, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("mark-available", ifMatch: "\"2\""),
+            Throws.TypeOf<AccountLockedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MarkAvailableUnverifiedLandlord_ThrowsLandlordNotApprovedBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Rented, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", verified: false));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("mark-available", ifMatch: "\"2\""),
+            Throws.TypeOf<LandlordNotApprovedException>());
+
+        await AssertGuardRejectedBeforeTransition();
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishLockDuringTransaction_RechecksAccountAndDoesNotSave()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult<User?>(AdminModerationTestData.Landlord("landlord-1", verified: true)),
+                Task.FromResult<User?>(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true)));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.EqualTo(1), "The guard re-check runs inside the transaction.");
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishAdminRole_IsAllowed()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", role: UserRole.Admin, verified: true));
+
+        var result = await ExecuteAsync("republish", ifMatch: "\"2\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Available));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishStudentRole_ThrowsForbiddenRoleBeforeLoadingRoom()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", role: UserRole.Student));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<ForbiddenRoleException>());
 
         await AssertGuardRejectedBeforeTransition();
     }
@@ -310,7 +399,8 @@ public class TransitionMyListingUseCaseTests
         return operation switch
         {
             "mark-rented" => new MarkListingRentedUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
-            "mark-available" => new MarkListingAvailableUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
+            "mark-available" => new MarkListingAvailableUseCase(
+                _rooms, _photos, _unitOfWork, storage, _users, _clock).ExecuteAsync(command),
             "unpublish" => new UnpublishListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
             "republish" => new RepublishListingUseCase(_rooms, _photos, _unitOfWork, storage, _users, _clock).ExecuteAsync(command),
             "resubmit" => new ResubmitListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),

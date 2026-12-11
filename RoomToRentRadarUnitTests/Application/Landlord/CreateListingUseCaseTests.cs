@@ -203,6 +203,57 @@ public class CreateListingUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_AdminLockedLandlord_ThrowsAccountLockedBeforeWriting()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LockedLandlordWithMissingAddress_ReturnsAccountLockedBeforeValidation()
+    {
+        // M2: the DB trust gate runs before payload validation, so a blocked account never gets a 400.
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with { Address = null! };
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LockDuringTransaction_RechecksAccountAndDoesNotWrite()
+    {
+        // M3: a lock that lands after the first guard but before commit must abort the write.
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult<User?>(AdminModerationTestData.Landlord("landlord-1", verified: true)),
+                Task.FromResult<User?>(AdminModerationTestData.Landlord("landlord-1", isLockedByAdmin: true)));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }))),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _photos.DidNotReceiveWithAnyArgs().AttachAsync(default!, default!, default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
     public async Task ExecuteAsync_StudentRole_ThrowsForbiddenRole()
     {
         ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
@@ -317,7 +368,7 @@ public class CreateListingUseCaseTests
             Arg.Is<ListingPublished>(domainEvent =>
                 domainEvent.RoomId == added!.Id &&
                 domainEvent.PublishedAtUtc == FixedNow),
-            Arg.Any<CancellationToken>());
+            Arg.Is<CancellationToken>(token => token == CancellationToken.None));
     }
 
     [Test]
@@ -339,6 +390,29 @@ public class CreateListingUseCaseTests
                     entry.Level == LogLevel.Warning &&
                     entry.Message.Contains("Failed to publish ListingPublished", StringComparison.Ordinal)),
                 Is.True, "C12: a lost post-commit event is logged, never surfaced to the client.");
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_EventPublisherCancelledAfterCommit_StillReturnsCreatedListingAndLogsWarning()
+    {
+        // M4: the enqueue after commit must not be tied to the request cancellation token.
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _events
+            .PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new OperationCanceledException("client disconnected")));
+
+        var result = await _useCase.ExecuteAsync(
+            new CreateListingCommand("landlord-1", AppTestData.ListingRequest(new[] { "p1", "p2", "p3" })));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(result.Version, Is.EqualTo(1));
+            Assert.That(_logger.Entries.Any(entry =>
+                    entry.Level == LogLevel.Warning &&
+                    entry.Message.Contains("Failed to publish ListingPublished", StringComparison.Ordinal)),
+                Is.True, "C12: a cancelled post-commit enqueue is logged, never surfaced to the client.");
         });
     }
 

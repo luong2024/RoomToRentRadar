@@ -78,16 +78,17 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             throw new DomainValidationException("The landlord is required.");
         }
 
-        var listing = command.Listing
-            ?? throw new DomainValidationException("The listing payload is required.");
-        ValidateRequiredSections(listing);
-
         var utcNow = _clock.UtcNow;
 
         // BR-AUTH-03 / C19: a stale JWT must not bypass a recent Admin lock or unverification.
+        // Runs before payload validation so a blocked account always gets 403, never a misleading 400.
         await LandlordPublishGuard
             .EnsureVerifiedPublisherAsync(command.LandlordId, _userRepository, utcNow, ct)
             .ConfigureAwait(false);
+
+        var listing = command.Listing
+            ?? throw new DomainValidationException("The listing payload is required.");
+        ValidateRequiredSections(listing);
 
         var activeListings = await _roomRepository
             .CountNonArchivedByLandlordAsync(command.LandlordId, ct)
@@ -115,13 +116,13 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 
         try
         {
+            // C11/C12: the row is already committed; an in-process enqueue must not be cancelled by a
+            // dropped client connection, otherwise the fast-path alert is silently lost.
             await _domainEventPublisher
-                .PublishListingPublishedAsync(new ListingPublished(room.Id, room.PublishedAtUtc!.Value), ct)
+                .PublishListingPublishedAsync(
+                    new ListingPublished(room.Id, room.PublishedAtUtc!.Value),
+                    CancellationToken.None)
                 .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -143,6 +144,12 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         IReadOnlyList<string> photoIds,
         CancellationToken ct)
     {
+        // BR-AUTH-03 / M3: re-read the caller inside BEGIN IMMEDIATE so an Admin lock or
+        // unverification that lands during photo validation still blocks the commit.
+        await LandlordPublishGuard
+            .EnsureVerifiedPublisherAsync(landlordId, _userRepository, _clock.UtcNow, ct)
+            .ConfigureAwait(false);
+
         // C09: authoritative cap check under BEGIN IMMEDIATE, serializing 49/50 races.
         var activeListings = await _roomRepository
             .CountNonArchivedByLandlordAsync(landlordId, ct)

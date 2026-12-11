@@ -8,7 +8,10 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Landlord;
 
-/// <summary><c>operationId: resubmitListing</c> (UC-33, BR-LST-04): Rejected/Suspended → PendingReview.</summary>
+/// <summary>
+/// <c>operationId: resubmitListing</c> (UC-33, BR-LST-04): retired with UC-41 (ADR-011 Addendum
+/// 2026-12-08), so every call returns <c>409 INVALID_STATE_TRANSITION</c> without mutating state.
+/// </summary>
 public sealed class ResubmitListingUseCase : IResubmitListingUseCase
 {
     private readonly IRoomRepository _roomRepository;

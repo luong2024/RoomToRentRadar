@@ -25,6 +25,7 @@ public class UpdateListingUseCaseTests
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
+    private IUserRepository _users = null!;
     private IClock _clock = null!;
     private CapturingLogger<UpdateListingUseCase> _logger = null!;
     private UpdateListingUseCase _useCase = null!;
@@ -41,10 +42,15 @@ public class UpdateListingUseCaseTests
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
+        _users = Substitute.For<IUserRepository>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(_ => DateTime.UtcNow);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: true));
         _logger = new CapturingLogger<UpdateListingUseCase>();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
+        _useCase = new UpdateListingUseCase(
+            _rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _users, _clock, _logger);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -132,6 +138,36 @@ public class UpdateListingUseCaseTests
         await Assert.ThatAsync(
             async () => await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3")),
             Throws.TypeOf<EntityNotFoundException>().With.Property("ErrorCode").EqualTo("ROOM_NOT_FOUND"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_AdminLockedLandlord_ThrowsAccountLockedWithoutLoadingOrSaving()
+    {
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<AccountLockedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UnverifiedLandlord_ThrowsLandlordNotApprovedWithoutSaving()
+    {
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: false));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<LandlordNotApprovedException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
 
     [Test]

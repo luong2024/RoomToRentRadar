@@ -78,8 +78,7 @@ public class RoomModerationDomainTests
         room.ParkingFeeVnd,
         room.OtherFeesNote,
         room.Amenities,
-        room.SafetyFeatures.Select(entry => entry.Feature).ToArray(),
-        HasAddedNewPhotos: false);
+        room.SafetyFeatures.Select(entry => entry.Feature).ToArray());
 
     private static Room CreateAvailableWithReReviewFlag() =>
         CreateReconstituted(ListingStatus.Available, needsReReview: true);
@@ -347,7 +346,7 @@ public class RoomModerationDomainTests
     // ----------------------------------------------------------------- NeedsReReview preservation
 
     [Test]
-    public void MarkRented_MarkAvailable_Unpublish_Republish_PreserveNeedsReReview()
+    public void MarkRented_MarkAvailable_Unpublish_PreserveNeedsReReview_ButRepublishClearsIt()
     {
         var room = CreateAvailableWithReReviewFlag();
 
@@ -364,7 +363,8 @@ public class RoomModerationDomainTests
         Assert.Multiple(() =>
         {
             Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
-            Assert.That(room.NeedsReReview, Is.True, "Republish must preserve the flag");
+            Assert.That(room.NeedsReReview, Is.False,
+                "Republish must clear the retired re-review flag (UC-41 retired).");
         });
     }
 

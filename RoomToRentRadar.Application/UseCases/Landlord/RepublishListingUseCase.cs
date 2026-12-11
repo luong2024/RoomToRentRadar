@@ -71,6 +71,8 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
             _unitOfWork,
             _storage,
             ct,
-            enforceActiveListingCap: true).ConfigureAwait(false);
+            enforceActiveListingCap: true,
+            insideTransactionGuard: innerCt => LandlordPublishGuard.EnsureVerifiedPublisherAsync(
+                command.LandlordId, _userRepository, _clock.UtcNow, innerCt)).ConfigureAwait(false);
     }
 }

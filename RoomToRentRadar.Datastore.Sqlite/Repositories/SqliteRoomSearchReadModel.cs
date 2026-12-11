@@ -10,6 +10,7 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 /// <summary>
 /// CQRS read model of US04 search (plan §3.4C, M2, ADR-006): one parameterised SELECT that pushes
 /// <c>Status = 'Available'</c>, the BR-LST-06 landlord-verified rule (<c>Users.IsVerified</c>),
+/// the BR-ADM-02 lock rule (<c>Users.IsLockedByAdmin = 0</c>),
 /// rent/area/room-type filters and the bounding-box prefilter down to SQL. Exact Haversine distance
 /// and ordering stay in the Application layer, so the query deliberately has no ORDER BY.
 /// </summary>
@@ -83,6 +84,7 @@ public sealed class SqliteRoomSearchReadModel : IRoomSearchReadModel
             INNER JOIN Users u ON u.Id = r.LandlordId
             WHERE r.Status = 'Available'
               AND u.IsVerified = 1
+              AND u.IsLockedByAdmin = 0
               AND r.VerifiedAtUtc IS NOT NULL
             """);
 

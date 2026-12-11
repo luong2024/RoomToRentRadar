@@ -6,7 +6,10 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-/// <summary>SQLite read queries for background saved-search alert matching (BR-ALR-02..03, BR-I18N-04).</summary>
+/// <summary>
+/// SQLite read queries for background saved-search alert matching (BR-ALR-02..03, BR-I18N-04).
+/// The sweep only returns rooms whose landlord is still verified and not locked (BR-LST-06, BR-ADM-02).
+/// </summary>
 public sealed class SqliteAlertMatchingReadRepository : IAlertMatchingQueryRepository
 {
     private readonly SqliteDbContext _dbContext;
@@ -51,6 +54,13 @@ public sealed class SqliteAlertMatchingReadRepository : IAlertMatchingQueryRepos
             WHERE r.Status = @availableStatus
               AND r.PublishedAtUtc IS NOT NULL
               AND r.PublishedAtUtc >= @publishedSinceUtc
+              AND EXISTS (
+                  SELECT 1
+                  FROM Users u
+                  WHERE u.Id = r.LandlordId
+                    AND u.IsVerified = 1
+                    AND u.IsLockedByAdmin = 0
+              )
               AND EXISTS (
                   SELECT 1
                   FROM SavedSearches s

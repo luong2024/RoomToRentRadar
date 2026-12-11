@@ -97,6 +97,8 @@ public class LandlordListingFlowIntegrationTests
             Assert.That(createdRoot.GetProperty("listing").GetProperty("amenities").GetArrayLength(), Is.EqualTo(2));
         });
         AssertListingGallery(createdRoot, photoIds);
+        Assert.That(createResponse.Headers.Location?.ToString(), Is.EqualTo($"/api/landlord/rooms/{roomId}"),
+            "ADR-012: 201 Created carries the resource Location.");
 
         // C13: a directly published Available listing is visible in the public feed immediately.
         await AssertPubliclyVisibleAsync(roomId!);

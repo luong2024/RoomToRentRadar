@@ -213,7 +213,6 @@ public sealed class Room
     {
         var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         var initialSafetyFeatures = safetyFeatures?
-            .Distinct()
             .Select(f => new RoomSafetyFeatureEntry(f, IsConfirmed: false))
             .ToList();
 
@@ -762,7 +761,8 @@ public sealed class Room
         EnsureTransition(ListingStatus.Unpublished, nameof(Republish), ListingStatus.Available);
 
         Status = ListingStatus.Available;
-        // The legacy NeedsReReview flag is preserved as-is if it was present on a migrated row.
+        // The legacy pre-publish re-review queue is retired, so republishing clears the stale flag.
+        NeedsReReview = false;
         Touch();
     }
 

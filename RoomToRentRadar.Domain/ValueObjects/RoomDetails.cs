@@ -29,5 +29,4 @@ public sealed record RoomDetails(
     long? ParkingFeeVnd,
     string? OtherFeesNote,
     IReadOnlyList<Amenity> Amenities,
-    IReadOnlyList<SafetyFeature> SafetyFeatures,
-    bool HasAddedNewPhotos);
+    IReadOnlyList<SafetyFeature> SafetyFeatures);
