@@ -1,13 +1,16 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Events;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadarUnitTests.Application.Admin;
+using RoomToRentRadarUnitTests.Application.Photos;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
 
@@ -23,7 +26,9 @@ public class TransitionMyListingUseCaseTests
     private IRoomRepository _rooms = null!;
     private IRoomPhotoRepository _photos = null!;
     private IUserRepository _users = null!;
+    private IDomainEventPublisher _events = null!;
     private IClock _clock = null!;
+    private CapturingLogger<RepublishListingUseCase> _logger = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private Room _room = null!;
 
@@ -33,9 +38,13 @@ public class TransitionMyListingUseCaseTests
         _rooms = Substitute.For<IRoomRepository>();
         _photos = Substitute.For<IRoomPhotoRepository>();
         _users = Substitute.For<IUserRepository>();
+        _events = Substitute.For<IDomainEventPublisher>();
         _clock = Substitute.For<IClock>();
+        _logger = new CapturingLogger<RepublishListingUseCase>();
         _unitOfWork = new InlineUnitOfWork();
         _clock.UtcNow.Returns(AdminModerationTestData.Now);
+        _events.PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
         _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
             .Returns(AdminModerationTestData.Landlord("landlord-1", verified: true));
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 2);
@@ -378,6 +387,81 @@ public class TransitionMyListingUseCaseTests
         await AssertGuardRejectedBeforeTransition();
     }
 
+    [Test]
+    public async Task ExecuteAsync_FirstRepublishOfLegacyRoom_SetsTimestampsAndPublishesOnceAfterCommit()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        Assert.That(_room.PublishedAtUtc, Is.Null);
+        var eventPublishedAfterCommit = false;
+        _events
+            .PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                eventPublishedAfterCommit = _unitOfWork.Executions == 1;
+                return Task.CompletedTask;
+            });
+
+        var result = await ExecuteAsync("republish", ifMatch: "\"2\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_room.PublishedAtUtc, Is.EqualTo(AdminModerationTestData.Now));
+            Assert.That(_room.VerifiedAtUtc, Is.EqualTo(AdminModerationTestData.Now));
+            Assert.That(eventPublishedAfterCommit, Is.True, "ListingPublished must fire after the commit.");
+        });
+
+        await _events.Received(1).PublishListingPublishedAsync(
+            Arg.Is<ListingPublished>(domainEvent =>
+                domainEvent.RoomId == "room-1" &&
+                domainEvent.PublishedAtUtc == AdminModerationTestData.Now),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishOfAlreadyPublishedRoom_KeepsTimestampsAndDoesNotPublish()
+    {
+        var firstPublishedAt = AdminModerationTestData.Now.AddDays(-3);
+        _room = AppTestData.NewRoom(
+            "room-1",
+            status: ListingStatus.Unpublished,
+            version: 2,
+            publishedAtUtc: firstPublishedAt,
+            verifiedAtUtc: firstPublishedAt);
+        _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(_room);
+
+        var result = await ExecuteAsync("republish", ifMatch: "\"2\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_room.PublishedAtUtc, Is.EqualTo(firstPublishedAt));
+            Assert.That(_room.VerifiedAtUtc, Is.EqualTo(firstPublishedAt));
+        });
+
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishEventPublisherThrows_StillReturnsAvailableAndLogsWarning()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _events
+            .PublishListingPublishedAsync(Arg.Any<ListingPublished>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("channel down")));
+
+        var result = await ExecuteAsync("republish", ifMatch: "\"2\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_logger.Entries, Has.Some.Matches<CapturingLogEntry>(entry =>
+                entry.Level == LogLevel.Warning &&
+                entry.Message.Contains("periodic alert sweep", StringComparison.Ordinal)));
+        });
+    }
+
     private async Task AssertGuardRejectedBeforeTransition()
     {
         await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
@@ -402,7 +486,8 @@ public class TransitionMyListingUseCaseTests
             "mark-available" => new MarkListingAvailableUseCase(
                 _rooms, _photos, _unitOfWork, storage, _users, _clock).ExecuteAsync(command),
             "unpublish" => new UnpublishListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
-            "republish" => new RepublishListingUseCase(_rooms, _photos, _unitOfWork, storage, _users, _clock).ExecuteAsync(command),
+            "republish" => new RepublishListingUseCase(
+                _rooms, _photos, _unitOfWork, storage, _users, _events, _clock, _logger).ExecuteAsync(command),
             "resubmit" => new ResubmitListingUseCase(_rooms, _photos, _unitOfWork, storage).ExecuteAsync(command),
             _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "Unknown transition.")
         };

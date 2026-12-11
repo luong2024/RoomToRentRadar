@@ -537,6 +537,54 @@ public class RoomTests
     }
 
     [Test]
+    public void Republish_OnLegacyRoomWithoutPublishedAt_SetsFirstPublicationTimestamps()
+    {
+        var room = CreateLegacyRoom(ListingStatus.Unpublished);
+        var republishedAt = FixedNow.AddDays(2);
+
+        room.Republish(republishedAt);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(room.PublishedAtUtc, Is.EqualTo(republishedAt),
+                "BR-LST-06: the first republish of a migrated legacy room assigns PublishedAtUtc.");
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(republishedAt));
+            Assert.That(room.Version, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void Republish_OnAlreadyPublishedRoom_KeepsFirstPublicationTimestamps()
+    {
+        var firstPublishedAt = FixedNow.AddDays(-5);
+        var room = CreateLegacyRoom(
+            ListingStatus.Unpublished,
+            verifiedAtUtc: firstPublishedAt,
+            publishedAtUtc: firstPublishedAt);
+
+        room.Republish(FixedNow.AddDays(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(room.PublishedAtUtc, Is.EqualTo(firstPublishedAt));
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(firstPublishedAt));
+        });
+    }
+
+    [Test]
+    public void Republish_ClearsLegacyStatusReason()
+    {
+        var room = CreateLegacyRoom(ListingStatus.Unpublished, statusReason: "Ảnh mờ, thiếu thông tin.");
+
+        room.Republish(FixedNow);
+
+        Assert.That(room.StatusReason, Is.Null,
+            "A legacy rejection reason must not follow the listing to Available.");
+    }
+
+    [Test]
     public void Unpublish_FromRented_IsAllowed()
     {
         var room = CreateRoomInStatus(ListingStatus.Rented);

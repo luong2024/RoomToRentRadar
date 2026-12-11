@@ -203,7 +203,7 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | InternetFeeVnd | INTEGER | | 0 = included |
 | ParkingFeeVnd | INTEGER | | |
 | OtherFeesNote | TEXT | | ≤ 200 |
-| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04) |
+| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04); legacy `PendingReview`/`Rejected` rows are backfilled to `Unpublished` by migration 0016 |
 | StatusReason | TEXT | | reject/suspend reason |
 | NeedsReReview | INTEGER | NN, default 0 | Legacy UC-41 only; always 0 for new or edited listings (BR-LST-05) |
 | IsSafetyVerified | INTEGER | NN, default 0 | BR-LST-08 |
@@ -470,6 +470,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 | 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
+| 0016 | `0016_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
 
 Rules:
 

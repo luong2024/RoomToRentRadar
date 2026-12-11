@@ -428,6 +428,31 @@ public class LandlordListingManagementIntegrationTests
             "The student inbox must receive exactly one NewListingMatch notification.");
     }
 
+    [Test]
+    public async Task EditAndMarkAvailable_WithStaleVerifiedJwt_RechecksAccountAndReturns403()
+    {
+        const string landlord = "stale-edit-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("stale-edit-room", landlord, ListingStatus.Rented, version: 1, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        ExecuteNonQuery("UPDATE Users SET IsVerified = 0 WHERE Id = @id;", ("@id", landlord));
+
+        var markAvailable = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/stale-edit-room/mark-available", landlordToken, ifMatch: "\"1\"");
+        await AssertProblemAsync(markAvailable, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-edit-room", "Rented", 1);
+
+        var update = await SendAsync(
+            HttpMethod.Put,
+            "/api/landlord/rooms/stale-edit-room",
+            landlordToken,
+            ListingPayload(Array.Empty<string>()),
+            ifMatch: "\"1\"");
+        await AssertProblemAsync(update, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-edit-room", "Rented", 1);
+    }
+
     // -------------------------------------------------------- quota concurrency on a file DB (C09)
 
     [Test]

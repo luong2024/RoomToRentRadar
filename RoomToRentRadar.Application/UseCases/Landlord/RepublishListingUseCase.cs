@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Events;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
@@ -9,7 +11,11 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Landlord;
 
-/// <summary><c>operationId: republishListing</c> (UC-33, BR-LST-04): Unpublished → Available.</summary>
+/// <summary>
+/// <c>operationId: republishListing</c> (UC-33, BR-LST-04, BR-LST-06, BR-ALR-02): Unpublished → Available.
+/// The first republish of a migrated legacy room assigns the first-publication timestamps and publishes
+/// <c>ListingPublished</c> once after commit; later republishes keep the timestamps and stay silent.
+/// </summary>
 public sealed class RepublishListingUseCase : IRepublishListingUseCase
 {
     private readonly IRoomRepository _roomRepository;
@@ -17,7 +23,9 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
+    private readonly IDomainEventPublisher _domainEventPublisher;
     private readonly IClock _clock;
+    private readonly ILogger<RepublishListingUseCase> _logger;
 
     public RepublishListingUseCase(
         IRoomRepository roomRepository,
@@ -25,21 +33,27 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
         IUserRepository userRepository,
-        IClock clock)
+        IDomainEventPublisher domainEventPublisher,
+        IClock clock,
+        ILogger<RepublishListingUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(userRepository);
+        ArgumentNullException.ThrowIfNull(domainEventPublisher);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
         _unitOfWork = unitOfWork;
         _storage = storage;
         _userRepository = userRepository;
+        _domainEventPublisher = domainEventPublisher;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(
@@ -63,9 +77,21 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
             .EnsureVerifiedPublisherAsync(command.LandlordId, _userRepository, _clock.UtcNow, ct)
             .ConfigureAwait(false);
 
-        return await LandlordListingTransition.ExecuteAsync(
+        string? firstPublicationRoomId = null;
+        DateTime? firstPublicationAtUtc = null;
+
+        var result = await LandlordListingTransition.ExecuteAsync(
             command,
-            (Room room) => room.Republish(),
+            (Room room) =>
+            {
+                var isFirstPublication = room.PublishedAtUtc is null;
+                room.Republish(_clock.UtcNow);
+                if (isFirstPublication)
+                {
+                    firstPublicationRoomId = room.Id;
+                    firstPublicationAtUtc = room.PublishedAtUtc;
+                }
+            },
             _roomRepository,
             _photoRepository,
             _unitOfWork,
@@ -74,5 +100,30 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
             enforceActiveListingCap: true,
             insideTransactionGuard: innerCt => LandlordPublishGuard.EnsureVerifiedPublisherAsync(
                 command.LandlordId, _userRepository, _clock.UtcNow, innerCt)).ConfigureAwait(false);
+
+        if (firstPublicationRoomId is not null && firstPublicationAtUtc is { } publishedAtUtc)
+        {
+            try
+            {
+                await _domainEventPublisher
+                    .PublishListingPublishedAsync(
+                        new ListingPublished(firstPublicationRoomId, publishedAtUtc),
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Failed to publish ListingPublished event for room {RoomId}; periodic alert sweep will recover.",
+                    firstPublicationRoomId);
+            }
+        }
+
+        return result;
     }
 }

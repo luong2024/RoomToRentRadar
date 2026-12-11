@@ -756,14 +756,23 @@ public sealed class Room
         Touch();
     }
 
-    public void Republish()
+    /// <summary>
+    /// <c>Unpublished → Available</c>. The first republish of a migrated legacy room assigns
+    /// <see cref="PublishedAtUtc"/>/<see cref="VerifiedAtUtc"/> once (BR-LST-06, BR-ALR-02); later
+    /// republishes keep them. The retired <see cref="NeedsReReview"/> flag is preserved for compatibility.
+    /// </summary>
+    public void Republish(DateTime? utcNow = null)
     {
         EnsureTransition(ListingStatus.Unpublished, nameof(Republish), ListingStatus.Available);
 
+        var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         Status = ListingStatus.Available;
         // The legacy pre-publish re-review queue is retired, so republishing clears the stale flag.
         NeedsReReview = false;
-        Touch();
+        StatusReason = null;
+        PublishedAtUtc ??= now;
+        VerifiedAtUtc ??= now;
+        Touch(now);
     }
 
     /// <summary>
