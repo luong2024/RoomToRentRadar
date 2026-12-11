@@ -157,9 +157,9 @@ public sealed class SqliteAddressCatalogRepository : IAddressCatalogRepository
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
             SELECT
-                (SELECT COUNT(1) FROM AddressProvinces),
-                (SELECT COUNT(1) FROM AddressWards),
-                (SELECT COUNT(1) FROM AddressHamlets);
+                (SELECT COUNT(1) FROM AddressProvinces WHERE IsActive = 1),
+                (SELECT COUNT(1) FROM AddressWards WHERE IsActive = 1),
+                (SELECT COUNT(1) FROM AddressHamlets WHERE IsActive = 1);
             """;
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);

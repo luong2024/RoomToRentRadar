@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Api.Helpers;
 using RoomToRentRadar.Api.Middlewares;
+using RoomToRentRadar.Datastore.Sqlite.Seed;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Requests.Addresses;
 using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
@@ -19,6 +20,8 @@ namespace RoomToRentRadar.Api.Controllers;
 [Route("api/addresses")]
 public sealed class AddressesController : ControllerBase
 {
+    /// <summary>Reference data changes only with a new seeded catalog version; revalidate via ETag.</summary>
+    private const string CatalogCacheControl = "public, max-age=0, must-revalidate";
     private readonly IListAddressProvincesUseCase _listProvincesUseCase;
     private readonly IListAddressWardsUseCase _listWardsUseCase;
     private readonly IListAddressHamletsUseCase _listHamletsUseCase;
@@ -46,17 +49,22 @@ public sealed class AddressesController : ControllerBase
     [AllowAnonymous]
     [ReadOnlyEndpoint]
     [ProducesResponseType(typeof(IReadOnlyList<AddressProvinceDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<IReadOnlyList<AddressProvinceDto>>> ListProvinces(
         [FromQuery] bool onlyListingSupported = false,
         CancellationToken ct = default)
     {
+        if (TryHandleCatalogNotModified())
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
         var provinces = await _listProvincesUseCase.ExecuteAsync(
             new ListAddressProvincesQuery(onlyListingSupported),
             ct);
 
-        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
-        return WithCatalogEtag(provinces, catalogVersion);
+        return Ok(provinces);
     }
 
     /// <summary>Wards of a province ordered by sortOrder (operationId: listAddressWards, BR-ADDR-01..03).</summary>
@@ -70,14 +78,18 @@ public sealed class AddressesController : ControllerBase
         [FromQuery] string? provinceId,
         CancellationToken ct = default)
     {
+        if (TryHandleCatalogNotModified())
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
         // A missing/blank provinceId reaches the use case as an empty string so it raises the stable
         // 400 VALIDATION_FAILED instead of a model-binding error (BR-ADDR-03).
         var wards = await _listWardsUseCase.ExecuteAsync(
             new ListAddressWardsQuery(provinceId ?? string.Empty),
             ct);
 
-        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
-        return WithCatalogEtag(wards, catalogVersion);
+        return Ok(wards);
     }
 
     /// <summary>Hamlets/streets of a ward (operationId: listAddressHamlets, BR-ADDR-01..03).</summary>
@@ -92,14 +104,18 @@ public sealed class AddressesController : ControllerBase
         [FromQuery] AddressSubdivisionKind? kind,
         CancellationToken ct = default)
     {
+        if (TryHandleCatalogNotModified())
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
         // Same as wards: blank wardId becomes 400 VALIDATION_FAILED from the use case; an invalid kind
         // is rejected by model binding through ValidationProblemResponseFactory.
         var hamlets = await _listHamletsUseCase.ExecuteAsync(
             new ListAddressHamletsQuery(wardId ?? string.Empty, kind),
             ct);
 
-        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
-        return WithCatalogEtag(hamlets, catalogVersion);
+        return Ok(hamlets);
     }
 
     /// <summary>Seeded catalog version manifest (operationId: getAddressCatalogVersion, BR-ADDR-01).</summary>
@@ -110,25 +126,27 @@ public sealed class AddressesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<AddressCatalogVersionDto>> GetCatalogVersion(CancellationToken ct = default)
     {
-        var catalogVersion = await _getCatalogVersionUseCase.ExecuteAsync(ct);
-
-        return WithCatalogEtag(catalogVersion, catalogVersion.Version);
-    }
-
-    /// <summary>
-    /// Sets the catalog version as the response <c>ETag</c> and returns 304 when the request's
-    /// <c>If-None-Match</c> already matches, otherwise the payload as 200.
-    /// </summary>
-    private ActionResult<T> WithCatalogEtag<T>(T payload, string catalogVersion)
-    {
-        var etag = $"\"{catalogVersion}\"";
-        Response.Headers.ETag = etag;
-
-        if (EtagHelper.MatchesIfNoneMatch(Request, etag))
+        if (TryHandleCatalogNotModified())
         {
             return StatusCode(StatusCodes.Status304NotModified);
         }
 
-        return Ok(payload);
+        var catalogVersion = await _getCatalogVersionUseCase.ExecuteAsync(ct);
+
+        return Ok(catalogVersion);
+    }
+
+    /// <summary>
+    /// Sets the seeded catalog version as the response <c>ETag</c> (plus a revalidating
+    /// <c>Cache-Control</c>) and answers <c>304</c> before any database work when the request's
+    /// <c>If-None-Match</c> already matches (ADR-012 §6).
+    /// </summary>
+    private bool TryHandleCatalogNotModified()
+    {
+        var etag = $"\"{AddressCatalogSeedData.CatalogVersion}\"";
+        Response.Headers.ETag = etag;
+        Response.Headers.CacheControl = CatalogCacheControl;
+
+        return EtagHelper.MatchesIfNoneMatch(Request, etag);
     }
 }
