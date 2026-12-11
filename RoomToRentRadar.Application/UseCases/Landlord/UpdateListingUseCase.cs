@@ -108,6 +108,10 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             .ResolveAsync(listing.Address, _addressCatalogRepository, ct)
             .ConfigureAwait(false);
 
+        // BR-ADDR-04: an old-app edit sends no catalog ids; wiping the ids the backfill added while
+        // the legacy Ward/District labels are unchanged would cascade a fake re-review.
+        address = PreserveBackfilledCatalogAddress(room, address);
+
         var pinMoved = !room.Latitude.Equals(listing.Location.Latitude)
             || !room.Longitude.Equals(listing.Location.Longitude);
 
@@ -156,6 +160,35 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         removedPhotos.AddRange(removed);
 
         await _photoRepository.AttachAsync(landlordId, room.Id, photoIds, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Keeps the catalog ids/names and street name of a room that already has them when a legacy-only
+    /// payload (no catalog ids) leaves Ward/District unchanged. A legacy payload that changes the
+    /// ward/district cannot be mapped to the catalog and clears them (BR-ADDR-04).
+    /// </summary>
+    private static ResolvedListingAddress PreserveBackfilledCatalogAddress(
+        Domain.Aggregates.Room room,
+        ResolvedListingAddress address)
+    {
+        if (address.ProvinceId is not null ||
+            room.ProvinceId is null ||
+            !string.Equals(address.Ward, room.Ward, StringComparison.Ordinal) ||
+            !string.Equals(address.District, room.District, StringComparison.Ordinal))
+        {
+            return address;
+        }
+
+        return address with
+        {
+            ProvinceId = room.ProvinceId,
+            ProvinceName = room.ProvinceName,
+            WardId = room.WardId,
+            WardName = room.WardName,
+            HamletId = room.HamletId,
+            HamletName = room.HamletName,
+            StreetName = room.StreetName
+        };
     }
 
     private static RoomDetails ToDetails(

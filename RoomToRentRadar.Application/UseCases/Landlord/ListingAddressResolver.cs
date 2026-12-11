@@ -29,8 +29,9 @@ namespace RoomToRentRadar.Application.UseCases.Landlord
     /// <summary>
     /// Single source of truth for the BR-ADDR-03 zero-trust address rules shared by create and update:
     /// when any catalog id is supplied, province and ward become mandatory, records must exist and be
-    /// active, the hierarchy must match and the canonical names replace the client-sent display names.
-    /// Without any catalog id the legacy AddressLine/Ward/District mode stays valid (BR-ADDR-04).
+    /// active, the hierarchy must match and the canonical names replace the client-sent display names
+    /// (the legacy district label becomes the province name). Without any catalog id the legacy
+    /// AddressLine/Ward/District mode stays valid (BR-ADDR-04).
     /// </summary>
     internal static class ListingAddressResolver
     {
@@ -45,7 +46,6 @@ namespace RoomToRentRadar.Application.UseCases.Landlord
             var provinceId = Normalize(address.ProvinceId);
             var wardId = Normalize(address.WardId);
             var hamletId = Normalize(address.HamletId);
-            var streetName = Normalize(address.StreetName);
 
             // BR-ADDR-04: legacy mode, all three ids absent, no catalog lookup at all.
             if (provinceId is null && wardId is null && hamletId is null)
@@ -60,7 +60,7 @@ namespace RoomToRentRadar.Application.UseCases.Landlord
                     WardName: null,
                     HamletId: null,
                     HamletName: null,
-                    StreetName: streetName);
+                    StreetName: address.StreetName);
             }
 
             // BR-ADDR-03: as soon as any catalog id is supplied, province + ward are mandatory.
@@ -117,21 +117,21 @@ namespace RoomToRentRadar.Application.UseCases.Landlord
                 }
             }
 
-            var district = string.IsNullOrWhiteSpace(address.District)
-                ? province.NameVi
-                : address.District.Trim();
-
+            // BR-ADDR-03: canonical display names replace client values; the two-level catalog has no
+            // district level, so the legacy district label always becomes the province name. A
+            // whitespace-only street name is passed through untouched so Room rejects it instead of
+            // silently dropping it.
             return new ResolvedListingAddress(
                 AddressLine: address.AddressLine,
                 Ward: ward.NameVi,
-                District: district,
+                District: province.NameVi,
                 ProvinceId: provinceId,
                 ProvinceName: province.NameVi,
                 WardId: wardId,
                 WardName: ward.NameVi,
                 HamletId: hamletId,
                 HamletName: hamlet?.NameVi,
-                StreetName: streetName);
+                StreetName: address.StreetName);
         }
 
         private static string? Normalize(string? value) =>
