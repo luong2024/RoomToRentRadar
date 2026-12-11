@@ -35,6 +35,8 @@ public class AddressCatalogEntitiesTests
     [TestCase("   ", TestName = "AddressProvince_WithWhitespaceId_Throws")]
     [TestCase("1", TestName = "AddressProvince_WithOneDigitId_Throws")]
     [TestCase("199", TestName = "AddressProvince_WithThreeDigitId_Throws")]
+    [TestCase("AB", TestName = "AddressProvince_WithLetterId_Throws")]
+    [TestCase("1x", TestName = "AddressProvince_WithAlphaNumericId_Throws")]
     public void AddressProvince_WithInvalidId_Throws(string id)
     {
         Assert.Throws<DomainValidationException>(() =>
@@ -92,10 +94,21 @@ public class AddressCatalogEntitiesTests
     [TestCase("   ", TestName = "AddressWard_WithWhitespaceId_Throws")]
     [TestCase("0545", TestName = "AddressWard_WithFourDigitId_Throws")]
     [TestCase("054556", TestName = "AddressWard_WithSixDigitId_Throws")]
+    [TestCase("0545X", TestName = "AddressWard_WithAlphaNumericId_Throws")]
+    [TestCase("ABCDE", TestName = "AddressWard_WithLetterId_Throws")]
     public void AddressWard_WithInvalidId_Throws(string id)
     {
         Assert.Throws<DomainValidationException>(() =>
             new AddressWard(id, "19", "Phường Quyết Thắng", "Ward", true, 1));
+    }
+
+    [TestCase("A9", TestName = "AddressWard_WithLetterProvinceId_Throws")]
+    [TestCase("1", TestName = "AddressWard_WithOneDigitProvinceId_Throws")]
+    [TestCase("190", TestName = "AddressWard_WithThreeDigitProvinceId_Throws")]
+    public void AddressWard_WithInvalidProvinceId_Throws(string provinceId)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new AddressWard("05455", provinceId, "Phường Quyết Thắng", "Ward", true, 1));
     }
 
     [Test]
@@ -163,6 +176,15 @@ public class AddressCatalogEntitiesTests
             Assert.Throws<DomainValidationException>(() =>
                 new AddressHamlet("05455-STR-Z115", "05455", "", AddressSubdivisionKind.Street, true, 1));
         });
+    }
+
+    [TestCase("0545X", TestName = "AddressHamlet_WithAlphaNumericWardId_Throws")]
+    [TestCase("0545", TestName = "AddressHamlet_WithFourDigitWardId_Throws")]
+    [TestCase("ABCDE", TestName = "AddressHamlet_WithLetterWardId_Throws")]
+    public void AddressHamlet_WithInvalidWardId_Throws(string wardId)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new AddressHamlet("05455-STR-Z115", wardId, "Đường Z115", AddressSubdivisionKind.Street, true, 1));
     }
 
     [Test]

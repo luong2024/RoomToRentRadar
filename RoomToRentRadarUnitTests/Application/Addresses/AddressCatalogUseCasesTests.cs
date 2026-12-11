@@ -173,10 +173,29 @@ public class AddressCatalogUseCasesTests
     }
 
     [Test]
+    public async Task ListHamlets_WardUnderInactiveProvince_ThrowsInvalidAddressSelection()
+    {
+        _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
+            .Returns(Ward("05455", "Phường Quyết Thắng"));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", "Thái Nguyên", isActive: false));
+
+        var useCase = new ListAddressHamletsUseCase(_catalog);
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await useCase.ExecuteAsync(new ListAddressHamletsQuery("05455")));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+        await _catalog.DidNotReceiveWithAnyArgs().ListHamletsByWardAsync(default!, default, default);
+    }
+
+    [Test]
     public async Task ListHamlets_ValidWard_ReturnsMappedList()
     {
         _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
             .Returns(Ward("05455", "Phường Quyết Thắng"));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", "Thái Nguyên"));
         _catalog.ListHamletsByWardAsync("05455", AddressSubdivisionKind.Street, Arg.Any<CancellationToken>())
             .Returns(new[]
             {
@@ -207,6 +226,8 @@ public class AddressCatalogUseCasesTests
     {
         _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
             .Returns(Ward("05455", "Phường Quyết Thắng"));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", "Thái Nguyên"));
         _catalog.ListHamletsByWardAsync("05455", null, Arg.Any<CancellationToken>())
             .Returns(Array.Empty<AddressHamlet>());
 

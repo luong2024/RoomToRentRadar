@@ -64,6 +64,14 @@ public class AddressesEndpointIntegrationTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(response.Headers.ETag?.Tag, Is.EqualTo($"\"{ExpectedCatalogVersion}\""),
             "BR-ADDR-01: the province list carries the seeded catalog version as its ETag.");
+        Assert.That(response.Headers.CacheControl, Is.Not.Null,
+            "Public reference data is cacheable but revalidated through the ETag.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.Headers.CacheControl!.Public, Is.True);
+            Assert.That(response.Headers.CacheControl.MaxAge, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(response.Headers.CacheControl.MustRevalidate, Is.True);
+        });
 
         var provinces = await response.Content.ReadFromJsonAsync<List<AddressProvinceDto>>();
         Assert.That(provinces, Is.Not.Null);
@@ -72,6 +80,14 @@ public class AddressesEndpointIntegrationTests
             Assert.That(provinces!.Count, Is.EqualTo(34), "The catalog holds all 34 provinces (BR-ADDR-02).");
             Assert.That(provinces[0].ProvinceId, Is.EqualTo("01"), "Provinces are ordered by sortOrder.");
         });
+    }
+
+    [Test]
+    public async Task GetProvinces_InvalidOnlyListingSupported_Returns400ValidationFailed()
+    {
+        var response = await _client.GetAsync("/api/addresses/provinces?onlyListingSupported=notabool");
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
     }
 
     [Test]
@@ -183,6 +199,14 @@ public class AddressesEndpointIntegrationTests
     }
 
     [Test]
+    public async Task GetHamlets_NumericUndefinedKind_Returns400ValidationFailed()
+    {
+        var response = await _client.GetAsync("/api/addresses/hamlets?wardId=05455&kind=999");
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Test]
     public async Task GetCatalogVersion_ReturnsSeededManifestWithEtag()
     {
         var response = await _client.GetAsync("/api/addresses/catalog-version");
@@ -206,29 +230,48 @@ public class AddressesEndpointIntegrationTests
     [Test]
     public async Task GetProvinces_WithMatchingIfNoneMatch_Returns304()
     {
-        var first = await _client.GetAsync("/api/addresses/provinces");
-        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        var etag = first.Headers.ETag!.ToString();
+        Assert.That(
+            await SendIfNoneMatchAsync("/api/addresses/provinces"),
+            Is.EqualTo(HttpStatusCode.NotModified));
+    }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/addresses/provinces");
-        request.Headers.TryAddWithoutValidation("If-None-Match", etag);
-        var second = await _client.SendAsync(request);
+    [Test]
+    public async Task GetWards_WithMatchingIfNoneMatch_Returns304()
+    {
+        Assert.That(
+            await SendIfNoneMatchAsync("/api/addresses/wards?provinceId=19"),
+            Is.EqualTo(HttpStatusCode.NotModified));
+    }
 
-        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.NotModified));
+    [Test]
+    public async Task GetHamlets_WithMatchingIfNoneMatch_Returns304()
+    {
+        Assert.That(
+            await SendIfNoneMatchAsync("/api/addresses/hamlets?wardId=05455"),
+            Is.EqualTo(HttpStatusCode.NotModified));
     }
 
     [Test]
     public async Task GetCatalogVersion_WithMatchingIfNoneMatch_Returns304()
     {
-        var first = await _client.GetAsync("/api/addresses/catalog-version");
+        Assert.That(
+            await SendIfNoneMatchAsync("/api/addresses/catalog-version"),
+            Is.EqualTo(HttpStatusCode.NotModified));
+    }
+
+    private async Task<HttpStatusCode> SendIfNoneMatchAsync(string url)
+    {
+        var first = await _client.GetAsync(url);
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var etag = first.Headers.ETag!.ToString();
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/addresses/catalog-version");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("If-None-Match", etag);
         var second = await _client.SendAsync(request);
 
-        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.NotModified));
+        Assert.That(second.Headers.ETag?.ToString(), Is.EqualTo(etag),
+            "A 304 response keeps the catalog ETag so clients can keep revalidating.");
+        return second.StatusCode;
     }
 
     private static async Task AssertProblemAsync(

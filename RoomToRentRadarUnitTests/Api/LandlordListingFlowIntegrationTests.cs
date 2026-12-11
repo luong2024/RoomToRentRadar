@@ -209,6 +209,87 @@ public class LandlordListingFlowIntegrationTests
     }
 
     [Test]
+    public async Task CreateListing_CatalogWardOutsideCity_StoresProvinceNameAsDistrict()
+    {
+        // H1: the AddressDto default district and a fake client district must not leak into catalog mode.
+        var token = await RegisterVerifiedLandlordAsync("catalog-district@example.com");
+        var photoIds = await UploadThreePhotosAsync(token);
+
+        var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/landlord/rooms",
+            token,
+            ListingPayload(photoIds, provinceId: "19", wardId: "01843", district: "Quận 1, TP.HCM"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var address = body.RootElement.GetProperty("listing").GetProperty("address");
+        Assert.Multiple(() =>
+        {
+            Assert.That(address.GetProperty("wardName").GetString(), Is.EqualTo("Phường Bắc Kạn"));
+            Assert.That(address.GetProperty("district").GetString(), Is.EqualTo("Tỉnh Thái Nguyên"),
+                "BR-ADDR-03: catalog mode stores the province name, never the client district.");
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_LegacyPayloadWithUnchangedAddress_PreservesCatalogIds()
+    {
+        // H2: the current MAUI app (no T08.9) edits without catalog ids; the backfilled ids must stay.
+        var token = await RegisterVerifiedLandlordAsync("legacy-edit@example.com");
+        var photoIds = await UploadThreePhotosAsync(token);
+
+        var createResponse = await SendAsync(
+            HttpMethod.Post,
+            "/api/landlord/rooms",
+            token,
+            ListingPayload(photoIds, provinceId: "19", wardId: "05455"));
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await createResponse.Content.ReadAsStringAsync());
+        var createEtag = createResponse.Headers.ETag?.Tag;
+        using var created = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var roomId = created.RootElement.GetProperty("id").GetString();
+
+        // Old app: no catalog ids, Ward/District echoed from the detail it loaded.
+        var updateResponse = await SendAsync(
+            HttpMethod.Put,
+            $"/api/landlord/rooms/{roomId}",
+            token,
+            ListingPayload(photoIds, ward: "Phường Quyết Thắng", district: "Tỉnh Thái Nguyên"),
+            ifMatch: createEtag);
+        Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await updateResponse.Content.ReadAsStringAsync());
+
+        using var updated = JsonDocument.Parse(await updateResponse.Content.ReadAsStringAsync());
+        var address = updated.RootElement.GetProperty("listing").GetProperty("address");
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(2));
+            Assert.That(address.GetProperty("provinceId").GetString(), Is.EqualTo("19"),
+                "BR-ADDR-04: a legacy-only edit must not wipe the backfilled catalog ids.");
+            Assert.That(address.GetProperty("wardId").GetString(), Is.EqualTo("05455"));
+            Assert.That(address.GetProperty("wardName").GetString(), Is.EqualTo("Phường Quyết Thắng"));
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_WhitespaceOnlyStreetName_Returns400InvalidAddress()
+    {
+        // M1: the resolver must pass the whitespace street through so Room rejects it (BR-ADDR-03).
+        var token = await RegisterVerifiedLandlordAsync("blank-street@example.com");
+        var photoIds = await UploadThreePhotosAsync(token);
+
+        var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/landlord/rooms",
+            token,
+            ListingPayload(photoIds, provinceId: "19", wardId: "05455", streetName: "   "));
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "INVALID_ADDRESS");
+    }
+
+    [Test]
     public async Task CreateListing_WithTwoPhotos_Returns400ValidationFailed()
     {
         var token = await RegisterVerifiedLandlordAsync("two-photos@example.com");
@@ -770,7 +851,9 @@ public class LandlordListingFlowIntegrationTests
         string? provinceId = null,
         string? wardId = null,
         string? hamletId = null,
-        string? streetName = null) => new
+        string? streetName = null,
+        string ward = "Tân Thịnh",
+        string district = "TP. Thái Nguyên") => new
     {
         title = "Phòng trọ sinh viên gần ICTU",
         description = "Phòng sạch, gần trường.",
@@ -784,8 +867,8 @@ public class LandlordListingFlowIntegrationTests
         address = new
         {
             addressLine = "Tân Thịnh",
-            ward = "Tân Thịnh",
-            district = "TP. Thái Nguyên",
+            ward,
+            district,
             provinceId,
             wardId,
             hamletId,
@@ -835,8 +918,8 @@ public class LandlordListingFlowIntegrationTests
             Assert.That(address.GetProperty("streetName").GetString(), Is.EqualTo("Z115"));
             Assert.That(address.GetProperty("ward").GetString(), Is.EqualTo("Phường Quyết Thắng"),
                 "BR-ADDR-03: the legacy ward is replaced by the canonical catalog name.");
-            Assert.That(address.GetProperty("district").GetString(), Is.EqualTo("TP. Thái Nguyên"),
-                "BR-ADDR-04: the legacy district keeps the client-provided value.");
+            Assert.That(address.GetProperty("district").GetString(), Is.EqualTo("Tỉnh Thái Nguyên"),
+                "BR-ADDR-03: catalog mode ignores the client district and stores the province name.");
         });
     }
 

@@ -412,6 +412,57 @@ public class RoomListingLifecycleAndEditTests
     }
 
     [Test]
+    public void UpdateDetails_TrimmedCatalogFieldsOnAvailable_AreNotMaterialChange()
+    {
+        // M6: catalog fields must be compared after normalization so " 19 " vs "19" is not material.
+        var room = CreateCatalogRoom();
+        room.Approve(FixedNow);
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = " 19 ",
+            ProvinceName = " Tỉnh Thái Nguyên ",
+            WardId = " 05455 ",
+            WardName = " Phường Quyết Thắng ",
+            HamletId = " 05455-STR-Z115 ",
+            HamletName = " Đường Z115 ",
+            StreetName = " Z115 "
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.WardId, Is.EqualTo("05455"));
+            Assert.That(room.StreetName, Is.EqualTo("Z115"));
+            Assert.That(room.NeedsReReview, Is.False);
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_BlankCatalogFieldsOnLegacyRoom_AreTreatedAsNull()
+    {
+        // M6: "" must compare like null on a legacy room instead of triggering a fake re-review.
+        var room = CreateRoomInStatus(ListingStatus.Available);
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = " ",
+            ProvinceName = "",
+            WardId = "",
+            WardName = " ",
+            HamletId = "",
+            HamletName = ""
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.NeedsReReview, Is.False);
+        });
+    }
+
+    [Test]
     public void UpdateDetails_OnPendingReview_KeepsStatusAndClearsNeedsReReview()
     {
         var room = Room.Reconstitute(

@@ -369,7 +369,8 @@ public class UpdateListingUseCaseTests
             Assert.That(_room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
             Assert.That(_room.WardId, Is.EqualTo("05455"));
             Assert.That(_room.WardName, Is.EqualTo("Phường Quyết Thắng"));
-            Assert.That(_room.District, Is.EqualTo("TP. Thái Nguyên"));
+            Assert.That(_room.District, Is.EqualTo("Tỉnh Thái Nguyên"),
+                "BR-ADDR-03: catalog mode bỏ qua quận/huyện client gửi và dùng tên tỉnh.");
             Assert.That(_room.NeedsReReview, Is.True, "BR-LST-05: đổi địa chỉ là thay đổi material.");
             Assert.That(result.Listing.Address.ProvinceId, Is.EqualTo("19"));
             Assert.That(result.Listing.Address.WardName, Is.EqualTo("Phường Quyết Thắng"));
@@ -377,6 +378,68 @@ public class UpdateListingUseCaseTests
 
         await _rooms.Received(1).UpdateAsync(_room, Arg.Any<CancellationToken>());
     }
+
+    [Test]
+    public async Task LegacyEdit_UnchangedWardAndDistrict_PreservesBackfilledCatalogIds()
+    {
+        // H2: the current MAUI app (no T08.9) sends no catalog ids. Editing only the rent of a
+        // backfilled room must not wipe ProvinceId/WardId or trigger a fake re-review.
+        var room = BackfilledRoom();
+        _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(room);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            MonthlyRentVnd = 1_900_000L
+        };
+
+        await _useCase.ExecuteAsync(
+            new UpdateListingCommand("landlord-1", "room-1", "\"3\"", request));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"), "BR-ADDR-04: giữ catalog id đã backfill.");
+            Assert.That(room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(room.WardId, Is.EqualTo("05443"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Phan Đình Phùng"));
+            Assert.That(room.Ward, Is.EqualTo("Tân Thịnh"), "Ward hiển thị legacy không đổi.");
+            Assert.That(room.District, Is.EqualTo("TP. Thái Nguyên"));
+            Assert.That(room.NeedsReReview, Is.False, "Chỉ sửa giá thì không cần duyệt lại.");
+        });
+        await _catalog.DidNotReceiveWithAnyArgs().GetProvinceByIdAsync(default!, default);
+    }
+
+    [Test]
+    public async Task LegacyEdit_ChangedWard_ClearsCatalogIdsAndNeedsReReview()
+    {
+        // BR-ADDR-04: a legacy payload that changes Ward/District cannot be mapped to the catalog,
+        // so the stale catalog ids are cleared and the live listing needs a re-review.
+        var room = BackfilledRoom();
+        _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(room);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Tân Thịnh", "Đồng Quang", "TP. Thái Nguyên")
+        };
+
+        await _useCase.ExecuteAsync(
+            new UpdateListingCommand("landlord-1", "room-1", "\"3\"", request));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.Ward, Is.EqualTo("Đồng Quang"));
+            Assert.That(room.NeedsReReview, Is.True);
+        });
+    }
+
+    private static Room BackfilledRoom() => Room.Reconstitute(
+        "room-1", "landlord-1", "Phòng kiểm thử US08", RoomType.BoardingRoom,
+        1_800_000L, 1_800_000L, 20.0, "Tân Thịnh", "Tân Thịnh", "TP. Thái Nguyên",
+        21.5851, 105.8066, ListingStatus.Available,
+        AppTestData.Now.AddDays(-1), AppTestData.Now, version: 3,
+        provinceId: "19", provinceName: "Tỉnh Thái Nguyên",
+        wardId: "05443", wardName: "Phường Phan Đình Phùng");
 
     [Test]
     public async Task UnsupportedProvince_ThrowsUsesCaseErrorAndDoesNotUpdate()

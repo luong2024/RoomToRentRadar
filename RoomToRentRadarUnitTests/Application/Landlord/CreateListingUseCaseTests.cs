@@ -329,7 +329,8 @@ public class CreateListingUseCaseTests
         {
             Assert.That(added!.AddressLine, Is.EqualTo("Số 18 Ngõ 12"));
             Assert.That(added.Ward, Is.EqualTo("Phường Quyết Thắng"), "BR-ADDR-03: tên phường lấy từ catalog.");
-            Assert.That(added.District, Is.EqualTo("TP. Thái Nguyên"), "Quận/huyện client gửi được giữ nguyên.");
+            Assert.That(added.District, Is.EqualTo("Tỉnh Thái Nguyên"),
+                "BR-ADDR-03: catalog mode bỏ qua quận/huyện client gửi và dùng tên tỉnh.");
             Assert.That(added.ProvinceId, Is.EqualTo("19"));
             Assert.That(added.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
             Assert.That(added.WardId, Is.EqualTo("05455"));
@@ -338,6 +339,54 @@ public class CreateListingUseCaseTests
             Assert.That(added.HamletName, Is.EqualTo("Đường Z115"));
             Assert.That(added.StreetName, Is.EqualTo("Z115"), "StreetName được trim.");
         });
+    }
+
+    [Test]
+    public async Task CatalogAddress_WithoutDistrict_StoresProvinceName()
+    {
+        // H1: a ward outside TP. Thái Nguyên (Bắc Kạn 01843) with no district in the payload must not
+        // inherit the AddressDto default "TP. Thái Nguyên"; the province name is the correct district.
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true));
+        _catalog.GetWardByIdAsync("01843", Arg.Any<CancellationToken>())
+            .Returns(Ward("01843", "19", "Phường Bắc Kạn"));
+        Room? added = null;
+        _rooms.AddAsync(Arg.Do<Room>(room => added = room), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Bogus", ProvinceId: "19", WardId: "01843")
+        };
+
+        await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(added!.District, Is.EqualTo("Tỉnh Thái Nguyên"),
+                "The AddressDto default district must not leak into catalog mode.");
+            Assert.That(added.Ward, Is.EqualTo("Phường Bắc Kạn"));
+        });
+    }
+
+    [Test]
+    public async Task CatalogAddress_WhitespaceOnlyStreetName_ThrowsInvalidAddress()
+    {
+        // M1: the resolver must not silently drop a whitespace-only street name; Room rejects it.
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        ArrangeCatalog();
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                "Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455", StreetName: "   ")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS"));
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Test]
