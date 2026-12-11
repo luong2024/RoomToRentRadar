@@ -3,8 +3,13 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
+using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
+using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
+using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
+using RoomToRentRadarUnitTests.Application;
 using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Api;
@@ -123,10 +128,10 @@ public class LandlordListingManagementIntegrationTests
         }
     }
 
-    // -------------------------------------------------------- rejected → resubmit
+    // -------------------------------------------------------- rejected → resubmit (UC-41 retired)
 
     [Test]
-    public async Task Rejected_Resubmit_ReturnsToPendingReviewAndClearsReason()
+    public async Task Rejected_Resubmit_Returns409AndKeepsRejectedStatusAndReason()
     {
         const string landlord = "reject-landlord";
         SeedUser(landlord, "Landlord", isVerified: true);
@@ -152,34 +157,18 @@ public class LandlordListingManagementIntegrationTests
             });
         }
 
-        var rejectedList = await SendAsync(
-            HttpMethod.Get, "/api/landlord/rooms?status=Rejected", landlordToken);
-        using (var body = JsonDocument.Parse(await rejectedList.Content.ReadAsStringAsync()))
-        {
-            var item = body.RootElement.GetProperty("items").EnumerateArray()
-                .Single(entry => entry.GetProperty("id").GetString() == "reject-room");
-            Assert.That(item.GetProperty("statusReason").GetString(),
-                Is.EqualTo("Photos do not match the listing."));
-        }
-
+        // UC-41 retired (ADR-011 Addendum 2026-12-08): the landlord cannot push a legacy row back to PendingReview.
         var resubmitted = await SendAsync(
             HttpMethod.Post, "/api/landlord/rooms/reject-room/resubmit", landlordToken, ifMatch: "\"2\"");
-        Assert.That(resubmitted.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resubmitted.Content.ReadAsStringAsync());
-        Assert.That(resubmitted.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
-        using (var body = JsonDocument.Parse(await resubmitted.Content.ReadAsStringAsync()))
+        await AssertProblemAsync(resubmitted, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+        await AssertLandlordStatusAsync(landlordToken, "reject-room", "Rejected", 2);
+        var detail = await SendAsync(HttpMethod.Get, "/api/landlord/rooms/reject-room", landlordToken);
+        using (var body = JsonDocument.Parse(await detail.Content.ReadAsStringAsync()))
         {
-            Assert.Multiple(() =>
-            {
-                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("PendingReview"));
-                Assert.That(body.RootElement.GetProperty("statusReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
-            });
+            Assert.That(body.RootElement.GetProperty("statusReason").GetString(),
+                Is.EqualTo("Photos do not match the listing."));
         }
-
-        var again = await SendAsync(
-            HttpMethod.Post, "/api/landlord/rooms/reject-room/resubmit", landlordToken, ifMatch: "\"3\"");
-        await AssertProblemAsync(again, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
-
-        await AssertLandlordStatusAsync(landlordToken, "reject-room", "PendingReview", 3);
 
         var list = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", landlordToken);
         using (var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
@@ -187,16 +176,16 @@ public class LandlordListingManagementIntegrationTests
             var counts = body.RootElement.GetProperty("countsByStatus");
             Assert.Multiple(() =>
             {
-                Assert.That(counts.GetProperty("Rejected").GetInt32(), Is.Zero);
-                Assert.That(counts.GetProperty("PendingReview").GetInt32(), Is.EqualTo(1));
+                Assert.That(counts.GetProperty("Rejected").GetInt32(), Is.EqualTo(1));
+                Assert.That(counts.GetProperty("PendingReview").GetInt32(), Is.Zero);
             });
         }
     }
 
-    // -------------------------------------------------------- suspended → resubmit
+    // -------------------------------------------------------- suspended → resubmit (UC-41 retired)
 
     [Test]
-    public async Task Suspended_Resubmit_HidesPubliclyAndPreservesNeedsReReview()
+    public async Task Suspended_Resubmit_Returns409AndKeepsSuspendedAndHidesPublicly()
     {
         const string landlord = "suspend-landlord";
         SeedUser(landlord, "Landlord", isVerified: true);
@@ -233,25 +222,19 @@ public class LandlordListingManagementIntegrationTests
                 Is.EqualTo("Reported by several students."));
         }
 
+        // UC-41 retired (ADR-011 Addendum 2026-12-08): the landlord cannot revive a Suspended listing.
         var resubmitted = await SendAsync(
             HttpMethod.Post, "/api/landlord/rooms/suspended-room/resubmit", landlordToken, ifMatch: "\"2\"");
-        Assert.That(resubmitted.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resubmitted.Content.ReadAsStringAsync());
-        Assert.That(resubmitted.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
-        using (var body = JsonDocument.Parse(await resubmitted.Content.ReadAsStringAsync()))
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("PendingReview"));
-                Assert.That(body.RootElement.GetProperty("statusReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
-            });
-        }
+        await AssertProblemAsync(resubmitted, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
 
+        await AssertLandlordStatusAsync(landlordToken, "suspended-room", "Suspended", 2);
         await AssertProblemAsync(
             await _client.GetAsync("/api/rooms/suspended-room"),
             HttpStatusCode.NotFound,
             "ROOM_NOT_FOUND");
 
-        // BR-LST-05 / D2: unpublish then republish keeps NeedsReReview for the Admin queue.
+        // UC-41 retired: republishing a legacy flagged row must clear NeedsReReview instead of
+        // resurrecting the removed Admin re-review queue.
         var unpublished = await SendAsync(
             HttpMethod.Post, "/api/landlord/rooms/rereview-room/unpublish", landlordToken, ifMatch: "\"1\"");
         Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
@@ -264,9 +247,279 @@ public class LandlordListingManagementIntegrationTests
             Assert.Multiple(() =>
             {
                 Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Available"));
-                Assert.That(body.RootElement.GetProperty("needsReReview").GetBoolean(), Is.True,
-                    "Republish must preserve the material-edit re-review flag.");
+                Assert.That(body.RootElement.GetProperty("needsReReview").GetBoolean(), Is.False,
+                    "Republish must clear the retired re-review flag.");
             });
+        }
+    }
+
+    // -------------------------------------------------------- stale JWT trust gate (C19)
+
+    [Test]
+    public async Task Republish_WithStaleVerifiedJwt_RechecksAccountAndReturns403()
+    {
+        const string landlord = "stale-jwt-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("stale-jwt-room", landlord, ListingStatus.Unpublished, version: 1, verified: true);
+
+        // The JWT was minted while the landlord was verified; only the DB state changes below.
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        ExecuteNonQuery("UPDATE Users SET IsVerified = 0 WHERE Id = @id;", ("@id", landlord));
+        var unverified = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/stale-jwt-room/republish", landlordToken, ifMatch: "\"1\"");
+        await AssertProblemAsync(unverified, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-jwt-room", "Unpublished", 1);
+
+        ExecuteNonQuery(
+            "UPDATE Users SET IsVerified = 1, IsLockedByAdmin = 1, AdminLockReason = @reason WHERE Id = @id;",
+            ("@id", landlord),
+            ("@reason", "Admin locked this account."));
+        var locked = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/stale-jwt-room/republish", landlordToken, ifMatch: "\"1\"");
+        await AssertProblemAsync(locked, HttpStatusCode.Forbidden, "ACCOUNT_LOCKED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-jwt-room", "Unpublished", 1);
+    }
+
+    [Test]
+    public async Task CreateListing_WithStaleVerifiedJwt_RechecksAccountAndReturns403()
+    {
+        const string landlord = "stale-create-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+        var photoIds = await UploadThreePhotosAsync(_factory, landlordToken);
+
+        ExecuteNonQuery("UPDATE Users SET IsVerified = 0 WHERE Id = @id;", ("@id", landlord));
+        var unverified = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms", landlordToken, ListingPayload(photoIds));
+        await AssertProblemAsync(unverified, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+
+        ExecuteNonQuery(
+            "UPDATE Users SET IsVerified = 1, IsLockedByAdmin = 1, AdminLockReason = @reason WHERE Id = @id;",
+            ("@id", landlord),
+            ("@reason", "Admin locked this account."));
+        var locked = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms", landlordToken, ListingPayload(photoIds));
+        await AssertProblemAsync(locked, HttpStatusCode.Forbidden, "ACCOUNT_LOCKED");
+
+        using var lease = _factory.OpenDatabaseConnection();
+        using var count = lease.Connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(1) FROM Rooms WHERE LandlordId = @id;";
+        count.Parameters.AddWithValue("@id", landlord);
+        Assert.That(Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture), Is.Zero,
+            "A blocked stale JWT must never create a listing.");
+    }
+
+    // -------------------------------------------------------- alert delivery & idempotency (H1)
+
+    [Test]
+    public async Task CreateListing_DirectPublish_DeliversExactlyOneAlertAcrossTransitionsAndSweep()
+    {
+        using var alertFactory = new TestApiFactory(new TestApiHostOptions
+        {
+            SeedDemoRooms = false,
+            ExtraSettings = new Dictionary<string, string?>
+            {
+                // Drive the matcher deterministically instead of racing the hosted background loop.
+                ["Push:MatcherEnabled"] = "false"
+            }
+        });
+
+        const string landlord = "alert-landlord";
+        const string student = "alert-student";
+        SeedUser(landlord, "Landlord", isVerified: true, factory: alertFactory);
+        SeedUser(student, "Student", isVerified: true, factory: alertFactory);
+        var landlordToken = alertFactory.GenerateJwt(landlord, "Landlord", isVerified: true);
+        var studentToken = alertFactory.GenerateJwt(student, "Student", isVerified: true);
+
+        var searchResponse = await SendAsync(
+            alertFactory.Client,
+            HttpMethod.Post,
+            "/api/me/saved-searches",
+            studentToken,
+            new CreateSavedSearchRequest(
+                "Phòng gần ICTU",
+                new SearchCriteriaDto(
+                    "ICTU",
+                    MinRentVnd: null,
+                    MaxRentVnd: 3_000_000,
+                    MinAreaM2: null,
+                    MaxAreaM2: null,
+                    RoomTypes: new[] { RoomType.BoardingRoom },
+                    MaxDistanceKm: 5.0,
+                    Sort: "distance",
+                    Polygon: null),
+                AlertState.Active));
+        Assert.That(searchResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await searchResponse.Content.ReadAsStringAsync());
+
+        var photoIds = await UploadThreePhotosAsync(alertFactory, landlordToken);
+        var created = await SendAsync(
+            alertFactory.Client, HttpMethod.Post, "/api/landlord/rooms", landlordToken, ListingPayload(photoIds));
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await created.Content.ReadAsStringAsync());
+
+        string roomId;
+        using (var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync()))
+        {
+            roomId = body.RootElement.GetProperty("id").GetString()!;
+        }
+
+        Assert.That(created.Headers.Location?.ToString(), Is.EqualTo($"/api/landlord/rooms/{roomId}"),
+            "ADR-012: 201 Created carries the resource Location.");
+
+        using var scope = alertFactory.WebApp.Services.CreateScope();
+        var match = scope.ServiceProvider.GetRequiredService<IMatchListingAlertsUseCase>();
+        var sweep = scope.ServiceProvider.GetRequiredService<ISweepPublishedListingAlertsUseCase>();
+
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await match.ExecuteAsync(roomId), Is.EqualTo(1), "The first match delivers one alert.");
+            Assert.That(await match.ExecuteAsync(roomId), Is.Zero, "BR-ALR-05: re-matching is idempotent.");
+            Assert.That(await sweep.ExecuteAsync(), Is.Zero, "The sweep must not duplicate a delivered alert.");
+        });
+
+        var update = await SendAsync(
+            alertFactory.Client,
+            HttpMethod.Put,
+            $"/api/landlord/rooms/{roomId}",
+            landlordToken,
+            ListingPayload(photoIds),
+            ifMatch: "\"1\"");
+        Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK), await update.Content.ReadAsStringAsync());
+
+        var rented = await SendAsync(
+            alertFactory.Client, HttpMethod.Post, $"/api/landlord/rooms/{roomId}/mark-rented",
+            landlordToken, ifMatch: "\"2\"");
+        Assert.That(rented.StatusCode, Is.EqualTo(HttpStatusCode.OK), await rented.Content.ReadAsStringAsync());
+        var available = await SendAsync(
+            alertFactory.Client, HttpMethod.Post, $"/api/landlord/rooms/{roomId}/mark-available",
+            landlordToken, ifMatch: "\"3\"");
+        Assert.That(available.StatusCode, Is.EqualTo(HttpStatusCode.OK), await available.Content.ReadAsStringAsync());
+
+        var unpublished = await SendAsync(
+            alertFactory.Client, HttpMethod.Post, $"/api/landlord/rooms/{roomId}/unpublish",
+            landlordToken, ifMatch: "\"4\"");
+        Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
+        var republished = await SendAsync(
+            alertFactory.Client, HttpMethod.Post, $"/api/landlord/rooms/{roomId}/republish",
+            landlordToken, ifMatch: "\"5\"");
+        Assert.That(republished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await republished.Content.ReadAsStringAsync());
+
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await match.ExecuteAsync(roomId), Is.Zero,
+                "Edit/mark-available/republish must not fire a second alert.");
+            Assert.That(await sweep.ExecuteAsync(), Is.Zero, "The sweep must stay idempotent across transitions.");
+        });
+
+        using var lease = alertFactory.OpenDatabaseConnection();
+        using var logs = lease.Connection.CreateCommand();
+        logs.CommandText = "SELECT COUNT(1) FROM SavedSearchAlertLogs WHERE RoomId = @roomId;";
+        logs.Parameters.AddWithValue("@roomId", roomId);
+        Assert.That(Convert.ToInt64(logs.ExecuteScalar(), CultureInfo.InvariantCulture), Is.EqualTo(1),
+            "BR-ALR-05: exactly one alert log for the search/listing pair.");
+
+        using var notifications = lease.Connection.CreateCommand();
+        notifications.CommandText =
+            "SELECT COUNT(1) FROM Notifications WHERE TargetId = @roomId AND Type = 'NewListingMatch';";
+        notifications.Parameters.AddWithValue("@roomId", roomId);
+        Assert.That(Convert.ToInt64(notifications.ExecuteScalar(), CultureInfo.InvariantCulture), Is.EqualTo(1),
+            "The student inbox must receive exactly one NewListingMatch notification.");
+    }
+
+    [Test]
+    public async Task EditAndMarkAvailable_WithStaleVerifiedJwt_RechecksAccountAndReturns403()
+    {
+        const string landlord = "stale-edit-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("stale-edit-room", landlord, ListingStatus.Rented, version: 1, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        ExecuteNonQuery("UPDATE Users SET IsVerified = 0 WHERE Id = @id;", ("@id", landlord));
+
+        var markAvailable = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/stale-edit-room/mark-available", landlordToken, ifMatch: "\"1\"");
+        await AssertProblemAsync(markAvailable, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-edit-room", "Rented", 1);
+
+        var update = await SendAsync(
+            HttpMethod.Put,
+            "/api/landlord/rooms/stale-edit-room",
+            landlordToken,
+            ListingPayload(Array.Empty<string>()),
+            ifMatch: "\"1\"");
+        await AssertProblemAsync(update, HttpStatusCode.Forbidden, "LANDLORD_NOT_APPROVED");
+        await AssertLandlordStatusAsync(landlordToken, "stale-edit-room", "Rented", 1);
+    }
+
+    // -------------------------------------------------------- quota concurrency on a file DB (C09)
+
+    [Test]
+    public async Task CreateListing_ConcurrentRequestsAtQuotaBoundary_OnlyOneSucceeds()
+    {
+        using var fileFactory = new TestApiFactory(new TestApiHostOptions
+        {
+            SeedDemoRooms = false,
+            UseFileDatabase = true
+        });
+
+        const string landlord = "quota-race-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true, factory: fileFactory);
+        for (var index = 1; index <= 49; index++)
+        {
+            SeedRoom($"quota-room-{index:D2}", landlord, ListingStatus.Available, version: 1, factory: fileFactory);
+        }
+
+        var token = fileFactory.GenerateJwt(landlord, "Landlord", isVerified: true);
+        var photosA = await UploadThreePhotosAsync(fileFactory, token);
+        var photosB = await UploadThreePhotosAsync(fileFactory, token);
+
+        var responses = await Task.WhenAll(
+            SendCreateListingAsync(fileFactory, token, photosA),
+            SendCreateListingAsync(fileFactory, token, photosB));
+        try
+        {
+            var statuses = responses.Select(response => response.StatusCode).ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(statuses.Count(status => status == HttpStatusCode.Created), Is.EqualTo(1),
+                    $"Exactly one create must win the 49/50 race; got: {string.Join(", ", statuses)}.");
+                Assert.That(statuses.Count(status => status == HttpStatusCode.Conflict), Is.EqualTo(1),
+                    $"The losing request must be 409 LIMIT_EXCEEDED; got: {string.Join(", ", statuses)}.");
+            });
+
+            var conflict = responses.Single(response => response.StatusCode == HttpStatusCode.Conflict);
+            using (var problem = JsonDocument.Parse(await conflict.Content.ReadAsStringAsync()))
+            {
+                Assert.That(problem.RootElement.GetProperty("errorCode").GetString(),
+                    Is.EqualTo("LIMIT_EXCEEDED"));
+            }
+
+            var list = await SendAsync(fileFactory.Client, HttpMethod.Get, "/api/landlord/rooms", token);
+            using (var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(body.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(50));
+                    Assert.That(body.RootElement.GetProperty("countsByStatus").GetProperty("Available").GetInt32(),
+                        Is.EqualTo(50));
+                });
+            }
+
+            using var lease = fileFactory.OpenDatabaseConnection();
+            using var count = lease.Connection.CreateCommand();
+            count.CommandText = "SELECT COUNT(1) FROM Rooms WHERE Status <> 'Unpublished' AND LandlordId = @landlordId;";
+            count.Parameters.AddWithValue("@landlordId", landlord);
+            Assert.That(Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture), Is.EqualTo(50),
+                "BR-LST-11: the active-listing cap of 50 must hold after the race.");
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
         }
     }
 
@@ -507,7 +760,16 @@ public class LandlordListingManagementIntegrationTests
         return body.RootElement.GetProperty("accessToken").GetString()!;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(
+    private Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string url,
+        string? token = null,
+        object? body = null,
+        string? ifMatch = null) =>
+        SendAsync(_client, method, url, token, body, ifMatch);
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client,
         HttpMethod method,
         string url,
         string? token = null,
@@ -530,7 +792,80 @@ public class LandlordListingManagementIntegrationTests
             request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
         }
 
-        return await _client.SendAsync(request);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SendCreateListingAsync(
+        TestApiFactory factory,
+        string token,
+        IReadOnlyList<string> photoIds) =>
+        await SendAsync(factory.Client, HttpMethod.Post, "/api/landlord/rooms", token, ListingPayload(photoIds));
+
+    private static async Task<string[]> UploadThreePhotosAsync(TestApiFactory factory, string token)
+    {
+        var photoIds = new List<string>();
+        for (var index = 0; index < 3; index++)
+        {
+            using var content = new MultipartFormDataContent();
+            var file = new ByteArrayContent(AppTestData.Jpeg());
+            file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            content.Add(file, "file", $"photo-{index}.jpg");
+            content.Add(new StringContent("Standard"), "kind");
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/landlord/photos")
+            {
+                Content = content
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await factory.Client.SendAsync(request);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+                await response.Content.ReadAsStringAsync());
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            photoIds.Add(body.RootElement.GetProperty("id").GetString()!);
+        }
+
+        return photoIds.ToArray();
+    }
+
+    private static object ListingPayload(IReadOnlyList<string> photoIds) => new
+    {
+        title = "Phong tro kiem thu gioi han 50 bai dang",
+        description = "Phong sach, gan truong.",
+        roomType = "BoardingRoom",
+        monthlyRentVnd = 1_800_000,
+        depositVnd = 1_800_000,
+        areaM2 = 20.0,
+        maxOccupants = 2,
+        furnishing = "Basic",
+        availableFrom = "2026-12-01",
+        address = new { addressLine = "Tan Thinh", ward = "Tan Thinh", district = "TP. Thai Nguyen" },
+        location = new { latitude = 21.5851, longitude = 105.8066 },
+        utilities = new
+        {
+            electricityPriceVndPerKwh = 3_800,
+            waterPriceVnd = 70_000,
+            waterPriceUnit = "PerPerson",
+            internetFeeVnd = 120_000,
+            parkingFeeVnd = 60_000,
+            otherFeesNote = (string?)null
+        },
+        amenities = new[] { "Wifi", "Bed" },
+        safetyFeatures = new[] { "Cctv" },
+        photoIds,
+        houseRules = (object?)null
+    };
+
+    private void ExecuteNonQuery(string sql, params (string Name, object Value)[] parameters)
+    {
+        using var lease = _factory.OpenDatabaseConnection();
+        using var command = lease.Connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        command.ExecuteNonQuery();
     }
 
     private async Task AssertLandlordStatusAsync(string token, string roomId, string expectedStatus, long expectedVersion)
@@ -564,9 +899,10 @@ public class LandlordListingManagementIntegrationTests
         Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo(expectedStatus));
     }
 
-    private void SeedUser(string id, string role, bool isVerified)
+    private void SeedUser(string id, string role, bool isVerified, TestApiFactory? factory = null)
     {
-        using var lease = _factory.OpenDatabaseConnection();
+        var target = factory ?? _factory;
+        using var lease = target.OpenDatabaseConnection();
         using var command = lease.Connection.CreateCommand();
         command.CommandText = """
             INSERT INTO Users (
@@ -596,12 +932,14 @@ public class LandlordListingManagementIntegrationTests
         int version = 1,
         bool needsReReview = false,
         bool verified = false,
-        string? statusReason = null)
+        string? statusReason = null,
+        TestApiFactory? factory = null)
     {
         var createdAt = DateTime.UtcNow.AddDays(-1);
         var verifiedAtUtc = verified ? createdAt : (DateTime?)null;
         var publishedAtUtc = verified ? createdAt : (DateTime?)null;
-        using var lease = _factory.OpenDatabaseConnection();
+        var target = factory ?? _factory;
+        using var lease = target.OpenDatabaseConnection();
         using var command = lease.Connection.CreateCommand();
         command.CommandText = """
             INSERT INTO Rooms (

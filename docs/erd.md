@@ -129,7 +129,7 @@ erDiagram
 
 ### 4.1b Address catalog (reference, seeded) — US08
 
-Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0017).
+Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0018).
 
 **`AddressProvinces`**
 | Column | Type | Constraints | Notes |
@@ -254,11 +254,11 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | InternetFeeVnd | INTEGER | | 0 = included |
 | ParkingFeeVnd | INTEGER | | |
 | OtherFeesNote | TEXT | | ≤ 200 |
-| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04) |
+| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04); legacy `PendingReview`/`Rejected` rows are backfilled to `Unpublished` by migration 0017 |
 | StatusReason | TEXT | | reject/suspend reason |
-| NeedsReReview | INTEGER | NN, default 0 | BR-LST-05 |
+| NeedsReReview | INTEGER | NN, default 0 | Legacy UC-41 only; always 0 for new or edited listings (BR-LST-05) |
 | IsSafetyVerified | INTEGER | NN, default 0 | BR-LST-08 |
-| VerifiedAtUtc | TEXT | | first approval (BR-LST-06) |
+| VerifiedAtUtc | TEXT | | publish time of a verified landlord, or first legacy Admin approval (BR-LST-06) |
 | VerifiedByUserId | TEXT | FK→Users.Id | |
 | PublishedAtUtc | TEXT | | first time Available (sort `newest`, alerts BR-ALR-02) |
 | LastUpdatedAtUtc | TEXT | NN | BR-LST-09 |
@@ -267,7 +267,7 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 
 Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`), `IX_Rooms_ProvinceId_WardId (ProvinceId, WardId)`.
 
-Migration 0017 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a catalog selection syncs `Ward` to the resolved ward name and `District` to the province name (the two-level catalog has no district level, so the client district label is ignored).
+Migration 0018 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a catalog selection syncs `Ward` to the resolved ward name and `District` to the province name (the two-level catalog has no district level, so the client district label is ignored).
 
 Derived (never stored): `DistanceKm` (per campus, BR-CMP-03), `SafetyScore` = count of `RoomSafetyFeatures` with `IsConfirmed = 1` when `IsSafetyVerified = 1`, otherwise count of declared features shown as "Not verified" (BR-LST-08), `CoverPhoto` = first photo by `SortOrder`.
 
@@ -286,7 +286,7 @@ Amenity catalog (C# enum `Amenity`): `AirConditioner`, `WaterHeater`, `PrivateBa
 | FeatureCode | TEXT | PK(2) — `Cctv`·`SecureEntrance`·`FireSafety`·`OwnerOrGuardOnSite`·`WellLitAccess` (BR-LST-08) |
 | IsConfirmed | INTEGER | NN, default 0 — set to 1 by Admin at approval for each feature in `confirmedSafetyFeatures` |
 
-Rows = features **declared** by the landlord. A landlord edit that adds a feature inserts it with `IsConfirmed = 0` (and sets `Rooms.NeedsReReview = 1`).
+Rows = features **declared** by the landlord. A landlord edit that adds a feature inserts it with `IsConfirmed = 0`.
 
 ### 4.7 `HouseRuleVersions`
 | Column | Type | Constraints | Notes |
@@ -526,7 +526,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 | 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
 | 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
-| 0017 | `0017_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
+| 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
+| 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 
 Rules:
 

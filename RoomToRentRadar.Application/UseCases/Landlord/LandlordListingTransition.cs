@@ -27,7 +27,8 @@ internal static class LandlordListingTransition
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
         CancellationToken ct,
-        bool enforceActiveListingCap = false)
+        bool enforceActiveListingCap = false,
+        Func<CancellationToken, Task>? insideTransactionGuard = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(transition);
@@ -67,6 +68,11 @@ internal static class LandlordListingTransition
         await unitOfWork.ExecuteAsync(
             async innerCt =>
             {
+                if (insideTransactionGuard is not null)
+                {
+                    await insideTransactionGuard(innerCt).ConfigureAwait(false);
+                }
+
                 // BR-LST-11: republishing re-activates a listing, so it must respect the 50-listing cap. The count and update share this transaction.
                 if (enforceActiveListingCap)
                 {

@@ -196,7 +196,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | ID | Rule |
 |---|---|
 | BR-ALR-01 | Alerts can be toggled per saved search (US07 AC1); states: `Off`, `Active`, `Paused` (US07 AC3). Deleting the saved search deletes its alert. |
-| BR-ALR-02 | Trigger: a listing transitions to `Available` for the **first time** (approval). Republish/mark-available does not trigger. |
+| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** (verified landlord's direct `createListing`). Republish/mark-available does not trigger. |
 | BR-ALR-03 | Matching runs immediately on the approval event and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
 | BR-ALR-04 | Max 3 push alerts per saved search per calendar day (Asia/Ho_Chi_Minh) (US07 AC4). Matches beyond the cap go to the inbox only. |
 | BR-ALR-05 | A listing is alerted at most once per saved search (idempotency key `(SavedSearchId, RoomId)`). |

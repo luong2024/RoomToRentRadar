@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Mappers;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Events;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -17,10 +19,12 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 namespace RoomToRentRadar.Application.UseCases.Landlord;
 
 /// <summary>
-/// <c>operationId: createListing</c> (UC-30, US08 AC1–AC2, BR-LST-01..04/11, BR-MED-01..03): enforce the
-/// 50-listing cap, validate the 3–20 Standard (+0–3 Panorama) photos, build the aggregate in
-/// <c>PendingReview</c> with its children and house-rules version 1, then insert the room and attach the
-/// photos in one unit of work.
+/// <c>operationId: createListing</c> (UC-30, US08 AC1–AC2, BR-LST-01..04/06/11, BR-AUTH-03, BR-ALR-02/05):
+/// verified landlords publish directly. Reloads the caller from the DB (trust gate), enforces the
+/// 50-listing cap before and inside the transaction, validates the 3–20 Standard (+0–3 Panorama) photos,
+/// builds an <c>Available</c> aggregate with its children and house-rules version 1, inserts the room and
+/// attaches the photos in one unit of work, then publishes <c>ListingPublished</c> after the commit as a
+/// best-effort alert trigger.
 /// </summary>
 public sealed class CreateListingUseCase : ICreateListingUseCase
 {
@@ -29,27 +33,43 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 
     private readonly IRoomRepository _roomRepository;
     private readonly IRoomPhotoRepository _photoRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
     private readonly IAddressCatalogRepository _addressCatalogRepository;
+    private readonly IDomainEventPublisher _domainEventPublisher;
+    private readonly IClock _clock;
+    private readonly ILogger<CreateListingUseCase> _logger;
 
     public CreateListingUseCase(
         IRoomRepository roomRepository,
         IRoomPhotoRepository photoRepository,
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
+        IUserRepository userRepository,
+        IDomainEventPublisher domainEventPublisher,
+        IClock clock,
+        ILogger<CreateListingUseCase> logger,
         IAddressCatalogRepository addressCatalogRepository)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
+        ArgumentNullException.ThrowIfNull(userRepository);
+        ArgumentNullException.ThrowIfNull(domainEventPublisher);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(addressCatalogRepository);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
         _unitOfWork = unitOfWork;
         _storage = storage;
+        _userRepository = userRepository;
+        _domainEventPublisher = domainEventPublisher;
+        _clock = clock;
+        _logger = logger;
         _addressCatalogRepository = addressCatalogRepository;
     }
 
@@ -61,6 +81,14 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         {
             throw new DomainValidationException("The landlord is required.");
         }
+
+        var utcNow = _clock.UtcNow;
+
+        // BR-AUTH-03 / C19: a stale JWT must not bypass a recent Admin lock or unverification.
+        // Runs before payload validation so a blocked account always gets 403, never a misleading 400.
+        await LandlordPublishGuard
+            .EnsureVerifiedPublisherAsync(command.LandlordId, _userRepository, utcNow, ct)
+            .ConfigureAwait(false);
 
         var listing = command.Listing
             ?? throw new DomainValidationException("The listing payload is required.");
@@ -76,7 +104,6 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                 ProblemCodes.LimitExceeded);
         }
 
-        var utcNow = DateTime.UtcNow;
         var photos = await ListingPhotoValidator
             .ValidateAsync(listing.PhotoIds, command.LandlordId, roomId: null, _photoRepository, utcNow, ct)
             .ConfigureAwait(false);
@@ -96,6 +123,25 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             innerCt => AddRoomAndAttachPhotosAsync(command.LandlordId, room, photos.OrderedIds, innerCt),
             ct).ConfigureAwait(false);
 
+        try
+        {
+            // C11/C12: the row is already committed; an in-process enqueue must not be cancelled by a
+            // dropped client connection, otherwise the fast-path alert is silently lost.
+            await _domainEventPublisher
+                .PublishListingPublishedAsync(
+                    new ListingPublished(room.Id, room.PublishedAtUtc!.Value),
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // C11/C12: the create is already committed; the 5-minute alert sweep recovers a lost event.
+            _logger.LogWarning(
+                ex,
+                "Failed to publish ListingPublished event for room {RoomId}; periodic alert sweep will recover.",
+                room.Id);
+        }
+
         var storedPhotos = await _photoRepository.ListByRoomAsync(room.Id, ct).ConfigureAwait(false);
         return LandlordListingMapper.ToDetail(room, storedPhotos, _storage);
     }
@@ -107,6 +153,23 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         IReadOnlyList<string> photoIds,
         CancellationToken ct)
     {
+        // BR-AUTH-03 / M3: re-read the caller inside BEGIN IMMEDIATE so an Admin lock or
+        // unverification that lands during photo validation still blocks the commit.
+        await LandlordPublishGuard
+            .EnsureVerifiedPublisherAsync(landlordId, _userRepository, _clock.UtcNow, ct)
+            .ConfigureAwait(false);
+
+        // C09: authoritative cap check under BEGIN IMMEDIATE, serializing 49/50 races.
+        var activeListings = await _roomRepository
+            .CountNonArchivedByLandlordAsync(landlordId, ct)
+            .ConfigureAwait(false);
+        if (activeListings >= MaxActiveListings)
+        {
+            throw new LimitExceededException(
+                $"A landlord can have at most {MaxActiveListings} active listings (BR-LST-11).",
+                ProblemCodes.LimitExceeded);
+        }
+
         await _roomRepository.AddAsync(room, ct).ConfigureAwait(false);
         await _photoRepository.AttachAsync(landlordId, room.Id, photoIds, ct).ConfigureAwait(false);
     }

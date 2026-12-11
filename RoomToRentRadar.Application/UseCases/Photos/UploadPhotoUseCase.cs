@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
+using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
@@ -32,22 +33,30 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
     private readonly IRoomPhotoRepository _photoRepository;
     private readonly IPhotoStoragePort _storage;
     private readonly IImageProcessorPort _imageProcessor;
+    private readonly IUserRepository _userRepository;
+    private readonly IClock _clock;
     private readonly ILogger<UploadPhotoUseCase> _logger;
 
     public UploadPhotoUseCase(
         IRoomPhotoRepository photoRepository,
         IPhotoStoragePort storage,
         IImageProcessorPort imageProcessor,
+        IUserRepository userRepository,
+        IClock clock,
         ILogger<UploadPhotoUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(imageProcessor);
+        ArgumentNullException.ThrowIfNull(userRepository);
+        ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
         _photoRepository = photoRepository;
         _storage = storage;
         _imageProcessor = imageProcessor;
+        _userRepository = userRepository;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -59,6 +68,12 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
         {
             throw new DomainValidationException("The uploader is required.");
         }
+
+        // BR-AUTH-03 / C19: uploads are a verified-landlord action, so reload the account instead of
+        // trusting a JWT that may predate an Admin lock or unverification.
+        await LandlordPublishGuard
+            .EnsureVerifiedPublisherAsync(request.UserId, _userRepository, _clock.UtcNow, ct)
+            .ConfigureAwait(false);
 
         if (!Enum.IsDefined(request.Kind))
         {
