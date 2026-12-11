@@ -36,6 +36,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
+    private readonly IAddressCatalogRepository _addressCatalogRepository;
     private readonly IDomainEventPublisher _domainEventPublisher;
     private readonly IClock _clock;
     private readonly ILogger<CreateListingUseCase> _logger;
@@ -48,7 +49,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         IUserRepository userRepository,
         IDomainEventPublisher domainEventPublisher,
         IClock clock,
-        ILogger<CreateListingUseCase> logger)
+        ILogger<CreateListingUseCase> logger,
+        IAddressCatalogRepository addressCatalogRepository)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
@@ -58,6 +60,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         ArgumentNullException.ThrowIfNull(domainEventPublisher);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(addressCatalogRepository);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
@@ -67,6 +70,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         _domainEventPublisher = domainEventPublisher;
         _clock = clock;
         _logger = logger;
+        _addressCatalogRepository = addressCatalogRepository;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(CreateListingCommand command, CancellationToken ct = default)
@@ -104,7 +108,12 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             .ValidateAsync(listing.PhotoIds, command.LandlordId, roomId: null, _photoRepository, utcNow, ct)
             .ConfigureAwait(false);
 
-        var room = BuildRoom(command.LandlordId, listing, utcNow);
+        // Resolve after photo validation so an invalid photo payload never triggers catalog queries (BR-ADDR-03).
+        var address = await ListingAddressResolver
+            .ResolveAsync(listing.Address, _addressCatalogRepository, ct)
+            .ConfigureAwait(false);
+
+        var room = BuildRoom(command.LandlordId, listing, address, utcNow);
         room.SetChildren(
             listing.Amenities,
             listing.SafetyFeatures?.Select(feature => new RoomSafetyFeatureEntry(feature, IsConfirmed: false)),
@@ -178,7 +187,11 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         }
     }
 
-    private static Room BuildRoom(string landlordId, UpsertListingRequest listing, DateTime utcNow) =>
+    private static Room BuildRoom(
+        string landlordId,
+        UpsertListingRequest listing,
+        ResolvedListingAddress address,
+        DateTime utcNow) =>
         Room.Create(
             landlordId: landlordId,
             title: listing.Title,
@@ -186,9 +199,9 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             monthlyRentVnd: listing.MonthlyRentVnd,
             depositVnd: listing.DepositVnd,
             areaM2: listing.AreaM2,
-            addressLine: listing.Address.AddressLine,
-            ward: listing.Address.Ward,
-            district: listing.Address.District,
+            addressLine: address.AddressLine,
+            ward: address.Ward,
+            district: address.District,
             latitude: listing.Location.Latitude,
             longitude: listing.Location.Longitude,
             description: listing.Description,
@@ -203,7 +216,14 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             internetFeeVnd: listing.Utilities?.InternetFeeVnd,
             parkingFeeVnd: listing.Utilities?.ParkingFeeVnd,
             otherFeesNote: listing.Utilities?.OtherFeesNote,
-            utcNow: utcNow);
+            utcNow: utcNow,
+            provinceId: address.ProvinceId,
+            provinceName: address.ProvinceName,
+            wardId: address.WardId,
+            wardName: address.WardName,
+            hamletId: address.HamletId,
+            hamletName: address.HamletName,
+            streetName: address.StreetName);
 
     private static HouseRuleVersion? BuildHouseRules(
         string roomId,

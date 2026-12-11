@@ -32,6 +32,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IUserRepository _userRepository;
     private readonly IClock _clock;
     private readonly ILogger<UpdateListingUseCase> _logger;
+    private readonly IAddressCatalogRepository _addressCatalogRepository;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
@@ -41,7 +42,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ITravelTimeCacheRepository travelTimeCacheRepository,
         IUserRepository userRepository,
         IClock clock,
-        ILogger<UpdateListingUseCase> logger)
+        ILogger<UpdateListingUseCase> logger,
+        IAddressCatalogRepository addressCatalogRepository)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
@@ -51,6 +53,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ArgumentNullException.ThrowIfNull(userRepository);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(addressCatalogRepository);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
@@ -60,6 +63,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         _userRepository = userRepository;
         _clock = clock;
         _logger = logger;
+        _addressCatalogRepository = addressCatalogRepository;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(UpdateListingCommand command, CancellationToken ct = default)
@@ -109,10 +113,19 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             .ValidateAsync(listing.PhotoIds, command.LandlordId, room.Id, _photoRepository, utcNow, ct)
             .ConfigureAwait(false);
 
+        // Resolve after photo validation so an invalid photo payload never triggers catalog queries (BR-ADDR-03).
+        var address = await ListingAddressResolver
+            .ResolveAsync(listing.Address, _addressCatalogRepository, ct)
+            .ConfigureAwait(false);
+
+        // BR-ADDR-04: an old-app edit sends no catalog ids; wiping the ids the backfill added while
+        // the legacy Ward/District labels are unchanged would cascade a fake re-review.
+        address = PreserveBackfilledCatalogAddress(room, address);
+
         var pinMoved = !room.Latitude.Equals(listing.Location.Latitude)
             || !room.Longitude.Equals(listing.Location.Longitude);
 
-        room.UpdateDetails(ToDetails(listing));
+        room.UpdateDetails(ToDetails(listing, address));
 
         var removedPhotos = new List<Domain.Entities.RoomPhoto>();
         await _unitOfWork.ExecuteAsync(
@@ -159,7 +172,38 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         await _photoRepository.AttachAsync(landlordId, room.Id, photoIds, ct).ConfigureAwait(false);
     }
 
-    private static RoomDetails ToDetails(UpsertListingRequest listing) =>
+    /// <summary>
+    /// Keeps the catalog ids/names and street name of a room that already has them when a legacy-only
+    /// payload (no catalog ids) leaves Ward/District unchanged. A legacy payload that changes the
+    /// ward/district cannot be mapped to the catalog and clears them (BR-ADDR-04).
+    /// </summary>
+    private static ResolvedListingAddress PreserveBackfilledCatalogAddress(
+        Domain.Aggregates.Room room,
+        ResolvedListingAddress address)
+    {
+        if (address.ProvinceId is not null ||
+            room.ProvinceId is null ||
+            !string.Equals(address.Ward, room.Ward, StringComparison.Ordinal) ||
+            !string.Equals(address.District, room.District, StringComparison.Ordinal))
+        {
+            return address;
+        }
+
+        return address with
+        {
+            ProvinceId = room.ProvinceId,
+            ProvinceName = room.ProvinceName,
+            WardId = room.WardId,
+            WardName = room.WardName,
+            HamletId = room.HamletId,
+            HamletName = room.HamletName,
+            StreetName = room.StreetName
+        };
+    }
+
+    private static RoomDetails ToDetails(
+        UpsertListingRequest listing,
+        ResolvedListingAddress address) =>
         new(
             Title: listing.Title,
             Description: listing.Description,
@@ -170,9 +214,9 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             MaxOccupants: listing.MaxOccupants,
             Furnishing: listing.Furnishing == default ? null : listing.Furnishing.ToString(),
             AvailableFrom: listing.AvailableFrom,
-            AddressLine: listing.Address.AddressLine,
-            Ward: listing.Address.Ward,
-            District: listing.Address.District,
+            AddressLine: address.AddressLine,
+            Ward: address.Ward,
+            District: address.District,
             Latitude: listing.Location.Latitude,
             Longitude: listing.Location.Longitude,
             ElectricityPriceVndPerKwh: listing.Utilities?.ElectricityPriceVndPerKwh,
@@ -184,5 +228,12 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             ParkingFeeVnd: listing.Utilities?.ParkingFeeVnd,
             OtherFeesNote: listing.Utilities?.OtherFeesNote,
             Amenities: listing.Amenities ?? Array.Empty<Amenity>(),
-            SafetyFeatures: listing.SafetyFeatures ?? Array.Empty<SafetyFeature>());
+            SafetyFeatures: listing.SafetyFeatures ?? Array.Empty<SafetyFeature>(),
+            ProvinceId: address.ProvinceId,
+            ProvinceName: address.ProvinceName,
+            WardId: address.WardId,
+            WardName: address.WardName,
+            HamletId: address.HamletId,
+            HamletName: address.HamletName,
+            StreetName: address.StreetName);
 }

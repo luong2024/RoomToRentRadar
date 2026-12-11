@@ -185,7 +185,17 @@ public class MockVsRealApiParityTests
             Assert.That(real.RoomType, Is.EqualTo(mock.RoomType));
             Assert.That(real.Status, Is.EqualTo(mock.Status));
             Assert.That(real.IsVerified, Is.EqualTo(mock.IsVerified));
-            Assert.That(real.Address, Is.EqualTo(mock.Address));
+            Assert.That(real.Address.AddressLine, Is.EqualTo(mock.Address.AddressLine));
+            Assert.That(real.Address.Ward, Is.EqualTo(mock.Address.Ward));
+            Assert.That(real.Address.District, Is.EqualTo(mock.Address.District));
+            // T08.9 will extend MockRoomGateway with catalog fields; the backend has already backfilled seed-z115.
+            Assert.That(real.Address.ProvinceId, Is.EqualTo("19"));
+            Assert.That(real.Address.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(real.Address.WardId, Is.EqualTo("05443"));
+            Assert.That(real.Address.WardName, Is.EqualTo("Phường Phan Đình Phùng"));
+            Assert.That(real.Address.HamletId, Is.Null);
+            Assert.That(real.Address.HamletName, Is.Null);
+            Assert.That(real.Address.StreetName, Is.Null);
             Assert.That(real.Location, Is.EqualTo(mock.Location));
             Assert.That(real.DistanceKm, Is.EqualTo(mock.DistanceKm).Within(0.001));
             Assert.That(real.Utilities.ElectricityPriceVndPerKwh, Is.EqualTo(mock.Utilities.ElectricityPriceVndPerKwh));

@@ -68,7 +68,14 @@ public static class RoomMapper
         var address = new AddressDto(
             AddressLine: room.AddressLine,
             Ward: room.Ward,
-            District: string.IsNullOrWhiteSpace(room.District) ? "TP. Thái Nguyên" : room.District);
+            District: string.IsNullOrWhiteSpace(room.District) ? "TP. Thái Nguyên" : room.District,
+            ProvinceId: room.ProvinceId,
+            ProvinceName: room.ProvinceName,
+            WardId: room.WardId,
+            WardName: room.WardName,
+            HamletId: room.HamletId,
+            HamletName: room.HamletName,
+            StreetName: room.StreetName);
 
         var location = new GeoPointDto(
             Latitude: room.Latitude,
