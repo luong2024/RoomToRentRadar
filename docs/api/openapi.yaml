@@ -475,6 +475,56 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/users/{userId}/reports:
+    post:
+      tags: [Profile]
+      operationId: reportUser
+      summary: Report a student or landlord account (US18 AC1–AC2; BR-RPT-01..03, BR-RPT-06)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReportRequest' }
+      responses:
+        '201':
+          description: User report queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportCreatedDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/me/reports:
+    get:
+      tags: [Profile]
+      operationId: listMyReports
+      summary: Paginated history of reports submitted by the current user (US18 AC3; BR-RPT-07)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ReportStatus' }
+        - name: targetType
+          in: query
+          schema: { $ref: '#/components/schemas/ReportTargetType' }
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Page of caller's submitted reports ordered newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedMyReports' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/rooms/{roomId}/conversations:
     post:
       tags: [Chat]
@@ -1338,6 +1388,9 @@ paths:
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/ReportStatus' }
+        - name: targetType
+          in: query
+          schema: { $ref: '#/components/schemas/ReportTargetType' }
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1679,7 +1732,8 @@ components:
     AlertState: { type: string, enum: ['Off', Active, Paused] }
     GuestPolicy: { type: string, enum: [Allowed, DaytimeOnly, NotAllowed] }
     CookingPolicy: { type: string, enum: [Allowed, SharedKitchenOnly, NotAllowed] }
-    ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other] }
+    ReportTargetType: { type: string, enum: [Listing, User] }
+    ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other, Harassment, Spam, FakeProfile] }
     ReportStatus: { type: string, enum: [Open, Dismissed, ActionTaken] }
     LandlordVerificationStatus: { type: string, enum: [Pending, Approved, Rejected] }
     NotificationType:
@@ -2064,7 +2118,7 @@ components:
           items: { $ref: '#/components/schemas/DirectionStepDto' }
     CompareRoomDto:
       type: object
-      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd]
+      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd, valueMetrics]
       properties:
         id: { type: string }
         title: { type: string }
@@ -2081,6 +2135,41 @@ components:
         safetyScore: { type: integer, minimum: 0, maximum: 5 }
         isSafetyVerified: { type: boolean }
         estimatedMonthlyTotalVnd: { type: integer }
+        valueMetrics: { $ref: '#/components/schemas/CompareRoomValueMetricsDto' }
+    CompareRoomValueMetricsDto:
+      type: object
+      required: [rentPerM2Vnd, estimatedMonthlyCostPerM2Vnd, estimatedMoveInCostVnd, monthlyCostBreakdown]
+      properties:
+        rentPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(monthlyRentVnd / areaM2) in integer VND per m² per month; null when area ≤ 0 (BR-CPR-04)'
+        estimatedMonthlyCostPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(estimatedMonthlyTotalVnd / areaM2) in integer VND per m² per month, an estimate per BR-LST-03 (BR-CPR-04)'
+        estimatedMoveInCostVnd:
+          type: [integer, 'null']
+          description: 'monthlyRentVnd + depositVnd, upfront estimate excluding unpriced contract and moving fees (BR-CPR-04)'
+        monthlyCostBreakdown: { $ref: '#/components/schemas/MonthlyCostBreakdownDto' }
+    MonthlyCostBreakdownDto:
+      type: object
+      required: [monthlyRentVnd, assumedElectricityKwh, waterPriceUnit, assumedWaterCubicMeters, hasOtherFeesNote, isUtilityPricingComplete, estimatedMonthlyTotalVnd]
+      properties:
+        monthlyRentVnd: { type: integer }
+        electricityPriceVndPerKwh: { type: [integer, 'null'] }
+        assumedElectricityKwh: { type: integer }
+        estimatedElectricityVnd: { type: [integer, 'null'] }
+        waterPriceVnd: { type: [integer, 'null'] }
+        waterPriceUnit: { $ref: '#/components/schemas/WaterPriceUnit' }
+        assumedWaterCubicMeters: { type: integer }
+        estimatedWaterVnd:
+          type: [integer, 'null']
+          description: 'null when the water fee is undeclared, 0 when water is free or Included (BR-LST-03)'
+        internetFeeVnd: { type: [integer, 'null'] }
+        parkingFeeVnd: { type: [integer, 'null'] }
+        otherFeesNote: { type: [string, 'null'], maxLength: 200 }
+        hasOtherFeesNote: { type: boolean }
+        isUtilityPricingComplete: { type: boolean, description: 'true iff electricity, water (Included or priced), internet and parking are all declared (BR-CPR-04)' }
+        estimatedMonthlyTotalVnd: { type: integer, description: 'Single BR-LST-03 estimate formula: rent + 100 kWh electricity + water + internet + parking; undeclared fees are excluded (BR-CPR-04)' }
     ComparisonDto:
       type: object
       required: [campusId, rooms]
@@ -2108,11 +2197,11 @@ components:
         createdAtUtc: { type: string, format: date-time }
     ReportDto:
       type: object
-      required: [id, roomId, roomTitle, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc]
+      required: [id, targetType, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc]
       properties:
         id: { type: string }
-        roomId: { type: string }
-        roomTitle: { type: string }
+        roomId: { type: [string, 'null'] }
+        roomTitle: { type: [string, 'null'] }
         roomStatus: { $ref: '#/components/schemas/ListingStatus' }
         reporterId: { type: string }
         reporterName: { type: string }
@@ -2123,6 +2212,10 @@ components:
         createdAtUtc: { type: string, format: date-time }
         resolvedAtUtc: { type: [string, 'null'], format: date-time }
         resolutionNote: { type: [string, 'null'] }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetUserId: { type: [string, 'null'] }
+        targetUserName: { type: [string, 'null'] }
+        targetUserRole: { $ref: '#/components/schemas/UserRole' }
     PagedReports:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -2132,6 +2225,29 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/ReportDto' }
+    MyReportDto:
+      type: object
+      required: [id, targetType, targetId, targetSummary, reason, status, createdAtUtc]
+      properties:
+        id: { type: string }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetId: { type: string }
+        targetSummary: { type: string }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        note: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ReportStatus' }
+        createdAtUtc: { type: string, format: date-time }
+        resolvedAtUtc: { type: [string, 'null'], format: date-time }
+        resolutionNote: { type: [string, 'null'] }
+    PagedMyReports:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/MyReportDto' }
     ResolveReportRequest:
       type: object
       required: [resolution, note]
@@ -2140,7 +2256,8 @@ components:
           type: string
           enum: [Dismissed, ActionTaken]
         note: { type: string, minLength: 1, maxLength: 500 }
-        suspendListing: { type: boolean, default: false, description: Only with ActionTaken }
+        suspendListing: { type: boolean, default: false, description: Only with ActionTaken on Listing reports }
+        lockUser: { type: boolean, default: false, description: Only with ActionTaken on User reports (BR-RPT-08) }
 
     # ------------------------------------------------ favourites
     FavouriteDto:
@@ -2206,7 +2323,7 @@ components:
         body: { type: string }
         targetType:
           type: [string, 'null']
-          enum: [Room, Conversation, SavedSearch, null]
+          enum: [Room, Conversation, SavedSearch, Report, null]
         targetId: { type: [string, 'null'] }
         isRead: { type: boolean }
         createdAtUtc: { type: string, format: date-time }

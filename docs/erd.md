@@ -203,7 +203,7 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | InternetFeeVnd | INTEGER | | 0 = included |
 | ParkingFeeVnd | INTEGER | | |
 | OtherFeesNote | TEXT | | ≤ 200 |
-| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04); legacy `PendingReview`/`Rejected` rows are backfilled to `Unpublished` by migration 0016 |
+| Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04); legacy `PendingReview`/`Rejected` rows are backfilled to `Unpublished` by migration 0017 |
 | StatusReason | TEXT | | reject/suspend reason |
 | NeedsReReview | INTEGER | NN, default 0 | Legacy UC-41 only; always 0 for new or edited listings (BR-LST-05) |
 | IsSafetyVerified | INTEGER | NN, default 0 | BR-LST-08 |
@@ -338,7 +338,7 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 | Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch` |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report` |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -349,9 +349,11 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | |
-| RoomId | TEXT | FK→Rooms, NN | |
+| TargetType | TEXT | NN, DEFAULT `'Listing'` | `Listing`·`User` (migration 0016, US18) |
+| RoomId | TEXT | FK→Rooms, NULL | NN when `TargetType = 'Listing'`; NULL when `User` |
+| TargetUserId | TEXT | FK→Users, NULL | NN when `TargetType = 'User'`; NULL when `Listing` |
 | ReporterUserId | TEXT | FK→Users, NN | |
-| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other` |
+| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other`·`Harassment`·`Spam`·`FakeProfile` (target-scoped whitelist, BR-RPT-01) |
 | Note | TEXT | | ≤ 500; required for `Other` |
 | Status | TEXT | NN | `Open`·`Dismissed`·`ActionTaken` |
 | ResolvedByUserId | TEXT | FK→Users | |
@@ -360,7 +362,7 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | ResolvedAtUtc | TEXT | | |
 | Version | INTEGER | NN | |
 
-Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`.
+CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`.
 
 ### 4.15 `TravelTimeEstimates` (cache)
 | Column | Type | Constraints | Notes |
@@ -470,7 +472,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 | 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
-| 0016 | `0016_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
+| 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
+| 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
 
 Rules:
 

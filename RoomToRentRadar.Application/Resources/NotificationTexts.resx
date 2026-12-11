@@ -106,4 +106,16 @@
   <data name="ReportResolved_LandlordFix_Body" xml:space="preserve">
     <value>A report on "{0}" was upheld. Please review and update your listing. Note: {1}</value>
   </data>
+  <data name="ReportResolved_Reporter_User_Dismissed_Body" xml:space="preserve">
+    <value>Your report against "{0}" has been reviewed and dismissed.</value>
+  </data>
+  <data name="ReportResolved_Reporter_User_ActionTaken_Body" xml:space="preserve">
+    <value>Your report against "{0}" has been reviewed and action was taken.</value>
+  </data>
+  <data name="ReportResolved_UserWarning_Title" xml:space="preserve">
+    <value>Account moderation notice</value>
+  </data>
+  <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
+    <value>A report regarding your account was upheld. Note: {0}</value>
+  </data>
 </root>

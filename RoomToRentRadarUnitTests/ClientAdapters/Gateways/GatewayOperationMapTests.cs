@@ -53,7 +53,7 @@ public class GatewayOperationMapTests
         ("INotificationGateway", 4),
         ("IChatGateway", 6),
         ("IMyListingGateway", 13),
-        ("IReportGateway", 1),
+        ("IReportGateway", 3),
         ("IAdminGateway", 16),
         ("IProfileGateway", 1)
     ];
@@ -158,8 +158,8 @@ public class GatewayOperationMapTests
         {
             Assert.That(GatewayInterfaces, Has.Length.EqualTo(12),
                 "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4) and IRoomReviewGateway (T16.2).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(61),
-                "61 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2 and 4 US16 review operations wired in T16.2).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(63),
+                "63 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, and 2 US18 report operations wired in T18.1).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

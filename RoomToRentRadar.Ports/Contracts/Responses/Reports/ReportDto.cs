@@ -2,11 +2,11 @@ namespace RoomToRentRadar.Ports.Contracts.Responses.Reports;
 
 using RoomToRentRadar.Domain.Enums;
 
-/// <summary>Matches <c>ReportDto</c> in <c>docs/api/openapi.yaml</c> 1:1.</summary>
+/// <summary>Matches <c>ReportDto</c> in <c>docs/api/openapi.yaml</c> 1:1 (US12, US18).</summary>
 public sealed record ReportDto(
     string Id,
-    string RoomId,
-    string RoomTitle,
+    string? RoomId,
+    string? RoomTitle,
     ListingStatus? RoomStatus,
     string ReporterId,
     string ReporterName,
@@ -16,5 +16,9 @@ public sealed record ReportDto(
     bool IsHighPriority,
     DateTime CreatedAtUtc,
     DateTime? ResolvedAtUtc,
-    string? ResolutionNote
+    string? ResolutionNote,
+    ReportTargetType TargetType = ReportTargetType.Listing,
+    string? TargetUserId = null,
+    string? TargetUserName = null,
+    UserRole? TargetUserRole = null
 );

@@ -87,6 +87,18 @@ public class HttpAdminReportGatewayTests
     }
 
     [Test]
+    public async Task ListReportsAsync_WithTargetType_IncludesTargetTypeQueryParameter()
+    {
+        var (gateway, stub, client) = Create(_ => JsonResponse(new PagedResult<ReportDto>([], 0, 1, 20)));
+        using var _ = client;
+
+        await gateway.ListReportsAsync(status: ReportStatus.Open, pageNumber: 1, pageSize: 20, targetType: ReportTargetType.User);
+
+        var recorded = stub.Requests.Single();
+        Assert.That(recorded.Uri.Query, Is.EqualTo("?status=Open&targetType=User&pageNumber=1&pageSize=20"));
+    }
+
+    [Test]
     public async Task ResolveReportAsync_ValidRequest_PostsCamelCaseJsonAndReturnsUpdatedDto()
     {
         var (gateway, stub, client) = Create(_ => JsonResponse(SampleReport(ReportStatus.ActionTaken)));
@@ -101,7 +113,7 @@ public class HttpAdminReportGatewayTests
         {
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Path, Is.EqualTo("/api/admin/reports/rpt-1/resolve"));
-            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"resolution":"ActionTaken","note":"Suspended until verified.","suspendListing":true}"""));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"resolution":"ActionTaken","note":"Suspended until verified.","suspendListing":true,"lockUser":false}"""));
             Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
         });
     }

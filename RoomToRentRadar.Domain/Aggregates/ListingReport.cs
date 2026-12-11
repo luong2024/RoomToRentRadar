@@ -5,8 +5,8 @@ using RoomToRentRadar.Domain.Exceptions;
 namespace RoomToRentRadar.Domain.Aggregates;
 
 /// <summary>
-/// Listing moderation report filed by a signed-in user and resolved by an admin
-/// (US12, UC-15, UC-42, BR-RPT-01..05, erd.md §4.14).
+/// Moderation report targeting either a listing or a user, filed by a signed-in user and resolved by
+/// an admin (US12, US18, UC-15, UC-19, UC-26, UC-42, BR-RPT-01..08, erd.md §4.14).
 /// </summary>
 public sealed class ListingReport
 {
@@ -18,8 +18,32 @@ public sealed class ListingReport
     /// <summary>Vietnam standard time (UTC+7, no DST) used for the daily report quota (BR-RPT-02).</summary>
     public static readonly TimeSpan VietnamUtcOffset = TimeSpan.FromHours(7);
 
+    /// <summary>Whitelist of allowed reasons for Listing reports (BR-RPT-01).</summary>
+    public static readonly IReadOnlySet<ReportReason> ListingReasons = new HashSet<ReportReason>
+    {
+        ReportReason.Scam,
+        ReportReason.IncorrectInformation,
+        ReportReason.AlreadyRented,
+        ReportReason.Duplicate,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    };
+
+    /// <summary>Whitelist of allowed reasons for User reports (US18 AC1, BR-RPT-01).</summary>
+    public static readonly IReadOnlySet<ReportReason> UserReasons = new HashSet<ReportReason>
+    {
+        ReportReason.Scam,
+        ReportReason.Harassment,
+        ReportReason.Spam,
+        ReportReason.FakeProfile,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    };
+
     public string Id { get; private set; }
-    public string RoomId { get; private set; }
+    public ReportTargetType TargetType { get; private set; }
+    public string? RoomId { get; private set; }
+    public string? TargetUserId { get; private set; }
     public string ReporterUserId { get; private set; }
     public ReportReason Reason { get; private set; }
     public string? Note { get; private set; }
@@ -30,11 +54,17 @@ public sealed class ListingReport
     public DateTime? ResolvedAtUtc { get; private set; }
     public int Version { get; private set; }
 
+    public string TargetId => TargetType == ReportTargetType.Listing
+        ? RoomId!
+        : TargetUserId!;
+
     public string ConcurrencyToken => Version.ToString(CultureInfo.InvariantCulture);
 
     private ListingReport(
         string id,
-        string roomId,
+        ReportTargetType targetType,
+        string? roomId,
+        string? targetUserId,
         string reporterUserId,
         ReportReason reason,
         string? note,
@@ -46,7 +76,9 @@ public sealed class ListingReport
         int version)
     {
         Id = id;
+        TargetType = targetType;
         RoomId = roomId;
+        TargetUserId = targetUserId;
         ReporterUserId = reporterUserId;
         Reason = reason;
         Note = note;
@@ -58,7 +90,18 @@ public sealed class ListingReport
         Version = version;
     }
 
+    /// <summary>Creates a listing report (US12 / BR-RPT-01..03). Equivalent to <see cref="CreateForListing"/>.</summary>
     public static ListingReport Create(
+        string id,
+        string roomId,
+        string reporterUserId,
+        ReportReason reason,
+        string? note,
+        DateTime utcNow) =>
+        CreateForListing(id, roomId, reporterUserId, reason, note, utcNow);
+
+    /// <summary>Creates a new Open report targeting a listing (US12, BR-RPT-01..03).</summary>
+    public static ListingReport CreateForListing(
         string id,
         string roomId,
         string reporterUserId,
@@ -69,13 +112,56 @@ public sealed class ListingReport
         var normalizedId = RequireNonEmpty(id, "Report id is required.");
         var normalizedRoomId = RequireNonEmpty(roomId, "Room id is required.");
         var normalizedReporterId = RequireNonEmpty(reporterUserId, "Reporter user id is required.");
-        ValidateReason(reason);
+        ValidateReasonForTarget(ReportTargetType.Listing, reason);
         var normalizedNote = ValidateReportNote(reason, note);
         var createdAtUtc = EnsureUtc(utcNow);
 
         return new ListingReport(
             id: normalizedId,
+            targetType: ReportTargetType.Listing,
             roomId: normalizedRoomId,
+            targetUserId: null,
+            reporterUserId: normalizedReporterId,
+            reason: reason,
+            note: normalizedNote,
+            status: ReportStatus.Open,
+            resolvedByUserId: null,
+            resolutionNote: null,
+            createdAtUtc: createdAtUtc,
+            resolvedAtUtc: null,
+            version: 1);
+    }
+
+    /// <summary>Creates a new Open report targeting a user account (US18 AC1–AC2, BR-RPT-01..03, BR-RPT-06).</summary>
+    public static ListingReport CreateForUser(
+        string id,
+        string targetUserId,
+        string reporterUserId,
+        ReportReason reason,
+        string? note,
+        DateTime utcNow)
+    {
+        var normalizedId = RequireNonEmpty(id, "Report id is required.");
+        var normalizedTargetUserId = RequireNonEmpty(targetUserId, "Target user id is required.");
+        var normalizedReporterId = RequireNonEmpty(reporterUserId, "Reporter user id is required.");
+
+        // US18 AC2 / BR-RPT-06: users cannot report themselves.
+        if (string.Equals(normalizedTargetUserId, normalizedReporterId, StringComparison.Ordinal))
+        {
+            throw new DomainValidationException(
+                "Users cannot report themselves.",
+                "VALIDATION_FAILED");
+        }
+
+        ValidateReasonForTarget(ReportTargetType.User, reason);
+        var normalizedNote = ValidateReportNote(reason, note);
+        var createdAtUtc = EnsureUtc(utcNow);
+
+        return new ListingReport(
+            id: normalizedId,
+            targetType: ReportTargetType.User,
+            roomId: null,
+            targetUserId: normalizedTargetUserId,
             reporterUserId: normalizedReporterId,
             reason: reason,
             note: normalizedNote,
@@ -89,7 +175,7 @@ public sealed class ListingReport
 
     public static ListingReport Reconstitute(
         string id,
-        string roomId,
+        string? roomId,
         string reporterUserId,
         ReportReason reason,
         string? note,
@@ -98,12 +184,54 @@ public sealed class ListingReport
         string? resolutionNote,
         DateTime createdAtUtc,
         DateTime? resolvedAtUtc,
-        int version)
+        int version,
+        ReportTargetType targetType = ReportTargetType.Listing,
+        string? targetUserId = null)
     {
         var normalizedId = RequireNonEmpty(id, "Report id is required.");
-        var normalizedRoomId = RequireNonEmpty(roomId, "Room id is required.");
         var normalizedReporterId = RequireNonEmpty(reporterUserId, "Reporter user id is required.");
-        ValidateReason(reason);
+
+        if (!Enum.IsDefined(targetType))
+        {
+            throw new DomainValidationException(
+                $"Report target type '{(int)targetType}' is not valid.",
+                "VALIDATION_FAILED");
+        }
+
+        var trimmedRoomId = string.IsNullOrWhiteSpace(roomId) ? null : roomId.Trim();
+        var trimmedTargetUserId = string.IsNullOrWhiteSpace(targetUserId) ? null : targetUserId.Trim();
+
+        if (targetType == ReportTargetType.Listing)
+        {
+            if (trimmedRoomId is null)
+            {
+                throw new DomainValidationException("Room id is required for listing reports.", "VALIDATION_FAILED");
+            }
+
+            if (trimmedTargetUserId is not null)
+            {
+                throw new DomainValidationException("Listing reports cannot specify a target user id.", "VALIDATION_FAILED");
+            }
+        }
+        else
+        {
+            if (trimmedTargetUserId is null)
+            {
+                throw new DomainValidationException("Target user id is required for user reports.", "VALIDATION_FAILED");
+            }
+
+            if (trimmedRoomId is not null)
+            {
+                throw new DomainValidationException("User reports cannot specify a room id.", "VALIDATION_FAILED");
+            }
+
+            if (string.Equals(trimmedTargetUserId, normalizedReporterId, StringComparison.Ordinal))
+            {
+                throw new DomainValidationException("Users cannot report themselves.", "VALIDATION_FAILED");
+            }
+        }
+
+        ValidateReasonForTarget(targetType, reason);
 
         if (!Enum.IsDefined(status))
         {
@@ -128,7 +256,9 @@ public sealed class ListingReport
 
         return new ListingReport(
             id: normalizedId,
-            roomId: normalizedRoomId,
+            targetType: targetType,
+            roomId: trimmedRoomId,
+            targetUserId: trimmedTargetUserId,
             reporterUserId: normalizedReporterId,
             reason: reason,
             note: normalizedNote,
@@ -140,9 +270,18 @@ public sealed class ListingReport
             version: version);
     }
 
+    /// <summary>Returns whether <paramref name="reason"/> is permitted for <paramref name="targetType"/> (BR-RPT-01).</summary>
+    public static bool IsReasonAllowedForTarget(ReportTargetType targetType, ReportReason reason) =>
+        targetType switch
+        {
+            ReportTargetType.Listing => ListingReasons.Contains(reason),
+            ReportTargetType.User => UserReasons.Contains(reason),
+            _ => false
+        };
+
     /// <summary>
     /// Transitions an <see cref="ReportStatus.Open"/> report to <see cref="ReportStatus.Dismissed"/>
-    /// or <see cref="ReportStatus.ActionTaken"/> (BR-RPT-04, UC-42).
+    /// or <see cref="ReportStatus.ActionTaken"/> (BR-RPT-04, BR-RPT-08, UC-42).
     /// </summary>
     public void Resolve(
         string adminUserId,
@@ -212,12 +351,19 @@ public sealed class ListingReport
         return trimmed;
     }
 
-    private static void ValidateReason(ReportReason reason)
+    private static void ValidateReasonForTarget(ReportTargetType targetType, ReportReason reason)
     {
         if (!Enum.IsDefined(reason))
         {
             throw new DomainValidationException(
                 $"Report reason '{(int)reason}' is not a valid reason.",
+                "VALIDATION_FAILED");
+        }
+
+        if (!IsReasonAllowedForTarget(targetType, reason))
+        {
+            throw new DomainValidationException(
+                $"Report reason '{reason}' is not valid for target type '{targetType}'.",
                 "VALIDATION_FAILED");
         }
     }
@@ -226,7 +372,7 @@ public sealed class ListingReport
     {
         var trimmed = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
-        // BR-RPT-01 / UC-15 E2: note is required when reason is Other.
+        // BR-RPT-01 / UC-15 E2 / UC-19 E2: note is required when reason is Other.
         if (reason == ReportReason.Other && trimmed is null)
         {
             throw new DomainValidationException(

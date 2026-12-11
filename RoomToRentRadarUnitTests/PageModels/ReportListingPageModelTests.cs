@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -36,6 +37,11 @@ public class ReportListingPageModelTests
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
         _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ReportCreatedDto("rpt-001", ReportStatus.Open, FixedCreatedAt));
+        _reportGateway.ReportUserAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new ReportCreatedDto("rpt-user-001", ReportStatus.Open, FixedCreatedAt));
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>())
+            .Returns(new UserProfileDto(
+                "reporter-1", "reporter@ictu.edu.vn", "Test Reporter", "Student", "Local", null, null, true, FixedCreatedAt));
 
         _sut = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation)
         {
@@ -668,6 +674,281 @@ public class ReportListingPageModelTests
 
         _sut.ResumeCultureUpdates();
         Assert.That(_sut.Reasons[0].Label, Is.EqualTo("Lừa đảo hoặc gian lận"));
+    }
+
+    #endregion
+
+    #region User Report Mode (US18 / T18.2, UC-19, BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15)
+
+    private ReportListingPageModel CreateUserModeVm(
+        string userId = "landlord-1",
+        string targetName = "Nguyễn Thị Hoa",
+        string targetRole = "Landlord",
+        string targetTypeParam = "User") =>
+        new(_reportGateway, _sessionStore, _navigation)
+        {
+            TargetTypeParam = targetTypeParam,
+            UserId = userId,
+            TargetName = targetName,
+            TargetRole = targetRole
+        };
+
+    [Test]
+    public async Task UserMode_InitializeAsync_ShowsUserScopedSixReasonsAndTargetSummary()
+    {
+        using var vm = CreateUserModeVm();
+
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(vm.IsUserTarget, Is.True);
+            Assert.That(vm.IsFormVisible, Is.True);
+            Assert.That(vm.IsGuest, Is.False);
+            Assert.That(vm.IsInvalidRoom, Is.False);
+            Assert.That(vm.IsSelfReport, Is.False);
+            Assert.That(vm.PageTitle, Is.EqualTo("Report this user"));
+            Assert.That(vm.NotePlaceholderText, Is.EqualTo("Add details to help our team review this user..."));
+            Assert.That(vm.HasTargetSummary, Is.True);
+            Assert.That(vm.TargetDisplayName, Is.EqualTo("Nguyễn Thị Hoa"));
+            Assert.That(vm.TargetInitials, Is.EqualTo("NH"));
+            Assert.That(vm.TargetRoleText, Is.EqualTo("Landlord"));
+            Assert.That(vm.TargetCardAccessibilityText, Is.EqualTo("Reporting Nguyễn Thị Hoa, Landlord"));
+            Assert.That(vm.Reasons, Has.Count.EqualTo(6));
+            Assert.That(vm.Reasons.Select(r => r.Reason).ToArray(), Is.EqualTo(new[]
+            {
+                ReportReason.Scam,
+                ReportReason.Harassment,
+                ReportReason.Spam,
+                ReportReason.FakeProfile,
+                ReportReason.InappropriateContent,
+                ReportReason.Other
+            }));
+        });
+    }
+
+    [Test]
+    public async Task UserMode_InitializeAsync_WithoutTargetName_HidesTargetSummaryCard()
+    {
+        using var vm = CreateUserModeVm(targetName: string.Empty, targetRole: string.Empty);
+
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsUserTarget, Is.True);
+            Assert.That(vm.HasTargetSummary, Is.False);
+            Assert.That(vm.TargetRoleText, Is.EqualTo(string.Empty));
+        });
+    }
+
+    [Test]
+    public async Task UserMode_InitializeAsync_WithEmptyUserId_ShowsUserInvalidState()
+    {
+        using var vm = CreateUserModeVm(userId: "   ", targetName: string.Empty, targetRole: string.Empty);
+
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsUserTarget, Is.True);
+            Assert.That(vm.IsInvalidRoom, Is.True);
+            Assert.That(vm.IsFormVisible, Is.False);
+            Assert.That(vm.InvalidTargetTitle, Is.EqualTo("User unavailable"));
+            Assert.That(vm.InvalidTargetMessage, Is.EqualTo("We could not identify the user to report. Please go back and try again."));
+        });
+    }
+
+    [Test]
+    public async Task UserMode_InitializeAsync_WhenTargetMatchesSignedInUser_ShowsSelfReportGuard()
+    {
+        using var vm = CreateUserModeVm(userId: "reporter-1");
+
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSelfReport, Is.True);
+            Assert.That(vm.IsFormVisible, Is.False);
+            Assert.That(vm.CanSubmit, Is.False);
+            Assert.That(vm.SelfReportTitleText, Is.EqualTo("Cannot report yourself"));
+            Assert.That(vm.SelfReportMessageText, Is.EqualTo("You cannot submit a report against your own account."));
+        });
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_WhenTargetMatchesSignedInUser_BlocksGatewayCall()
+    {
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>())
+            .Returns((UserProfileDto?)null, new UserProfileDto(
+                "landlord-1", "landlord@ictu.edu.vn", "Landlord", "Landlord", "Local", null, null, true, FixedCreatedAt));
+        using var vm = CreateUserModeVm(userId: "landlord-1");
+
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Harassment));
+
+        await vm.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSelfReport, Is.True);
+            Assert.That(vm.IsSubmitted, Is.False);
+            Assert.That(vm.IsFormVisible, Is.False);
+        });
+        await _reportGateway.DidNotReceiveWithAnyArgs().ReportUserAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task UserMode_GuestSignIn_PreservesUserReportReturnRoute()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        using var vm = CreateUserModeVm(userId: "landlord-1", targetName: "Nguyễn Thị Hoa", targetRole: "Landlord");
+
+        await vm.InitializeAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsGuest, Is.True);
+            Assert.That(vm.GuestTitleText, Is.EqualTo("Sign in to report this user"));
+            Assert.That(vm.GuestMessageText, Does.Contain("moderation team"));
+        });
+
+        await vm.SignInAsync();
+
+        var expectedRoute =
+            $"//{AppRoutes.Explore}/{AppRoutes.UserReport}?targetType=User&userId=landlord-1&targetName={Uri.EscapeDataString("Nguyễn Thị Hoa")}&targetRole=Landlord";
+        await _navigation.Received(1).GoBackAsync();
+        await _navigation.Received(1).RequireSignInAsync(expectedRoute);
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_OtherWithoutNote_ShowsInlineErrorAndSkipsGateway()
+    {
+        using var vm = CreateUserModeVm();
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Other));
+        vm.Note = "   ";
+
+        await vm.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasNoteError, Is.True);
+            Assert.That(vm.NoteErrorMessage, Is.EqualTo("Please add a note explaining the issue."));
+            Assert.That(vm.IsSubmitted, Is.False);
+        });
+        await _reportGateway.DidNotReceiveWithAnyArgs().ReportUserAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_ValidReasonAndNote_CallsReportUserAndShowsConfirmation()
+    {
+        using var vm = CreateUserModeVm(userId: "  landlord-1  ");
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.FakeProfile));
+        vm.Note = "  Uses stolen photos  ";
+
+        await vm.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSubmitted, Is.True);
+            Assert.That(vm.IsFormVisible, Is.False);
+            Assert.That(vm.CreatedReport?.Id, Is.EqualTo("rpt-user-001"));
+            Assert.That(vm.SubmittedReasonText, Is.EqualTo("Reason: Fake or misleading profile"));
+        });
+        await _reportGateway.Received(1).ReportUserAsync(
+            "landlord-1",
+            Arg.Is<CreateReportRequest>(r => r.Reason == ReportReason.FakeProfile && r.Note == "Uses stolen photos"),
+            Arg.Any<CancellationToken>());
+        await _reportGateway.DidNotReceiveWithAnyArgs().ReportRoomAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_Api409AlreadyReported_ShowsUserSpecificErrorAndReLocalizesOnCultureSwitch()
+    {
+        _reportGateway.ReportUserAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ => throw new ApiException("duplicate", HttpStatusCode.Conflict, ProblemCodes.AlreadyReported));
+        using var vm = CreateUserModeVm();
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Spam));
+
+        await vm.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasSubmitError, Is.True);
+            Assert.That(vm.SubmitErrorMessage, Is.EqualTo("You have already reported this user."));
+            Assert.That(vm.IsSubmitted, Is.False);
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(vm.SubmitErrorMessage, Is.EqualTo("Bạn đã báo cáo người dùng này."));
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_Api404NotFound_ShowsUserNotFoundErrorAndReLocalizesOnCultureSwitch()
+    {
+        _reportGateway.ReportUserAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ => throw new ApiException("missing", HttpStatusCode.NotFound, ProblemCodes.NotFound));
+        using var vm = CreateUserModeVm();
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Harassment));
+
+        await vm.SubmitAsync();
+
+        Assert.That(vm.SubmitErrorMessage, Is.EqualTo("This user account could not be found."));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(vm.SubmitErrorMessage, Is.EqualTo("Không tìm thấy tài khoản người dùng này."));
+    }
+
+    [Test]
+    public async Task UserMode_SubmitAsync_Api429And401AndNetwork_HandledCleanly()
+    {
+        _reportGateway.ReportUserAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ => throw new ApiException("limit", HttpStatusCode.TooManyRequests, ProblemCodes.RateLimited));
+        using var vm = CreateUserModeVm();
+        await vm.InitializeAsync();
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Scam));
+        vm.Note = "Repeated scam messages";
+
+        await vm.SubmitAsync();
+        Assert.That(vm.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("Error_RATE_LIMITED")));
+
+        _reportGateway.ReportUserAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ => throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.InvalidToken));
+        await vm.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsGuest, Is.True);
+            Assert.That(vm.SelectedReason, Is.EqualTo(ReportReason.Scam));
+            Assert.That(vm.Note, Is.EqualTo("Repeated scam messages"));
+            Assert.That(vm.HasSubmitError, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UserMode_CultureSwitchToVietnamese_UpdatesTitleReasonsRoleAndSelfReportCopy()
+    {
+        using var vm = CreateUserModeVm(targetName: "Trần Minh", targetRole: "Student");
+        await vm.InitializeAsync();
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.PageTitle, Is.EqualTo("Báo cáo người dùng này"));
+            Assert.That(vm.TargetRoleText, Is.EqualTo("Sinh viên"));
+            Assert.That(vm.TargetCardAccessibilityText, Is.EqualTo("Đang báo cáo Trần Minh, Sinh viên"));
+            Assert.That(vm.NotePlaceholderText, Is.EqualTo("Thêm chi tiết để đội ngũ kiểm duyệt dễ xem xét tài khoản này..."));
+            Assert.That(vm.Reasons.Single(r => r.Reason == ReportReason.Harassment).Label, Is.EqualTo("Quấy rối hoặc hành vi xúc phạm"));
+            Assert.That(vm.Reasons.Single(r => r.Reason == ReportReason.Spam).Label, Is.EqualTo("Spam hoặc tin nhắn rác"));
+            Assert.That(vm.Reasons.Single(r => r.Reason == ReportReason.FakeProfile).Label, Is.EqualTo("Tài khoản giả mạo hoặc sai lệch"));
+            Assert.That(vm.SelfReportTitleText, Is.EqualTo("Không thể tự báo cáo"));
+        });
     }
 
     #endregion
