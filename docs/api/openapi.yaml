@@ -309,6 +309,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/AddressProvinceDto' }
         '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
   /api/addresses/wards:
     get:
       tags: [Addresses]
@@ -2027,17 +2028,39 @@ components:
         truncated: { type: boolean, description: true when more than 200 matched }
     AddressDto:
       type: object
+      description: >-
+        Legacy mode (no catalog ids supplied): ward and district are required display labels.
+        Catalog mode (provinceId/wardId/hamletId supplied): the server ignores client display names,
+        fills ward/provinceName/wardName/hamletName from the catalog and stores the province name in
+        district (the two-level catalog has no district level).
       required: [addressLine]
       properties:
         addressLine: { type: string, maxLength: 200 }
-        ward: { type: string, maxLength: 100, default: '' }
-        district: { type: string, maxLength: 100, default: TP. Thái Nguyên }
+        ward:
+          type: string
+          maxLength: 100
+          default: ''
+          description: Required in legacy mode; replaced by the canonical ward name in catalog mode.
+        district:
+          type: string
+          maxLength: 100
+          default: TP. Thái Nguyên
+          description: Required in legacy mode; ignored in catalog mode (the server stores the province name).
         provinceId: { type: [string, 'null'] }
-        provinceName: { type: [string, 'null'] }
+        provinceName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
         wardId: { type: [string, 'null'] }
-        wardName: { type: [string, 'null'] }
+        wardName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
         hamletId: { type: [string, 'null'] }
-        hamletName: { type: [string, 'null'] }
+        hamletName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
         streetName: { type: [string, 'null'], maxLength: 100 }
     AddressProvinceDto:
       type: object
