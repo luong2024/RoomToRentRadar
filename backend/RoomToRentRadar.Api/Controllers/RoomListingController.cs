@@ -125,6 +125,7 @@ namespace RoomToRentRadar.Api.Controllers
             room.BusMinutes,
             room.MotorbikeMinutes,
             room.Latitude,
-            room.Longitude);
+            room.Longitude,
+            room.AmenitiesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 }

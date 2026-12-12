@@ -16,13 +16,14 @@ namespace RoomToRentRadar.Features.Auth
     /// AC4: shows a friendly Vietnamese error (local validation, or the API message via <see cref="IAuthFeedback"/>).
     /// The token itself is stored and attached by ApiAuthService / AuthTokenHandler (AC3).
     /// </summary>
-    public partial class AuthPageModel : ObservableObject
+    public partial class AuthPageModel : ObservableObject, IQueryAttributable
     {
         private const int MinPasswordLength = 6;
 
         private readonly IAuthService _authService;
         private readonly IAuthFeedback _authFeedback;
         private readonly ILogger<AuthPageModel> _logger;
+        private bool _returnToCaller;
 
         public AuthPageModel(IAuthService authService, IAuthFeedback authFeedback, ILogger<AuthPageModel> logger)
         {
@@ -95,7 +96,9 @@ namespace RoomToRentRadar.Features.Auth
         }
 
         [RelayCommand]
-        private Task GoToRegisterAsync() => Shell.Current.GoToAsync(Constants.Routes.Register);
+        private Task GoToRegisterAsync() => _returnToCaller
+            ? Shell.Current.GoToAsync(Constants.Routes.Register, new ShellNavigationQueryParameters { ["returnToCaller"] = true })
+            : Shell.Current.GoToAsync(Constants.Routes.Register);
 
         [RelayCommand]
         private Task GoToLoginAsync() => Shell.Current.GoToAsync("..");
@@ -105,13 +108,18 @@ namespace RoomToRentRadar.Features.Auth
         /// (e.g. "Đăng nhập để xem số" on the room detail, US03 AC4), pop them and return to that screen so it can
         /// reload with the token. When opened from the flyout (nothing underneath), go to Home as before.
         /// </summary>
-        private static string AfterSignInRoute()
+        public void ApplyQueryAttributes(IDictionary<string, object> query)
+        {
+            _returnToCaller |= query.TryGetValue("returnToCaller", out var returnToCaller) && returnToCaller is true;
+        }
+
+        private string AfterSignInRoute()
         {
             var stack = Shell.Current.Navigation.NavigationStack;
             var authPages = stack.Reverse().TakeWhile(page => page is LoginPage or RegisterPage).Count();
             var hasScreenUnderneath = stack.Count - authPages > 1; // index 0 is the tab's root (null on Android)
 
-            return hasScreenUnderneath && authPages > 0
+            return (hasScreenUnderneath || _returnToCaller) && authPages > 0
                 ? string.Join("/", Enumerable.Repeat("..", authPages))
                 : $"//{Constants.Routes.Home}";
         }

@@ -27,7 +27,8 @@ namespace RoomToRentRadar.Api.Models
         int BusMinutes,
         int MotorbikeMinutes,
         double Latitude = 0,
-        double Longitude = 0);
+        double Longitude = 0,
+        IReadOnlyList<string>? Amenities = null);
 
     /// <summary>
     /// One page of Available + Verified rooms (US02 AC4) with the paging values actually used.

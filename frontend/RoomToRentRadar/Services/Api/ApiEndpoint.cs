@@ -19,6 +19,11 @@ namespace RoomToRentRadar.Services.Api
         {
             get
             {
+                if (TryNormalize(Environment.GetEnvironmentVariable("ROOMTORENTRADAR_API_URL"), out var processOverride))
+                {
+                    return processOverride;
+                }
+
                 var custom = Preferences.Default.Get(OverrideKey, string.Empty);
                 if (TryNormalize(custom, out var overrideUri))
                 {

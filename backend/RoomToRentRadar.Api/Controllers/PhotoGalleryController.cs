@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
+using RoomToRentRadar.Abstractions.Rooms;
 using RoomToRentRadar.Api.Auth;
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Services;
@@ -26,26 +27,31 @@ namespace RoomToRentRadar.Api.Controllers
         private const string UploadedPrefix = "u/";
 
         private readonly IPhotoGalleryService _gallery;
+        private readonly IRoomListingRepository _rooms;
 
-        public PhotoGalleryController(IPhotoGalleryService gallery)
+        public PhotoGalleryController(IPhotoGalleryService gallery, IRoomListingRepository rooms)
         {
             _gallery = gallery;
+            _rooms = rooms;
         }
 
         /// <summary>GET /api/rooms/{roomId}/photos → 200 gallery | 404 room not found.</summary>
         [HttpGet]
         [AllowAnonymous]
-        [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any)]
         [ProducesResponseType<PhotoGalleryResponse>(StatusCodes.Status200OK)]
         [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetGallery(int roomId, CancellationToken cancellationToken)
         {
+            var isPublic = await GetPublicPhotoAccessAsync(roomId);
+            if (isPublic is null) return NotFound(new ErrorResponse(RoomNotFoundMessage));
+
             var gallery = await _gallery.GetGalleryAsync(roomId, cancellationToken);
             if (gallery is null)
             {
                 return NotFound(new ErrorResponse(RoomNotFoundMessage));
             }
 
+            Response.Headers[HeaderNames.CacheControl] = isPublic.Value ? "public, max-age=60" : "private, no-store";
             return Ok(new PhotoGalleryResponse(
                 gallery.RoomId,
                 gallery.Photos.Select(photo => ToResponse(roomId, photo)).ToList(),
@@ -66,16 +72,21 @@ namespace RoomToRentRadar.Api.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetPhotoFile(int roomId, string fileName, CancellationToken cancellationToken)
         {
+            var isPublic = await GetPublicPhotoAccessAsync(roomId);
+            if (isPublic is null) return NotFound();
+
             var file = await _gallery.OpenPhotoAsync(roomId, UploadedPrefix + fileName, cancellationToken);
             if (file is null)
             {
                 return NotFound();
             }
 
-            Response.Headers[HeaderNames.CacheControl] = "public, max-age=31536000, immutable";
+            Response.Headers[HeaderNames.CacheControl] = isPublic.Value
+                ? "public, max-age=31536000, immutable"
+                : "private, no-store";
             // Public images: the 360° viewer (Pannellum in a WebView, origin "null") loads them with
             // crossOrigin = "anonymous" and needs this header to draw them on its WebGL canvas.
-            Response.Headers[HeaderNames.AccessControlAllowOrigin] = "*";
+            if (isPublic.Value) Response.Headers[HeaderNames.AccessControlAllowOrigin] = "*";
             // The file name is unique per upload, so it doubles as a strong ETag.
             var etag = new EntityTagHeaderValue($"\"{Path.GetFileNameWithoutExtension(fileName)}\"");
             return File(file.Content, file.ContentType, file.LastModified, etag, enableRangeProcessing: true);
@@ -165,6 +176,17 @@ namespace RoomToRentRadar.Api.Controllers
         }
 
         // ---------------------------------------------------------------- helpers
+
+        private async Task<bool?> GetPublicPhotoAccessAsync(int roomId)
+        {
+            var room = await _rooms.GetByIdAsync(roomId);
+            if (room is null) return null;
+            if (room.IsVerified) return true;
+            if (AuthController.TryGetUserId(User, out var userId) &&
+                (userId == room.LandlordId || User.IsInRole(Constants.UserRoles.Admin)))
+                return false;
+            return null;
+        }
 
         /// <summary>Caller from the JWT only ("sub" + "role"), never from IAuthService.CurrentUser.</summary>
         private bool TryGetCaller(out PhotoCaller caller)

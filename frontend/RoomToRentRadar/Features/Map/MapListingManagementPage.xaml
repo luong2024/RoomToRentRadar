@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+             xmlns:api="clr-namespace:RoomToRentRadar.Services.Api"
+             x:Class="RoomToRentRadar.Features.Map.MapListingManagementPage"
+             x:DataType="map:MapListingManagementPageModel"
+             BackgroundColor="#F5FAF7"
+             Title="Quản lý tin đăng">
+    <ContentPage.Resources>
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="#24394A"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="BackgroundColor" Value="#FFF1E8"/>
+            <Setter Property="TextColor" Value="#993300"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="12,5"/>
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Padding="16,12" RowSpacing="8" MaximumWidthRequest="730">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Label Text="{Binding Heading}" FontAttributes="Bold" FontSize="20" VerticalOptions="Center"/>
+            <Button Grid.Column="1" Text="Đóng" Clicked="OnCloseClicked" IsEnabled="{Binding CanInteract}"/>
+        </Grid>
+        <FlexLayout Grid.Row="1" Wrap="Wrap" IsEnabled="{Binding CanInteract}">
+            <Button Text="Tin của tôi" Command="{Binding ShowMineCommand}" Margin="0,0,8,5"/>
+            <Button Text="Chờ duyệt" Command="{Binding ShowQueueCommand}" IsVisible="{Binding CanModerate}"
+                    Margin="0,0,8,5"/>
+            <Button Text="Tải lại" Command="{Binding LoadCommand}" Margin="0,0,8,5"/>
+        </FlexLayout>
+        <CollectionView Grid.Row="2" ItemsSource="{Binding Rooms}" IsVisible="{Binding ShowList}"
+                        SelectionMode="Single" SelectionChanged="OnRoomSelected">
+            <CollectionView.EmptyView>
+                <Label Text="Chưa có tin trong danh sách này." Margin="8,14"/>
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="api:ManagedMapRoom">
+                    <Border Padding="12,9" Margin="0,0,0,8" Stroke="#D7E7DF" StrokeShape="RoundRectangle 12"
+                            BackgroundColor="White">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="{Binding Title}" FontAttributes="Bold" MaxLines="2"/>
+                            <Label Text="{Binding Address}" FontSize="12" MaxLines="2"/>
+                            <Label Text="{Binding StatusLabel}" FontAttributes="Bold" TextColor="#993300"/>
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <ScrollView Grid.Row="2" IsVisible="{Binding ShowDetail}">
+            <VerticalStackLayout Spacing="7" IsEnabled="{Binding CanInteract}">
+                <Button Text="Về danh sách" Command="{Binding CloseDetailCommand}" HorizontalOptions="Start"/>
+                <Label Text="{Binding SelectedRoom.Title}" FontSize="19" FontAttributes="Bold"/>
+                <Label Text="{Binding SelectedRoom.StatusLabel}" TextColor="#993300" FontAttributes="Bold"/>
+                <Label Text="{Binding SelectedRoom.Address}" />
+                <Label Text="{Binding SelectedRoom.LandlordName, StringFormat='Người đăng: {0}'}"/>
+                <Image Source="{Binding Photo}" HeightRequest="220" Aspect="AspectFit" BackgroundColor="#E4F1E9"/>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Button Text="Ảnh trước" Command="{Binding MovePhotoCommand}" CommandParameter="previous"/>
+                    <Label Grid.Column="1" Text="{Binding PhotoPosition}" VerticalOptions="Center" HorizontalOptions="Center"/>
+                    <Button Grid.Column="2" Text="Ảnh sau" Command="{Binding MovePhotoCommand}" CommandParameter="next"/>
+                </Grid>
+                <Label Text="{Binding SelectedRoom.MonthlyRent, StringFormat='Giá thuê: {0:N0} đ/tháng'}"/>
+                <Label Text="{Binding SelectedRoom.Deposit, StringFormat='Tiền cọc: {0:N0} đ'}"/>
+                <Label Text="{Binding SelectedRoom.Area, StringFormat='Diện tích: {0:0.##} m²'}"/>
+                <Label Text="{Binding SelectedRoom.Electricity, StringFormat='Điện: {0}'}"/>
+                <Label Text="{Binding SelectedRoom.Water, StringFormat='Nước: {0}'}"/>
+                <Label Text="{Binding SelectedRoom.RoomType}"/>
+                <Label Text="{Binding SelectedRoom.Amenities}"/>
+                <Label Text="{Binding SelectedRoom.Description}"/>
+                <Label Text="{Binding SelectedRoom.ModerationNote, StringFormat='Phản hồi duyệt: {0}'}" TextColor="#993300"/>
+                <FlexLayout Wrap="Wrap" IsVisible="{Binding ShowModerationActions}">
+                    <Button Text="Duyệt tin" Command="{Binding ChangeStatusCommand}" CommandParameter="Available"
+                            BackgroundColor="#993300" TextColor="White" Margin="0,0,7,6"/>
+                    <Button Text="Yêu cầu chỉnh sửa" Command="{Binding ChangeStatusCommand}"
+                            CommandParameter="ChangesRequested" Margin="0,0,7,6"/>
+                    <Button Text="Từ chối" Command="{Binding ChangeStatusCommand}" CommandParameter="Rejected"
+                            Margin="0,0,7,6"/>
+                </FlexLayout>
+                <FlexLayout Wrap="Wrap" IsVisible="{Binding ShowOwnerActions}">
+                    <Button Text="Chỉnh sửa tin" Clicked="OnEditClicked" BackgroundColor="#993300" TextColor="White"
+                            Margin="0,0,7,6"/>
+                    <Button Text="Đã cho thuê" Command="{Binding ChangeStatusCommand}" CommandParameter="Rented"
+                            IsVisible="{Binding ShowMarkRented}" Margin="0,0,7,6"/>
+                    <Button Text="Tạm ngưng" Command="{Binding ChangeStatusCommand}" CommandParameter="Unavailable"
+                            Margin="0,0,7,6"/>
+                </FlexLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+        <VerticalStackLayout Grid.Row="3" Spacing="5">
+            <Label Text="{Binding Notice}" TextColor="#993300"/>
+            <HorizontalStackLayout Spacing="8" IsVisible="{Binding ShowList}" IsEnabled="{Binding CanInteract}">
+                <Button Text="Trang trước" Command="{Binding PreviousPageCommand}" IsVisible="{Binding HasPreviousPage}"/>
+                <Button Text="Trang sau" Command="{Binding NextPageCommand}" IsVisible="{Binding HasNextPage}"/>
+            </HorizontalStackLayout>
+            <ActivityIndicator IsVisible="{Binding Busy}" IsRunning="{Binding Busy}" Color="#993300"/>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

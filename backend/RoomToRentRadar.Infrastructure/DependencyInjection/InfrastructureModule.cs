@@ -10,6 +10,8 @@ using RoomToRentRadar.Abstractions.Reports;
 using RoomToRentRadar.Abstractions.Rooms;
 using RoomToRentRadar.Data;
 using RoomToRentRadar.Infrastructure.Fakes;
+using RoomToRentRadar.Infrastructure.Repositories.Reports;
+using RoomToRentRadar.Infrastructure.Reviews;
 using RoomToRentRadar.Services;
 
 namespace RoomToRentRadar.Infrastructure.DependencyInjection
@@ -28,6 +30,10 @@ namespace RoomToRentRadar.Infrastructure.DependencyInjection
             services.TryAddSingleton(new DatabaseOptions(connectionString));
             services.TryAddSingleton<RentalDatabaseService>();
             services.TryAddSingleton<ComparisonBasketService>();
+            services.TryAddSingleton<IRoomReviewRepository, RoomReviewRepository>();
+            services.TryAddSingleton<IMapRoomCatalog, RoomListingRepository>();
+            services.TryAddSingleton<IMapRoomPublisher, RoomListingRepository>();
+            services.TryAddSingleton<IRentalIssueRepository, RentalIssueRepository>();
 
             // Fallback in-memory contracts (only used when the real feature service is not registered yet)
             services.TryAddSingleton<IAuthService, InMemoryAuthService>();
