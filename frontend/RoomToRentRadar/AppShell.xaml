@@ -49,6 +49,11 @@
     <!-- [ZONE 3: PHAM THI THUY - T13.2 ReportListingModalPage] -->
 
     <!-- [ZONE 4: LIEU HAI NAM - T01.2 LoginPage, T08.2 SearchAlertsPage] -->
+    <ShellContent
+        Title="Chào mừng"
+        Icon="{StaticResource IconMeta}"
+        ContentTemplate="{DataTemplate auth:WelcomePage}"
+        Route="{x:Static auth:WelcomePage.MenuRoute}"/>
     <!-- T01.2: route "login-menu" (not "login") because "login"/"register" are already registered in AuthFeatureModule. -->
     <ShellContent
         Title="Đăng nhập / Đăng ký"

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Features.Auth;
 
 namespace RoomToRentRadar
 {
@@ -11,7 +11,9 @@ namespace RoomToRentRadar
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
-            return new Window(new AppShell());
+            var shell = new AppShell();
+            WelcomePage.ShowOnFirstLaunch(shell);
+            return new Window(shell);
         }
     }
 }

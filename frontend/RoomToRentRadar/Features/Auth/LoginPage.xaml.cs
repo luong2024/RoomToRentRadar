@@ -8,5 +8,20 @@ namespace RoomToRentRadar.Features.Auth
             InitializeComponent();
             BindingContext = viewModel;
         }
+
+        private void OnFieldLeft(object? sender, FocusEventArgs e)
+        {
+            if (sender is Entry { AutomationId: { } id } && BindingContext is AuthPageModel model)
+                model.ValidateField(id, registration: false);
+        }
+
+        private async void OnRecoveryClicked(object? sender, EventArgs e) =>
+            await Navigation.PushModalAsync(new AuthInformationPage("recovery"));
+
+        protected override void OnDisappearing()
+        {
+            LoginPasswordToggle.Mask();
+            base.OnDisappearing();
+        }
     }
 }

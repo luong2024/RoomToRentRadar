@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+             x:Class="RoomToRentRadar.Features.Auth.AuthHelpBubble"
+             xmlns:icons="clr-namespace:Fonts"
+             x:DataType="auth:AuthCopy">
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <auth:AuthScreenStyles />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentView.Resources>
+    <VerticalStackLayout Spacing="8">
+        <Border x:Name="HelpMenu" IsVisible="False" Style="{StaticResource AuthCard}" Padding="10"
+                HorizontalOptions="End" BackgroundColor="#FFFFFF">
+            <VerticalStackLayout>
+                <Button Text="{Binding Support}" Style="{StaticResource AuthLink}" Clicked="OnInfoClicked" CommandParameter="support" AutomationId="AuthHelpCenter" />
+                <Button Text="{Binding Terms}" Style="{StaticResource AuthLink}" Clicked="OnInfoClicked" CommandParameter="terms" />
+                <Button Text="{Binding Privacy}" Style="{StaticResource AuthLink}" Clicked="OnInfoClicked" CommandParameter="privacy" />
+            </VerticalStackLayout>
+        </Border>
+        <ImageButton HorizontalOptions="End" WidthRequest="54" HeightRequest="54" Padding="12" CornerRadius="27"
+                     BackgroundColor="#993300" AutomationId="AuthHelpBubbleButton"
+                     Clicked="OnToggleClicked" SemanticProperties.Description="{Binding Support}">
+            <ImageButton.Source>
+                <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.chat_help_24_regular}" Color="White" />
+            </ImageButton.Source>
+        </ImageButton>
+    </VerticalStackLayout>
+</ContentView>

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
@@ -20,10 +21,11 @@ namespace RoomToRentRadar.Services.Api
     /// Successful login/register stores the JWT + user via <see cref="AuthTokenStore"/> (SecureStorage, AC3);
     /// AuthTokenHandler then attaches the token to every later API request.
     /// </summary>
-    public sealed class ApiAuthService : IAuthService, IAuthFeedback
+    public sealed partial class ApiAuthService : IAuthService, IAuthFeedback
     {
         private const string ConnectionError =
-            "Không kết nối được máy chủ. Hãy kiểm tra mạng và chắc chắn backend đang chạy (docker compose up).";
+            "Không kết nối được máy chủ. Hãy kiểm tra kết nối mạng rồi thử lại.";
+        private const string InvalidCredentials = "Email hoặc mật khẩu không đúng.";
         private const string UnexpectedError = "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
 
         private readonly HttpClient _http;
@@ -76,26 +78,29 @@ namespace RoomToRentRadar.Services.Api
 
             try
             {
-                using var response = await _http.PostAsync(path, body);
+                using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body };
+                request.Options.Set(AuthTokenHandler.SkipSession, true);
+                using var response = await _http.SendAsync(request);
 
                 if (response.IsSuccessStatusCode)
                 {
                     var result = await response.Content.ReadFromJsonAsync(AuthJsonContext.Default.AuthTokenDto);
-                    if (result?.User is null || string.IsNullOrEmpty(result.AccessToken))
+                    if (result?.User is null || !AuthTokenStore.IsUsable(result))
                     {
                         LastErrorMessage = UnexpectedError;
-                        _logger.LogWarning("Auth response from {Path} had no token or user.", path);
+                        _logger.LogWarning("Auth response from {Path} had an invalid session.", path);
                         return null;
                     }
 
-                    var user = ToUserAccount(result.User);
-                    await _tokens.SaveAsync(result.AccessToken, result.ExpiresAtUtc, user);
+                    var user = result.User.ToAccount();
+                    await _tokens.SaveAsync(result);
                     _logger.LogInformation("User {UserId} signed in with role {Role}.", user.Id, user.Role);
                     return user;
                 }
 
                 // 400/401 carry a Vietnamese { message } from the API (validation, wrong password, email used).
-                LastErrorMessage = await ReadErrorMessageAsync(response) ?? UnexpectedError;
+                LastErrorMessage = await ReadErrorMessageAsync(response) ??
+                    (response.StatusCode == HttpStatusCode.Unauthorized ? InvalidCredentials : UnexpectedError);
                 _logger.LogInformation("Auth request {Path} failed with {Status}.", path, (int)response.StatusCode);
                 return null;
             }
@@ -128,15 +133,6 @@ namespace RoomToRentRadar.Services.Api
             }
         }
 
-        private static UserAccount ToUserAccount(UserDto dto) => new()
-        {
-            Id = dto.Id,
-            FullName = dto.FullName ?? string.Empty,
-            Email = dto.Email ?? string.Empty,
-            Phone = dto.Phone ?? string.Empty,
-            Role = dto.Role ?? string.Empty,
-            SelectedCampus = dto.SelectedCampus ?? "ICTU",
-        };
     }
 
     // ---- JSON contract of AuthController (RoomToRentRadar.Api/Models/AuthModels.cs) ----
@@ -145,7 +141,18 @@ namespace RoomToRentRadar.Services.Api
 
     internal sealed record RegisterBody(string FullName, string Email, string Password, string Phone, string Role);
 
-    internal sealed record UserDto(int Id, string? FullName, string? Email, string? Phone, string? Role, string? SelectedCampus);
+    internal sealed record UserDto(int Id, string? FullName, string? Email, string? Phone, string? Role, string? SelectedCampus)
+    {
+        public UserAccount ToAccount() => new()
+        {
+            Id = Id,
+            FullName = FullName ?? string.Empty,
+            Email = Email ?? string.Empty,
+            Phone = Phone ?? string.Empty,
+            Role = Role ?? string.Empty,
+            SelectedCampus = SelectedCampus ?? "ICTU"
+        };
+    }
 
     internal sealed record AuthTokenDto(string AccessToken, string? TokenType, DateTime ExpiresAtUtc, UserDto? User);
 
@@ -155,6 +162,8 @@ namespace RoomToRentRadar.Services.Api
     /// Source-generated JSON (camelCase like the API): no reflection, so it is safe with Android trimming.
     /// </summary>
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    [JsonSerializable(typeof(GoogleChallengeDto))]
+    [JsonSerializable(typeof(GoogleTokenBody))]
     [JsonSerializable(typeof(LoginBody))]
     [JsonSerializable(typeof(RegisterBody))]
     [JsonSerializable(typeof(AuthTokenDto))]

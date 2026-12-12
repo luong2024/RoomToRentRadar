@@ -1,168 +1,187 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace RoomToRentRadar.Services.Api
 {
-    /// <summary>
-    /// US01 / T01.2 (AC3): keeps the JWT access token and the signed-in user in <see cref="SecureStorage"/>
-    /// (Android Keystore / Windows DPAPI), with an in-memory copy so HTTP calls and
-    /// <c>IAuthService.CurrentUser</c> can read it without awaiting.
-    /// Call <see cref="LoadAsync"/> once before reading (ApiAuthService and AuthTokenHandler do this).
-    /// An expired token is treated as "not signed in" and removed.
-    /// </summary>
-    public sealed class AuthTokenStore
+    /// <summary>Stores an authentication session as one record in MAUI SecureStorage.</summary>
+    public sealed class AuthTokenStore(ISecureStorage storage, ILogger<AuthTokenStore> logger)
     {
-        private const string TokenKey = "auth_access_token";
-        private const string ExpiresKey = "auth_expires_at_utc";
-        private const string UserIdKey = "auth_user_id";
-        private const string FullNameKey = "auth_user_full_name";
-        private const string EmailKey = "auth_user_email";
-        private const string PhoneKey = "auth_user_phone";
-        private const string RoleKey = "auth_user_role";
-        private const string CampusKey = "auth_user_campus";
+        private const string SessionKey = "auth_session_v2";
+        private static readonly string[] LegacyKeys =
+        [
+            "auth_access_token", "auth_expires_at_utc", "auth_user_id", "auth_user_full_name",
+            "auth_user_email", "auth_user_phone", "auth_user_role", "auth_user_campus"
+        ];
 
-        private static readonly string[] AllKeys =
-            [TokenKey, ExpiresKey, UserIdKey, FullNameKey, EmailKey, PhoneKey, RoleKey, CampusKey];
+        private readonly object _gate = new();
+        private AuthTokenDto? _session;
+        private bool _stateKnown;
+        private Task? _restore;
+        private Task _pendingStorageWork = Task.CompletedTask;
 
-        private readonly ILogger<AuthTokenStore> _logger;
-        private readonly SemaphoreSlim _loadLock = new(1, 1);
-        private bool _loaded;
-
-        public AuthTokenStore(ILogger<AuthTokenStore> logger)
+        internal AuthTokenDto? CurrentSession
         {
-            _logger = logger;
+            get
+            {
+                lock (_gate)
+                {
+                    return IsUsable(_session) ? _session : null;
+                }
+            }
         }
 
-        /// <summary>Current token, or null when signed out or expired.</summary>
-        public string? AccessToken => IsExpired ? null : _accessToken;
+        public string? AccessToken => CurrentSession?.AccessToken;
+        public UserAccount? User => CurrentSession?.User?.ToAccount();
+        public DateTime? ExpiresAtUtc => CurrentSession?.ExpiresAtUtc;
 
-        /// <summary>User returned by the API at login/register (never contains a password hash).</summary>
-        public UserAccount? User => IsExpired ? null : _user;
+        internal static bool IsUsable(AuthTokenDto? session) => session is { User.Id: > 0 } &&
+            !string.IsNullOrWhiteSpace(session.AccessToken) &&
+            session.ExpiresAtUtc.ToUniversalTime() > DateTime.UtcNow.AddMinutes(1);
 
-        public DateTime? ExpiresAtUtc { get; private set; }
-
-        private string? _accessToken;
-        private UserAccount? _user;
-
-        // One minute of margin so a request does not leave with a token that expires on the way.
-        private bool IsExpired => ExpiresAtUtc is null || ExpiresAtUtc <= DateTime.UtcNow.AddMinutes(1);
-
-        /// <summary>Reads the saved session from SecureStorage once. Safe to call many times.</summary>
-        public async Task LoadAsync()
+        public Task LoadAsync()
         {
-            if (_loaded)
+            lock (_gate)
             {
-                return;
+                return _stateKnown ? Task.CompletedTask : _restore ??= QueueStorageWork(RestoreAsync);
             }
+        }
 
-            await _loadLock.WaitAsync();
+        internal Task SaveAsync(AuthTokenDto session)
+        {
+            var normalized = session with { ExpiresAtUtc = session.ExpiresAtUtc.ToUniversalTime() };
+            lock (_gate)
+            {
+                SetSession(normalized);
+                return QueueStorageWork(() => PersistAsync(normalized));
+            }
+        }
+
+        public void Clear()
+        {
+            lock (_gate)
+            {
+                SetSession(null);
+                _ = QueueStorageWork(RemoveSessionAsync);
+            }
+        }
+
+        internal Task ClearIfCurrentAsync(AuthTokenDto rejectedSession)
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_session, rejectedSession)) return Task.CompletedTask;
+                SetSession(null);
+                return QueueStorageWork(RemoveSessionAsync);
+            }
+        }
+
+        private void SetSession(AuthTokenDto? session)
+        {
+            _session = session;
+            _stateKnown = true;
+        }
+
+        // The caller holds _gate. Serial storage work keeps a late read/write from undoing a newer sign-in or sign-out.
+        private Task QueueStorageWork(Func<Task> operation) =>
+            _pendingStorageWork = RunAfterAsync(_pendingStorageWork, operation);
+
+        private static async Task RunAfterAsync(Task pending, Func<Task> operation)
+        {
+            await pending.ConfigureAwait(false);
+            await operation().ConfigureAwait(false);
+        }
+
+        private async Task RestoreAsync()
+        {
+            AuthTokenDto? restored = null;
             try
             {
-                if (_loaded)
+                var value = await storage.GetAsync(SessionKey).ConfigureAwait(false);
+                if (value is not null)
                 {
-                    return;
-                }
-
-                var token = await SecureStorage.Default.GetAsync(TokenKey);
-                var expiresText = await SecureStorage.Default.GetAsync(ExpiresKey);
-
-                if (string.IsNullOrEmpty(token)
-                    || !DateTime.TryParse(expiresText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expires))
-                {
-                    ClearMemory();
+                    restored = JsonSerializer.Deserialize(value, AuthJsonContext.Default.AuthTokenDto);
                 }
                 else
                 {
-                    _accessToken = token;
-                    ExpiresAtUtc = expires.ToUniversalTime();
-                    _user = new UserAccount
-                    {
-                        Id = int.TryParse(await SecureStorage.Default.GetAsync(UserIdKey), out var id) ? id : 0,
-                        FullName = await SecureStorage.Default.GetAsync(FullNameKey) ?? string.Empty,
-                        Email = await SecureStorage.Default.GetAsync(EmailKey) ?? string.Empty,
-                        Phone = await SecureStorage.Default.GetAsync(PhoneKey) ?? string.Empty,
-                        Role = await SecureStorage.Default.GetAsync(RoleKey) ?? string.Empty,
-                        SelectedCampus = await SecureStorage.Default.GetAsync(CampusKey) ?? "ICTU",
-                    };
-
-                    if (IsExpired)
-                    {
-                        _logger.LogInformation("Saved session has expired; signing out.");
-                        RemoveAllKeys();
-                        ClearMemory();
-                    }
+                    restored = await ReadLegacySessionAsync().ConfigureAwait(false);
+                    if (IsUsable(restored))
+                        await PersistAsync(restored!, migrating: true).ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
             {
-                // SecureStorage can fail (e.g. keystore reset after an app reinstall): start signed out.
-                _logger.LogWarning(ex, "Could not read the saved session from SecureStorage.");
-                RemoveAllKeys();
-                ClearMemory();
+                logger.LogWarning(ex, "Could not read the authentication session from SecureStorage.");
             }
-            finally
+
+            if (!IsUsable(restored))
             {
-                _loaded = true;
-                _loadLock.Release();
+                await RemoveSessionAsync().ConfigureAwait(false);
+                restored = null;
+            }
+            lock (_gate)
+            {
+                if (!_stateKnown) SetSession(restored);
             }
         }
 
-        /// <summary>Saves a new session after a successful login or registration.</summary>
-        public async Task SaveAsync(string accessToken, DateTime expiresAtUtc, UserAccount user)
+        private async Task<AuthTokenDto?> ReadLegacySessionAsync()
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
-            ArgumentNullException.ThrowIfNull(user);
+            var token = await storage.GetAsync(LegacyKeys[0]).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(token)) return null;
 
-            // Memory first: the session works for this run even if SecureStorage fails.
-            _accessToken = accessToken;
-            ExpiresAtUtc = expiresAtUtc.ToUniversalTime();
-            _user = user;
-            _loaded = true;
+            var expiration = await storage.GetAsync(LegacyKeys[1]).ConfigureAwait(false);
+            var userId = await storage.GetAsync(LegacyKeys[2]).ConfigureAwait(false);
+            if (!DateTime.TryParse(expiration, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt) ||
+                !int.TryParse(userId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+                return null;
 
+            var user = new UserDto(
+                id,
+                await storage.GetAsync(LegacyKeys[3]).ConfigureAwait(false),
+                await storage.GetAsync(LegacyKeys[4]).ConfigureAwait(false),
+                await storage.GetAsync(LegacyKeys[5]).ConfigureAwait(false),
+                await storage.GetAsync(LegacyKeys[6]).ConfigureAwait(false),
+                await storage.GetAsync(LegacyKeys[7]).ConfigureAwait(false));
+            return new AuthTokenDto(token, "Bearer", expiresAt.ToUniversalTime(), user);
+        }
+
+        private async Task PersistAsync(AuthTokenDto session, bool migrating = false)
+        {
             try
             {
-                await SecureStorage.Default.SetAsync(TokenKey, accessToken);
-                await SecureStorage.Default.SetAsync(ExpiresKey, ExpiresAtUtc.Value.ToString("O", CultureInfo.InvariantCulture));
-                await SecureStorage.Default.SetAsync(UserIdKey, user.Id.ToString(CultureInfo.InvariantCulture));
-                await SecureStorage.Default.SetAsync(FullNameKey, user.FullName);
-                await SecureStorage.Default.SetAsync(EmailKey, user.Email);
-                await SecureStorage.Default.SetAsync(PhoneKey, user.Phone);
-                await SecureStorage.Default.SetAsync(RoleKey, user.Role);
-                await SecureStorage.Default.SetAsync(CampusKey, user.SelectedCampus);
+                var value = JsonSerializer.Serialize(session, AuthJsonContext.Default.AuthTokenDto);
+                await storage.SetAsync(SessionKey, value).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not persist the session; the user stays signed in until the app closes.");
+                logger.LogWarning(ex, "Could not persist the authentication session to SecureStorage.");
+                // Keep a valid legacy session if migration failed. A failed sign-in write must remove the old account.
+                if (!migrating) await RemoveSessionAsync().ConfigureAwait(false);
+                return;
             }
+
+            RemoveKeys(LegacyKeys);
         }
 
-        /// <summary>Signs out: removes the token and user from memory and SecureStorage.</summary>
-        public void Clear()
+        private Task RemoveSessionAsync()
         {
-            ClearMemory();
-            _loaded = true;
-            RemoveAllKeys();
+            RemoveKeys([SessionKey, .. LegacyKeys]);
+            return Task.CompletedTask;
         }
 
-        private void ClearMemory()
+        private void RemoveKeys(IEnumerable<string> keys)
         {
-            _accessToken = null;
-            _user = null;
-            ExpiresAtUtc = null;
-        }
-
-        private void RemoveAllKeys()
-        {
-            try
+            foreach (var key in keys)
             {
-                foreach (var key in AllKeys)
+                try
                 {
-                    SecureStorage.Default.Remove(key);
+                    storage.Remove(key);
                 }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not remove the session from SecureStorage.");
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Could not remove an authentication entry from SecureStorage.");
+                }
             }
         }
     }

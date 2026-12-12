@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                    x:Class="RoomToRentRadar.Features.Auth.AuthScreenStyles">
+    <Color x:Key="AuthAccent">#993300</Color>
+    <Color x:Key="AuthInk">#321F18</Color>
+    <Color x:Key="AuthMuted">#675248</Color>
+    <Color x:Key="AuthLine">#E5CDC0</Color>
+
+    <Style TargetType="Label">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextColor" Value="{StaticResource AuthInk}" />
+    </Style>
+    <Style TargetType="Entry">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextColor" Value="{StaticResource AuthInk}" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource AuthMuted}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="MinimumHeightRequest" Value="46" />
+    </Style>
+    <Style TargetType="Picker">
+        <Setter Property="TextColor" Value="{StaticResource AuthInk}" />
+        <Setter Property="TitleColor" Value="{StaticResource AuthMuted}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="MinimumHeightRequest" Value="46" />
+    </Style>
+
+    <Style x:Key="AuthHeading" TargetType="Label">
+        <Setter Property="FontFamily" Value="OpenSansSemibold" />
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="TextColor" Value="{StaticResource AuthInk}" />
+    </Style>
+    <Style x:Key="AuthIntro" TargetType="Label">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextColor" Value="{StaticResource AuthMuted}" />
+    </Style>
+
+    <Style x:Key="AuthFieldError" TargetType="Label">
+        <Setter Property="TextColor" Value="#A32922" />
+        <Setter Property="FontSize" Value="13" />
+        <Style.Triggers>
+            <Trigger TargetType="Label" Property="Text" Value="{x:Null}">
+                <Setter Property="IsVisible" Value="False" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="AuthPhoto" TargetType="Border">
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 22" />
+        <Setter Property="BackgroundColor" Value="#FAE2D2" />
+    </Style>
+    <Style x:Key="AuthCard" TargetType="Border">
+        <Setter Property="Padding" Value="18" />
+        <Setter Property="Stroke" Value="{StaticResource AuthLine}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 22" />
+        <Setter Property="BackgroundColor" Value="#FFFFFF" />
+    </Style>
+    <Style x:Key="AuthField" TargetType="Border">
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Stroke" Value="{StaticResource AuthLine}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+        <Setter Property="BackgroundColor" Value="#FFFDFC" />
+    </Style>
+
+    <Style x:Key="AuthPrimaryButton" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource AuthAccent}" />
+        <Setter Property="TextColor" Value="#FFFFFF" />
+        <Setter Property="FontFamily" Value="OpenSansSemibold" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="MinimumHeightRequest" Value="52" />
+    </Style>
+    <Style x:Key="AuthOutlineButton" TargetType="Button" BasedOn="{StaticResource AuthPrimaryButton}">
+        <Setter Property="BackgroundColor" Value="#FFF9F4" />
+        <Setter Property="BorderColor" Value="{StaticResource AuthAccent}" />
+        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="TextColor" Value="{StaticResource AuthAccent}" />
+    </Style>
+    <Style x:Key="AuthLink" TargetType="Button">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="TextColor" Value="{StaticResource AuthAccent}" />
+        <Setter Property="FontFamily" Value="OpenSansSemibold" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="MinimumHeightRequest" Value="44" />
+    </Style>
+</ResourceDictionary>
