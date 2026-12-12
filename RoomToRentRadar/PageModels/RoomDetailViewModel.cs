@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -34,14 +35,18 @@ public class RoomDetailViewModel : ObservableObject
     private string _unavailableMessage = RoomDetailDisplayHelper.DefaultUnavailableMessage;
     private string _heroImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-001", null, 900, 600);
     private HouseRulesDetailModel _houseRules = new();
+    private string? _panoramaUrl;
+    private int _loadVersion;
 
     public RoomDetailViewModel(
         IRoomDetailService roomDetailService,
-        IAppNavigationService? navigationService = null)
+        IAppNavigationService? navigationService = null,
+        CommuteViewModel? commute = null)
     {
         ArgumentNullException.ThrowIfNull(roomDetailService);
         _roomDetailService = roomDetailService;
         _navigationService = navigationService;
+        Commute = commute;
 
         ContactOrSignInCommand = new AsyncRelayCommand(ContactOrSignInAsync);
         ToggleAvailabilityPreviewCommand = new AsyncRelayCommand(ToggleAvailabilityPreviewAsync);
@@ -53,6 +58,19 @@ public class RoomDetailViewModel : ObservableObject
     }
 
     public string HeroImageUrl { get => _heroImageUrl; set => SetProperty(ref _heroImageUrl, value); }
+    public CommuteViewModel? Commute { get; }
+
+    public string? PanoramaUrl
+    {
+        get => _panoramaUrl;
+        private set
+        {
+            if (SetProperty(ref _panoramaUrl, value))
+                OnPropertyChanged(nameof(HasPanorama));
+        }
+    }
+
+    public bool HasPanorama => !string.IsNullOrWhiteSpace(PanoramaUrl);
     public bool IsUnavailable => !IsAvailable;
     public string AvailabilityBadgeText => IsAvailable ? "Đang còn trống" : "Đã cho thuê";
     public string AvailabilityToggleButtonText => IsAvailable ? "Thử chế độ: Hết phòng" : "Thử chế độ: Còn trống";
@@ -182,6 +200,7 @@ public class RoomDetailViewModel : ObservableObject
         CancellationToken cancellationToken = default)
     {
         var targetRoomId = string.IsNullOrWhiteSpace(roomId) ? "room-2026-001" : roomId.Trim();
+        var loadVersion = ++_loadVersion;
 
         try
         {
@@ -190,6 +209,9 @@ public class RoomDetailViewModel : ObservableObject
             ErrorMessage = string.Empty;
 
             var fetchResult = await _roomDetailService.GetRoomDetailAsync(targetRoomId, IsAuthenticated, cancellationToken);
+            if (loadVersion != _loadVersion)
+                return;
+
             IsFromLiveApi = fetchResult.IsFromLiveApi;
 
             if (fetchResult.Detail is null)
@@ -200,11 +222,24 @@ public class RoomDetailViewModel : ObservableObject
                 return;
             }
 
-            ApplyDetailContract(fetchResult.Detail, forceAvailable);
+            var detail = fetchResult.Detail;
+            ApplyDetailContract(detail, forceAvailable);
+
+            if (Commute is not null)
+            {
+                var coordinates = detail.Location?.Coordinates;
+                double? latitude = coordinates is { Length: >= 2 } ? coordinates[1] : null;
+                double? longitude = coordinates is { Length: >= 2 } ? coordinates[0] : null;
+                await Commute.LoadForListingAsync(detail.Id, latitude, longitude, cancellationToken);
+            }
         }
         catch (OperationCanceledException)
         {
             // Ignore valid cancellation
+        }
+        catch (Exception) when (loadVersion != _loadVersion)
+        {
+            // The newer request owns the page state.
         }
         catch (Exception ex)
         {
@@ -213,7 +248,8 @@ public class RoomDetailViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            if (loadVersion == _loadVersion)
+                IsBusy = false;
         }
     }
 
@@ -255,6 +291,7 @@ public class RoomDetailViewModel : ObservableObject
 
         var (heroUrl, gallery) = RoomDetailMapper.BuildRoomPhotos(dto.Id, dto.Photos);
         HeroImageUrl = heroUrl;
+        PanoramaUrl = dto.Photos.FirstOrDefault(photo => photo.Is360 && !string.IsNullOrWhiteSpace(photo.Url))?.Url;
         RoomPhotos.Clear();
         foreach (var photo in gallery) RoomPhotos.Add(photo);
 

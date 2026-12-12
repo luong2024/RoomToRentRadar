@@ -23,4 +23,6 @@ public sealed class ListingCardDto
     public string Status { get; set; } = "Available";
 
     public bool IsVerified { get; set; }
+
+    public bool Has360 { get; set; }
 }

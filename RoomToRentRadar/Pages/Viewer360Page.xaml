@@ -3,16 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="RoomToRentRadar.Pages.Viewer360Page"
              Title="Xem phòng 360°"
-             BackgroundColor="#020617">
+             BackgroundColor="#0F172A">
 
     <Grid RowDefinitions="Auto,*">
         <Border Grid.Row="0"
                 BackgroundColor="#0F172A"
-                Padding="14,10"
+                Padding="12,8"
                 StrokeThickness="0">
             <Label x:Name="CaptionLabel"
                    Text="Kéo ngang/dọc để xoay không gian 360°"
-                   FontSize="13"
+                   FontSize="11"
                    TextColor="#E2E8F0" />
         </Border>
 

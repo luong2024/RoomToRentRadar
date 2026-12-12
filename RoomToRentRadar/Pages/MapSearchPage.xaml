@@ -13,58 +13,63 @@
 
     <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Sticky Top Brand Bar (STAY.TN Sharp Header) -->
         <Border Grid.Row="0"
+                Margin="12,10,12,8"
                 BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
                 Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 0"
+                StrokeShape="RoundRectangle 5"
                 Padding="12,10">
-            <Grid ColumnDefinitions="*,Auto"
-                  ColumnSpacing="8">
-                <HorizontalStackLayout Grid.Column="0"
-                                       Spacing="10"
-                                       VerticalOptions="Center">
-                    <Border WidthRequest="34"
-                            HeightRequest="34"
-                            BackgroundColor="#0F172A"
-                            StrokeThickness="0"
-                            StrokeShape="RoundRectangle 5"
-                            Padding="0">
-                        <Label Text="ST"
-                               FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
-                               FontSize="12"
-                               FontAttributes="Bold"
-                               TextColor="White"
-                               HorizontalOptions="Center"
-                               VerticalOptions="Center" />
-                    </Border>
-                    <VerticalStackLayout Spacing="1"
-                                         VerticalOptions="Center">
-                        <Label Text="STAY.TN • BẢN ĐỒ KHU VỰC"
-                               FontSize="13.5"
-                               FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                        <Label Text="Khoanh vùng trực quan quanh ICTU (GeoJSON Polygon)"
-                               FontSize="11"
-                               TextColor="#64748B" />
-                    </VerticalStackLayout>
-                </HorizontalStackLayout>
+            <VerticalStackLayout Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <Label Text="Bản đồ Radar quanh ICTU"
+                           FontSize="13" FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                    <Label Grid.Column="1" Text="{Binding MapPins.Count, StringFormat='{0} ghim'}"
+                           FontSize="11" FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}" />
+                </Grid>
+                <Label Text="Bấm “Vẽ khoanh vùng” rồi chạm kéo trên bản đồ."
+                       FontSize="11"
+                       TextColor="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}" />
+                <HorizontalStackLayout Spacing="6">
+                    <Button AutomationId="DrawPolygonToggleButton"
+                            Text="{Binding DrawToggleButtonText}"
+                            Command="{Binding ToggleDrawModeCommand}"
+                            FontSize="11"
+                            FontAttributes="Bold"
+                            TextColor="White"
+                            Padding="10,6"
+                            CornerRadius="5">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button"
+                                         Binding="{Binding IsDrawingMode}"
+                                         Value="True">
+                                <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button"
+                                         Binding="{Binding IsDrawingMode}"
+                                         Value="False">
+                                <Setter Property="BackgroundColor" Value="#0F172A" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
 
-                <Border Grid.Column="1"
-                        BackgroundColor="#EFF6FF"
-                        Stroke="#BFDBFE"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 4"
-                        Padding="8,4"
-                        VerticalOptions="Center">
-                    <Label Text="{Binding MapPins.Count, StringFormat='{0} ghim'}"
-                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
-                           FontSize="11"
-                           FontAttributes="Bold"
-                           TextColor="#1D4ED8" />
-                </Border>
-            </Grid>
+                    <Button AutomationId="ClearPolygonButton"
+                            Text="Xóa vùng"
+                            Command="{Binding ClearPolygonCommand}"
+                            Clicked="OnClearPolygonClicked"
+                            IsVisible="{Binding HasPolygon}"
+                            FontSize="11"
+                            FontAttributes="Bold"
+                            BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                            TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                            BorderColor="#CBD5E1"
+                            BorderWidth="1"
+                            Padding="10,6"
+                            CornerRadius="5" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
         </Border>
 
         <!-- Bản đồ + Lớp GraphicsView thu nét cảm ứng + Ghim, Preview Card & Khu vực đã lưu (T05.3) -->
@@ -90,43 +95,7 @@
                       ColumnSpacing="8">
                     <VerticalStackLayout Grid.Column="0"
                                          Spacing="6">
-                        <HorizontalStackLayout Spacing="8">
-                            <Button AutomationId="DrawPolygonToggleButton"
-                                    Text="{Binding DrawToggleButtonText}"
-                                    Command="{Binding ToggleDrawModeCommand}"
-                                    FontSize="12.5"
-                                    FontAttributes="Bold"
-                                    TextColor="White"
-                                    Padding="14,8"
-                                    CornerRadius="5">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button"
-                                                 Binding="{Binding IsDrawingMode}"
-                                                 Value="True">
-                                        <Setter Property="BackgroundColor" Value="#1D4ED8" />
-                                    </DataTrigger>
-                                    <DataTrigger TargetType="Button"
-                                                 Binding="{Binding IsDrawingMode}"
-                                                 Value="False">
-                                        <Setter Property="BackgroundColor" Value="#0F172A" />
-                                    </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
 
-                            <Button AutomationId="ClearPolygonButton"
-                                    Text="Xóa vùng"
-                                    Command="{Binding ClearPolygonCommand}"
-                                    Clicked="OnClearPolygonClicked"
-                                    IsVisible="{Binding HasPolygon}"
-                                    FontSize="12.5"
-                                    FontAttributes="Bold"
-                                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
-                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
-                                    BorderColor="#CBD5E1"
-                                    BorderWidth="1"
-                                    Padding="12,8"
-                                    CornerRadius="5" />
-                        </HorizontalStackLayout>
 
                         <!-- Ô đặt tên & Nút lưu khu vực đang khoanh (T05.3) -->
                         <Grid ColumnDefinitions="*,Auto"
