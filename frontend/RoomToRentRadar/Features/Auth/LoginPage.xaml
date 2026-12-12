@@ -5,49 +5,94 @@
              xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
              x:Class="RoomToRentRadar.Features.Auth.LoginPage"
              x:DataType="auth:AuthPageModel"
-             Title="Đăng nhập">
+             Title="{Binding Copy.SignIn}"
+             BackgroundColor="#FFF7F0" Shell.BackgroundColor="#FFF7F0"
+             Shell.ForegroundColor="#993300" Shell.TitleColor="#321F18">
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <auth:AuthScreenStyles />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentPage.Resources>
 
-    <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="16" MaximumWidthRequest="480">
-
-            <VerticalStackLayout Spacing="4" Margin="0,16,0,8">
-                <Label Text="RoomToRentRadar" FontSize="26" FontAttributes="Bold"
-                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDarkText}}" />
-                <Label Text="Đăng nhập để lưu phòng yêu thích, nhận thông báo và liên hệ chủ trọ." FontSize="14" Opacity="0.8" />
+    <Grid>
+        <Image Source="auth_room_hero.png" Aspect="AspectFill" InputTransparent="True" />
+        <BoxView InputTransparent="True">
+            <BoxView.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#28FFF7F0" Offset="0" />
+                    <GradientStop Color="#D9FFF7F0" Offset="0.62" />
+                    <GradientStop Color="#FFFFF7F0" Offset="1" />
+                </LinearGradientBrush>
+            </BoxView.Background>
+        </BoxView>
+        <ScrollView>
+        <VerticalStackLayout Padding="24,34,24,26" Spacing="16" MaximumWidthRequest="480">
+            <Border Style="{StaticResource AuthCard}" BackgroundColor="#F5FFF9F4">
+            <VerticalStackLayout Spacing="6">
+                <Label Text="RoomToRentRadar" TextColor="{StaticResource AuthAccent}" FontFamily="OpenSansSemibold" />
+                <Label Text="{Binding Copy.WelcomeBack}" Style="{StaticResource AuthHeading}" SemanticProperties.HeadingLevel="Level1" />
+                <Label Text="{Binding Copy.LoginIntro}"
+                       Style="{StaticResource AuthIntro}" />
+                <Label Text="{Binding RentalNeeds}" IsVisible="{Binding HasRentalNeeds}"
+                       Style="{StaticResource AuthIntro}" />
             </VerticalStackLayout>
+            </Border>
 
-            <Border Padding="18" StrokeThickness="1" StrokeShape="RoundRectangle 12">
+            <Border Style="{StaticResource AuthCard}">
                 <VerticalStackLayout Spacing="12">
 
                     <Label Text="Email" FontAttributes="Bold" />
-                    <Entry Text="{Binding Email}"
-                           Placeholder="sinhvien@ictu.edu.vn"
-                           Keyboard="Email"
-                           IsSpellCheckEnabled="False"
-                           IsTextPredictionEnabled="False"
-                           ReturnType="Next"
-                           AutomationId="LoginEmailEntry"
-                           SemanticProperties.Description="Email đăng nhập" />
+                    <Border Style="{StaticResource AuthField}">
+                        <Entry Text="{Binding Email}"
+                               IsEnabled="{Binding CanEdit}"
+                               Placeholder="sinhvien@ictu.edu.vn"
+                               Keyboard="Email"
+                               IsSpellCheckEnabled="False"
+                               IsTextPredictionEnabled="False"
+                               ReturnType="Next"
+                               Unfocused="OnFieldLeft"
+                               AutomationId="LoginEmailEntry"
+                               SemanticProperties.Description="Email" />
+                    </Border>
+                    <Label Text="{Binding EmailError}" Style="{StaticResource AuthFieldError}"
+                           AutomationId="LoginEmailError" />
 
-                    <Label Text="Mật khẩu" FontAttributes="Bold" />
-                    <Entry Text="{Binding Password}"
-                           Placeholder="Ít nhất 6 ký tự"
-                           IsPassword="True"
-                           ReturnType="Done"
-                           ReturnCommand="{Binding LoginCommand}"
-                           AutomationId="LoginPasswordEntry"
-                           SemanticProperties.Description="Mật khẩu" />
+                    <Label Text="{Binding Copy.Password}" FontAttributes="Bold" />
+                    <Border Style="{StaticResource AuthField}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+                            <Entry x:Name="LoginPassword" Text="{Binding Password}"
+                                   IsEnabled="{Binding CanEdit}"
+                                   Placeholder="{Binding Copy.PasswordHint}"
+                                   IsPassword="True"
+                                   ReturnType="Done"
+                                   ReturnCommand="{Binding LoginCommand}"
+                                   Unfocused="OnFieldLeft"
+                               AutomationId="LoginPasswordEntry"
+                                   SemanticProperties.Description="{Binding Copy.Password}" />
+                            <auth:PasswordVisibilityButton x:Name="LoginPasswordToggle" Grid.Column="1"
+                                                           PasswordEntry="{x:Reference LoginPassword}"
+                                                           IsEnabled="{Binding CanEdit}" />
+                        </Grid>
+                    </Border>
+                    <Label Text="{Binding PasswordError}" Style="{StaticResource AuthFieldError}"
+                           AutomationId="LoginPasswordError" />
+
+                    <Button Text="{Binding Copy.ForgotPassword}" Style="{StaticResource AuthLink}" HorizontalOptions="End"
+                            Clicked="OnRecoveryClicked" AutomationId="ForgotPasswordButton" />
 
                     <!-- AC4: friendly error message (local validation or API response) -->
                     <Border IsVisible="{Binding HasError}" Padding="12,8" StrokeThickness="0" StrokeShape="RoundRectangle 8"
-                            BackgroundColor="{AppThemeBinding Light=#FDECEA, Dark=#5C1F1A}">
+                            BackgroundColor="#FDECEA">
                         <Label Text="{Binding ErrorMessage}"
-                               TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}"
+                               TextColor="#A32922"
                                AutomationId="LoginErrorLabel" />
                     </Border>
 
                     <Grid>
-                        <Button Text="Đăng nhập"
+                        <Button Text="{Binding Copy.SignIn}"
+                                Style="{StaticResource AuthPrimaryButton}"
                                 Command="{Binding LoginCommand}"
                                 AutomationId="LoginButton"
                                 SemanticProperties.Hint="Đăng nhập bằng email và mật khẩu" />
@@ -58,17 +103,20 @@
                 </VerticalStackLayout>
             </Border>
 
-            <HorizontalStackLayout HorizontalOptions="Center" Spacing="4">
-                <Label Text="Chưa có tài khoản?" VerticalOptions="Center" />
-                <Button Text="Đăng ký"
+            <auth:AuthAlternatives GoogleCommand="{Binding ContinueWithGoogleCommand, Source={RelativeSource AncestorType={x:Type auth:AuthPageModel}}, x:DataType=auth:AuthPageModel}" GoogleFeedback="{Binding GoogleFeedback, Source={RelativeSource AncestorType={x:Type auth:AuthPageModel}}, x:DataType=auth:AuthPageModel}" />
+            <FlexLayout JustifyContent="Center" AlignItems="Center" Wrap="Wrap">
+                <Label Text="{Binding Copy.NoAccount}" VerticalOptions="Center" />
+                <Button Text="{Binding Copy.SignUp}"
                         Command="{Binding GoToRegisterCommand}"
-                        BackgroundColor="Transparent"
-                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDarkText}}"
-                        FontAttributes="Bold"
-                        Padding="4,0"
+                        Style="{StaticResource AuthLink}"
                         AutomationId="GoToRegisterButton" />
-            </HorizontalStackLayout>
+            </FlexLayout>
 
+            <Button Text="{Binding Copy.Guest}" Command="{Binding BrowseAsGuestCommand}"
+                    AutomationId="LoginGuestButton" Style="{StaticResource AuthOutlineButton}" />
+            <auth:AuthFooter Margin="0,0,0,58" />
         </VerticalStackLayout>
-    </ScrollView>
+        </ScrollView>
+        <auth:AuthHelpBubble HorizontalOptions="End" VerticalOptions="End" Margin="12,12,18,18" />
+    </Grid>
 </ContentPage>

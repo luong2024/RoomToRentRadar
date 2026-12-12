@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+             x:Class="RoomToRentRadar.Features.Auth.AuthFooter"
+             x:DataType="auth:AuthCopy">
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <auth:AuthScreenStyles />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentView.Resources>
+    <Border HorizontalOptions="Center" Padding="10,0" BackgroundColor="#FFFCFA"
+            Stroke="#E5CDC0" StrokeThickness="1" StrokeShape="RoundRectangle 16">
+        <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="7">
+            <Label Text="{Binding Language}" TextColor="Black" FontSize="12"
+                   VerticalOptions="Center" LineBreakMode="NoWrap" />
+            <Picker Grid.Column="1" TextColor="Black" TitleColor="Black" FontSize="13"
+                    MinimumWidthRequest="122" MinimumHeightRequest="40"
+                    AutomationId="AuthLanguagePicker"
+                    ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
+                    SemanticProperties.Description="{Binding Language}"
+                    ItemDisplayBinding="{Binding DisplayName, x:DataType=auth:AuthLocale}" />
+        </Grid>
+    </Border>
+</ContentView>

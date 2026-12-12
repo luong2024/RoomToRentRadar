@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+             xmlns:icons="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Features.Auth.AuthAlternatives"
+             x:Name="Methods" x:DataType="auth:AuthCopy">
+    <ContentView.Resources>
+        <Style x:Key="ProviderButton" TargetType="ImageButton">
+            <Setter Property="WidthRequest" Value="52" />
+            <Setter Property="HeightRequest" Value="52" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="CornerRadius" Value="26" />
+            <Setter Property="BorderColor" Value="#DCD3CD" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="Shadow">
+                <Shadow Brush="#553C2B" Radius="7" Opacity="0.14" Offset="0,2" />
+            </Setter>
+        </Style>
+    </ContentView.Resources>
+    <VerticalStackLayout Spacing="8">
+        <Label Text="{Binding AlternativeTitle}" TextColor="#48332B" FontSize="12" HorizontalTextAlignment="Center" />
+        <FlexLayout Wrap="Wrap" JustifyContent="Center">
+            <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthFacebookButton" Background="#D6E8FF" BorderColor="#82B6FB"
+                         Clicked="OnFacebookClicked" SemanticProperties.Description="{Binding FacebookAction}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="OpenSansSemibold" Glyph="f" Color="#0759C5" Size="24" />
+                </ImageButton.Source>
+            </ImageButton>
+            <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthGoogleButton" Background="#FFF1C9" BorderColor="#EDC867"
+                         Command="{Binding GoogleCommand, Source={x:Reference Methods}, x:DataType=auth:AuthAlternatives}" SemanticProperties.Description="{Binding GoogleAction}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="OpenSansSemibold" Glyph="G" Color="#1967D2" Size="24" />
+                </ImageButton.Source>
+            </ImageButton>
+            <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthPhoneButton" Background="#FFDCC5" BorderColor="#F2A573"
+                         Clicked="OnPhoneClicked" SemanticProperties.Description="{Binding PhoneOtp}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}"
+                                     Glyph="{x:Static icons:FluentUI.call_24_regular}" Color="#993300" Size="24" />
+                </ImageButton.Source>
+            </ImageButton>
+        </FlexLayout>
+        <Label AutomationId="AuthGoogleNotice" Text="{Binding GoogleFeedback, Source={x:Reference Methods}, x:DataType=auth:AuthAlternatives}"
+               TextColor="#48332B" FontSize="13" HorizontalTextAlignment="Center">
+            <Label.Triggers>
+                <Trigger TargetType="Label" Property="Text" Value="{x:Null}">
+                    <Setter Property="IsVisible" Value="False" />
+                </Trigger>
+            </Label.Triggers>
+        </Label>
+        <Label x:Name="ProviderNotice" IsVisible="False" AutomationId="AuthProviderNotice"
+               TextColor="#48332B" FontSize="13" HorizontalTextAlignment="Center" />
+        <FlexLayout Wrap="Wrap" JustifyContent="Center">
+            <ImageButton WidthRequest="44" HeightRequest="44" Padding="9" Margin="2" Background="#FFF4EB"
+                         CornerRadius="22" IsEnabled="False" SemanticProperties.Description="{Binding Fingerprint}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.fingerprint_24_regular}" Color="#993300" />
+                </ImageButton.Source>
+            </ImageButton>
+            <ImageButton WidthRequest="44" HeightRequest="44" Padding="9" Margin="2" Background="#FFF4EB"
+                         CornerRadius="22" IsEnabled="False" SemanticProperties.Description="{Binding Scan}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.person_board_24_regular}" Color="#993300" />
+                </ImageButton.Source>
+            </ImageButton>
+        </FlexLayout>
+    </VerticalStackLayout>
+</ContentView>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+             x:Class="RoomToRentRadar.Features.Auth.WelcomePage"
+             x:DataType="auth:AuthCopy"
+             Title="{Binding Welcome}"
+             BackgroundColor="#FFF7F0"
+             Shell.BackgroundColor="#FFF7F0"
+             Shell.ForegroundColor="#993300"
+             Shell.TitleColor="#321F18">
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <auth:AuthScreenStyles />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid>
+    <ScrollView>
+        <VerticalStackLayout Padding="24,24,24,36" Spacing="20"
+                             MaximumWidthRequest="760" HorizontalOptions="Fill">
+            <Label Text="RoomToRentRadar" TextColor="{StaticResource AuthAccent}"
+                   FontSize="19" FontFamily="OpenSansSemibold" />
+            <VerticalStackLayout Spacing="8">
+                <Label Text="{Binding WelcomeHeading}"
+                       Style="{StaticResource AuthHeading}"
+                       SemanticProperties.HeadingLevel="Level1" />
+                <Label Text="{Binding WelcomeIntro}"
+                       Style="{StaticResource AuthIntro}" />
+            </VerticalStackLayout>
+
+            <Border Style="{StaticResource AuthPhoto}" HeightRequest="300">
+                <Image Source="auth_room_hero.png" Aspect="AspectFill" InputTransparent="True"
+                       SemanticProperties.Description="{Binding PhotoDescription}" />
+            </Border>
+
+            <VerticalStackLayout Spacing="10" MaximumWidthRequest="440" HorizontalOptions="Fill">
+                <Button x:Name="StartButton" Text="{Binding Guest}" Clicked="OnStartClicked"
+                        Style="{StaticResource AuthPrimaryButton}" AutomationId="WelcomeStartButton" />
+                <Button x:Name="LoginButton" Text="{Binding SignIn}" Clicked="OnLoginClicked"
+                        Style="{StaticResource AuthOutlineButton}" AutomationId="WelcomeLoginButton" />
+                <Label x:Name="NavigationError" IsVisible="False" TextColor="#A32922"
+                       Text="{Binding NavigationError}" />
+            </VerticalStackLayout>
+            <auth:AuthFooter Margin="0,0,0,58" />
+        </VerticalStackLayout>
+    </ScrollView>
+        <auth:AuthHelpBubble HorizontalOptions="End" VerticalOptions="End" Margin="12,12,18,18" />
+    </Grid>
+</ContentPage>

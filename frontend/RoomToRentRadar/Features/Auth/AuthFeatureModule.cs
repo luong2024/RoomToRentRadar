@@ -15,18 +15,21 @@ namespace RoomToRentRadar.Features.Auth
             // T01.2 (Nam/Quang): the MAUI app is a frontend — auth goes through the backend Web API (T01.1, Docker).
             // Shared HttpClient for ALL feature clients (ApiRoomListingRepository, ApiFavoriteRepository...):
             // base address per platform (ApiEndpoint) + AuthTokenHandler attaching the saved JWT (US01 AC3).
+            services.AddSingleton<ISecureStorage>(_ => SecureStorage.Default);
             services.AddSingleton<AuthTokenStore>();
             services.AddSingleton(sp =>
             {
+                var baseAddress = ApiEndpoint.BaseAddress;
                 var handler = new AuthTokenHandler(
                     sp.GetRequiredService<AuthTokenStore>(),
-                    sp.GetRequiredService<ILogger<AuthTokenHandler>>())
+                    sp.GetRequiredService<ILogger<AuthTokenHandler>>(),
+                    baseAddress)
                 {
                     InnerHandler = new HttpClientHandler(),
                 };
                 return new HttpClient(handler)
                 {
-                    BaseAddress = ApiEndpoint.BaseAddress,
+                    BaseAddress = baseAddress,
                     Timeout = TimeSpan.FromSeconds(15),
                 };
             });
