@@ -8,7 +8,8 @@
 
     <!-- Layout follows the approved design export (RoomCard.dc.html).
          Padding is set on every Border here: the app-wide Border style adds 15. -->
-    <Border StrokeShape="RoundRectangle 14"
+    <Border AutomationId="RoomCard"
+            StrokeShape="RoundRectangle 14"
             StrokeThickness="1"
             Padding="0"
             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -67,12 +68,14 @@
                                      Spacing="4"
                                      SemanticProperties.Description="{Binding Room.AccessibilityText}">
                     <Label Text="{Binding Room.PriceText}"
+                           AutomationId="RoomCardPrice"
                            FontFamily="{StaticResource FontFamilySemibold}"
                            FontSize="18"
                            FontAttributes="Bold"
                            AutomationProperties.IsInAccessibleTree="False"
                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                     <Label Text="{Binding Room.Title}"
+                           AutomationId="RoomCardTitle"
                            FontFamily="{StaticResource FontFamilySemibold}"
                            FontSize="15"
                            MaxLines="2"
@@ -97,6 +100,7 @@
                                TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
                         <Label Grid.Column="1"
                                Text="{Binding Room.DistanceText}"
+                               AutomationId="RoomCardDistance"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                FontSize="13"
                                VerticalOptions="Center"

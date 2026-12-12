@@ -24,7 +24,8 @@
                                  Spacing="10"
                                  MaximumWidthRequest="640">
                 <Grid ColumnDefinitions="*, Auto">
-                    <HorizontalStackLayout Spacing="6"
+                    <HorizontalStackLayout AutomationId="ExploreCampusChip"
+                                           Spacing="6"
                                            HeightRequest="48"
                                            HorizontalOptions="Start"
                                            SemanticProperties.Description="{Binding CampusChipDescription}">
@@ -43,6 +44,7 @@
                                AutomationProperties.IsInAccessibleTree="False"
                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                         <Label Text="{Binding CampusName}"
+                               AutomationId="ExploreCampusName"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                FontSize="17"
                                FontAttributes="Bold"
@@ -113,6 +115,7 @@
               MaximumWidthRequest="640">
             <HorizontalStackLayout VerticalOptions="Center">
                 <Label Text="{Binding ResultCountText}"
+                       AutomationId="ExploreResultCount"
                        FontFamily="{StaticResource FontFamilySemibold}"
                        FontSize="{StaticResource FontSizeBodyMedium}"
                        FontAttributes="Bold"
@@ -165,6 +168,7 @@
                 <RefreshView IsRefreshing="{Binding IsRefreshing}"
                              Command="{Binding RefreshCommand}">
                     <CollectionView ItemsSource="{Binding Rooms}"
+                                    AutomationId="ExploreRoomsList"
                                     SelectionMode="None"
                                     MaximumWidthRequest="640"
                                     RemainingItemsThreshold="5"

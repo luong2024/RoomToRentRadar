@@ -61,7 +61,8 @@
                            HorizontalTextAlignment="Center" />
 
                     <!-- General Error Alert Banner -->
-                    <Border StrokeShape="RoundRectangle 8"
+                    <Border AutomationId="LoginErrorBanner"
+                            StrokeShape="RoundRectangle 8"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
@@ -103,7 +104,8 @@
                     </Grid>
 
                     <!-- Email Input -->
-                    <inputs:ValidatedEntry LabelText="{Binding EmailLabelText}"
+                    <inputs:ValidatedEntry AutomationId="LoginEmailInput"
+                                           LabelText="{Binding EmailLabelText}"
                                            Placeholder="{Binding EmailPlaceholderText}"
                                            Text="{Binding Email, Mode=TwoWay}"
                                            ErrorMessage="{Binding EmailError}"
@@ -111,7 +113,8 @@
                                            ReturnType="Next" />
 
                     <!-- Password Input -->
-                    <inputs:ValidatedEntry LabelText="{Binding PasswordLabelText}"
+                    <inputs:ValidatedEntry AutomationId="LoginPasswordInput"
+                                           LabelText="{Binding PasswordLabelText}"
                                            Placeholder="{Binding PasswordPlaceholderText}"
                                            IsPassword="True"
                                            Text="{Binding Password, Mode=TwoWay}"
@@ -119,7 +122,8 @@
                                            ReturnType="Done" />
 
                     <!-- Primary Submit Button (Forgot password hidden per SCR-AUTH-01 & prd.md §5.2) -->
-                    <common:RadaButton Text="{Binding SignInButtonText}"
+                    <common:RadaButton AutomationId="LoginSignInButton"
+                                       Text="{Binding SignInButtonText}"
                                        Variant="Primary"
                                        IsLoading="{Binding IsBusy}"
                                        Command="{Binding LoginCommand}"
@@ -136,7 +140,8 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                        VerticalTextAlignment="Center" />
 
-                <Button Text="{Binding SignUpNowText}"
+                <Button AutomationId="LoginSignUpButton"
+                        Text="{Binding SignUpNowText}"
                         Style="{StaticResource GhostButton}"
                         Command="{Binding NavigateToRegisterCommand}"
                         FontFamily="{StaticResource FontFamilySemibold}"
@@ -148,7 +153,8 @@
             </HorizontalStackLayout>
 
             <!-- 4. Continue as Guest -->
-            <Button Text="{Binding ContinueAsGuestText}"
+            <Button AutomationId="LoginContinueAsGuestButton"
+                    Text="{Binding ContinueAsGuestText}"
                     Style="{StaticResource GhostButton}"
                     Command="{Binding ContinueAsGuestCommand}"
                     TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Teal400}}"

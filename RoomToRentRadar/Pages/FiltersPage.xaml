@@ -20,6 +20,7 @@
             <Grid Grid.Column="0"
                   WidthRequest="48"
                   HeightRequest="48"
+                  AutomationId="FiltersCloseButton"
                   SemanticProperties.Description="{Binding CloseDescription}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding CloseCommand}" />
@@ -44,6 +45,7 @@
             <Grid Grid.Column="2"
                   HeightRequest="48"
                   Padding="12,0"
+                  AutomationId="FiltersClearButton"
                   SemanticProperties.Description="{Binding ClearText}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ClearCommand}" />
@@ -515,7 +517,7 @@
                                                      SelectedFillColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
 
                         <Grid ColumnDefinitions="*,*,*,*,*">
-                            <Grid Grid.Column="0">
+                            <Grid Grid.Column="0" AutomationId="FiltersMaxDistance1Km">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding SelectMaxDistanceCommand}" CommandParameter="1" />
                                 </Grid.GestureRecognizers>
@@ -720,7 +722,8 @@
                 </Grid>
             </Border>
 
-            <Button Text="{Binding ShowRoomsText}"
+            <Button AutomationId="FiltersApplyButton"
+                    Text="{Binding ShowRoomsText}"
                     Command="{Binding ApplyCommand}"
                     IsEnabled="{Binding CanApply}"
                     HeightRequest="52"
