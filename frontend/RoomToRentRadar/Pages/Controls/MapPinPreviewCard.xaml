@@ -10,9 +10,9 @@
     <Border x:Name="CardRoot"
             x:DataType="controls:MapPinPreviewCard"
             StrokeShape="RoundRectangle 16"
-            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+            Stroke="#D2E8DF"
             StrokeThickness="1"
-            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource DarkSecondaryBackground}}"
+            BackgroundColor="White"
             Padding="14,12"
             Shadow="{OnPlatform Android='0,2,8,#33000000', WinUI='0,2,12,#26000000', Default=null}"
             AutomationId="MapPreviewCard">
@@ -20,12 +20,13 @@
             <TapGestureRecognizer Command="{Binding OpenCommand}" CommandParameter="{Binding Room}" />
         </Border.GestureRecognizers>
 
-        <Grid RowDefinitions="Auto, Auto, Auto, Auto" ColumnDefinitions="*, Auto" RowSpacing="6" ColumnSpacing="8">
+        <Grid RowDefinitions="Auto, Auto, Auto, Auto, Auto" ColumnDefinitions="*, Auto" RowSpacing="6" ColumnSpacing="8">
 
             <!-- Title + close -->
             <Label Grid.Row="0" Grid.Column="0"
                    Text="{Binding Room.Title}"
                    FontAttributes="Bold"
+                   TextColor="#183950"
                    FontSize="16"
                    MaxLines="2"
                    LineBreakMode="TailTruncation"
@@ -39,62 +40,107 @@
                     Padding="0"
                     CornerRadius="18"
                     VerticalOptions="Start"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}"
-                    TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource White}}"
+                    BackgroundColor="#EAF4F9"
+                    TextColor="#214E67"
                     SemanticProperties.Description="Đóng thẻ xem nhanh"
                     AutomationId="MapPreviewCloseButton" />
 
             <!-- Price + verified badge -->
             <HorizontalStackLayout Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
-                <Label Text="{Binding Room.MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                <Label Text="{Binding RentLabel}"
                        FontAttributes="Bold"
                        FontSize="15"
-                       TextColor="{StaticResource Primary}"
+                       TextColor="#165991"
                        VerticalOptions="Center"
                        AutomationId="MapPreviewPrice" />
                 <Border IsVisible="{Binding Room.IsVerified}"
                         StrokeThickness="0"
                         StrokeShape="RoundRectangle 8"
-                        BackgroundColor="#E3F2FD"
+                        BackgroundColor="#E7F6EB"
                         Padding="8,2"
                         VerticalOptions="Center">
-                    <Label Text="✓ ICTU đã duyệt" FontSize="11" FontAttributes="Bold" TextColor="#1565C0" />
+                    <Label Text="✓ Đã xác thực" FontSize="11" FontAttributes="Bold" TextColor="#1C684B" />
                 </Border>
             </HorizontalStackLayout>
 
-            <!-- Area · room type · distance -->
+            <!-- Area and room type -->
             <Label Grid.Row="2" Grid.ColumnSpan="2"
                    FontSize="13"
-                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}"
+                   TextColor="#486476"
                    AutomationId="MapPreviewFacts">
                 <Label.FormattedText>
                     <FormattedString>
                         <Span Text="{Binding Room.Area, StringFormat='{0:0.#} m²'}" />
                         <Span Text="  ·  " />
                         <Span Text="{Binding Room.RoomType}" />
-                        <Span Text="  ·  " />
-                        <Span Text="{Binding Room.DistanceToCampusKm, StringFormat='{0:0.0} km tới ICTU'}" />
                     </FormattedString>
                 </Label.FormattedText>
             </Label>
 
-            <!-- Address + open details -->
-            <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*, Auto" ColumnSpacing="8">
-                <Label Text="{Binding Room.Address}"
+            <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="2" Spacing="3">
+                <Label Text="{Binding RatingLabel}" FontSize="13" FontAttributes="Bold"
+                       TextColor="#72531A" AutomationId="MapPreviewRating" />
+                <Label Text="{Binding TagsText}" FontSize="12" FontAttributes="Bold" TextColor="#993300">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding TagsText}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+                <Label Text="{Binding UtilitiesText}" FontSize="12" TextColor="#486476">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding UtilitiesText}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+                <Label Text="{Binding LatestComment}" FontSize="12" TextColor="#486476" MaxLines="2"
+                       LineBreakMode="TailTruncation">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding LatestComment}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+            </VerticalStackLayout>
+
+            <Grid Grid.Row="4" Grid.ColumnSpan="2" RowDefinitions="Auto,Auto" ColumnDefinitions="*,*,*" ColumnSpacing="6" RowSpacing="6">
+                <Label Grid.ColumnSpan="3" Text="{Binding Room.Address}"
                        FontSize="12"
                        MaxLines="2"
                        LineBreakMode="TailTruncation"
                        VerticalOptions="Center"
-                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
-                <Button Grid.Column="1"
+                       TextColor="#486476" />
+                <Button Grid.Row="1"
+                        Text="Viết review"
+                        Command="{Binding ReviewCommand}"
+                        CommandParameter="{Binding Room}"
+                        FontSize="13"
+                        HeightRequest="36"
+                        Padding="6,0"
+                        CornerRadius="18"
+                        BackgroundColor="#993300"
+                        TextColor="White"
+                        AutomationId="MapPreviewReviewButton" />
+                <Button Grid.Row="1" Grid.Column="1"
+                        Text="Chỉ đường"
+                        Clicked="OnDirectionsClicked"
+                        FontSize="13"
+                        HeightRequest="36"
+                        Padding="6,0"
+                        CornerRadius="18"
+                        BackgroundColor="#993300"
+                        TextColor="White"
+                        AutomationId="MapPreviewDirectionsButton" />
+                <Button Grid.Row="1" Grid.Column="2"
                         Text="Xem chi tiết"
                         Command="{Binding OpenCommand}"
                         CommandParameter="{Binding Room}"
                         FontSize="13"
                         HeightRequest="36"
-                        Padding="14,0"
+                        Padding="6,0"
                         CornerRadius="18"
-                        BackgroundColor="{StaticResource Primary}"
+                        BackgroundColor="#993300"
                         TextColor="{StaticResource White}"
                         AutomationId="MapPreviewOpenButton" />
             </Grid>

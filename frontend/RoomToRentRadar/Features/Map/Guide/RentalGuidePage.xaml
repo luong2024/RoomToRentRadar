@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:guide="clr-namespace:RoomToRentRadar.Features.Map.Guide"
+             x:Class="RoomToRentRadar.Features.Map.Guide.RentalGuidePage"
+             Title="Cẩm nang thuê nhà"
+             BackgroundColor="#F6F4F1">
+    <ContentPage.Resources>
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="#18232C"/>
+        </Style>
+        <Style TargetType="Border">
+            <Setter Property="BackgroundColor" Value="White"/>
+            <Setter Property="Stroke" Value="#AEB7BF"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+            <Setter Property="StrokeShape" Value="RoundRectangle 10"/>
+            <Setter Property="Padding" Value="22"/>
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,*">
+        <Grid BackgroundColor="White" Padding="16,8">
+            <Button x:Name="BackButton"
+                    Text="‹  Bản đồ"
+                    Clicked="OnBackClicked"
+                    HorizontalOptions="Start"
+                    TextColor="#993300" BackgroundColor="#FFF2EB" CornerRadius="18"/>
+        </Grid>
+
+        <ScrollView Grid.Row="1" x:Name="ArticleListScroll">
+            <VerticalStackLayout Padding="24,24,24,32" Spacing="18" MaximumWidthRequest="900">
+                <Label Text="Cẩm nang thuê nhà" FontSize="36"
+                       SemanticProperties.HeadingLevel="Level1"/>
+                <Label Text="Kinh nghiệm ở ghép, xem phòng và kiểm tra các khoản cần trả trước khi đặt cọc."
+                       FontSize="15" TextColor="#476276" LineHeight="1.25"/>
+                <VerticalStackLayout x:Name="ArticleList" Spacing="20">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="guide:RentalGuideArticle">
+                            <Border>
+                                <VerticalStackLayout Spacing="9">
+                                    <Label Text="{Binding Title}" FontSize="21" FontAttributes="Bold"
+                                           SemanticProperties.HeadingLevel="Level2"/>
+                                    <Label Text="{Binding PublishedDate}" FontSize="12" TextColor="#476276"/>
+                                    <Label Text="{Binding Summary}" FontSize="15" TextColor="#476276" LineHeight="1.25"/>
+                                    <Button Text="Đọc bài" HorizontalOptions="Start"
+                                            BindingContext="{Binding .}" Clicked="OnReadArticleClicked"
+                                            SemanticProperties.Hint="{Binding Title}"
+                                            BackgroundColor="#993300" TextColor="White" CornerRadius="18"/>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <ScrollView Grid.Row="1" x:Name="ArticleDetailScroll" IsVisible="False">
+            <VerticalStackLayout x:Name="ArticleDetail" x:DataType="guide:RentalGuideArticle"
+                                 Padding="24,24,24,32" Spacing="18" MaximumWidthRequest="900">
+                <Label Text="{Binding Title}" FontSize="29" FontAttributes="Bold"
+                       SemanticProperties.HeadingLevel="Level1"/>
+                <Label Text="{Binding PublishedDate}" FontSize="12" TextColor="#476276"/>
+                <Label Text="{Binding Summary}" FontSize="16" TextColor="#476276" LineHeight="1.25"/>
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Steps}" Spacing="12">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="guide:RentalGuideStep">
+                            <Border>
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="{Binding Title}" FontSize="18" FontAttributes="Bold"
+                                           SemanticProperties.HeadingLevel="Level2"/>
+                                    <Label Text="{Binding Text}" FontSize="15" LineHeight="1.3"/>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

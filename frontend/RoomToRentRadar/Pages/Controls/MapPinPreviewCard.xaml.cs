@@ -19,6 +19,27 @@ namespace RoomToRentRadar.Pages.Controls
         public static readonly BindableProperty CloseCommandProperty =
             BindableProperty.Create(nameof(CloseCommand), typeof(ICommand), typeof(MapPinPreviewCard));
 
+        public static readonly BindableProperty ReviewCommandProperty =
+            BindableProperty.Create(nameof(ReviewCommand), typeof(ICommand), typeof(MapPinPreviewCard));
+
+        public static readonly BindableProperty RentLabelProperty =
+            BindableProperty.Create(nameof(RentLabel), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+
+        public string RentLabel
+        {
+            get => (string)GetValue(RentLabelProperty);
+            set => SetValue(RentLabelProperty, value);
+        }
+
+        public static readonly BindableProperty RatingLabelProperty =
+            BindableProperty.Create(nameof(RatingLabel), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+        public static readonly BindableProperty TagsTextProperty =
+            BindableProperty.Create(nameof(TagsText), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+        public static readonly BindableProperty LatestCommentProperty =
+            BindableProperty.Create(nameof(LatestComment), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+        public static readonly BindableProperty UtilitiesTextProperty =
+            BindableProperty.Create(nameof(UtilitiesText), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+
         public MapPinPreviewCard()
         {
             InitializeComponent();
@@ -46,5 +67,40 @@ namespace RoomToRentRadar.Pages.Controls
             get => (ICommand?)GetValue(CloseCommandProperty);
             set => SetValue(CloseCommandProperty, value);
         }
+
+        public ICommand? ReviewCommand
+        {
+            get => (ICommand?)GetValue(ReviewCommandProperty);
+            set => SetValue(ReviewCommandProperty, value);
+        }
+
+        public string RatingLabel
+        {
+            get => (string)GetValue(RatingLabelProperty);
+            set => SetValue(RatingLabelProperty, value);
+        }
+
+        public event EventHandler? DirectionsRequested;
+
+        public string TagsText
+        {
+            get => (string)GetValue(TagsTextProperty);
+            set => SetValue(TagsTextProperty, value);
+        }
+
+        public string LatestComment
+        {
+            get => (string)GetValue(LatestCommentProperty);
+            set => SetValue(LatestCommentProperty, value);
+        }
+
+        public string UtilitiesText
+        {
+            get => (string)GetValue(UtilitiesTextProperty);
+            set => SetValue(UtilitiesTextProperty, value);
+        }
+
+        private void OnDirectionsClicked(object? sender, EventArgs e) =>
+            DirectionsRequested?.Invoke(this, EventArgs.Empty);
     }
 }
