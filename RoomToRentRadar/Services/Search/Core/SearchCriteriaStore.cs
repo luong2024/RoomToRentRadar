@@ -7,6 +7,7 @@ public sealed class SearchCriteriaStore : ISearchCriteriaStore
 {
     private readonly object _gate = new();
     private RoomSearchCriteria _current = RoomSearchCriteria.Default;
+    private (string? CampusId, string CampusDisplayName)? _rememberedCampus;
 
     public RoomSearchCriteria Current
     {
@@ -34,7 +35,19 @@ public sealed class SearchCriteriaStore : ISearchCriteriaStore
         CriteriaChanged?.Invoke(this, criteria);
     }
 
-    public void ClearFilters() => Apply(Current.ClearFiltersPreservingCampus());
+    // BR-CMP-04: clearing filters resets to the selected campus from SetCampus rather than a saved search's campus.
+    public RoomSearchCriteria CreateClearedCriteria()
+    {
+        lock (_gate)
+        {
+            var cleared = _current.ClearFiltersPreservingCampus();
+            return _rememberedCampus is { } campus
+                ? cleared with { CampusId = campus.CampusId, CampusDisplayName = campus.CampusDisplayName }
+                : cleared;
+        }
+    }
+
+    public void ClearFilters() => Apply(CreateClearedCriteria());
 
     public void RemoveChip(ActiveFilterChipKind kind, RoomType? roomType = null) =>
         Apply(Current.RemoveChip(kind, roomType));
@@ -50,6 +63,19 @@ public sealed class SearchCriteriaStore : ISearchCriteriaStore
         Apply(Current with { Sort = normalized });
     }
 
-    public void SetCampus(string? campusId, string campusDisplayName) =>
-        Apply(Current with { CampusId = campusId, CampusDisplayName = campusDisplayName });
+    public void SetCampus(string? campusId, string campusDisplayName)
+    {
+        RoomSearchCriteria updated;
+        lock (_gate)
+        {
+            _rememberedCampus = (campusId, campusDisplayName);
+            updated = _current with { CampusId = campusId, CampusDisplayName = campusDisplayName };
+            if (_current.IsEquivalentTo(updated))
+                return;
+
+            _current = updated;
+        }
+
+        CriteriaChanged?.Invoke(this, updated);
+    }
 }

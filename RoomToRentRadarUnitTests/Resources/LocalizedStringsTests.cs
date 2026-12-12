@@ -165,4 +165,22 @@ public class LocalizedStringsTests
 
         Assert.That(enKeys, Is.EquivalentTo(viKeys), "English and Vietnamese resource keys must match 1:1.");
     }
+
+    [TestCase("en-US")]
+    [TestCase("vi-VN")]
+    public void T1_GenericEmptyAndExploreHintStrings_DoNotContainIctu(string culture)
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo(culture));
+
+        var emptyMessage = LocalizedStrings.Instance["State_Empty_Message"];
+        var exploreHint = LocalizedStrings.Instance["Nav_Hint_Explore"];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(emptyMessage, Is.Not.Empty);
+            Assert.That(exploreHint, Is.Not.Empty);
+            Assert.That(emptyMessage, Does.Not.Contain("ICTU").IgnoreCase);
+            Assert.That(exploreHint, Does.Not.Contain("ICTU").IgnoreCase);
+        });
+    }
 }

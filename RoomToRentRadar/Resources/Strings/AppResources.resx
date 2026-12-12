@@ -70,7 +70,7 @@
     <value>Account</value>
   </data>
   <data name="Nav_Hint_Explore" xml:space="preserve">
-    <value>Browse verified student rooms near ICTU</value>
+    <value>Browse verified student rooms near your campus</value>
   </data>
   <data name="Nav_Hint_Map" xml:space="preserve">
     <value>View rooms on interactive map near campus</value>
@@ -909,7 +909,7 @@
     <value>No rooms found</value>
   </data>
   <data name="State_Empty_Message" xml:space="preserve">
-    <value>Try adjusting your filters or expanding your search radius around ICTU.</value>
+    <value>Try adjusting your filters or expanding your search radius.</value>
   </data>
   <data name="State_Empty_Action" xml:space="preserve">
     <value>Reset Filters</value>

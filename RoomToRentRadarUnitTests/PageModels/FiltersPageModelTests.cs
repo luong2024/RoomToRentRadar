@@ -150,6 +150,30 @@ public class FiltersPageModelTests
     }
 
     [Test]
+    public async Task S5_ClearThenApply_AfterSavedSearchForDifferentCampus_ReturnsCriteriaToSelectedCampus()
+    {
+        _store.SetCampus("ICTU", "ICTU");
+        _store.Apply(new RoomSearchCriteria
+        {
+            CampusId = "TNUT",
+            CampusDisplayName = "TNUT",
+            MaxRentVnd = 2_000_000
+        });
+        var model = CreateModel();
+        await model.InitializeAsync();
+
+        await model.ClearCommand.ExecuteAsync(null);
+        await model.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_store.Current.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(_store.Current.CampusDisplayName, Is.EqualTo("ICTU"));
+            Assert.That(_store.Current.HasActiveFilters, Is.False);
+        });
+    }
+
+    [Test]
     public async Task Validation_MinRentAboveMax_ShowsInlineErrorBlocksApiAndDisablesApply()
     {
         // Debounce > 0 so the intermediate ("min only") edit is cancelled before it reaches the API.

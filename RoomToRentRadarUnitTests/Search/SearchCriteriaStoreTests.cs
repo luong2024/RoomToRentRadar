@@ -116,4 +116,69 @@ public class SearchCriteriaStoreTests
         Assert.That(store.Current.CampusDisplayName, Is.EqualTo("TNU"));
         Assert.That(store.Current.MaxDistanceKm, Is.EqualTo(3));
     }
+
+    [Test]
+    public void S1_ClearFilters_AfterApplyDifferentCampus_ReturnsToRememberedCampusAndClearsFilters()
+    {
+        var store = new SearchCriteriaStore();
+        store.SetCampus("ICTU", "ICTU");
+        store.Apply(new RoomSearchCriteria
+        {
+            CampusId = "TNUT",
+            CampusDisplayName = "TNUT",
+            MaxRentVnd = 2_000_000,
+            Sort = "price_asc"
+        });
+
+        store.ClearFilters();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Current.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.CampusDisplayName, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.HasActiveFilters, Is.False);
+            Assert.That(store.Current.Sort, Is.Null);
+        });
+    }
+
+    [Test]
+    public void S2_ClearFilters_WhenSetCampusNeverCalled_KeepsCurrentCampus()
+    {
+        var store = new SearchCriteriaStore();
+        store.Apply(new RoomSearchCriteria
+        {
+            CampusId = "TNUT",
+            CampusDisplayName = "TNUT",
+            MaxRentVnd = 2_000_000,
+            Sort = "newest"
+        });
+
+        store.ClearFilters();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Current.CampusId, Is.EqualTo("TNUT"));
+            Assert.That(store.Current.CampusDisplayName, Is.EqualTo("TNUT"));
+            Assert.That(store.Current.HasActiveFilters, Is.False);
+            Assert.That(store.Current.Sort, Is.Null);
+        });
+    }
+
+    [Test]
+    public void S3_ApplyDifferentCampusesTwice_KeepsSetCampusAsRememberedCampus()
+    {
+        var store = new SearchCriteriaStore();
+        store.SetCampus("ICTU", "ICTU");
+        store.Apply(new RoomSearchCriteria { CampusId = "TNUT", CampusDisplayName = "TNUT" });
+        store.Apply(new RoomSearchCriteria { CampusId = "TUMP", CampusDisplayName = "TUMP", MaxDistanceKm = 2 });
+
+        store.ClearFilters();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Current.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.CampusDisplayName, Is.EqualTo("ICTU"));
+            Assert.That(store.Current.HasActiveFilters, Is.False);
+        });
+    }
 }

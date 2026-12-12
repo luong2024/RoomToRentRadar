@@ -363,7 +363,7 @@ public partial class MainLandingPageModel : BasePageModel
     private Task ClearFiltersAsync()
     {
         var current = _searchCriteriaStore.Current;
-        var cleared = current.ClearFiltersPreservingCampus();
+        var cleared = _searchCriteriaStore.CreateClearedCriteria();
         _searchCriteriaStore.ClearFilters();
 
         // Reload explicitly only when nothing changed (no CriteriaChanged event fired).
