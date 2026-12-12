@@ -319,6 +319,42 @@
                             </Grid>
                         </VerticalStackLayout>
 
+                        <!-- Item 5b: My reports (Authenticated Only, US18 AC3 / T18.3, SCR-ACC-04) -->
+                        <VerticalStackLayout Spacing="0" IsVisible="{Binding IsAuthenticated}">
+                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                            <Grid HeightRequest="52"
+                                  Padding="16,0"
+                                  ColumnDefinitions="Auto, *, Auto"
+                                  ColumnSpacing="12"
+                                  VerticalOptions="Center"
+                                  AutomationId="AccountMyReportsRow">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding NavigateMyReportsCommand}" />
+                                </Grid.GestureRecognizers>
+
+                                <Image Grid.Column="0" WidthRequest="20" HeightRequest="20" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_24_regular}"
+                                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                         Size="20"
+                                                         Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                    </Image.Source>
+                                </Image>
+                                <Label Grid.Column="1" Text="{Binding ItemMyReportsText}"
+                                       FontSize="15"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                       VerticalOptions="Center" />
+                                <Image Grid.Column="2" WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                         Size="16"
+                                                         Color="{StaticResource Slate400}" />
+                                    </Image.Source>
+                                </Image>
+                            </Grid>
+                        </VerticalStackLayout>
+
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
                         <!-- Item 6: Help, terms & privacy (Everyone) -->

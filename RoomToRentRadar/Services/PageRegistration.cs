@@ -55,6 +55,9 @@ public static class PageRegistration
         // Report Listing Screen (US12 / T12.2, SCR-ROOM-04)
         services.AddPage<ReportListingPage, ReportListingPageModel>();
 
+        // My Reports History Screen (US18 / T18.3, SCR-ACC-04)
+        services.AddPage<MyReportsPage, MyReportsPageModel>();
+
         // Admin Report Resolution Screen (US12 / T12.3, SCR-ADM-03)
         services.AddPage<AdminReportDetailPage, AdminReportDetailPageModel>();
 

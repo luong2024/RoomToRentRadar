@@ -706,4 +706,27 @@ public class AccountPageModelTests
             Assert.That(navigatedRoute, Is.EqualTo(AppRoutes.TermsAndPrivacy));
         });
     }
+
+    [Test]
+    public async Task NavigateMyReportsCommand_NavigatesToMyReportsAndLocalizesLabel()
+    {
+        string? navigatedRoute = null;
+        var model = new AccountPageModel(_authGateway, _sessionStore)
+        {
+            NavigateOverride = route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            }
+        };
+
+        await model.NavigateMyReportsCommand.ExecuteAsync(null);
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigatedRoute, Is.EqualTo(AppRoutes.MyReports));
+            Assert.That(model.ItemMyReportsText, Is.EqualTo("Báo cáo của tôi"));
+        });
+    }
 }

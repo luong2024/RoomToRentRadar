@@ -44,6 +44,10 @@ public static partial class AppRoutes
     // SCR-ROOM-04 user mode (US18 / T18.2, UC-19) — kept outside the 12 T00.15 placeholder DetailRoutes.
     public const string UserReport = "report-user";
 
+    // SCR-ACC-04 My Reports history & status tracking (US18 / T18.3, UC-26) — kept outside the 12 T00.15 placeholder DetailRoutes.
+    // Must not start with "account/" because MAUI treats it as a path into the Account tab.
+    public const string MyReports = "my-reports";
+
     // SCR-LL-03 (US11 / T11.2) — House rules editor with versioning.
     public const string HouseRulesEditor = "house-rules-editor";
 
