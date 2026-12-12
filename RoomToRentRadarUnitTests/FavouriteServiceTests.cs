@@ -47,6 +47,30 @@ public class FavouriteServiceTests
         };
     }
 
+    [Xunit.Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ToggleAndList_MapPanoramaFlagFromListingPhotos(bool is360)
+    {
+        var listing = new ListingDocument
+        {
+            IsVerified = true,
+            Photos = [new PhotoDocument { Url = "/photos/sample.jpg", Is360 = is360 }]
+        };
+        var (sut, _) = CreateSut([listing]);
+
+        var added = await sut.ToggleAsync("user-1", new ToggleFavouriteRequest
+        {
+            ListingId = listing.Id,
+            Action = "Add"
+        });
+
+        added.Item.Should().NotBeNull();
+        added.Item!.Has360.Should().Be(is360);
+        var saved = await sut.GetFavouritesAsync("user-1");
+        saved.Items.Should().ContainSingle().Which.Has360.Should().Be(is360);
+    }
+
     [Fact]
     public async Task Toggle_AddRemoveAndUndoReAdd_IsIdempotentAndReturnsLiveRentAndStatus()
     {

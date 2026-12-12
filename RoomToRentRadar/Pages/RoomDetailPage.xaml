@@ -143,6 +143,11 @@
                         </Grid>
                     </Border>
 
+                    <Label x:Name="PhotoActionError"
+                           IsVisible="False"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}" />
+
                     <!-- Thumbnails Strip -->
                     <CollectionView ItemsSource="{Binding RoomPhotos}"
                                     HeightRequest="50"
