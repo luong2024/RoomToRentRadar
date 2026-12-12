@@ -194,15 +194,21 @@ public sealed class AppDriver : IDisposable
         var args = new Dictionary<string, object>
         {
             ["left"] = (int)(size.Width * 0.1),
-            ["top"] = (int)(size.Height * 0.2),
+            ["top"] = (int)(size.Height * 0.30),
             ["width"] = (int)(size.Width * 0.8),
-            ["height"] = (int)(size.Height * 0.65),
+            ["height"] = (int)(size.Height * 0.50),
             ["direction"] = "down",
             ["percent"] = percent
         };
 
         var canScrollMore = Driver.ExecuteScript("mobile: scrollGesture", args);
         return canScrollMore is bool b && b;
+    }
+
+    public void ScrollToAndTap(string automationId, int maxSwipes = 6)
+    {
+        ScrollToVisible(automationId, maxSwipes);
+        Tap(automationId);
     }
 
     public AppiumElement ScrollToVisible(string automationId, int maxSwipes = 6)
@@ -238,7 +244,10 @@ public sealed class AppDriver : IDisposable
     public WebDriverWait CreateWait(TimeSpan timeout)
     {
         var wait = new WebDriverWait(Driver, timeout);
-        wait.IgnoreExceptionTypes(typeof(NoSuchElementException), typeof(StaleElementReferenceException));
+        wait.IgnoreExceptionTypes(
+            typeof(NoSuchElementException),
+            typeof(StaleElementReferenceException),
+            typeof(UnknownErrorException));
         return wait;
     }
 
