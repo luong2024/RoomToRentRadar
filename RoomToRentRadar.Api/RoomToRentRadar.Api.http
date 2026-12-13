@@ -28,6 +28,12 @@ Accept: application/json
 X-User-Id: student-ictu-01
 
 ###
+# US13 / T13.2 — 2–4 phòng gợi ý theo hồ sơ giá/khoảng cách của các phòng đã lưu
+GET {{RoomToRentRadar.Api_HostAddress}}/api/v1/favourites/recommendations?limit=4
+Accept: application/json
+X-User-Id: student-ictu-01
+
+###
 POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/favourites/sync
 Content-Type: application/json
 X-User-Id: student-ictu-01
