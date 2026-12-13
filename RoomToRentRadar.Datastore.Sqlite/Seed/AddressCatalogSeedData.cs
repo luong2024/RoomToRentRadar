@@ -191,7 +191,8 @@ public static class AddressCatalogSeedData
             [("TP. Thái Nguyên", "Trung Thành")] = ("19", "05500"),
             [("TP. Thái Nguyên", "Phú Xá")] = ("19", "05500"),
             [("TP. Thái Nguyên", "Tân Thành")] = ("19", "05500"),
-            [("TP. Thái Nguyên", "Tân Lập")] = ("19", "05500")
+            [("TP. Thái Nguyên", "Tân Lập")] = ("19", "05500"),
+            [("TP. Thái Nguyên", "Quan Triều")] = ("19", "05482")
         };
 
     public static bool TryResolveLegacyWard(
