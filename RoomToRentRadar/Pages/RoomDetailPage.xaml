@@ -46,7 +46,8 @@
                                  HorizontalOptions="Center" />
 
         <!-- 4. MAIN CONTENT (SUCCESSFUL STATE) -->
-        <Grid IsVisible="{Binding IsContentVisible}"
+        <Grid AutomationId="RoomDetailContent"
+              IsVisible="{Binding IsContentVisible}"
               RowDefinitions="Auto, *, Auto">
 
             <feedback:OfflineBannerView Grid.Row="0"
@@ -136,6 +137,7 @@
 
                                 <!-- Room Title -->
                                 <Label Text="{Binding Title}"
+                                       AutomationId="RoomDetailTitle"
                                        FontFamily="{StaticResource FontFamilySemibold}"
                                        FontSize="{StaticResource FontSizeH1}"
                                        FontAttributes="Bold"
@@ -147,6 +149,7 @@
                                                      IsVisible="{Binding IsAvailable}">
                                     <HorizontalStackLayout Spacing="2" VerticalOptions="Center">
                                         <Label Text="{Binding PriceFormatted}"
+                                               AutomationId="RoomDetailPrice"
                                                FontFamily="{StaticResource FontFamilySemibold}"
                                                FontSize="{StaticResource FontSizeDisplay}"
                                                FontAttributes="Bold"

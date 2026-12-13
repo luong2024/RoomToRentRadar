@@ -49,6 +49,7 @@
 
                     <!-- CARD 1: STUDENT -->
                     <Border Grid.Row="0" Grid.Column="0"
+                            AutomationId="RoleStudentCard"
                             StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -121,6 +122,7 @@
                     <!-- CARD 2: LANDLORD -->
                     <Border Grid.Row="{OnIdiom Phone='1', Tablet='0', Desktop='0'}"
                             Grid.Column="{OnIdiom Phone='0', Tablet='1', Desktop='1'}"
+                            AutomationId="RoleLandlordCard"
                             StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -193,7 +195,8 @@
 
                 <!-- Actions CTA -->
                 <VerticalStackLayout Spacing="12" Margin="0,16,0,24">
-                    <common:RadaButton Text="{Binding ContinueText}"
+                    <common:RadaButton AutomationId="RoleContinueButton"
+                                       Text="{Binding ContinueText}"
                                        Variant="Primary"
                                        Command="{Binding ContinueCommand}"
                                        ButtonHeight="48"

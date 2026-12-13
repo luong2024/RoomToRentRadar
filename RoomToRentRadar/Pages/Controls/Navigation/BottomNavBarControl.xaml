@@ -29,6 +29,7 @@
                     <Grid FlexLayout.Grow="1"
                           RowDefinitions="3, *, Auto"
                           Padding="0,0,0,6"
+                          AutomationId="{Binding AutomationId}"
                           SemanticProperties.Description="{Binding Title}"
                           SemanticProperties.Hint="{Binding Hint}">
                         <Grid.GestureRecognizers>

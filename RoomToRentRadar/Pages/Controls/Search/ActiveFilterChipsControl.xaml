@@ -9,6 +9,7 @@
 
     <Grid ColumnDefinitions="*, Auto"
           ColumnSpacing="4"
+          AutomationId="ActiveFilterChipsContainer"
           IsVisible="{Binding HasActiveFilters}">
 
         <FlexLayout Grid.Column="0"
@@ -20,6 +21,7 @@
             <BindableLayout.ItemTemplate>
                 <DataTemplate x:DataType="searchcore:ActiveFilterChipModel">
                     <Grid HeightRequest="48"
+                          AutomationId="ActiveFilterChip"
                           SemanticProperties.Description="{Binding RemoveAccessibilityLabel}">
                         <Grid.GestureRecognizers>
                             <TapGestureRecognizer
@@ -54,6 +56,7 @@
               HeightRequest="48"
               Padding="8,0"
               VerticalOptions="Center"
+              AutomationId="ExploreClearFiltersButton"
               IsVisible="{Binding HasActiveFilters}"
               SemanticProperties.Description="{Binding ClearAllText}">
             <Grid.GestureRecognizers>

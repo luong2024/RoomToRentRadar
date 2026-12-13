@@ -62,6 +62,7 @@
                                    FontFamily="{StaticResource FontFamilySemibold}" />
 
                             <Label Text="{Binding Email}"
+                                   AutomationId="AccountUserEmail"
                                    TextColor="{StaticResource Slate400}"
                                    FontSize="13"
                                    FontFamily="{StaticResource FontFamilyRegular}" />
@@ -85,7 +86,8 @@
                 </Border>
 
                 <!-- 1B. GUEST WELCOME HERO CARD (GUEST ONLY) -->
-                <Border StrokeShape="RoundRectangle 16"
+                <Border AutomationId="AccountGuestCard"
+                        StrokeShape="RoundRectangle 16"
                         StrokeThickness="0"
                         BackgroundColor="{StaticResource Navy800}"
                         Padding="20"
@@ -106,12 +108,14 @@
 
                         <Grid ColumnDefinitions="*, *" ColumnSpacing="12" Margin="0,4,0,0">
                             <common:RadaButton Grid.Column="0"
+                                               AutomationId="AccountSignInButton"
                                                Text="{Binding GuestSignInText}"
                                                Variant="Accent"
                                                ButtonHeight="48"
                                                Command="{Binding SignInCommand}" />
 
                             <common:RadaButton Grid.Column="1"
+                                               AutomationId="AccountRegisterButton"
                                                Text="{Binding GuestRegisterText}"
                                                Variant="Secondary"
                                                ButtonHeight="48"
@@ -388,7 +392,8 @@
                 </Border>
 
                 <!-- 4. SIGN OUT BUTTON (AUTHENTICATED ONLY) -->
-                <Border StrokeShape="RoundRectangle 12"
+                <Border AutomationId="AccountSignOutButton"
+                        StrokeShape="RoundRectangle 12"
                         StrokeThickness="1.5"
                         Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
