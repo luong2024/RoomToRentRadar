@@ -251,6 +251,7 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<ListingReportDocument> ListingReports => inner.ListingReports;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
+        public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => inner.RentalConfirmations;
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);
         public Task EnsureChatContainerAsync(CancellationToken token = default) => inner.EnsureChatContainerAsync(token);
         public Task EnsureRoomPhotosContainerAsync(CancellationToken token = default) => inner.EnsureRoomPhotosContainerAsync(token);

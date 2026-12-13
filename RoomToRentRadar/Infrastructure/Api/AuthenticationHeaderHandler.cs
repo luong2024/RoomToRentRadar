@@ -27,9 +27,11 @@ public class AuthenticationHeaderHandler : DelegatingHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
+        RequestSessionScope.VerifyCurrent();
         var initialSessionEpoch = _sessionService.SessionEpoch;
         var initialUserId = _sessionService.CurrentUser?.Id;
         var token = await _sessionService.GetAccessTokenAsync(cancellationToken);
+        RequestSessionScope.VerifyCurrent();
         initialUserId ??= _sessionService.CurrentUser?.Id;
 
         if (!string.IsNullOrWhiteSpace(token))

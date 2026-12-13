@@ -27,6 +27,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     private readonly ICosmosContainer<ExternalLoginIndexDocument> _externalLoginIndexContainer;
     private readonly ICosmosContainer<UserProfileDocument> _userProfilesContainer;
     private readonly ICosmosContainer<FavouriteDocument> _favouritesContainer;
+    private readonly ICosmosContainer<RentalConfirmationDocument> _rentalConfirmationsContainer;
     private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
     private readonly ICosmosContainer<ListingReportDocument> _listingReportsContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
@@ -73,6 +74,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _externalLoginIndexContainer = new InMemoryCosmosContainer<ExternalLoginIndexDocument>();
             _userProfilesContainer = new InMemoryCosmosContainer<UserProfileDocument>();
             _favouritesContainer = new InMemoryCosmosContainer<FavouriteDocument>();
+            _rentalConfirmationsContainer = new InMemoryCosmosContainer<RentalConfirmationDocument>();
             _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
             _listingReportsContainer = new InMemoryCosmosContainer<ListingReportDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
@@ -191,6 +193,8 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _externalLoginIndexContainer = new CosmosContainer<ExternalLoginIndexDocument>(externalLoginIndexCosmosContainer);
             _userProfilesContainer = new CosmosContainer<UserProfileDocument>(userProfilesCosmosContainer);
             _favouritesContainer = new CosmosContainer<FavouriteDocument>(favouritesCosmosContainer);
+            _rentalConfirmationsContainer = new CosmosContainer<RentalConfirmationDocument>(
+                _cosmosClient.GetContainer(options.DatabaseName, options.RentalConfirmationsContainerName));
             _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
             _listingReportsContainer = new CosmosContainer<ListingReportDocument>(listingReportsCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
@@ -212,6 +216,8 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     public ICosmosContainer<UserProfileDocument> UserProfiles => _userProfilesContainer;
 
     public ICosmosContainer<FavouriteDocument> Favourites => _favouritesContainer;
+
+    public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => _rentalConfirmationsContainer;
 
     public ICosmosContainer<RoomHouseRulesDocument> HouseRules => _houseRulesContainer;
 
@@ -395,6 +401,9 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
         await EnsureUserProfileCompositeIndexesAsync(userProfilesResponse.Container, userProfilesResponse.Resource, cancellationToken);
 
         await EnsureFavouritesContainerOnDatabaseAsync(database, cancellationToken);
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(_options.RentalConfirmationsContainerName, "/userId"),
+            cancellationToken: cancellationToken);
         var houseRulesContainerName = string.IsNullOrWhiteSpace(_options.HouseRulesContainerName)
             ? "RoomHouseRules"
             : _options.HouseRulesContainerName;

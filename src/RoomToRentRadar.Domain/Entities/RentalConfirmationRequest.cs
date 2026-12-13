@@ -1,0 +1,32 @@
+namespace RoomToRentRadar.Domain.Entities;
+
+public sealed record RentalConfirmationRoom(string RoomId, string Title, string? DisplayAddress);
+
+public sealed record RentalContractReference(string BlobKey, string MediaType, int SizeBytes);
+
+public sealed record RentalConfirmationRequest(
+    Guid RequestId,
+    Guid UserId,
+    RentalConfirmationRoom Room,
+    DateOnly MoveInDate,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset SubmittedAt,
+    string Status,
+    int SubmissionVersion,
+    RentalContractReference Contract)
+{
+    public const string PendingConfirmation = "pendingConfirmation";
+    public const string NeedsMoreInformation = "needsMoreInformation";
+
+    public RentalConfirmationRequest Resubmit(
+        RentalConfirmationRoom room, DateOnly moveInDate, RentalContractReference contract, DateTimeOffset now) =>
+        this with
+        {
+            Room = room,
+            MoveInDate = moveInDate,
+            SubmittedAt = now,
+            Status = PendingConfirmation,
+            SubmissionVersion = checked(SubmissionVersion + 1),
+            Contract = contract
+        };
+}

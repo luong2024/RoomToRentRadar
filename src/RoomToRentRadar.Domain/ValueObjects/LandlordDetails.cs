@@ -16,4 +16,5 @@ public sealed record LandlordDetails(
     string? BankAccountNumber,
     string? BankAccountHolder,
     double Rating = 5.0,
-    int ReviewCount = 0);
+    int ReviewCount = 0,
+    DateOnly? DateOfBirth = null);

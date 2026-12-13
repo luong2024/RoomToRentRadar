@@ -181,6 +181,7 @@
   <data name="BottomNav_Favorites" xml:space="preserve"><value>Favorites</value></data>
   <data name="BottomNav_Map" xml:space="preserve"><value>Map</value></data>
   <data name="BottomNav_ManageRoom" xml:space="preserve"><value>Manage</value></data>
+  <data name="BottomNav_Moderation" xml:space="preserve"><value>Moderation</value></data>
   <data name="BottomNav_Account" xml:space="preserve"><value>Account</value></data>
   <data name="BottomNav_Selected" xml:space="preserve"><value>Selected</value></data>
   <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Navigation unavailable</value></data>

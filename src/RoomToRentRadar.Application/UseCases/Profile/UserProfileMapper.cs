@@ -44,14 +44,15 @@ internal static class UserProfileMapper
                 p.Landlord.CitizenIdIssueDate,
                 signedFrontUrl,
                 signedBackUrl,
-                p.Landlord.VerificationStatus.ToString(),
-                p.Landlord.VerificationNotes,
-                p.Landlord.VerifiedAt,
+                KycVerificationStatus.Unverified.ToString(),
+                null,
+                null,
                 p.Landlord.BankName,
                 SensitiveDataMasker.Mask(p.Landlord.BankAccountNumber),
                 p.Landlord.BankAccountHolder,
                 p.Landlord.Rating,
-                p.Landlord.ReviewCount);
+                p.Landlord.ReviewCount,
+                p.Landlord.DateOfBirth);
         }
 
         TenantDetailsDto? tenantDto = p.Tenant is null ? null : new TenantDetailsDto(
