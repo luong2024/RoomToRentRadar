@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Refit;
 using RoomToRentRadar.Models;
+using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.Services;
@@ -38,18 +39,10 @@ public sealed class CompareAiService : ICompareAiService
         try
         {
             var api = await _apiService.GenerateSummaryAsync(
-                new CompareAiSummaryRequestContract { RoomIds = [roomA.Id, roomB.Id] },
+                new CompareAiSummaryRequestContract { RoomAId = roomA.Id, RoomBId = roomB.Id },
                 cancellationToken);
 
-            return fallback with
-            {
-                OverallSuggestion = string.IsNullOrWhiteSpace(api.OverallSuggestion) ? fallback.OverallSuggestion : api.OverallSuggestion,
-                CostBullet = string.IsNullOrWhiteSpace(api.CostBullet) ? fallback.CostBullet : api.CostBullet,
-                DistanceBullet = string.IsNullOrWhiteSpace(api.DistanceBullet) ? fallback.DistanceBullet : api.DistanceBullet,
-                SpaceBullet = string.IsNullOrWhiteSpace(api.SpaceBullet) ? fallback.SpaceBullet : api.SpaceBullet,
-                SourceNote = string.IsNullOrWhiteSpace(api.SourceNote) ? "Phân tích từ API T14.1 trực tuyến" : api.SourceNote,
-                IsFromLiveApi = true
-            };
+            return CompareAiContractMapper.MapToVerdict(api, roomA, roomB, fallback);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested
                                  && ex is HttpRequestException or TaskCanceledException or ApiException)
