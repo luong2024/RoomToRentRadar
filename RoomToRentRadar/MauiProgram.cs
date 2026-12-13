@@ -98,6 +98,12 @@ namespace RoomToRentRadar
             builder.Services.AddTransient<CompareRoomsViewModel>();
             builder.Services.AddTransient<CompareRoomsPage>();
 
+            // US15 / T15.3: Support Center Overlay + Mock Fallback
+            builder.Services.AddRadarRefitClient<ISupportCenterApiService>();
+            builder.Services.AddSingleton<MockSupportCenterService>();
+            builder.Services.AddSingleton<ISupportCenterService, SupportCenterService>();
+            builder.Services.AddTransient<SupportCenterViewModel>();
+
             // US11 / T11.2: House Rules API + Mock Fallback + HouseRulesSectionViewModel
             builder.Services.AddRadarRefitClient<IHouseRulesApiService>();
             builder.Services.AddSingleton<MockHouseRulesService>();

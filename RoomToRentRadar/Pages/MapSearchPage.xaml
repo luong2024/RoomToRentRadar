@@ -5,6 +5,7 @@
              xmlns:pages="clr-namespace:RoomToRentRadar.Pages"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:contracts="clr-namespace:RoomToRentRadar.Models.Contracts"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              x:Class="RoomToRentRadar.Pages.MapSearchPage"
              x:Name="MapSearchPageRoot"
              x:DataType="pageModels:MapSearchViewModel"
@@ -576,5 +577,8 @@
                 </CollectionView>
             </VerticalStackLayout>
         </Border>
+
+        <!-- US15 / T15.3: Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView Grid.RowSpan="3" />
     </Grid>
 </ContentPage>

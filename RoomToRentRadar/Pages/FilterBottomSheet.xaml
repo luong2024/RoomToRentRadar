@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:RoomToRentRadar.Models"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              x:Class="RoomToRentRadar.Pages.FilterBottomSheet"
              x:DataType="pageModels:SearchFilterViewModel"
              Title="STAY.TN • Bộ lọc phòng trọ"
@@ -934,5 +935,8 @@
                         VerticalOptions="Center" />
             </HorizontalStackLayout>
         </Border>
+
+        <!-- US15 / T15.3: Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView />
     </Grid>
 </ContentPage>

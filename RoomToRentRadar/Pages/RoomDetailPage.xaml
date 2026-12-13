@@ -454,5 +454,8 @@
                         VerticalOptions="Center" />
             </Grid>
         </Border>
+
+        <!-- US15 / T15.3: Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView Grid.RowSpan="2" />
     </Grid>
 </ContentPage>
