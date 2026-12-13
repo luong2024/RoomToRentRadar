@@ -131,51 +131,53 @@
                                     CornerRadius="4" />
                         </Grid>
 
-                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding AvailableRooms}" Spacing="8">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="models:RoomComparisonItemModel">
-                                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
-                                            Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
-                                            StrokeThickness="1"
-                                            StrokeShape="RoundRectangle 5"
-                                            Padding="10">
-                                        <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="10">
-                                            <Border Grid.Column="0" WidthRequest="56" HeightRequest="56" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
-                                                <Grid IsClippedToBounds="True">
-                                                    <Image Source="{Binding ResolvedImageUrl}" WidthRequest="56" HeightRequest="56" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
-                                                </Grid>
-                                            </Border>
+                        <ScrollView MaximumHeightRequest="340">
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding AvailableRooms}" Spacing="8">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="models:RoomComparisonItemModel">
+                                        <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                                                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 5"
+                                                Padding="10">
+                                            <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="10">
+                                                <Border Grid.Column="0" WidthRequest="56" HeightRequest="56" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
+                                                    <Grid IsClippedToBounds="True">
+                                                        <Image Source="{Binding ResolvedImageUrl}" WidthRequest="56" HeightRequest="56" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
+                                                    </Grid>
+                                                </Border>
 
-                                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                                                <Label Text="{Binding Title}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" LineBreakMode="TailTruncation" />
-                                                <Label Text="{Binding FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" FontAttributes="Bold" TextColor="#1D4ED8" />
-                                                <Label FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" TextColor="#64748B">
-                                                    <Label.Text>
-                                                        <MultiBinding StringFormat="{}{0} • Cách ICTU {1}">
-                                                            <Binding Path="FormattedArea" />
-                                                            <Binding Path="FormattedDistance" />
-                                                        </MultiBinding>
-                                                    </Label.Text>
-                                                </Label>
-                                            </VerticalStackLayout>
+                                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                                    <Label Text="{Binding Title}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" LineBreakMode="TailTruncation" />
+                                                    <Label Text="{Binding FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" FontAttributes="Bold" TextColor="#1D4ED8" />
+                                                    <Label FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" TextColor="#64748B">
+                                                        <Label.Text>
+                                                            <MultiBinding StringFormat="{}{0} • Cách ICTU {1}">
+                                                                <Binding Path="FormattedArea" />
+                                                                <Binding Path="FormattedDistance" />
+                                                            </MultiBinding>
+                                                        </Label.Text>
+                                                    </Label>
+                                                </VerticalStackLayout>
 
-                                            <Button Grid.Column="2"
-                                                    Text="{Binding PickerActionText}"
-                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:CompareRoomsViewModel}}, Path=AddRoomCommand, x:DataType=pageModels:CompareRoomsViewModel}"
-                                                    CommandParameter="{Binding .}"
-                                                    BackgroundColor="{Binding PickerButtonBgHex}"
-                                                    TextColor="White"
-                                                    FontSize="11.5"
-                                                    FontAttributes="Bold"
-                                                    Padding="10,6"
-                                                    HeightRequest="34"
-                                                    CornerRadius="5"
-                                                    VerticalOptions="Center" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
+                                                <Button Grid.Column="2"
+                                                        Text="{Binding PickerActionText}"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:CompareRoomsViewModel}}, Path=AddRoomCommand, x:DataType=pageModels:CompareRoomsViewModel}"
+                                                        CommandParameter="{Binding .}"
+                                                        BackgroundColor="{Binding PickerButtonBgHex}"
+                                                        TextColor="White"
+                                                        FontSize="11.5"
+                                                        FontAttributes="Bold"
+                                                        Padding="10,6"
+                                                        HeightRequest="34"
+                                                        CornerRadius="5"
+                                                        VerticalOptions="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </ScrollView>
                     </VerticalStackLayout>
                 </Border>
 

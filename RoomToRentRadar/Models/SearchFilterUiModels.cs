@@ -106,7 +106,8 @@ public static class SearchFilterLinqHelper
         new() { Value = "Studio", Icon = string.Empty },
         new() { Value = "Phòng khép kín", Icon = string.Empty },
         new() { Value = "Gác xép", Icon = string.Empty },
-        new() { Value = "Chung cư mini", Icon = string.Empty }
+        new() { Value = "Chung cư mini", Icon = string.Empty },
+        new() { Value = "Chung chủ", Icon = string.Empty }
     ];
 
     public static IReadOnlyList<ActiveFilterChipModel> BuildActiveFilterChips(

@@ -77,13 +77,23 @@ public partial class CompareRoomsViewModel : ObservableObject
             HasError = false;
             ErrorMessage = string.Empty;
 
-            var page = await _listingsService.GetListingsAsync("ictu-main", 1, 12, "distance");
             AvailableRooms.Clear();
-
-            foreach (var mapped in page.Items.Select((item, index) => RoomComparisonItemModel.FromListingItem(item, index)))
+            var runningIndex = 0;
+            const int maxPages = 10;
+            for (var pageIndex = 1; pageIndex <= maxPages; pageIndex++)
             {
-                mapped.IsInComparison = ComparedRooms.Any(c => string.Equals(c.Id, mapped.Id, StringComparison.OrdinalIgnoreCase));
-                AvailableRooms.Add(mapped);
+                var page = await _listingsService.GetListingsAsync("ictu-main", pageIndex, 50, "distance");
+                foreach (var item in page.Items)
+                {
+                    var mapped = RoomComparisonItemModel.FromListingItem(item, runningIndex++);
+                    mapped.IsInComparison = ComparedRooms.Any(c => string.Equals(c.Id, mapped.Id, StringComparison.OrdinalIgnoreCase));
+                    AvailableRooms.Add(mapped);
+                }
+
+                if (!page.HasNextPage || page.Items.Count == 0)
+                {
+                    break;
+                }
             }
 
             if (ComparedRooms.Count == 0 && AvailableRooms.Count > 0)

@@ -13,7 +13,7 @@
 
     <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Sticky Top Brand Bar (STAY.TN Sharp Header) -->
+        <!-- Sticky Top Brand Bar (RoomToRentRadar Sharp Header) -->
         <Border Grid.Row="0"
                 BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
                 Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
@@ -31,7 +31,7 @@
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 5"
                             Padding="0">
-                        <Label Text="ST"
+                        <Label Text="RR"
                                FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                FontSize="12"
                                FontAttributes="Bold"
@@ -41,7 +41,7 @@
                     </Border>
                     <VerticalStackLayout Spacing="1"
                                          VerticalOptions="Center">
-                        <Label Text="STAY.TN • BẢN ĐỒ KHU VỰC"
+                        <Label Text="RoomToRentRadar • BẢN ĐỒ KHU VỰC"
                                FontSize="13.5"
                                FontAttributes="Bold"
                                TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />

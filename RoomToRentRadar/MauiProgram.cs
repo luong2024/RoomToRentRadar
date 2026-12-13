@@ -66,7 +66,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IAppNavigationService, MauiAppNavigationService>();
             builder.Services.AddSingleton<MockRoomDetailService>();
             builder.Services.AddSingleton<IRoomDetailService, RoomDetailService>();
-            builder.Services.AddSingleton<MockSearchFilterService>();
+            builder.Services.AddSingleton(sp => new MockSearchFilterService(sp.GetRequiredService<MockListingsService>()));
             builder.Services.AddSingleton<ISearchFilterService, SearchFilterService>();
             builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailViewModel>("roomdetail");
             builder.Services.AddSingleton<SearchFilterViewModel>();
