@@ -7,9 +7,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Datastore.Sqlite.Context;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
+using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Reviews;
+using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.Api;
 
@@ -149,6 +152,126 @@ public class RoomReviewsEndpointIntegrationTests
         });
     }
 
+    [Test]
+    public async Task ListReviews_MultipleStudents_ReturnsNewestFirstWithPaginationAndBreakdown()
+    {
+        var landlord = await RegisterAsync("landlord-page@example.com", "Landlord Page", UserRole.Landlord);
+        var s1 = await RegisterAsync("stu1-page@ictu.edu.vn", "Student One", UserRole.Student);
+        var s2 = await RegisterAsync("stu2-page@ictu.edu.vn", "Student Two", UserRole.Student);
+        var s3 = await RegisterAsync("stu3-page@ictu.edu.vn", "Student Three", UserRole.Student);
+        SeedRoom("room-page-1", landlord.UserId);
+
+        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s1.Token, new CreateRoomReviewRequest(5, "First"));
+        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s2.Token, new CreateRoomReviewRequest(3, "Second"));
+        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s3.Token, new CreateRoomReviewRequest(1, "Third"));
+
+        var page1Resp = await _client.GetAsync("/api/rooms/room-page-1/reviews?pageNumber=1&pageSize=2");
+        var page2Resp = await _client.GetAsync("/api/rooms/room-page-1/reviews?pageNumber=2&pageSize=2");
+
+        Assert.That(page1Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(page2Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var page1 = await page1Resp.Content.ReadFromJsonAsync<RoomReviewsPageDto>(JsonOptions);
+        var page2 = await page2Resp.Content.ReadFromJsonAsync<RoomReviewsPageDto>(JsonOptions);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1!.Summary.AverageRating, Is.EqualTo(3.0));
+            Assert.That(page1.Summary.TotalReviews, Is.EqualTo(3));
+            Assert.That(page1.Summary.Tier, Is.EqualTo(RatingTier.Medium));
+            Assert.That(page1.Summary.Breakdown.FiveStars, Is.EqualTo(1));
+            Assert.That(page1.Summary.Breakdown.ThreeStars, Is.EqualTo(1));
+            Assert.That(page1.Summary.Breakdown.OneStar, Is.EqualTo(1));
+
+            Assert.That(page1.Reviews.TotalCount, Is.EqualTo(3));
+            Assert.That(page1.Reviews.Items.Select(x => x.Comment), Is.EqualTo(new[] { "Third", "Second" }));
+            Assert.That(page2!.Reviews.Items.Select(x => x.Comment), Is.EqualTo(new[] { "First" }));
+        });
+    }
+
+    [Test]
+    public async Task RoomSearchApi_AfterCreateUpdateDeleteReview_ReflectsUpdatedRatingTier()
+    {
+        var landlord = await RegisterAsync("landlord-sync@example.com", "Landlord Sync", UserRole.Landlord);
+        var student = await RegisterAsync("student-sync@ictu.edu.vn", "Student Sync", UserRole.Student);
+        SeedRoom("room-sync-1", landlord.UserId);
+
+        var initialCard = await GetRoomCardAsync("room-sync-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(initialCard.AverageRating, Is.Null);
+            Assert.That(initialCard.ReviewCount, Is.Zero);
+            Assert.That(initialCard.RatingTier, Is.EqualTo(RatingTier.Unrated));
+        });
+
+        var createResp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-sync-1/reviews", student.Token, new CreateRoomReviewRequest(5, "Great"));
+        var created = await createResp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions);
+        var afterCreateCard = await GetRoomCardAsync("room-sync-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterCreateCard.AverageRating, Is.EqualTo(5.0));
+            Assert.That(afterCreateCard.ReviewCount, Is.EqualTo(1));
+            Assert.That(afterCreateCard.RatingTier, Is.EqualTo(RatingTier.High));
+        });
+
+        await SendJsonAsync(HttpMethod.Put, $"/api/rooms/room-sync-1/reviews/{created!.Id}", student.Token, new UpdateRoomReviewRequest(1, "Noisy"), ifMatch: "\"1\"");
+        var afterUpdateCard = await GetRoomCardAsync("room-sync-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterUpdateCard.AverageRating, Is.EqualTo(1.0));
+            Assert.That(afterUpdateCard.ReviewCount, Is.EqualTo(1));
+            Assert.That(afterUpdateCard.RatingTier, Is.EqualTo(RatingTier.Low));
+        });
+
+        await SendJsonAsync<object>(HttpMethod.Delete, $"/api/rooms/room-sync-1/reviews/{created.Id}", student.Token, null);
+        var afterDeleteCard = await GetRoomCardAsync("room-sync-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDeleteCard.AverageRating, Is.Null);
+            Assert.That(afterDeleteCard.ReviewCount, Is.Zero);
+            Assert.That(afterDeleteCard.RatingTier, Is.EqualTo(RatingTier.Unrated));
+        });
+    }
+
+    [Test]
+    public async Task MutatingAndInvalidRequests_ReturnProblemDetailsWithStableErrorCodes()
+    {
+        var landlord = await RegisterAsync("landlord-err@example.com", "Landlord Err", UserRole.Landlord);
+        var student = await RegisterAsync("student-err@ictu.edu.vn", "Student Err", UserRole.Student);
+        SeedRoom("room-err-1", landlord.UserId);
+
+        var createResp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-err-1/reviews", student.Token, new CreateRoomReviewRequest(4, "Ok"));
+        var created = await createResp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions);
+
+        var dupResp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-err-1/reviews", student.Token, new CreateRoomReviewRequest(5, "Dup"));
+        var missingIfMatchResp = await SendJsonAsync(HttpMethod.Put, $"/api/rooms/room-err-1/reviews/{created!.Id}", student.Token, new UpdateRoomReviewRequest(5, "No ETag"));
+        var staleIfMatchResp = await SendJsonAsync(HttpMethod.Put, $"/api/rooms/room-err-1/reviews/{created.Id}", student.Token, new UpdateRoomReviewRequest(5, "Stale"), ifMatch: "\"99\"");
+        var notFoundResp = await _client.GetAsync("/api/rooms/non-existent-room/reviews");
+
+        await AssertProblemCodeAsync(dupResp, HttpStatusCode.Conflict, ProblemCodes.ConcurrencyConflict);
+        await AssertProblemCodeAsync(missingIfMatchResp, HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired);
+        await AssertProblemCodeAsync(staleIfMatchResp, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
+        await AssertProblemCodeAsync(notFoundResp, HttpStatusCode.NotFound, ProblemCodes.RoomNotFound);
+    }
+
+    [Test]
+    public async Task DeleteThenRecreate_SameStudent_SucceedsWith201()
+    {
+        var landlord = await RegisterAsync("landlord-re@example.com", "Landlord Re", UserRole.Landlord);
+        var student = await RegisterAsync("student-re@ictu.edu.vn", "Student Re", UserRole.Student);
+        SeedRoom("room-re-1", landlord.UserId);
+
+        var firstResp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-re-1/reviews", student.Token, new CreateRoomReviewRequest(3, "First"));
+        Assert.That(firstResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var first = await firstResp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions);
+
+        var delResp = await SendJsonAsync<object>(HttpMethod.Delete, $"/api/rooms/room-re-1/reviews/{first!.Id}", student.Token, null);
+        Assert.That(delResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var secondResp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-re-1/reviews", student.Token, new CreateRoomReviewRequest(5, "Second"));
+        Assert.That(secondResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+    }
+
     private async Task<(string Token, string UserId)> RegisterAsync(string email, string fullName, UserRole role)
     {
         var resp = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
@@ -182,18 +305,63 @@ public class RoomReviewsEndpointIntegrationTests
             INSERT INTO Rooms (
                 Id, LandlordId, Title, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
                 AddressLine, Ward, District, Latitude, Longitude, Status,
-                NeedsReReview, IsSafetyVerified, LastUpdatedAtUtc, CreatedAtUtc, Version
+                NeedsReReview, IsSafetyVerified, VerifiedAtUtc, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
             ) VALUES (
                 @id, @landlordId, 'Room Rev Test', 'BoardingRoom', 1500000, 1500000, 20,
                 '123 Quyet Thang', 'Quyet Thang', 'Thai Nguyen', 21.585, 105.806, @status,
-                0, 0, @now, @now, 1
+                0, 0, @verifiedAt, @verifiedAt, @now, @now, 1
             );
             """;
         cmd.Parameters.AddWithValue("@id", roomId);
         cmd.Parameters.AddWithValue("@landlordId", landlordId);
         cmd.Parameters.AddWithValue("@status", status.ToString());
+        cmd.Parameters.AddWithValue("@verifiedAt", status == ListingStatus.Available ? now : DBNull.Value);
         cmd.Parameters.AddWithValue("@now", now);
         cmd.ExecuteNonQuery();
+
+        if (status == ListingStatus.Available)
+        {
+            using var verifyCmd = lease.CreateCommand();
+            verifyCmd.CommandText = "UPDATE Users SET IsVerified = 1 WHERE Id = @landlordId;";
+            verifyCmd.Parameters.AddWithValue("@landlordId", landlordId);
+            verifyCmd.ExecuteNonQuery();
+        }
+    }
+
+    private async Task<RoomCardDto> GetRoomCardAsync(string roomId)
+    {
+        var areaRequest = new AreaSearchRequest(
+            CampusId: "ICTU",
+            MinRentVnd: null,
+            MaxRentVnd: null,
+            MinAreaM2: null,
+            MaxAreaM2: null,
+            RoomTypes: null,
+            MaxDistanceKm: null,
+            Sort: "distance",
+            Polygon:
+            [
+                new GeoPointDto(21.57, 105.79),
+                new GeoPointDto(21.57, 105.82),
+                new GeoPointDto(21.60, 105.82),
+                new GeoPointDto(21.60, 105.79)
+            ]);
+        var resp = await _client.PostAsJsonAsync("/api/rooms/area-search", areaRequest);
+        resp.EnsureSuccessStatusCode();
+        var result = await resp.Content.ReadFromJsonAsync<AreaSearchResultDto>(JsonOptions);
+        return result!.Items.Single(x => x.Id == roomId);
+    }
+
+    private static async Task AssertProblemCodeAsync(
+        HttpResponseMessage response,
+        HttpStatusCode expectedStatus,
+        string expectedErrorCode)
+    {
+        Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(expectedErrorCode));
     }
 
     private async Task<HttpResponseMessage> SendJsonAsync<T>(
