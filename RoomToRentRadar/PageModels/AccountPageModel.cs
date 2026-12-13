@@ -99,6 +99,7 @@ public partial class AccountPageModel : ObservableObject
     public string ItemPersonalDetailsText => AppResources.GetString("Account_Item_PersonalDetails");
     public string ItemSavedSearchesText => AppResources.GetString("Account_Item_SavedSearches");
     public string ItemNotificationsText => AppResources.GetString("Account_Item_Notifications");
+    public string ItemMyReportsText => AppResources.GetString("Account_Item_MyReports");
     public string ItemHelpText => AppResources.GetString("Account_Item_Help");
     public string ItemPushNotificationsText => AppResources.GetString("Account_Item_PushNotifications");
     public string ItemSignOutText => AppResources.GetString("Account_Item_SignOut");
@@ -176,6 +177,7 @@ public partial class AccountPageModel : ObservableObject
         OnPropertyChanged(nameof(ItemPersonalDetailsText));
         OnPropertyChanged(nameof(ItemSavedSearchesText));
         OnPropertyChanged(nameof(ItemNotificationsText));
+        OnPropertyChanged(nameof(ItemMyReportsText));
         OnPropertyChanged(nameof(ItemHelpText));
         OnPropertyChanged(nameof(ItemPushNotificationsText));
         OnPropertyChanged(nameof(ItemSignOutText));
@@ -539,6 +541,12 @@ public partial class AccountPageModel : ObservableObject
     private async Task NavigateNotificationsAsync()
     {
         await NavigateToRouteAsync(AppRoutes.Notifications);
+    }
+
+    [RelayCommand]
+    private async Task NavigateMyReportsAsync()
+    {
+        await NavigateToRouteAsync(AppRoutes.MyReports);
     }
 
     [RelayCommand]

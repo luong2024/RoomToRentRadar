@@ -128,6 +128,9 @@
   <data name="Account_Item_Notifications" xml:space="preserve">
     <value>Notifications</value>
   </data>
+  <data name="Account_Item_MyReports" xml:space="preserve">
+    <value>My reports</value>
+  </data>
   <data name="Account_Item_Help" xml:space="preserve">
     <value>Help, terms &amp; privacy</value>
   </data>
@@ -1930,6 +1933,72 @@
   </data>
   <data name="Report_Confirmation_Done" xml:space="preserve">
     <value>Done</value>
+  </data>
+  <data name="Report_Confirmation_ViewMyReports" xml:space="preserve">
+    <value>View my reports</value>
+  </data>
+  <data name="MyReports_Title" xml:space="preserve">
+    <value>My reports</value>
+  </data>
+  <data name="MyReports_Back_Description" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+  <data name="MyReports_FilterLabel_Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="MyReports_FilterLabel_Type" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="MyReports_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="MyReports_Filter_AllTypes" xml:space="preserve">
+    <value>All types</value>
+  </data>
+  <data name="MyReports_Status_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="MyReports_Status_ActionTaken" xml:space="preserve">
+    <value>Action taken</value>
+  </data>
+  <data name="MyReports_Status_Dismissed" xml:space="preserve">
+    <value>Dismissed</value>
+  </data>
+  <data name="MyReports_TargetType_Listing" xml:space="preserve">
+    <value>Listing</value>
+  </data>
+  <data name="MyReports_TargetType_User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="MyReports_SubmittedOnFormat" xml:space="preserve">
+    <value>Submitted {0}</value>
+  </data>
+  <data name="MyReports_ResolvedOnFormat" xml:space="preserve">
+    <value>Resolved {0}</value>
+  </data>
+  <data name="MyReports_YourNote_Heading" xml:space="preserve">
+    <value>Your note</value>
+  </data>
+  <data name="MyReports_AdminResponse_Heading" xml:space="preserve">
+    <value>Admin response</value>
+  </data>
+  <data name="MyReports_ViewListing" xml:space="preserve">
+    <value>View listing</value>
+  </data>
+  <data name="MyReports_Empty_Title" xml:space="preserve">
+    <value>No reports yet</value>
+  </data>
+  <data name="MyReports_Empty_Message" xml:space="preserve">
+    <value>Reports you submit for suspicious listings or abusive users will appear here with live status updates.</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Title" xml:space="preserve">
+    <value>No matching reports</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Message" xml:space="preserve">
+    <value>No reports match the selected status or type filters.</value>
+  </data>
+  <data name="MyReports_ClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
   </data>
   <data name="Report_Guest_Title" xml:space="preserve">
     <value>Sign in to report this listing</value>

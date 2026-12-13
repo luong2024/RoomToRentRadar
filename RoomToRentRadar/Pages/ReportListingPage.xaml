@@ -343,15 +343,27 @@
                 </Border>
             </VerticalStackLayout>
 
-            <Button Grid.Row="1"
-                    Style="{StaticResource PrimaryButton}"
-                    HeightRequest="52"
-                    CornerRadius="{StaticResource RadiusLg}"
-                    FontSize="{StaticResource FontSizeBodyLarge}"
-                    MaximumWidthRequest="640"
-                    HorizontalOptions="Fill"
-                    Text="{loc:LocalizedStrings Key=Report_Confirmation_Done}"
-                    Command="{Binding DoneCommand}" />
+            <VerticalStackLayout Grid.Row="1"
+                                 Spacing="10"
+                                 MaximumWidthRequest="640"
+                                 HorizontalOptions="Fill">
+                <Button Style="{StaticResource OutlineButton}"
+                        HeightRequest="52"
+                        CornerRadius="{StaticResource RadiusLg}"
+                        FontSize="{StaticResource FontSizeBodyLarge}"
+                        BorderColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                        AutomationId="ReportConfirmationViewMyReportsButton"
+                        Text="{loc:LocalizedStrings Key=Report_Confirmation_ViewMyReports}"
+                        Command="{Binding ViewMyReportsCommand}" />
+
+                <Button Style="{StaticResource PrimaryButton}"
+                        HeightRequest="52"
+                        CornerRadius="{StaticResource RadiusLg}"
+                        FontSize="{StaticResource FontSizeBodyLarge}"
+                        Text="{loc:LocalizedStrings Key=Report_Confirmation_Done}"
+                        Command="{Binding DoneCommand}" />
+            </VerticalStackLayout>
         </Grid>
 
         <!-- 3. GUEST SIGN-IN PROMPT STATE (BR-AUTH-07, UC-15 A1) -->

@@ -35,6 +35,10 @@ public static class PushDeepLinkMapper
                 return AppRoutes.SavedSearches;
             case NotificationTargetType.Conversation when !string.IsNullOrWhiteSpace(targetId):
                 return $"{AppRoutes.ChatConversation}?id={Uri.EscapeDataString(targetId.Trim())}";
+            case NotificationTargetType.Report:
+                return string.IsNullOrWhiteSpace(targetId)
+                    ? AppRoutes.MyReports
+                    : $"{AppRoutes.MyReports}?reportId={Uri.EscapeDataString(targetId.Trim())}";
             default:
                 return null;
         }
