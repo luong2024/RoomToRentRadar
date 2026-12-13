@@ -12,6 +12,7 @@ public class SqliteMigratorTests
 {
     private static readonly string[] BaselineTableNames =
     [
+        "AddressHamlets", "AddressProvinces", "AddressWards",
         "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "Favourites",
         "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "PendingEmailRegistrations", "RoomAmenities", "RoomPhotos", "RoomReviews",
         "RoomSafetyFeatures", "Rooms", "SavedSearchAlertLogs", "SavedSearches",
@@ -20,6 +21,8 @@ public class SqliteMigratorTests
 
     private static readonly string[] BaselineIndexNames =
     [
+        "IX_AddressHamlets_WardId_Active_Sort", "IX_AddressProvinces_Active_Sort",
+        "IX_AddressWards_ProvinceId_Active_Sort",
         "IX_AuditLogs_Action", "IX_AuditLogs_TimestampUtc", "IX_AuditLogs_UserId",
         "IX_Conversations_LandlordId_LastMessageAtUtc", "IX_Conversations_StudentId_LastMessageAtUtc",
         "IX_DeviceRegistrations_UserId",
@@ -32,7 +35,7 @@ public class SqliteMigratorTests
         "IX_PendingEmailRegistrations_ExpiresAtUtc", "IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc",
         "IX_RoomPhotos_RoomId_SortOrder", "IX_RoomPhotos_UploadedByUserId_AttachedAtUtc",
         "IX_RoomReviews_RoomId_CreatedAtUtc", "IX_RoomReviews_StudentId",
-        "IX_Rooms_LandlordId", "IX_Rooms_NeedsReReview", "IX_Rooms_Status_Lat_Lng",
+        "IX_Rooms_LandlordId", "IX_Rooms_NeedsReReview", "IX_Rooms_ProvinceId_WardId", "IX_Rooms_Status_Lat_Lng",
         "IX_Rooms_Status_PublishedAtUtc", "IX_Rooms_Status_Rent",
         "IX_SavedSearchAlertLogs_DailyCap", "IX_SavedSearches_AlertState",
         "IX_TravelTimeEstimates_ComputedAtUtc",
@@ -44,6 +47,7 @@ public class SqliteMigratorTests
     [
         "Id", "LandlordId", "Title", "Description", "RoomType", "MonthlyRentVnd", "DepositVnd", "AreaM2",
         "MaxOccupants", "Furnishing", "AvailableFrom", "AddressLine", "Ward", "District", "Latitude", "Longitude",
+        "ProvinceId", "WardId", "HamletId", "StreetName",
         "ElectricityPriceVndPerKwh", "WaterPriceVnd", "WaterPriceUnit", "InternetFeeVnd", "ParkingFeeVnd",
         "OtherFeesNote", "Status", "StatusReason", "NeedsReReview", "IsSafetyVerified", "VerifiedAtUtc",
         "VerifiedByUserId", "PublishedAtUtc", "LastUpdatedAtUtc", "CreatedAtUtc", "Version"
@@ -68,7 +72,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetType"));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetUserId"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
@@ -85,7 +89,7 @@ public class SqliteMigratorTests
                 "Sau migrate mới, toàn bộ khoá ngoại phải hợp lệ.");
 
             var columns = ReadRoomColumns(connection);
-            Assert.That(columns, Has.Count.EqualTo(32));
+            Assert.That(columns, Has.Count.EqualTo(36));
             Assert.That(columns, Is.EquivalentTo(RoomColumnNames));
             Assert.That(columns, Does.Not.Contain("ConcurrencyToken"),
                 "ConcurrencyToken là Version.ToString() (ERD §1) — không được lưu thành cột riêng.");
@@ -288,7 +292,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -441,7 +445,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17, 18 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));
@@ -484,8 +488,8 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 16, 17 }));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(17));
+            Assert.That(applied, Is.EqualTo(new[] { 16, 17, 18 }));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
             Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'legacy-pending';"),
                 Is.EqualTo("Unpublished"));
             Assert.That(ReadScalarLong(connection, "SELECT NeedsReReview FROM Rooms WHERE Id = 'legacy-pending';"),

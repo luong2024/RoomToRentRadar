@@ -33,6 +33,12 @@ public sealed class Room
     public const int DistrictMaxLength = 100;
     public const int OtherFeesNoteMaxLength = 200;
 
+    /// <summary>BR-ADDR-01/03: optional street name length when a catalog address is used.</summary>
+    public const int StreetNameMaxLength = 100;
+    public const int ProvinceIdMaxLength = 10;
+    public const int WardIdMaxLength = 20;
+    public const int HamletIdMaxLength = 64;
+
     /// <summary>BR-LST-04: a reject/suspend reason is required and must be 5..500 characters after trim.</summary>
     public const int StatusReasonMinLength = 5;
     public const int StatusReasonMaxLength = 500;
@@ -51,6 +57,16 @@ public sealed class Room
     public string AddressLine { get; private set; }
     public string Ward { get; private set; }
     public string District { get; private set; }
+
+    /// <summary>BR-ADDR-03: optional catalog ids/names; legacy rooms keep all of these null (BR-ADDR-04).</summary>
+    public string? ProvinceId { get; private set; }
+    public string? ProvinceName { get; private set; }
+    public string? WardId { get; private set; }
+    public string? WardName { get; private set; }
+    public string? HamletId { get; private set; }
+    public string? HamletName { get; private set; }
+    public string? StreetName { get; private set; }
+
     public double Latitude { get; private set; }
     public double Longitude { get; private set; }
     public long? ElectricityPriceVndPerKwh { get; private set; }
@@ -107,6 +123,13 @@ public sealed class Room
         string addressLine,
         string ward,
         string district,
+        string? provinceId,
+        string? provinceName,
+        string? wardId,
+        string? wardName,
+        string? hamletId,
+        string? hamletName,
+        string? streetName,
         double latitude,
         double longitude,
         long? electricityPriceVndPerKwh,
@@ -141,6 +164,14 @@ public sealed class Room
         AddressLine = addressLine;
         Ward = ward;
         District = district;
+        ProvinceId = NormalizeOptional(provinceId);
+        ProvinceName = NormalizeOptional(provinceName);
+        WardId = NormalizeOptional(wardId);
+        WardName = NormalizeOptional(wardName);
+        HamletId = NormalizeOptional(hamletId);
+        HamletName = NormalizeOptional(hamletName);
+        // BR-ADDR-03: a whitespace-only street name is invalid, not silently dropped.
+        StreetName = streetName is null ? null : streetName.Trim();
         Latitude = latitude;
         Longitude = longitude;
         ElectricityPriceVndPerKwh = electricityPriceVndPerKwh;
@@ -179,6 +210,10 @@ public sealed class Room
         };
     }
 
+    /// <summary>BR-ADDR-04: trims optional catalog values and treats blank as absent.</summary>
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     /// <summary>
     /// BR-LST-04/06: a verified landlord publishes directly, so a new listing starts in
     /// <see cref="ListingStatus.Available"/> and is verified and published at creation. The landlord,
@@ -209,7 +244,14 @@ public sealed class Room
         string? otherFeesNote = null,
         DateTime? utcNow = null,
         IEnumerable<Amenity>? amenities = null,
-        IEnumerable<SafetyFeature>? safetyFeatures = null)
+        IEnumerable<SafetyFeature>? safetyFeatures = null,
+        string? provinceId = null,
+        string? provinceName = null,
+        string? wardId = null,
+        string? wardName = null,
+        string? hamletId = null,
+        string? hamletName = null,
+        string? streetName = null)
     {
         var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         var initialSafetyFeatures = safetyFeatures?
@@ -231,6 +273,13 @@ public sealed class Room
             addressLine: addressLine,
             ward: ward,
             district: district,
+            provinceId: provinceId,
+            provinceName: provinceName,
+            wardId: wardId,
+            wardName: wardName,
+            hamletId: hamletId,
+            hamletName: hamletName,
+            streetName: streetName,
             latitude: latitude,
             longitude: longitude,
             electricityPriceVndPerKwh: electricityPriceVndPerKwh,
@@ -294,7 +343,14 @@ public sealed class Room
         IEnumerable<Amenity>? amenities = null,
         IEnumerable<RoomSafetyFeatureEntry>? safetyFeatures = null,
         HouseRuleVersion? currentHouseRules = null,
-        IEnumerable<HouseRuleVersion>? houseRuleHistory = null)
+        IEnumerable<HouseRuleVersion>? houseRuleHistory = null,
+        string? provinceId = null,
+        string? provinceName = null,
+        string? wardId = null,
+        string? wardName = null,
+        string? hamletId = null,
+        string? hamletName = null,
+        string? streetName = null)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -326,6 +382,13 @@ public sealed class Room
             addressLine: addressLine,
             ward: ward,
             district: district,
+            provinceId: provinceId,
+            provinceName: provinceName,
+            wardId: wardId,
+            wardName: wardName,
+            hamletId: hamletId,
+            hamletName: hamletName,
+            streetName: streetName,
             latitude: latitude,
             longitude: longitude,
             electricityPriceVndPerKwh: electricityPriceVndPerKwh,
@@ -559,6 +622,16 @@ public sealed class Room
         var requestedAmenities = NormalizeEnumList(details.Amenities, "Amenity", "INVALID_AMENITY");
         var requestedSafetyFeatures = NormalizeEnumList(details.SafetyFeatures, "Safety feature", "INVALID_SAFETY_FEATURE"); // BR-LST-08
 
+        // Normalize catalog fields before assignment so " 19 " is stored as "19" and blank ids
+        // become null (BR-ADDR-03).
+        var provinceId = NormalizeOptional(details.ProvinceId);
+        var provinceName = NormalizeOptional(details.ProvinceName);
+        var wardId = NormalizeOptional(details.WardId);
+        var wardName = NormalizeOptional(details.WardName);
+        var hamletId = NormalizeOptional(details.HamletId);
+        var hamletName = NormalizeOptional(details.HamletName);
+        var streetName = details.StreetName is null ? null : details.StreetName.Trim();
+
         var confirmedByFeature = SafetyFeatures.ToDictionary(entry => entry.Feature, entry => entry.IsConfirmed);
 
         Title = (details.Title ?? string.Empty).Trim();
@@ -573,6 +646,13 @@ public sealed class Room
         AddressLine = details.AddressLine;
         Ward = details.Ward;
         District = details.District;
+        ProvinceId = provinceId;
+        ProvinceName = provinceName;
+        WardId = wardId;
+        WardName = wardName;
+        HamletId = hamletId;
+        HamletName = hamletName;
+        StreetName = streetName;
         Latitude = details.Latitude;
         Longitude = details.Longitude;
         ElectricityPriceVndPerKwh = details.ElectricityPriceVndPerKwh;
@@ -949,6 +1029,44 @@ public sealed class Room
             throw new DomainValidationException(
                 $"Room district must be at most {DistrictMaxLength} characters.", // BR-LST-01
                 "INVALID_DISTRICT");
+        }
+
+        // BR-ADDR-03/04: catalog ids are optional, but when present they must form a valid
+        // Province -> Ward -> optional Hamlet selection.
+        if (StreetName is not null)
+        {
+            var trimmedStreetName = StreetName.Trim();
+            if (trimmedStreetName.Length is < 1 or > StreetNameMaxLength)
+            {
+                throw new DomainValidationException(
+                    $"Street name must be between 1 and {StreetNameMaxLength} characters.", // BR-ADDR-01
+                    "INVALID_ADDRESS");
+            }
+        }
+
+        var hasProvinceId = ProvinceId is not null;
+        var hasWardId = WardId is not null;
+        if (hasProvinceId != hasWardId)
+        {
+            throw new DomainValidationException(
+                "ProvinceId and WardId must be supplied together.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
+        }
+
+        if (HamletId is not null && (!hasProvinceId || !hasWardId))
+        {
+            throw new DomainValidationException(
+                "HamletId requires both ProvinceId and WardId.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
+        }
+
+        if (ProvinceId is { Length: > ProvinceIdMaxLength } ||
+            WardId is { Length: > WardIdMaxLength } ||
+            HamletId is { Length: > HamletIdMaxLength })
+        {
+            throw new DomainValidationException(
+                "Address catalog ids exceed their maximum length.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
         }
 
         if (OtherFeesNote is { Length: > OtherFeesNoteMaxLength })

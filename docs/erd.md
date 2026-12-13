@@ -64,6 +64,11 @@ erDiagram
   Conversations ||--o{ Messages : contains
   Conversations ||--o{ ConversationParticipants : "read state"
   Users ||--o{ AuditLogs : "actor (optional)"
+  AddressProvinces ||--o{ AddressWards : contains
+  AddressWards ||--o{ AddressHamlets : "contains (optional)"
+  AddressProvinces ||--o{ Rooms : "catalog province (optional)"
+  AddressWards ||--o{ Rooms : "catalog ward (optional)"
+  AddressHamlets ||--o{ Rooms : "catalog hamlet (optional)"
 ```
 
 ## 3. Aggregates (domain ↔ tables)
@@ -91,6 +96,7 @@ erDiagram
 | `Notification` | system-written; only `IsRead` flips | `Notifications` | US07, US14 |
 | `TravelTimeEstimate` | cache | `TravelTimeEstimates` | US09 |
 | `Campus` | reference data | `Campuses` | US01, US09 |
+| `AddressProvince` / `AddressWard` / `AddressHamlet` | read-only reference data | `AddressProvinces` / `AddressWards` / `AddressHamlets` | US08 |
 | `AuditLogEntry` *(exists)* | append-only | `AuditLogs` | cross-cutting |
 
 ## 4. Tables
@@ -120,6 +126,47 @@ erDiagram
 | `TNUE` | Trường Đại học Sư phạm | 21.59861 | 105.82163 | 0 | 6 |
 | `TUMP` | Trường Đại học Y Dược | 21.58827 | 105.82712 | 0 | 7 |
 | `TNUT` | Trường Đại học Kỹ thuật Công nghiệp | 21.54954 | 105.84350 | 0 | 8 |
+
+### 4.1b Address catalog (reference, seeded) — US08
+
+Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0018).
+
+**`AddressProvinces`**
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | 2-digit GSO code, e.g. `19` |
+| NameVi | TEXT | NN | |
+| ShortNameVi | TEXT | NN | |
+| UnitType | TEXT | NN | `Province`·`CentrallyGovernedCity` |
+| IsActive | INTEGER | NN | |
+| IsListingSupported | INTEGER | NN | only `19` = 1 (BR-ADDR-02) |
+| SortOrder | INTEGER | NN | |
+
+Index: `IX_AddressProvinces_Active_Sort (IsActive, IsListingSupported DESC, SortOrder, Id)`.
+
+**`AddressWards`**
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | 5-digit GSO code |
+| ProvinceId | TEXT | NN, FK→AddressProvinces.Id | |
+| NameVi | TEXT | NN | |
+| UnitType | TEXT | NN | `Ward`·`Commune`·`SpecialZone` |
+| IsActive | INTEGER | NN | |
+| SortOrder | INTEGER | NN | |
+
+Index: `IX_AddressWards_ProvinceId_Active_Sort (ProvinceId, IsActive, SortOrder, Id)`.
+
+**`AddressHamlets`**
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | deterministic system slug |
+| WardId | TEXT | NN, FK→AddressWards.Id | |
+| NameVi | TEXT | NN | |
+| Kind | TEXT | NN | `Hamlet`·`Street` |
+| IsActive | INTEGER | NN | |
+| SortOrder | INTEGER | NN | |
+
+Index: `IX_AddressHamlets_WardId_Active_Sort (WardId, IsActive, SortOrder, Id)`.
 
 ### 4.2 `Users` *(exists — migration adds 3 columns)*
 | Column | Type | Constraints | Notes |
@@ -195,6 +242,10 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | AddressLine | TEXT | NN | ≤ 200 |
 | Ward | TEXT | NN | |
 | District | TEXT | NN | default "TP. Thái Nguyên" |
+| **ProvinceId** | TEXT | FK→AddressProvinces.Id | nullable; catalog province (BR-ADDR-03) |
+| **WardId** | TEXT | FK→AddressWards.Id | nullable; catalog ward (BR-ADDR-03) |
+| **HamletId** | TEXT | FK→AddressHamlets.Id | nullable; optional catalog Hamlet/Street (BR-ADDR-03) |
+| **StreetName** | TEXT | | nullable, ≤ 100 |
 | Latitude | REAL | NN | Thái Nguyên province bbox |
 | Longitude | REAL | NN | |
 | ElectricityPriceVndPerKwh | INTEGER | | 0–10,000 (BR-LST-03) |
@@ -214,7 +265,9 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | CreatedAtUtc | TEXT | NN | |
 | Version | INTEGER | NN, default 1 | concurrency |
 
-Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`).
+Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`), `IX_Rooms_ProvinceId_WardId (ProvinceId, WardId)`.
+
+Migration 0018 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a catalog selection syncs `Ward` to the resolved ward name and `District` to the province name (the two-level catalog has no district level, so the client district label is ignored).
 
 Derived (never stored): `DistanceKm` (per campus, BR-CMP-03), `SafetyScore` = count of `RoomSafetyFeatures` with `IsConfirmed = 1` when `IsSafetyVerified = 1`, otherwise count of declared features shown as "Not verified" (BR-LST-08), `CoverPhoto` = first photo by `SortOrder`.
 
@@ -474,6 +527,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
 | 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
 | 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
+| 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 
 Rules:
 
