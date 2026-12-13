@@ -171,8 +171,9 @@ public class ViewingAppointmentsViewModelTests
 
         var viewingService = new Mock<IViewingAppointmentService>();
         viewingService
-            .Setup(s => s.GetLandlordViewingsAsync(ViewingAppointmentStatus.Pending, 1, 20, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)));
+            .SetupSequence(s => s.GetLandlordViewingsAsync(ViewingAppointmentStatus.Pending, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([], 1, 20, 0)));
         viewingService
             .Setup(s => s.DeclineViewingAsync(item.Id, "Occupied", It.IsAny<CancellationToken>()))
             .ReturnsAsync(ViewingActionResult.Success(declined));
@@ -235,7 +236,96 @@ public class ViewingAppointmentsViewModelTests
     }
 
     [Test]
-    public async Task RoomDetailViewModel_CloseRequestViewingDuringInFlightSubmit_ResetsSubmittingFlag()
+    public async Task CurrentUserChanged_WhenSameUserAndRoleRefreshToken_DoesNotClearListOrCancelInFlightRequest()
+    {
+        var item = CreateSampleItem();
+        var sameUser = new AuthUser(item.TenantId, "student@ictu.edu.vn", "Student", "STUDENT", true);
+        var inFlightLoad = new TaskCompletionSource<ViewingListResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var viewingService = new Mock<IViewingAppointmentService>();
+        viewingService
+            .SetupSequence(s => s.GetTenantViewingsAsync(null, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)))
+            .Returns(inFlightLoad.Task);
+
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(sameUser);
+
+        var vm = new ViewingAppointmentsViewModel(
+            viewingService.Object,
+            session.Object,
+            Mock.Of<IErrorHandler>());
+
+        await vm.LoadAsync();
+        Assert.That(vm.Appointments, Has.Count.EqualTo(1));
+
+        var refreshTask = vm.RefreshAsync();
+        Assert.That(vm.IsBusy, Is.True);
+
+        // Simulate token refresh emitting CurrentUserChanged with the same user Id and Role.
+        session.Raise(s => s.CurrentUserChanged += null, session.Object, sameUser);
+        Assert.That(vm.Appointments, Has.Count.EqualTo(1));
+
+        inFlightLoad.SetResult(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)));
+        await refreshTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsBusy, Is.False);
+            Assert.That(vm.IsActionBusy, Is.False);
+            Assert.That(vm.Appointments, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task ConfirmAppointmentAsync_With21PendingItems_ReloadsPage1So21stItemIsNotSkipped()
+    {
+        var landlordId = Guid.NewGuid();
+        var allItems = Enumerable.Range(1, 21)
+            .Select(i => CreateSampleItem($"apt-{i}", ViewingAppointmentStatus.Pending) with { LandlordId = landlordId })
+            .ToList();
+        var confirmedFirst = allItems[0] with { Status = ViewingAppointmentStatus.Confirmed };
+
+        var viewingService = new Mock<IViewingAppointmentService>();
+        viewingService
+            .SetupSequence(s => s.GetLandlordViewingsAsync(ViewingAppointmentStatus.Pending, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult(allItems.Take(20).ToList(), 1, 20, 21)))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult(allItems.Skip(1).Take(20).ToList(), 1, 20, 20)));
+        viewingService
+            .Setup(s => s.ConfirmViewingAsync("apt-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingActionResult.Success(confirmedFirst));
+
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(landlordId, "landlord@ictu.edu.vn", "Landlord", "LANDLORD", true));
+
+        var vm = new ViewingAppointmentsViewModel(
+            viewingService.Object,
+            session.Object,
+            Mock.Of<IErrorHandler>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true));
+
+        await vm.SelectFilterAsync("PENDING");
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Appointments, Has.Count.EqualTo(20));
+            Assert.That(vm.CanLoadMore, Is.True);
+        });
+
+        await vm.ConfirmAppointmentAsync(vm.Appointments[0]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Appointments, Has.Count.EqualTo(20));
+            Assert.That(vm.Appointments.Select(a => a.Id), Does.Not.Contain("apt-1"));
+            Assert.That(vm.Appointments.Select(a => a.Id), Does.Contain("apt-21"));
+            Assert.That(vm.CanLoadMore, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RoomDetailViewModel_CloseRequestViewingDuringInFlightSubmit_IsBlockedUntilSubmitCompletes()
     {
         var tcs = new TaskCompletionSource<ViewingActionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var viewingService = new Mock<IViewingAppointmentService>();
@@ -253,6 +343,7 @@ public class ViewingAppointmentsViewModelTests
             session.Object,
             new Mock<IFavouritesCoordinator>().Object,
             Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true),
             viewingAppointmentService: viewingService.Object)
         {
             RoomId = "room-1",
@@ -265,17 +356,24 @@ public class ViewingAppointmentsViewModelTests
 
         Assert.That(vm.IsRequestViewingSubmitting, Is.True);
 
+        // Closing during an active submission is blocked so the user cannot abandon and duplicate the request.
         vm.CloseRequestViewingCommand.Execute(null);
         Assert.Multiple(() =>
         {
-            Assert.That(vm.IsRequestViewingVisible, Is.False);
-            Assert.That(vm.IsRequestViewingSubmitting, Is.False);
+            Assert.That(vm.IsRequestViewingVisible, Is.True);
+            Assert.That(vm.IsRequestViewingSubmitting, Is.True);
+            Assert.That(vm.CanSubmitViewingRequest, Is.False);
         });
 
         tcs.SetResult(ViewingActionResult.Success(CreateSampleItem()));
         await submitTask;
 
-        Assert.That(vm.CanSubmitViewingRequest, Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsRequestViewingVisible, Is.False);
+            Assert.That(vm.IsRequestViewingSubmitting, Is.False);
+            Assert.That(vm.CanSubmitViewingRequest, Is.True);
+        });
     }
 
     [Test]
@@ -373,6 +471,7 @@ public class ViewingAppointmentsViewModelTests
         {
             Assert.That(conflict.IsSuccess, Is.False);
             Assert.That(conflict.IsConflict, Is.True);
+            Assert.That(conflict.ErrorMessage, Does.Contain("refresh"));
         });
     }
 

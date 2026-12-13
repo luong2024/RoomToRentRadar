@@ -21,6 +21,7 @@ public partial class ViewingAppointmentsViewModel : ObservableObject
 
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _actionCts;
+    private Guid? _currentUserId;
     private int _currentPage = 1;
     private int _totalCount;
 
@@ -77,6 +78,7 @@ public partial class ViewingAppointmentsViewModel : ObservableObject
         _displayAlertAsync = displayAlertAsync;
         _promptReasonAsync = promptReasonAsync;
 
+        _currentUserId = _sessionService.CurrentUser?.Id;
         CurrentRole = _sessionService.CurrentUser?.Role ?? string.Empty;
         SubscribeToSessionChanges(_sessionService);
     }
@@ -101,9 +103,23 @@ public partial class ViewingAppointmentsViewModel : ObservableObject
 
     private void ApplySessionChanged(AuthUser? user)
     {
+        var newUserId = user?.Id;
+        var newRole = user?.Role ?? string.Empty;
+
+        // Token refresh for the same user and role emits CurrentUserChanged; keep active list and requests intact.
+        if (newUserId.HasValue &&
+            newUserId == _currentUserId &&
+            string.Equals(newRole, CurrentRole, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         Interlocked.Exchange(ref _loadCts, null)?.Cancel();
         Interlocked.Exchange(ref _actionCts, null)?.Cancel();
-        CurrentRole = user?.Role ?? string.Empty;
+        IsBusy = false;
+        IsActionBusy = false;
+        _currentUserId = newUserId;
+        CurrentRole = newRole;
         Appointments.Clear();
         _currentPage = 1;
         _totalCount = 0;
@@ -358,14 +374,15 @@ public partial class ViewingAppointmentsViewModel : ObservableObject
                 return;
             }
 
+            var reloadedAfterFilterRemoval = false;
             var index = Appointments.IndexOf(targetItem);
             if (index >= 0)
             {
                 var activeFilter = ParseStatusFilter(SelectedFilterKey);
                 if (activeFilter.HasValue && result.Appointment.Status != activeFilter.Value)
                 {
-                    Appointments.RemoveAt(index);
-                    _totalCount = Math.Max(0, _totalCount - 1);
+                    // Reload page 1 so items from page 2+ that shifted into page 1 are not skipped by offset pagination.
+                    reloadedAfterFilterRemoval = true;
                 }
                 else
                 {
@@ -376,6 +393,11 @@ public partial class ViewingAppointmentsViewModel : ObservableObject
             IsEmpty = Appointments.Count == 0;
             OnPropertyChanged(nameof(CanLoadMore));
             await DisplayAlertAsync(successTitle, successMessage, "OK", null);
+
+            if (reloadedAfterFilterRemoval)
+            {
+                await FetchPageAsync(reset: true, targetPage: 1);
+            }
         }
         catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
         {

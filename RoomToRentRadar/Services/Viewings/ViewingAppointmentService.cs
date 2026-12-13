@@ -70,7 +70,7 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         var endpoint = $"api/v1/landlord/viewings/{Uri.EscapeDataString(appointmentId.Trim())}/confirm";
         return ExecuteActionAsync(
             () => _apiClient.PostAsync<object, ViewingAppointmentApiResponse>(endpoint, new { }, cancellationToken),
-            conflictMessage: "Cannot confirm: this slot overlaps an existing confirmed viewing for this room.",
+            conflictMessage: "Cannot confirm: this slot overlaps an existing confirmed viewing or the appointment status has already changed. Please refresh the list.",
             badRequestMessage: "This viewing request can no longer be confirmed.",
             cancellationToken: cancellationToken);
     }

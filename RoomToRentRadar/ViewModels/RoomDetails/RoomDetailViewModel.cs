@@ -779,8 +779,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private void CloseRequestViewing()
     {
-        Interlocked.Exchange(ref _viewingRequestCts, null)?.Cancel();
-        IsRequestViewingSubmitting = false;
+        if (IsRequestViewingSubmitting)
+        {
+            return;
+        }
+
         IsRequestViewingVisible = false;
         RequestViewingError = string.Empty;
     }
