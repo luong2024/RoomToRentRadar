@@ -9,6 +9,7 @@ using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.Notifications;
 using RoomToRentRadar.Api.Services.Reports;
 using RoomToRentRadar.Api.Services.SavedSearches;
+using RoomToRentRadar.Api.Services.Support;
 
 namespace RoomToRentRadar.Api.DependencyInjection;
 
@@ -57,6 +58,7 @@ public static class ApiServiceCollectionExtensions
         services.AddCommuteRouting(configuration);
         services.AddRadarAi(configuration);
         services.AddScoped<IRoomComparisonService, RoomComparisonService>();
+        services.AddScoped<ISupportChatService, SupportChatService>();
         return services;
     }
 
