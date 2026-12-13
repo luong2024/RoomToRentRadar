@@ -70,7 +70,7 @@
     <value>Tài khoản</value>
   </data>
   <data name="Nav_Hint_Explore" xml:space="preserve">
-    <value>Xem danh sách phòng trọ sinh viên gần ICTU</value>
+    <value>Xem danh sách phòng trọ sinh viên gần trường</value>
   </data>
   <data name="Nav_Hint_Map" xml:space="preserve">
     <value>Xem phòng trọ trên bản đồ tương tác gần trường</value>
@@ -910,7 +910,7 @@
     <value>Không tìm thấy phòng</value>
   </data>
   <data name="State_Empty_Message" xml:space="preserve">
-    <value>Hãy thử điều chỉnh bộ lọc hoặc mở rộng bán kính tìm kiếm quanh ICTU.</value>
+    <value>Hãy thử điều chỉnh bộ lọc hoặc mở rộng bán kính tìm kiếm.</value>
   </data>
   <data name="State_Empty_Action" xml:space="preserve">
     <value>Đặt lại bộ lọc</value>

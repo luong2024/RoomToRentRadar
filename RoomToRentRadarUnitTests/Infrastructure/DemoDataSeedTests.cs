@@ -332,4 +332,115 @@ public class DemoDataSeedTests
         cmd.CommandText = $"SELECT COUNT(1) FROM {tableName};";
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
+
+    [TestCase("seed-z115", "Phan Đình Phùng")]
+    [TestCase("seed-tan-thinh", "Phan Đình Phùng")]
+    [TestCase("seed-thao-nguyen", "Quyết Thắng")]
+    [TestCase("seed-thinh-dan", "Quyết Thắng")]
+    [TestCase("seed-ktx-32", "Tích Lương")]
+    [TestCase("seed-chua-xac-minh", "Quyết Thắng")]
+    [TestCase("seed-da-thue", "Quyết Thắng")]
+    [TestCase("seed-dong-hy", "Linh Sơn")]
+    [TestCase("demo-01", "Quyết Thắng")]
+    [TestCase("demo-02", "Phan Đình Phùng")]
+    [TestCase("demo-03", "Phan Đình Phùng")]
+    [TestCase("demo-04", "Quyết Thắng")]
+    [TestCase("demo-05", "Quyết Thắng")]
+    [TestCase("demo-06", "Tích Lương")]
+    [TestCase("demo-07", "Tích Lương")]
+    [TestCase("demo-08", "Tích Lương")]
+    [TestCase("demo-09", "Tích Lương")]
+    [TestCase("demo-10", "Tích Lương")]
+    [TestCase("demo-11", "Tích Lương")]
+    [TestCase("demo-12", "Phan Đình Phùng")]
+    [TestCase("demo-13", "Phan Đình Phùng")]
+    [TestCase("demo-14", "Quan Triều")]
+    [TestCase("demo-15", "Phan Đình Phùng")]
+    [TestCase("demo-16", "Quan Triều")]
+    [TestCase("demo-17", "Phan Đình Phùng")]
+    [TestCase("demo-18", "Phan Đình Phùng")]
+    [TestCase("demo-19", "Phan Đình Phùng")]
+    [TestCase("demo-20", "Phan Đình Phùng")]
+    [TestCase("demo-21", "Phan Đình Phùng")]
+    [TestCase("demo-22", "Phan Đình Phùng")]
+    public void R1_AllSeedRooms_HaveExpectedCurrentWard(string roomId, string expectedWard)
+    {
+        var room = DemoRoomCatalog.CreateAllEntries().Single(e => e.Room.Id == roomId).Room;
+
+        Assert.That(room.Ward, Is.EqualTo(expectedWard));
+    }
+
+    [TestCase("seed-dong-hy", "Tổ 2")]
+    [TestCase("demo-02", "Tổ 8 Đường Z115")]
+    [TestCase("demo-03", "Tổ 18")]
+    [TestCase("demo-04", "Tổ 4 Đường Bắc Sơn")]
+    [TestCase("demo-05", "Tổ 32")]
+    [TestCase("demo-08", "Ngõ 55 Đường 3/2")]
+    [TestCase("demo-09", "Tổ 11")]
+    [TestCase("demo-10", "Tổ 2")]
+    [TestCase("demo-11", "Tổ 12")]
+    [TestCase("demo-12", "Ngõ 14 Đường Mỏ Bạch")]
+    [TestCase("demo-13", "Tổ 15 Đường Lương Ngọc Quyến")]
+    [TestCase("demo-15", "Tổ 7")]
+    [TestCase("demo-16", "Ngõ 19 Đường Mỏ Bạch")]
+    [TestCase("demo-17", "Ngõ 63 Đường Bắc Sơn")]
+    [TestCase("demo-19", "Tổ 14")]
+    [TestCase("demo-20", "Ngõ 78 Đường Bắc Sơn")]
+    [TestCase("demo-21", "Ngõ 25 Đường Ga Thái Nguyên")]
+    [TestCase("demo-22", "Tổ 3 Đường Phù Liễn")]
+    public void R2_UpdatedSeedRooms_HaveExpectedAddressLine(string roomId, string expectedAddressLine)
+    {
+        var room = DemoRoomCatalog.CreateAllEntries().Single(e => e.Room.Id == roomId).Room;
+
+        Assert.That(room.AddressLine, Is.EqualTo(expectedAddressLine));
+    }
+
+    [Test]
+    public void R3_SeedKtx32_HasCorrectedCoordinates_AndAllOtherSeedRoomsKeepOriginalCoordinates()
+    {
+        var byId = DemoRoomCatalog.CreateAllEntries().ToDictionary(e => e.Room.Id, e => e.Room, StringComparer.Ordinal);
+        (string Id, double Lat, double Lng)[] expected =
+        [
+            ("seed-z115", 21.5875, 105.8080),
+            ("seed-tan-thinh", 21.5790, 105.8120),
+            ("seed-thao-nguyen", 21.5900, 105.8020),
+            ("seed-thinh-dan", 21.5710, 105.8190),
+            ("seed-ktx-32", 21.560524, 105.828066),
+            ("seed-chua-xac-minh", 21.5860, 105.8070),
+            ("seed-da-thue", 21.5862, 105.8072),
+            ("seed-dong-hy", 21.6200, 105.8500),
+            ("demo-01", 21.5871, 105.8026),
+            ("demo-02", 21.5821, 105.8116),
+            ("demo-03", 21.5906, 105.8096),
+            ("demo-04", 21.5791, 105.8031),
+            ("demo-05", 21.5926, 105.8006),
+            ("demo-06", 21.55054, 105.845),
+            ("demo-07", 21.54604, 105.8475),
+            ("demo-08", 21.55454, 105.839),
+            ("demo-09", 21.54354, 105.8415),
+            ("demo-10", 21.55654, 105.8495),
+            ("demo-11", 21.54754, 105.8365),
+            ("demo-12", 21.60011, 105.81913),
+            ("demo-13", 21.59461, 105.82463),
+            ("demo-14", 21.60411, 105.82613),
+            ("demo-15", 21.59211, 105.81663),
+            ("demo-16", 21.60161, 105.81463),
+            ("demo-17", 21.59761, 105.82913),
+            ("demo-18", 21.59027, 105.82912),
+            ("demo-19", 21.58377, 105.83062),
+            ("demo-20", 21.59327, 105.82412),
+            ("demo-21", 21.58627, 105.82112),
+            ("demo-22", 21.59477, 105.83362)
+        ];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byId, Has.Count.EqualTo(expected.Length));
+            foreach (var (id, lat, lng) in expected)
+            {
+                Assert.That(byId[id].Latitude, Is.EqualTo(lat).Within(1e-6), id);
+                Assert.That(byId[id].Longitude, Is.EqualTo(lng).Within(1e-6), id);
+            }
+        });
+    }
 }

@@ -32,7 +32,7 @@ public sealed class MockRoomGateway :
         "seed-da-thue", "Nhà trọ đã thuê",
         "Phòng đã cho thuê, chủ nhà chưa cập nhật trạng thái.",
         RoomType.BoardingRoom, 1_400_000L, 1_400_000L, 17d, 2, Furnishing.Basic, new DateOnly(2026, 11, 1),
-        "Tổ 9", "Đồng Quang", "TP. Thái Nguyên", 21.5862, 105.8072,
+        "Tổ 9", "Quyết Thắng", "TP. Thái Nguyên", 21.5862, 105.8072,
         3_500L, 50_000L, WaterPriceUnit.PerPerson, 100_000L, 50_000L, null,
         true, new DateTime(2026, 11, 1, 8, 36, 0, DateTimeKind.Utc), new DateTime(2026, 11, 1, 8, 6, 0, DateTimeKind.Utc));
 

@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:pages="clr-namespace:RoomToRentRadar.Pages"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
     Shell.FlyoutBehavior="Disabled"
     Shell.NavBarIsVisible="False"
     Shell.TabBarIsVisible="False"
@@ -16,7 +17,7 @@
         Route="explore"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Explore verified student rooms"
-        SemanticProperties.Hint="Browse student rental properties near ICTU" />
+        SemanticProperties.Hint="{loc:LocalizedStrings Key=Nav_Hint_Explore}" />
 
     <!-- 2. MAP TAB -->
     <ShellContent
