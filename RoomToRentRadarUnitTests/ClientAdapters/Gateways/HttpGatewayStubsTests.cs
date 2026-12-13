@@ -17,6 +17,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
@@ -65,7 +66,8 @@ public class HttpGatewayStubsTests
         "updateHouseRules", "listHouseRulesVersions",
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead",
         "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser",
-        "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview"
+        "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview",
+        "listAddressProvinces", "listAddressWards", "listAddressHamlets", "getAddressCatalogVersion"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -103,7 +105,7 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(63));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(67));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
@@ -189,6 +191,10 @@ public class HttpGatewayStubsTests
             "/api/admin/users/u-1" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/lock" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/unlock" => Json(SampleAdminUserDetail()),
+            "/api/addresses/provinces" => Json(Array.Empty<AddressProvinceDto>()),
+            "/api/addresses/wards" => Json(Array.Empty<AddressWardDto>()),
+            "/api/addresses/hamlets" => Json(Array.Empty<AddressHamletDto>()),
+            "/api/addresses/catalog-version" => Json(new AddressCatalogVersionDto("2025-07-01", new DateOnly(2025, 7, 1), "test", 34, 0, 0)),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -267,10 +273,19 @@ public class HttpGatewayStubsTests
         var createdReview = await reviewGateway.CreateReviewAsync("room-1", new CreateRoomReviewRequest(5, "Great"));
         var updatedReview = await reviewGateway.UpdateReviewAsync("room-1", "rev-1", "1", new UpdateRoomReviewRequest(4, "Updated"));
         await reviewGateway.DeleteReviewAsync("room-1", "rev-1");
+        var addressGateway = new HttpAddressCatalogGateway(client);
+        var provinces = await addressGateway.ListProvincesAsync(true);
+        var wards = await addressGateway.ListWardsAsync("19");
+        var hamlets = await addressGateway.ListHamletsAsync("00019", null);
+        var catalogVersion = await addressGateway.GetCatalogVersionAsync();
 
         Assert.That(reviewsPage.Summary.TotalReviews, Is.EqualTo(0));
         Assert.That(createdReview.Id, Is.EqualTo("rev-1"));
         Assert.That(updatedReview.ConcurrencyToken, Is.EqualTo("2"));
+        Assert.That(provinces, Is.Empty);
+        Assert.That(wards, Is.Empty);
+        Assert.That(hamlets, Is.Empty);
+        Assert.That(catalogVersion.Version, Is.EqualTo("2025-07-01"));
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -349,6 +364,10 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/messages"), Is.EqualTo(2));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/read"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/provinces"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/wards"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/hamlets"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/catalog-version"), Is.EqualTo(1));
     }
 
     [Test]
