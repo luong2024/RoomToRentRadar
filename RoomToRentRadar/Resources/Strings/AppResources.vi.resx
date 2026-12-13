@@ -3711,4 +3711,22 @@
   <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
     <value>Chọn 5 sao</value>
   </data>
+  <data name="Map_Legend_Title" xml:space="preserve">
+    <value>Đánh giá</value>
+  </data>
+  <data name="Map_Legend_ToggleDescription" xml:space="preserve">
+    <value>Hiện hoặc ẩn chú giải đánh giá</value>
+  </data>
+  <data name="Map_Legend_High" xml:space="preserve">
+    <value>4.0+ Tốt</value>
+  </data>
+  <data name="Map_Legend_Medium" xml:space="preserve">
+    <value>2.5–3.9 Trung bình</value>
+  </data>
+  <data name="Map_Legend_Low" xml:space="preserve">
+    <value>&lt; 2.5 Thấp</value>
+  </data>
+  <data name="Map_Legend_Unrated" xml:space="preserve">
+    <value>Chưa đánh giá</value>
+  </data>
 </root>

@@ -17,5 +17,8 @@ public sealed record RoomCardDto(
     double Longitude,
     DateTime? PublishedAtUtc,
     bool IsFavourite,
-    Furnishing? Furnishing = null
+    Furnishing? Furnishing = null,
+    double? AverageRating = null,
+    int ReviewCount = 0,
+    RatingTier RatingTier = RatingTier.Unrated
 );

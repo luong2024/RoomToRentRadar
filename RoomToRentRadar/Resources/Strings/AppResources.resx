@@ -3710,4 +3710,22 @@
   <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
     <value>Rate 5 stars</value>
   </data>
+  <data name="Map_Legend_Title" xml:space="preserve">
+    <value>Pin rating</value>
+  </data>
+  <data name="Map_Legend_ToggleDescription" xml:space="preserve">
+    <value>Show or hide rating legend</value>
+  </data>
+  <data name="Map_Legend_High" xml:space="preserve">
+    <value>4.0+ Good</value>
+  </data>
+  <data name="Map_Legend_Medium" xml:space="preserve">
+    <value>2.5–3.9 Average</value>
+  </data>
+  <data name="Map_Legend_Low" xml:space="preserve">
+    <value>&lt; 2.5 Low</value>
+  </data>
+  <data name="Map_Legend_Unrated" xml:space="preserve">
+    <value>Unrated</value>
+  </data>
 </root>

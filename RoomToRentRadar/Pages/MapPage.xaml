@@ -532,6 +532,8 @@
                 </VerticalStackLayout>
             </Border>
 
+            <panels:MapLegendControl IsVisible="{Binding ShowMapLegend}" />
+
             <Grid ColumnDefinitions="*, Auto"
                   InputTransparent="True"
                   CascadeInputTransparent="False">

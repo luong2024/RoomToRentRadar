@@ -53,7 +53,11 @@ public sealed class SqliteRoomSearchReadModel : IRoomSearchReadModel
                     PublishedAtUtc: reader.IsDBNull(10)
                         ? null
                         : DateTime.Parse(reader.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    Furnishing: reader.IsDBNull(11) ? null : ParseFurnishing(reader.GetString(11))));
+                    Furnishing: reader.IsDBNull(11) ? null : ParseFurnishing(reader.GetString(11)),
+                    AverageRating: reader.IsDBNull(12)
+                        ? null
+                        : Math.Round(reader.GetDouble(12), 2, MidpointRounding.AwayFromZero),
+                    ReviewCount: reader.GetInt32(13)));
             }
 
             return candidates;
@@ -79,7 +83,9 @@ public sealed class SqliteRoomSearchReadModel : IRoomSearchReadModel
                    (SELECT p.ThumbPath FROM RoomPhotos p
                     WHERE p.RoomId = r.Id AND p.Kind = 'Standard'
                     ORDER BY p.SortOrder, p.Id LIMIT 1) AS CoverThumbPath,
-                   r.Latitude, r.Longitude, r.PublishedAtUtc, r.Furnishing
+                   r.Latitude, r.Longitude, r.PublishedAtUtc, r.Furnishing,
+                   (SELECT AVG(CAST(rr.Rating AS REAL)) FROM RoomReviews rr WHERE rr.RoomId = r.Id) AS AverageRating,
+                   (SELECT COUNT(*) FROM RoomReviews rr WHERE rr.RoomId = r.Id) AS ReviewCount
             FROM Rooms r
             INNER JOIN Users u ON u.Id = r.LandlordId
             WHERE r.Status = 'Available'
