@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:RoomToRentRadar.Pages.Controls.ListingEditor"
+             xmlns:core="clr-namespace:RoomToRentRadar.Services.Listings.Core"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.ListingEditor.AddressPickerSheet"
+             x:DataType="local:AddressPickerSheet"
+             x:Name="RootPicker">
+
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <local:HasTextConverter x:Key="HasTextConverter" />
+            <local:ResourceKeyConverter x:Key="ResourceKeyConverter" />
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <Grid>
+        <!-- Scrim: taps outside the sheet close it. -->
+        <BoxView BackgroundColor="{StaticResource Scrim}">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding Source={x:Reference RootPicker}, Path=CloseCommand}" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+
+        <!-- Bottom sheet keeps the search and list usable above the keyboard. -->
+        <Border x:Name="Sheet"
+                VerticalOptions="End"
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="640"
+                MaximumHeightRequest="600"
+                Padding="22,0,22,18"
+                StrokeThickness="0"
+                Shadow="{StaticResource Elevation2Shadow}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="16,16,0,0" />
+            </Border.StrokeShape>
+            <!-- Consume taps inside the sheet so they never reach the scrim. -->
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer />
+            </Border.GestureRecognizers>
+
+            <Grid RowDefinitions="Auto, Auto, *" RowSpacing="12">
+                <!-- Row 0: 48dp drag/handle area, title, optional Clear and Close actions -->
+                <Grid Grid.Row="0"
+                      RowDefinitions="Auto, Auto"
+                      ColumnDefinitions="*, Auto, Auto"
+                      RowSpacing="4">
+                    <panels:SheetDragView Grid.Row="0"
+                                          Grid.ColumnSpan="3"
+                                          Target="{x:Reference Sheet}"
+                                          TapCommand="{Binding Source={x:Reference RootPicker}, Path=CloseCommand}"
+                                          DownCommand="{Binding Source={x:Reference RootPicker}, Path=CloseCommand}">
+                        <Grid HeightRequest="{StaticResource Space48}">
+                            <BoxView WidthRequest="40"
+                                     HeightRequest="4"
+                                     CornerRadius="2"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Center"
+                                     InputTransparent="True"
+                                     AutomationProperties.IsInAccessibleTree="False"
+                                     BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                        </Grid>
+                    </panels:SheetDragView>
+
+                    <Label Grid.Row="1"
+                           Grid.Column="0"
+                           Text="{Binding Source={x:Reference RootPicker}, Path=Title}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeH2}"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                           LineBreakMode="WordWrap"
+                           SemanticProperties.HeadingLevel="Level1"
+                           VerticalOptions="Center" />
+
+                    <Button Grid.Row="1"
+                            Grid.Column="1"
+                            Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Clear}"
+                            Style="{StaticResource GhostButton}"
+                            HeightRequest="{StaticResource Space48}"
+                            MinimumHeightRequest="{StaticResource Space48}"
+                            MinimumWidthRequest="{StaticResource Space48}"
+                            IsVisible="{Binding Source={x:Reference RootPicker}, Path=CanClear}"
+                            Command="{Binding Source={x:Reference RootPicker}, Path=ClearCommand}"
+                            VerticalOptions="Center" />
+
+                    <Button Grid.Row="1"
+                            Grid.Column="2"
+                            Text="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                            FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                            FontSize="{StaticResource FontSizeH2}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                            BackgroundColor="{StaticResource Transparent}"
+                            BorderWidth="0"
+                            Padding="0"
+                            WidthRequest="{StaticResource Space48}"
+                            HeightRequest="{StaticResource Space48}"
+                            MinimumWidthRequest="{StaticResource Space48}"
+                            MinimumHeightRequest="{StaticResource Space48}"
+                            Command="{Binding Source={x:Reference RootPicker}, Path=CloseCommand}"
+                            SemanticProperties.Description="{loc:LocalizedStrings ListingEditor_AddressPicker_Close}"
+                            VerticalOptions="Center" />
+                </Grid>
+
+                <!-- Row 1: search field -->
+                <Border Grid.Row="1"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="1.5"
+                        MinimumHeightRequest="{StaticResource Space48}"
+                        HeightRequest="{StaticResource InputHeight}"
+                        Padding="12,0,4,0"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                        <Label Grid.Column="0"
+                               Text="{x:Static fonts:FluentUI.search_20_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="{StaticResource FontSizeH2}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False" />
+                        <Entry Grid.Column="1"
+                               Text="{Binding Source={x:Reference RootPicker}, Path=SearchText, Mode=TwoWay}"
+                               Placeholder="{loc:LocalizedStrings ListingEditor_AddressPicker_Search}"
+                               PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               BackgroundColor="{StaticResource Transparent}"
+                               VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Row 2: one visible state (loading / empty / error / list) -->
+                <Grid Grid.Row="2" RowDefinitions="*">
+                    <VerticalStackLayout x:Name="LoadingView"
+                                         Grid.Row="0"
+                                         Spacing="8"
+                                         VerticalOptions="Center"
+                                         HorizontalOptions="Fill">
+                        <ActivityIndicator IsRunning="True"
+                                           Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}"
+                                           HorizontalOptions="Center" />
+                        <Label Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Loading}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+
+                    <Label x:Name="EmptyView"
+                           Grid.Row="0"
+                           Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Empty}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                           FontFamily="{StaticResource FontFamilyRegular}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           HorizontalTextAlignment="Center"
+                           VerticalOptions="Center" />
+
+                    <VerticalStackLayout x:Name="ErrorView"
+                                         Grid.Row="0"
+                                         Spacing="8"
+                                         VerticalOptions="Center"
+                                         HorizontalOptions="Fill">
+                        <Label Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Error}"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               HorizontalTextAlignment="Center" />
+                        <Label Text="{Binding Source={x:Reference RootPicker}, Path=ErrorMessage}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               HorizontalTextAlignment="Center"
+                               LineBreakMode="WordWrap"
+                               IsVisible="{Binding Source={x:Reference RootPicker}, Path=ErrorMessage, Converter={StaticResource HasTextConverter}}" />
+                        <Button Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Retry}"
+                                Style="{StaticResource PrimaryButton}"
+                                HeightRequest="{StaticResource Space48}"
+                                MinimumHeightRequest="{StaticResource Space48}"
+                                Command="{Binding Source={x:Reference RootPicker}, Path=RetryCommand}"
+                                HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+
+                    <CollectionView x:Name="OptionsList"
+                                    Grid.Row="0"
+                                    SelectionMode="None"
+                                    ItemsSource="{Binding Source={x:Reference RootPicker}, Path=Options}">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="core:AddressPickerOption">
+                                <Border Padding="12,0"
+                                        MinimumHeightRequest="{StaticResource Space48}"
+                                        StrokeThickness="0"
+                                        BackgroundColor="{StaticResource Transparent}"
+                                        SemanticProperties.Description="{Binding Name}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OptionRow_Tapped" />
+                                    </Border.GestureRecognizers>
+
+                                    <Grid ColumnDefinitions="*, Auto, Auto"
+                                          ColumnSpacing="8"
+                                          MinimumHeightRequest="{StaticResource Space48}">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding Name}"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="{StaticResource FontSizeBodyMedium}"
+                                               LineBreakMode="WordWrap"
+                                               VerticalOptions="Center" />
+
+                                        <Border Grid.Column="1"
+                                                StrokeShape="RoundRectangle 8"
+                                                StrokeThickness="0"
+                                                Padding="6,2"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
+                                                IsVisible="{Binding BadgeKey, Converter={StaticResource HasTextConverter}}"
+                                                VerticalOptions="Center">
+                                            <Label Text="{Binding BadgeKey, Converter={StaticResource ResourceKeyConverter}}"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="{StaticResource FontSizeCaption}" />
+                                        </Border>
+
+                                        <Label Grid.Column="2"
+                                               Text="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                               FontSize="{StaticResource FontSizeH2}"
+                                               TextColor="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}"
+                                               VerticalOptions="Center"
+                                               IsVisible="{Binding IsSelected}"
+                                               AutomationProperties.IsInAccessibleTree="False" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentView>

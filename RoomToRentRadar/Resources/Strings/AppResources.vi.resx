@@ -2558,13 +2558,25 @@
     <value>Địa chỉ</value>
   </data>
   <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
-    <value>Số nhà và tên đường</value>
+    <value>Số nhà, ngõ hoặc mốc dễ tìm</value>
+  </data>
+  <data name="ListingEditor_Location_Province" xml:space="preserve">
+    <value>Tỉnh / thành phố</value>
+  </data>
+  <data name="ListingEditor_Location_ProvincePlaceholder" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
   </data>
   <data name="ListingEditor_Location_Ward" xml:space="preserve">
-    <value>Phường/xã</value>
+    <value>Phường / xã</value>
   </data>
   <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
-    <value>VD: Tân Thịnh</value>
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_Location_Hamlet" xml:space="preserve">
+    <value>Thôn / đường (không bắt buộc)</value>
+  </data>
+  <data name="ListingEditor_Location_HamletPlaceholder" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
   </data>
   <data name="ListingEditor_Location_District" xml:space="preserve">
     <value>Quận/huyện/TP</value>
@@ -3728,5 +3740,59 @@
   </data>
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Chưa đánh giá</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleProvince" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleWard" xml:space="preserve">
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleHamlet" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Search" xml:space="preserve">
+    <value>Tìm theo tên</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Loading" xml:space="preserve">
+    <value>Đang tải…</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
+    <value>Không có địa điểm phù hợp.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Error" xml:space="preserve">
+    <value>Không thể tải danh sách này. Vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Clear" xml:space="preserve">
+    <value>Xóa</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Hamlet" xml:space="preserve">
+    <value>Thôn</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Street" xml:space="preserve">
+    <value>Đường</value>
+  </data>
+  <data name="ListingEditor_Location_ReselectArea" xml:space="preserve">
+    <value>Vui lòng chọn lại khu vực.</value>
+  </data>
+  <data name="ListingEditor_Err_Province" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố.</value>
+  </data>
+  <data name="ListingEditor_Err_WardSelection" xml:space="preserve">
+    <value>Chọn phường/xã.</value>
+  </data>
+  <data name="ListingEditor_Err_AddressLoad" xml:space="preserve">
+    <value>Không thể tải danh mục địa chỉ. Vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_Err_InvalidAddressSelection" xml:space="preserve">
+    <value>Lựa chọn địa chỉ không hợp lệ. Vui lòng chọn lại.</value>
+  </data>
+  <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
+    <value>Chỉ có thể đăng tin tại Thái Nguyên.</value>
   </data>
 </root>
