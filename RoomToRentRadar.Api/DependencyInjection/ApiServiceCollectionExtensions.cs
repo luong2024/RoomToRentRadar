@@ -47,6 +47,7 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<ISavedSearchService, SavedSearchService>();
         services.AddScoped<ISavedSearchAlertRules, SavedSearchAlertRules>();
         services.AddScoped<ILandlordListingService, LandlordListingService>();
+        services.AddSupportFeedback(configuration);
         services.AddSingleton<IVerifiedListingAlertQueue, InMemoryVerifiedListingAlertQueue>();
         services.AddSingleton<IPushNotificationSender, InMemoryPushNotificationSender>();
         services.AddSingleton<IPushNotificationStore, InMemoryPushNotificationStore>();
