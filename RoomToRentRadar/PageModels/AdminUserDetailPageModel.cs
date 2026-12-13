@@ -38,11 +38,17 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
     public partial string FullName { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string Initials { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string Email { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPhoneNumber))]
     public partial string PhoneNumber { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FormattedPhoneNumber { get; set; } = string.Empty;
 
     public bool HasPhoneNumber => !string.IsNullOrWhiteSpace(PhoneNumber);
 
@@ -408,8 +414,10 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
     {
         _detail = detail;
         FullName = detail.FullName;
+        Initials = AdminFormatting.GetInitials(detail.FullName);
         Email = detail.Email;
         PhoneNumber = detail.PhoneNumber ?? string.Empty;
+        FormattedPhoneNumber = AdminFormatting.FormatPhoneNumber(detail.PhoneNumber);
         StudentCode = detail.StudentCode ?? string.Empty;
         RoleLabel = AdminFormatting.GetRoleLabel(detail.Role);
         StatusLabel = AdminFormatting.GetUserStatusLabel(
@@ -480,8 +488,10 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
         _userId = string.Empty;
         _detail = null;
         FullName = string.Empty;
+        Initials = string.Empty;
         Email = string.Empty;
         PhoneNumber = string.Empty;
+        FormattedPhoneNumber = string.Empty;
         StudentCode = string.Empty;
         RoleLabel = string.Empty;
         StatusLabel = string.Empty;

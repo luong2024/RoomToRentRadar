@@ -21,6 +21,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
     private readonly IAlertLogRepository _alertLogRepository;
     private readonly INotificationRepository _notificationRepository;
     private readonly IDeviceRegistrationRepository _deviceRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IPushNotificationPort _pushPort;
     private readonly IClock _clock;
     private readonly IReadOnlyList<TimeSpan> _retryDelays;
@@ -32,6 +33,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         IAlertLogRepository alertLogRepository,
         INotificationRepository notificationRepository,
         IDeviceRegistrationRepository deviceRepository,
+        IUserRepository userRepository,
         IPushNotificationPort pushPort,
         IClock clock,
         PushRetryOptions? retryOptions = null)
@@ -42,6 +44,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         ArgumentNullException.ThrowIfNull(alertLogRepository);
         ArgumentNullException.ThrowIfNull(notificationRepository);
         ArgumentNullException.ThrowIfNull(deviceRepository);
+        ArgumentNullException.ThrowIfNull(userRepository);
         ArgumentNullException.ThrowIfNull(pushPort);
         ArgumentNullException.ThrowIfNull(clock);
 
@@ -51,6 +54,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         _alertLogRepository = alertLogRepository;
         _notificationRepository = notificationRepository;
         _deviceRepository = deviceRepository;
+        _userRepository = userRepository;
         _pushPort = pushPort;
         _clock = clock;
         _retryDelays = (retryOptions ?? PushRetryOptions.Immediate).Delays;
@@ -65,6 +69,14 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
 
         var room = await _roomRepository.GetByIdAsync(roomId.Trim(), ct).ConfigureAwait(false);
         if (room is null || room.Status != ListingStatus.Available || !room.PublishedAtUtc.HasValue)
+        {
+            return 0;
+        }
+
+        // BR-LST-06 / M5: never alert students about a listing whose landlord has since lost
+        // verification or been locked; the public feed hides it as well.
+        var landlord = await _userRepository.GetByIdAsync(room.LandlordId, ct).ConfigureAwait(false);
+        if (landlord is null || !landlord.IsVerified || landlord.IsLockedByAdmin)
         {
             return 0;
         }

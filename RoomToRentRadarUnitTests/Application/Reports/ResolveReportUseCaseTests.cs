@@ -89,11 +89,13 @@ public class ResolveReportUseCaseTests
             Arg.Is<AuditLogEntry>(e => e.Action == "LISTING_SUSPENDED"),
             Arg.Any<CancellationToken>());
 
-        // Reporter received localized Vietnamese notification; landlord was NOT notified.
+        // Reporter received localized Vietnamese notification pointing at Report; landlord was NOT notified.
         await _notifications.Received(1).AddAsync(
             Arg.Is<Notification>(n =>
                 n.UserId == "student-1" &&
                 n.Type == NotificationType.ReportResolved &&
+                n.TargetType == NotificationTargetType.Report &&
+                n.TargetId == "rpt-1" &&
                 n.Title.Contains("Báo cáo")),
             Arg.Any<CancellationToken>());
         await _notifications.DidNotReceive().AddAsync(
@@ -276,5 +278,146 @@ public class ResolveReportUseCaseTests
 
         Assert.That(result.Status, Is.EqualTo(ReportStatus.Dismissed));
         await _reports.Received(1).UpdateAsync(_openReport, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ListingReportWithLockUserTrue_ThrowsValidationFailed()
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ResolveReportCommand(
+                "admin-1",
+                "rpt-1",
+                new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid flag for listing.", SuspendListing: false, LockUser: true))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_DismissedWithLockUserTrue_ThrowsValidationFailed()
+    {
+        var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Rude", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ResolveReportCommand(
+                "admin-1",
+                "rpt-u1",
+                new ResolveReportRequest(ReportResolution.Dismissed, "Cannot lock on dismiss.", SuspendListing: false, LockUser: true))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_WithSuspendListingTrue_ThrowsValidationFailed()
+    {
+        var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Rude", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ResolveReportCommand(
+                "admin-1",
+                "rpt-u1",
+                new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid suspend flag.", SuspendListing: true, LockUser: false))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_ActionTakenWithoutLock_NotifiesReporterAndWarnsTargetUser()
+    {
+        var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Abusive chat", Now.AddHours(-2));
+        _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-u1",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "First warning issued.", SuspendListing: false, LockUser: false)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(result.TargetUserId, Is.EqualTo("landlord-1"));
+            Assert.That(result.RoomId, Is.Null);
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+        });
+
+        await _users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "student-1" &&
+                n.Type == NotificationType.ReportResolved &&
+                n.TargetType == NotificationTargetType.Report &&
+                n.TargetId == "rpt-u1"),
+            Arg.Any<CancellationToken>());
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "landlord-1" &&
+                n.Type == NotificationType.ReportResolved &&
+                n.TargetType == null &&
+                n.Body.Contains("First warning issued.")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_ActionTakenWithLockUser_LocksUserAtomicallyAndWritesUserLockedAudit()
+    {
+        var targetUser = AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "en", role: UserRole.Landlord);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(targetUser);
+
+        var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Scam, "Scam landlord", Now.AddHours(-2));
+        _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-u1",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scammer account.", SuspendListing: false, LockUser: true)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(result.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(targetUser.IsLockedByAdmin, Is.True);
+            Assert.That(targetUser.AdminLockReason, Is.EqualTo("Confirmed scammer account."));
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
+        });
+
+        await _reports.Received(1).UpdateAsync(userReport, Arg.Any<CancellationToken>());
+        await _users.Received(1).UpdateAsync(targetUser, Arg.Any<CancellationToken>());
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "REPORT_RESOLVED" && e.EntityId == "rpt-u1"),
+            Arg.Any<CancellationToken>());
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "USER_LOCKED" && e.EntityType == "User" && e.EntityId == "landlord-1"),
+            Arg.Any<CancellationToken>());
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "student-1" && n.TargetType == NotificationTargetType.Report && n.TargetId == "rpt-u1"),
+            Arg.Any<CancellationToken>());
+        await _notifications.DidNotReceive().AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "landlord-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_ActionTakenWithLockUser_AlreadyLockedUser_IsIdempotent()
+    {
+        var targetUser = AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "en", role: UserRole.Landlord);
+        targetUser.LockByAdmin("admin-0", "Locked earlier.", Now.AddHours(-5));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(targetUser);
+
+        var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Scam, "Scam", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-u1",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Duplicate confirmed.", SuspendListing: false, LockUser: true)));
+
+        Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+        await _reports.Received(1).UpdateAsync(userReport, Arg.Any<CancellationToken>());
+        await _users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _audit.DidNotReceive().InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "USER_LOCKED"),
+            Arg.Any<CancellationToken>());
     }
 }

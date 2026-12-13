@@ -72,7 +72,13 @@ public class CompareRoomsUseCaseTests
         ListingStatus status = ListingStatus.Available,
         string landlordId = "landlord-1",
         IReadOnlyList<Amenity>? amenities = null,
-        IReadOnlyList<RoomSafetyFeatureEntry>? safetyFeatures = null)
+        IReadOnlyList<RoomSafetyFeatureEntry>? safetyFeatures = null,
+        string? waterUnit = nameof(WaterPriceUnit.PerCubicMeter),
+        long? electricityPriceVndPerKwh = 3_500L,
+        long? waterPriceVnd = 15_000L,
+        long? internetFeeVnd = 100_000L,
+        long? parkingFeeVnd = 50_000L,
+        string? otherFeesNote = null)
     {
         return Room.Reconstitute(
             id: id,
@@ -91,11 +97,12 @@ public class CompareRoomsUseCaseTests
             createdAtUtc: new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
             lastUpdatedAtUtc: new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc),
             version: 1,
-            electricityPriceVndPerKwh: 3_500L,
-            waterPriceVnd: 15_000L,
-            waterPriceUnit: nameof(WaterPriceUnit.PerCubicMeter),
-            internetFeeVnd: 100_000L,
-            parkingFeeVnd: 50_000L,
+            electricityPriceVndPerKwh: electricityPriceVndPerKwh,
+            waterPriceVnd: waterPriceVnd,
+            waterPriceUnit: waterUnit,
+            internetFeeVnd: internetFeeVnd,
+            parkingFeeVnd: parkingFeeVnd,
+            otherFeesNote: otherFeesNote,
             isSafetyVerified: true,
             verifiedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc),
             publishedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc),
@@ -149,6 +156,89 @@ public class CompareRoomsUseCaseTests
             Assert.That(result.Rooms[0].SafetyScore, Is.EqualTo(2));
             Assert.That(result.Rooms[0].IsSafetyVerified, Is.True);
             Assert.That(result.Rooms[0].Amenities, Is.EqualTo(new[] { Amenity.Wifi, Amenity.AirConditioner }));
+        });
+
+        // BR-CPR-04: r2 = rent 1,600,000 / deposit 1,600,000 / area 18 m², full utility pricing.
+        var r2Metrics = result.Rooms[0].ValueMetrics;
+        Assert.That(r2Metrics, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r2Metrics!.RentPerM2Vnd, Is.EqualTo(88_889));
+            Assert.That(r2Metrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(120_000));
+            Assert.That(r2Metrics.EstimatedMoveInCostVnd, Is.EqualTo(3_200_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.MonthlyRentVnd, Is.EqualTo(1_600_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.ElectricityPriceVndPerKwh, Is.EqualTo(3_500));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.AssumedElectricityKwh, Is.EqualTo(100));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.EqualTo(350_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.WaterPriceVnd, Is.EqualTo(15_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.WaterPriceUnit, Is.EqualTo(WaterPriceUnit.PerCubicMeter));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.AssumedWaterCubicMeters, Is.EqualTo(4));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(60_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.InternetFeeVnd, Is.EqualTo(100_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.EqualTo(50_000));
+            Assert.That(r2Metrics.MonthlyCostBreakdown.OtherFeesNote, Is.Null);
+            Assert.That(r2Metrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.False);
+            Assert.That(r2Metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.True);
+            Assert.That(r2Metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(2_160_000));
+            Assert.That(result.Rooms[0].EstimatedMonthlyTotalVnd, Is.EqualTo(r2Metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UndeclaredUtilitiesAndIncludedWater_MapsNullVsZeroBreakdown()
+    {
+        // BR-CPR-04: null = undeclared fee, 0 = Included/free; whitespace-only notes and notes are trimmed.
+        var undeclared = CreateRoom(
+            "r-undeclared", "Phòng trọ chưa công bố phí dịch vụ", 1_000_000, 0, 20, 21.5851, 105.8066,
+            electricityPriceVndPerKwh: null,
+            waterPriceVnd: null,
+            internetFeeVnd: null,
+            parkingFeeVnd: null,
+            otherFeesNote: "   ");
+        var includedWater = CreateRoom(
+            "r-included", "Phòng trọ bao nước gần ICTU", 2_000_000, 0, 25, 21.5860, 105.8070,
+            waterUnit: nameof(WaterPriceUnit.Included),
+            electricityPriceVndPerKwh: null,
+            waterPriceVnd: 100_000,
+            internetFeeVnd: null,
+            parkingFeeVnd: null,
+            otherFeesNote: "  Phí rác 20k  ");
+        _roomRepository.GetByIdAsync("r-undeclared", Arg.Any<CancellationToken>()).Returns(undeclared);
+        _roomRepository.GetByIdAsync("r-included", Arg.Any<CancellationToken>()).Returns(includedWater);
+
+        var result = await _sut.ExecuteAsync(["r-undeclared", "r-included"]);
+
+        var undeclaredMetrics = result.Rooms[0].ValueMetrics;
+        var includedMetrics = result.Rooms[1].ValueMetrics;
+        Assert.That(undeclaredMetrics, Is.Not.Null);
+        Assert.That(includedMetrics, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(undeclaredMetrics!.RentPerM2Vnd, Is.EqualTo(50_000));
+            Assert.That(undeclaredMetrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(50_000));
+            Assert.That(undeclaredMetrics.EstimatedMoveInCostVnd, Is.EqualTo(1_000_000));
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.Null);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.Null);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.InternetFeeVnd, Is.Null);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.Null);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.OtherFeesNote, Is.Null);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.False);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+            Assert.That(undeclaredMetrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(1_000_000));
+            Assert.That(result.Rooms[0].EstimatedMonthlyTotalVnd, Is.EqualTo(1_000_000));
+
+            Assert.That(includedMetrics!.RentPerM2Vnd, Is.EqualTo(80_000));
+            Assert.That(includedMetrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(80_000));
+            Assert.That(includedMetrics.EstimatedMoveInCostVnd, Is.EqualTo(2_000_000));
+            Assert.That(includedMetrics.MonthlyCostBreakdown.WaterPriceVnd, Is.EqualTo(100_000));
+            Assert.That(includedMetrics.MonthlyCostBreakdown.WaterPriceUnit, Is.EqualTo(WaterPriceUnit.Included));
+            Assert.That(includedMetrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(0));
+            Assert.That(includedMetrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.Null);
+            Assert.That(includedMetrics.MonthlyCostBreakdown.OtherFeesNote, Is.EqualTo("Phí rác 20k"));
+            Assert.That(includedMetrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.True);
+            Assert.That(includedMetrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+            Assert.That(includedMetrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000));
+            Assert.That(result.Rooms[1].EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000));
         });
     }
 

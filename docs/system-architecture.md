@@ -191,6 +191,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 |---|---|---|
 | `IUserRepository`, `IAuditLogRepository` | `Sqlite*`, `InMemory*` (tests) | exist |
 | `ICampusRepository` | `SqliteCampusRepository` | read-only reference data |
+| `IAddressCatalogRepository` | `SqliteAddressCatalogRepository` | read-only address catalog (BR-ADDR-01..03) |
 | `IRoomRepository` (write: Get/Add/Update by id+owner) | `SqliteRoomRepository` | aggregate persistence incl. amenities/safety/house rules |
 | `IRoomSearchReadModel` (read: candidates, pins, similar, compare) | `SqliteRoomSearchReadModel` | read/write segregation (ISP) |
 | `IRoomPhotoRepository`, `IPhotoStoragePort`, `IImageProcessorPort` | Sqlite / LocalDisk / Skia | ADR-008 |

@@ -153,6 +153,18 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **A1:** Guest → sign-in prompt. **E1:** already reported (open) → `409` "You have already reported this listing". **E2:** `Other` without note → inline error. **E3:** daily limit → `429`.
 - **Rules:** BR-RPT-01..03, -05.
 
+#### UC-19 Report a user (US18)
+- **Actor:** Signed-in user (Student / Landlord / Admin) · **Story:** US18 AC1–AC2
+- **Main:** 1) From listing detail (landlord) or chat (other participant), user opens Report User form, selects a user-scoped reason (`Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other`) and optional note (required for `Other`). 2) `reportUser` (`POST /api/users/{userId}/reports`) → `201 ReportCreatedDto`.
+- **E1:** target user missing → `404`. **E2:** self-report, target is `Admin`, invalid reason for User, or `Other` without note → `400`. **E3:** already has an `Open` report against the same user → `409 ALREADY_REPORTED`. **E4:** shared daily limit (10/day UTC+7) exceeded → `429 RATE_LIMITED`.
+- **Rules:** BR-RPT-01..03, -05, -06.
+
+#### UC-26 View my submitted reports (US18)
+- **Actor:** Signed-in user · **Story:** US18 AC3
+- **Main:** 1) User opens *Account → My Reports* (`listMyReports`, `GET /api/me/reports`, optional `status` and `targetType` filters). 2) Sees paginated history (newest first) showing target summary, type (`Listing`/`User`), reason, submitted date, current status (`Open`/`Dismissed`/`ActionTaken`), and Admin resolution note when resolved.
+- **E1:** invalid filter or page params → `400`. **E2:** unauthenticated → `401`.
+- **Rules:** BR-RPT-07.
+
 #### UC-16 Call / Zalo the landlord
 - **Actor:** Student · **Story:** US02 AC4, US11 AC2
 - **Main:** 1) Tap *Call* or *Zalo* on contact bar. 2) First time for this listing → house-rules summary sheet → *Continue*. 3) App opens dialer (`tel:`) or `https://zalo.me/<phone>`.
@@ -225,7 +237,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-30 Create listing
 - **Actor:** Verified Landlord · **Story:** US08 AC1, AC2, AC4
 - **Pre:** `is_verified = true` (else SCR-LL-01 shows "Awaiting verification" and *Post listing* disabled — `403` server-side).
-- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Submit for review* → `createListing { photoIds, … }` → status `PendingReview` → success screen "Listing submitted for review (usually < 24 h)".
+- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Submit* → `createListing { photoIds, … }` → status `Available` immediately → success screen; post-publish moderation happens through Admin Reports (US12).
 - **A1:** leave mid-way → draft kept on device (not server) and offered next time.
 - **E1:** photo problems are rejected client-side first, and always re-checked by the server: > 10 MB → `413 FILE_TOO_LARGE`; not a real JPEG/PNG (magic bytes, even if named `.jpg`) or malformed/truncated/unsupported structure (including a broken marker/chunk chain) → `415 UNSUPPORTED_MEDIA_TYPE`; other invalid input (empty file, panorama not 2:1, missing `kind`, declared-length mismatch, pixel cap) → `400 VALIDATION_FAILED`. **E2:** < 3 photos → *Submit for review* disabled. **E3:** validation `400` per field.
 - **Rules:** BR-LST-01..03, -11, BR-MED-01..03, BR-AUTH-03.
@@ -235,11 +247,11 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 #### UC-32 Edit listing
 - **Actor:** Landlord (owner) · **Story:** US08 AC3
-- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved; material changes flag re-review (BR-LST-05).
+- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved and applied immediately; post-publish issues go through Admin Reports (US12, BR-LST-05).
 - **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`.
 
-#### UC-33 Change availability / unpublish / republish / resubmit
-- **Main:** actions on SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`), *Resubmit* (`resubmitListing`). Invalid transitions return `409` (BR-LST-04).
+#### UC-33 Change availability / unpublish / republish
+- **Main:** actions on SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`). Invalid transitions return `409` (BR-LST-04). `resubmitListing` is retired and always returns `409`.
 
 #### UC-34 Update house rules
 - **Actor:** Landlord (owner) · **Story:** US11 AC3
@@ -262,7 +274,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Retired:** pre-publish listing approval queue (*Listings* / *Changes* and *SCR-ADM-02*) is removed from `SCR-ADM-01`. Verified landlords publish listings directly; post-publish moderation is handled via **UC-42 Resolve report** (*SCR-ADM-01 › Reports* → *SCR-ADM-03*).
 
 #### UC-42 Resolve report
-- **Main:** *Reports* queue (`listReports?status=Open`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows listing + all reports → *Dismiss* or *Take action* (optionally suspend listing) with note → `resolveReport`. Reporter gets inbox notification.
+- **Main:** *Reports* queue (`listReports?status=Open&targetType=...`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows target summary (listing or user) + reports → *Dismiss* or *Take action* (optionally `suspendListing` for Listing reports or `lockUser` for User reports) with required note → `resolveReport`. Reporter always receives a localized `ReportResolved` inbox + push notification (`targetType = Report`, `targetId = reportId`, BR-RPT-08).
 
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
@@ -280,7 +292,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
-| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing` |
+| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listAddressProvinces`, `listAddressWards`, `listAddressHamlets`, `getAddressCatalogVersion` |
 | US09 | UC-12 | SCR-ROOM-01 | `getRoomTravelTimes` |
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |
@@ -289,4 +301,5 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |

@@ -211,4 +211,48 @@ public class MockReportGatewayTests
 
         await Task.CompletedTask;
     }
+
+    [Test]
+    public async Task ReportUserAsync_AndListMyReportsAsync_EnforcesRulesAndReturnsCallerHistory()
+    {
+        var currentUtc = new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc);
+        var gateway = new MockReportGateway(null, () => currentUtc);
+
+        // Self-report blocked (default actor is "mock-user").
+        var selfEx = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportUserAsync("mock-user", new CreateReportRequest(ReportReason.Harassment, null)));
+        Assert.That(selfEx!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+
+        // Admin target blocked.
+        var adminEx = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportUserAsync("admin-1", new CreateReportRequest(ReportReason.Scam, null)));
+        Assert.That(adminEx!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+
+        // Listing-only reason blocked on user report.
+        var reasonEx = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportUserAsync("landlord-1", new CreateReportRequest(ReportReason.AlreadyRented, null)));
+        Assert.That(reasonEx!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+
+        // Submit listing report then user report -> My Reports returns newest first and supports targetType filter.
+        var r1 = await gateway.ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, "Bad listing"));
+        currentUtc = currentUtc.AddMinutes(5);
+        var r2 = await gateway.ReportUserAsync("landlord-1", new CreateReportRequest(ReportReason.Harassment, "Bad chat"));
+
+        // Duplicate open user report -> 409 ALREADY_REPORTED.
+        var dupEx = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportUserAsync("landlord-1", new CreateReportRequest(ReportReason.Spam, null)));
+        Assert.That(dupEx!.ErrorCode, Is.EqualTo(ProblemCodes.AlreadyReported));
+
+        var all = await gateway.ListMyReportsAsync();
+        var userOnly = await gateway.ListMyReportsAsync(targetType: ReportTargetType.User);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(all.TotalCount, Is.EqualTo(2));
+            Assert.That(all.Items.Select(i => i.Id).ToArray(), Is.EqualTo(new[] { r2.Id, r1.Id }));
+            Assert.That(userOnly.TotalCount, Is.EqualTo(1));
+            Assert.That(userOnly.Items[0].TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(userOnly.Items[0].TargetId, Is.EqualTo("landlord-1"));
+        });
+    }
 }

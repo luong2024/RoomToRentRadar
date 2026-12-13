@@ -15,7 +15,8 @@ internal static class AdminModerationTestData
         bool verified = true,
         string preferredLanguage = "en",
         DateTime? lockoutEndUtc = null,
-        UserRole role = UserRole.Landlord) =>
+        UserRole role = UserRole.Landlord,
+        bool isLockedByAdmin = false) =>
         User.Reconstitute(
             id: id,
             email: $"{id}@example.com",
@@ -31,7 +32,10 @@ internal static class AdminModerationTestData
             lockoutEndUtc: lockoutEndUtc,
             createdAtUtc: Now.AddDays(-2),
             updatedAtUtc: Now.AddDays(-1),
-            preferredLanguage: preferredLanguage);
+            preferredLanguage: preferredLanguage,
+            isLockedByAdmin: isLockedByAdmin,
+            adminLockReason: isLockedByAdmin ? "Admin locked this account." : null,
+            adminLockedAtUtc: isLockedByAdmin ? Now.AddDays(-1) : null);
 
     public static Room NewRoom(
         string id = "room-1",

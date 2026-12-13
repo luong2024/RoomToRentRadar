@@ -129,23 +129,52 @@ internal static class NotificationTextLocalizer
 
     public static (string Title, string Body) FormatReportResolvedForReporter(
         string? preferredLanguage,
-        string roomTitle,
-        ReportResolution resolution)
+        string targetSummary,
+        ReportResolution resolution,
+        ReportTargetType targetType = ReportTargetType.Listing)
     {
         var culture = ResolveCulture(preferredLanguage);
 
         var titleTemplate = ResourceManager.GetString("ReportResolved_Reporter_Title", culture)
             ?? "Report reviewed";
 
-        var (bodyKey, fallbackBody) = resolution == ReportResolution.ActionTaken
-            ? ("ReportResolved_Reporter_ActionTaken_Body", "Your report for \"{0}\" has been reviewed and action was taken.")
-            : ("ReportResolved_Reporter_Dismissed_Body", "Your report for \"{0}\" has been reviewed and dismissed.");
+        var (bodyKey, fallbackBody) = (targetType, resolution) switch
+        {
+            (ReportTargetType.User, ReportResolution.ActionTaken) => (
+                "ReportResolved_Reporter_User_ActionTaken_Body",
+                "Your report against \"{0}\" has been reviewed and action was taken."),
+            (ReportTargetType.User, _) => (
+                "ReportResolved_Reporter_User_Dismissed_Body",
+                "Your report against \"{0}\" has been reviewed and dismissed."),
+            (_, ReportResolution.ActionTaken) => (
+                "ReportResolved_Reporter_ActionTaken_Body",
+                "Your report for \"{0}\" has been reviewed and action was taken."),
+            _ => (
+                "ReportResolved_Reporter_Dismissed_Body",
+                "Your report for \"{0}\" has been reviewed and dismissed.")
+        };
 
         var bodyTemplate = ResourceManager.GetString(bodyKey, culture) ?? fallbackBody;
 
         return (
             titleTemplate,
-            string.Format(culture, bodyTemplate, roomTitle));
+            string.Format(culture, bodyTemplate, targetSummary));
+    }
+
+    public static (string Title, string Body) FormatReportWarningForReportedUser(
+        string? preferredLanguage,
+        string note)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_UserWarning_Title", culture)
+            ?? "Account moderation notice";
+        var bodyTemplate = ResourceManager.GetString("ReportResolved_UserWarning_Body", culture)
+            ?? "A report regarding your account was upheld. Note: {0}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, note));
     }
 
     public static (string Title, string Body) FormatReportActionForLandlord(

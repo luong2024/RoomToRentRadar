@@ -28,6 +28,8 @@ public class UploadPhotoUseCaseTests
     private IRoomPhotoRepository _photoRepository = null!;
     private FakePhotoStorage _storage = null!;
     private SkiaImageProcessorAdapter _processor = null!;
+    private IUserRepository _users = null!;
+    private IClock _clock = null!;
     private UploadPhotoUseCase _useCase = null!;
 
     [SetUp]
@@ -36,6 +38,12 @@ public class UploadPhotoUseCaseTests
         _photoRepository = NewRepository();
         _storage = new FakePhotoStorage();
         _processor = new SkiaImageProcessorAdapter(new MediaSettings());
+        _users = Substitute.For<IUserRepository>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(DateTime.UtcNow);
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", verified: true));
         _useCase = NewUseCase(_photoRepository, _storage, _processor);
     }
 
@@ -601,7 +609,7 @@ public class UploadPhotoUseCaseTests
             .Returns<Task>(_ => throw new InvalidOperationException("db down"));
         var logger = new CapturingLogger<UploadPhotoUseCase>();
         using var processor = new SkiaImageProcessorAdapter(new MediaSettings());
-        var useCase = new UploadPhotoUseCase(repository, storage, processor, logger);
+        var useCase = NewUseCase(repository, storage, processor, logger);
 
         var exception = Assert.ThrowsAsync<InvalidOperationException>(
             async () => await useCase.ExecuteAsync(StandardRequest(RealImageFixtures.Jpeg(1600, 900))));
@@ -667,6 +675,21 @@ public class UploadPhotoUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_AdminLockedLandlord_ThrowsAccountLockedWithoutStoring()
+    {
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(RoomToRentRadarUnitTests.Application.Admin.AdminModerationTestData.Landlord(
+                "landlord-1", isLockedByAdmin: true));
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(StandardRequest(RealImageFixtures.Jpeg(640, 480))),
+            Throws.TypeOf<AccountLockedException>());
+
+        Assert.That(_storage.Files, Is.Empty);
+        await _photoRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
     public async Task ExecuteAsync_EmptyUploader_ThrowsDomainValidation()
     {
         var request = StandardRequest(AppTestData.Jpeg()) with { UserId = "  " };
@@ -687,11 +710,12 @@ public class UploadPhotoUseCaseTests
         return repository;
     }
 
-    private static UploadPhotoUseCase NewUseCase(
+    private UploadPhotoUseCase NewUseCase(
         IRoomPhotoRepository repository,
         IPhotoStoragePort storage,
-        IImageProcessorPort processor) =>
-        new(repository, storage, processor, NullLogger<UploadPhotoUseCase>.Instance);
+        IImageProcessorPort processor,
+        ILogger<UploadPhotoUseCase>? logger = null) =>
+        new(repository, storage, processor, _users, _clock, logger ?? NullLogger<UploadPhotoUseCase>.Instance);
 
     private static UploadPhotoRequest StandardRequest(byte[] bytes, string fileName = "photo.jpg") =>
         new("landlord-1", PhotoKind.Standard, fileName, new MemoryStream(bytes), bytes.Length);

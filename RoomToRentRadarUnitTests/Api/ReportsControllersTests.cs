@@ -61,7 +61,7 @@ public class ReportsControllersTests
             ControllerContext = CreateContext("admin-1", "Admin")
         };
 
-        var actionResult = await controller.ListReports("Open", 1, 50);
+        var actionResult = await controller.ListReports("Open", targetType: "User", pageNumber: 1, pageSize: 50);
 
         var okResult = actionResult.Result as OkObjectResult;
         Assert.Multiple(() =>
@@ -72,7 +72,7 @@ public class ReportsControllersTests
         });
 
         await listUseCase.Received(1).ExecuteAsync(
-            new ListReportsQuery("Open", 1, 50),
+            new ListReportsQuery("Open", 1, 50, "User"),
             Arg.Any<CancellationToken>());
     }
 
@@ -91,10 +91,72 @@ public class ReportsControllersTests
             ControllerContext = context
         };
 
-        await controller.ListReports(status: null, pageNumber: 1, pageSize: 20);
+        await controller.ListReports(status: null, targetType: null, pageNumber: 1, pageSize: 20);
 
         await listUseCase.Received(1).ExecuteAsync(
-            new ListReportsQuery(string.Empty, 1, 20),
+            new ListReportsQuery(string.Empty, 1, 20, null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task UserReportsController_ReportUser_ForwardsAuthenticatedUserAndReturns201()
+    {
+        var useCase = Substitute.For<IReportUserUseCase>();
+        var created = new ReportCreatedDto("rpt-u1", ReportStatus.Open, Now);
+        useCase.ExecuteAsync(Arg.Any<ReportUserCommand>(), Arg.Any<CancellationToken>())
+            .Returns(created);
+
+        var controller = new UserReportsController(useCase)
+        {
+            ControllerContext = CreateContext("student-42", "Student")
+        };
+
+        var request = new CreateReportRequest(ReportReason.Harassment, "Abusive chat");
+        var actionResult = await controller.ReportUser("landlord-9", request);
+
+        var objectResult = actionResult.Result as ObjectResult;
+        Assert.Multiple(() =>
+        {
+            Assert.That(objectResult, Is.Not.Null);
+            Assert.That(objectResult!.StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+            Assert.That(objectResult.Value, Is.EqualTo(created));
+        });
+
+        await useCase.Received(1).ExecuteAsync(
+            Arg.Is<ReportUserCommand>(c =>
+                c.ReporterUserId == "student-42" &&
+                c.TargetUserId == "landlord-9" &&
+                c.Request == request),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MyReportsController_ListMyReports_ForwardsCallerAndEmptyQueryStrings()
+    {
+        var useCase = Substitute.For<IListMyReportsUseCase>();
+        var expected = new PagedResult<MyReportDto>(Array.Empty<MyReportDto>(), 0, 1, 20);
+        useCase.ExecuteAsync(Arg.Any<ListMyReportsQuery>(), Arg.Any<CancellationToken>())
+            .Returns(expected);
+
+        var context = CreateContext("student-42", "Student");
+        context.HttpContext.Request.QueryString = new QueryString("?status=&targetType=");
+        var controller = new MyReportsController(useCase)
+        {
+            ControllerContext = context
+        };
+
+        var actionResult = await controller.ListMyReports(status: null, targetType: null, pageNumber: 1, pageSize: 20);
+
+        var okResult = actionResult.Result as OkObjectResult;
+        Assert.Multiple(() =>
+        {
+            Assert.That(okResult, Is.Not.Null);
+            Assert.That(okResult!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(okResult.Value, Is.EqualTo(expected));
+        });
+
+        await useCase.Received(1).ExecuteAsync(
+            new ListMyReportsQuery("student-42", string.Empty, string.Empty, 1, 20),
             Arg.Any<CancellationToken>());
     }
 

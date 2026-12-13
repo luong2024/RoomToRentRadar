@@ -59,7 +59,6 @@ internal static class ListingPhotoValidator
         var expiryCutoff = utcNow - PhotoFileRules.UnattachedPhotoLifetime;
 
         var orderedPhotos = new List<RoomPhoto>(normalizedIds.Count);
-        var hasAddedNewPhotos = false;
         foreach (var photoId in normalizedIds)
         {
             if (!photoById.TryGetValue(photoId, out var photo))
@@ -86,7 +85,6 @@ internal static class ListingPhotoValidator
                 throw Validation($"Photo '{photoId}' has expired; upload it again.");
             }
 
-            hasAddedNewPhotos |= !string.Equals(photo.RoomId, roomId, StringComparison.Ordinal);
             orderedPhotos.Add(photo);
         }
 
@@ -104,7 +102,7 @@ internal static class ListingPhotoValidator
                 $"A listing can have at most {PhotoFileRules.MaxPanoramaPhotos} panorama photos (found {panoramaCount}).");
         }
 
-        return new ValidatedListingPhotos(orderedPhotos, normalizedIds, hasAddedNewPhotos);
+        return new ValidatedListingPhotos(orderedPhotos, normalizedIds);
     }
 
     private static DomainValidationException Validation(string message) =>

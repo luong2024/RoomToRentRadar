@@ -87,7 +87,7 @@ public class HttpMyListingGatewayRealApiTests
 
         await landlord.Listings.DeletePhotoAsync(extraPhoto.Id);
 
-        // 3. createListing -> PendingReview (v1)
+        // 3. createListing -> Available (v1), published directly for a verified landlord
         var initialPhotoIds = new[] { photo1.Id, photo2.Id, photo3.Id, panorama.Id };
         var created = await landlord.Listings.CreateListingAsync(
             BuildListingRequest("Phong tro sinh vien gan ICTU", initialPhotoIds));
@@ -95,8 +95,11 @@ public class HttpMyListingGatewayRealApiTests
         Assert.Multiple(() =>
         {
             Assert.That(created.Id, Is.Not.Null.And.Not.Empty);
-            Assert.That(created.Status, Is.EqualTo(ListingStatus.PendingReview));
+            Assert.That(created.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(created.Version, Is.EqualTo(1));
+            Assert.That(created.IsVerified, Is.True, "BR-LST-06.");
+            Assert.That(created.IsSafetyVerified, Is.False, "BR-LST-08.");
+            Assert.That(created.PublishedAtUtc, Is.Not.Null, "BR-ALR-02: publish time is set on create.");
             Assert.That(created.Photos, Has.Count.EqualTo(4));
             Assert.That(created.Photos[0].ThumbUrl, Does.StartWith("http://10.0.2.2:5000/media/rooms/"));
             Assert.That(created.Photos[0].MediumUrl, Does.StartWith("http://10.0.2.2:5000/media/rooms/"));
@@ -113,11 +116,11 @@ public class HttpMyListingGatewayRealApiTests
             Assert.That(allListings.TotalCount, Is.EqualTo(1));
             Assert.That(allListings.Items.Single().Id, Is.EqualTo(created.Id));
             Assert.That(allListings.Items.Single().CoverThumbUrl, Does.StartWith("http://10.0.2.2:5000/media/rooms/"));
-            Assert.That(allListings.CountsByStatus[ListingStatus.PendingReview], Is.EqualTo(1));
-            Assert.That(allListings.CountsByStatus[ListingStatus.Available], Is.EqualTo(0));
-            Assert.That(pendingOnly.TotalCount, Is.EqualTo(1));
-            Assert.That(availableOnly.TotalCount, Is.EqualTo(0));
-            Assert.That(availableOnly.CountsByStatus[ListingStatus.PendingReview], Is.EqualTo(1));
+            Assert.That(allListings.CountsByStatus[ListingStatus.Available], Is.EqualTo(1));
+            Assert.That(allListings.CountsByStatus[ListingStatus.PendingReview], Is.EqualTo(0));
+            Assert.That(pendingOnly.TotalCount, Is.EqualTo(0));
+            Assert.That(availableOnly.TotalCount, Is.EqualTo(1));
+            Assert.That(availableOnly.CountsByStatus[ListingStatus.PendingReview], Is.EqualTo(0));
         });
 
         // 5. getMyListing
@@ -130,97 +133,103 @@ public class HttpMyListingGatewayRealApiTests
             Assert.That(fetched.Photos, Has.Count.EqualTo(4));
         });
 
-        // 6. updateListing (If-Match v1 -> v2)
-        var reorderedPhotos = new[] { photo2.Id, photo1.Id, photo3.Id, panorama.Id };
-        var updated = await landlord.Listings.UpdateListingAsync(
-            created.Id,
-            BuildListingRequest("Phong tro sinh vien gan ICTU (cap nhat)", reorderedPhotos),
-            expectedVersion: fetched.Version);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(updated.Version, Is.EqualTo(2));
-            Assert.That(updated.Listing.Title, Is.EqualTo("Phong tro sinh vien gan ICTU (cap nhat)"));
-            Assert.That(updated.Listing.PhotoIds, Is.EqualTo(reorderedPhotos));
-        });
-
-        // Admin approves (PendingReview -> Available) so landlord can exercise availability transitions.
-        var approved = await admin.Admin.ApproveListingAsync(
-            created.Id,
-            new ApproveListingRequest([SafetyFeature.Cctv]),
-            expectedVersion: updated.Version);
-        Assert.That(approved.Status, Is.EqualTo(ListingStatus.Available));
-
-        // 7. markListingRented (Available -> Rented)
-        var rented = await landlord.Listings.MarkListingRentedAsync(created.Id, approved.Version);
+        // 6. markListingRented (Available v1 -> Rented v2)
+        var rented = await landlord.Listings.MarkListingRentedAsync(created.Id, created.Version);
         Assert.Multiple(() =>
         {
             Assert.That(rented.Status, Is.EqualTo(ListingStatus.Rented));
-            Assert.That(rented.Version, Is.EqualTo(approved.Version + 1));
+            Assert.That(rented.Version, Is.EqualTo(2));
         });
 
-        // 8. markListingAvailable (Rented -> Available)
+        // 7. markListingAvailable (Rented v2 -> Available v3)
         var availableAgain = await landlord.Listings.MarkListingAvailableAsync(created.Id, rented.Version);
         Assert.Multiple(() =>
         {
             Assert.That(availableAgain.Status, Is.EqualTo(ListingStatus.Available));
-            Assert.That(availableAgain.Version, Is.EqualTo(rented.Version + 1));
+            Assert.That(availableAgain.Version, Is.EqualTo(3));
         });
 
-        // 9. unpublishListing (Available -> Unpublished)
+        // 8. unpublishListing (Available v3 -> Unpublished v4)
         var unpublished = await landlord.Listings.UnpublishListingAsync(created.Id, availableAgain.Version);
         Assert.Multiple(() =>
         {
             Assert.That(unpublished.Status, Is.EqualTo(ListingStatus.Unpublished));
-            Assert.That(unpublished.Version, Is.EqualTo(availableAgain.Version + 1));
+            Assert.That(unpublished.Version, Is.EqualTo(4));
         });
 
-        // 10. republishListing (Unpublished -> Available)
+        // 9. republishListing (Unpublished v4 -> Available v5)
         var republished = await landlord.Listings.RepublishListingAsync(created.Id, unpublished.Version);
         Assert.Multiple(() =>
         {
             Assert.That(republished.Status, Is.EqualTo(ListingStatus.Available));
-            Assert.That(republished.Version, Is.EqualTo(unpublished.Version + 1));
+            Assert.That(republished.Version, Is.EqualTo(5));
         });
 
-        // Admin suspends (Available -> Suspended) -> 11. resubmitListing (Suspended -> PendingReview)
+        // Admin suspends (Available v5 -> Suspended v6).
         var suspended = await admin.Admin.SuspendListingAsync(
             created.Id,
             new ReasonRequest("Suspicious listing details reported by students."),
             expectedVersion: republished.Version);
-        Assert.That(suspended.Status, Is.EqualTo(ListingStatus.Suspended));
-
-        var resubmitted = await landlord.Listings.ResubmitListingAsync(created.Id, suspended.Version);
         Assert.Multiple(() =>
         {
-            Assert.That(resubmitted.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(resubmitted.Version, Is.EqualTo(suspended.Version + 1));
+            Assert.That(suspended.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(suspended.Version, Is.EqualTo(6));
+        });
+
+        // 10. resubmitListing on a Suspended row is retired (UC-41) and always fails with 409.
+        await AssertApiErrorAsync(
+            () => landlord.Listings.ResubmitListingAsync(created.Id, suspended.Version),
+            HttpStatusCode.Conflict,
+            ProblemCodes.InvalidStateTransition);
+
+        var stillSuspended = await landlord.Listings.GetMyListingAsync(created.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stillSuspended.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(stillSuspended.Version, Is.EqualTo(6));
+        });
+
+        // 11. updateListing (legacy Suspended edit applies immediately, keeps status, bumps to v7)
+        var reorderedPhotos = new[] { photo2.Id, photo1.Id, photo3.Id, panorama.Id };
+        var updated = await landlord.Listings.UpdateListingAsync(
+            created.Id,
+            BuildListingRequest("Phong tro sinh vien gan ICTU (cap nhat)", reorderedPhotos),
+            expectedVersion: stillSuspended.Version);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.Version, Is.EqualTo(7));
+            Assert.That(updated.Status, Is.EqualTo(ListingStatus.Suspended),
+                "BR-LST-05: edits never reopen the retired re-review queue or change status.");
+            Assert.That(updated.Listing.Title, Is.EqualTo("Phong tro sinh vien gan ICTU (cap nhat)"));
+            Assert.That(updated.Listing.PhotoIds, Is.EqualTo(reorderedPhotos));
         });
     }
 
     [Test]
     [CancelAfter(30000)]
-    public async Task ResubmitListingAsync_AfterAdminRejection_TransitionsBackToPendingReview()
+    public async Task ResubmitListingAsync_OnLegacyRejectedRow_Returns409InvalidStateTransition()
     {
         var landlord = await CreateVerifiedLandlordClientAsync("reject-resubmit@example.com");
-        var admin = await CreateSignedInAdminClientAsync();
         var photoIds = await UploadThreeStandardPhotosAsync(landlord.Listings);
 
         var created = await landlord.Listings.CreateListingAsync(
             BuildListingRequest("Phong tro cho duyet de kiem thu tu choi", photoIds));
-        var rejected = await admin.Admin.RejectListingAsync(
-            created.Id,
-            new ReasonRequest("Photos are blurry; please upload clearer shots."),
-            expectedVersion: created.Version);
-        Assert.That(rejected.Status, Is.EqualTo(ListingStatus.Rejected));
 
-        var resubmitted = await landlord.Listings.ResubmitListingAsync(created.Id, rejected.Version);
+        // Legacy pre-UC-41 row: simulate a direct DB status change without a version bump.
+        await SetRoomStatusAsync(created.Id, ListingStatus.Rejected);
 
+        var reloaded = await landlord.Listings.GetMyListingAsync(created.Id);
         Assert.Multiple(() =>
         {
-            Assert.That(resubmitted.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(resubmitted.Version, Is.EqualTo(rejected.Version + 1));
+            Assert.That(reloaded.Status, Is.EqualTo(ListingStatus.Rejected));
+            Assert.That(reloaded.Version, Is.EqualTo(created.Version));
         });
+
+        await AssertApiErrorAsync(
+            () => landlord.Listings.ResubmitListingAsync(created.Id, reloaded.Version),
+            HttpStatusCode.Conflict,
+            ProblemCodes.InvalidStateTransition);
     }
 
     [Test]
@@ -332,9 +341,9 @@ public class HttpMyListingGatewayRealApiTests
             HttpStatusCode.Conflict,
             ProblemCodes.InvalidStateTransition);
 
-        // Invalid transition (PendingReview -> Rented) -> 409 INVALID_STATE_TRANSITION (BR-LST-04)
+        // Invalid transition (Available -> Available) -> 409 INVALID_STATE_TRANSITION (BR-LST-04)
         await AssertApiErrorAsync(
-            () => landlord.Listings.MarkListingRentedAsync(created.Id, created.Version),
+            () => landlord.Listings.MarkListingAvailableAsync(created.Id, created.Version),
             HttpStatusCode.Conflict,
             ProblemCodes.InvalidStateTransition);
 
@@ -452,6 +461,16 @@ public class HttpMyListingGatewayRealApiTests
             DateTime.UtcNow.AddMinutes(-5),
             DateTime.UtcNow.AddDays(7),
             currentProfile!));
+    }
+
+    private async Task SetRoomStatusAsync(string roomId, ListingStatus status)
+    {
+        using var db = _factory.OpenDatabaseConnection();
+        await using var cmd = db.Connection.CreateCommand();
+        cmd.CommandText = "UPDATE Rooms SET Status = @status WHERE Id = @id;";
+        cmd.Parameters.AddWithValue("@status", status.ToString());
+        cmd.Parameters.AddWithValue("@id", roomId);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private static async Task<string[]> UploadThreeStandardPhotosAsync(IMyListingGateway gateway)

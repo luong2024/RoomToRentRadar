@@ -70,7 +70,7 @@
     <value>Account</value>
   </data>
   <data name="Nav_Hint_Explore" xml:space="preserve">
-    <value>Browse verified student rooms near ICTU</value>
+    <value>Browse verified student rooms near your campus</value>
   </data>
   <data name="Nav_Hint_Map" xml:space="preserve">
     <value>View rooms on interactive map near campus</value>
@@ -127,6 +127,9 @@
   </data>
   <data name="Account_Item_Notifications" xml:space="preserve">
     <value>Notifications</value>
+  </data>
+  <data name="Account_Item_MyReports" xml:space="preserve">
+    <value>My reports</value>
   </data>
   <data name="Account_Item_Help" xml:space="preserve">
     <value>Help, terms &amp; privacy</value>
@@ -909,7 +912,7 @@
     <value>No rooms found</value>
   </data>
   <data name="State_Empty_Message" xml:space="preserve">
-    <value>Try adjusting your filters or expanding your search radius around ICTU.</value>
+    <value>Try adjusting your filters or expanding your search radius.</value>
   </data>
   <data name="State_Empty_Action" xml:space="preserve">
     <value>Reset Filters</value>
@@ -1931,6 +1934,72 @@
   <data name="Report_Confirmation_Done" xml:space="preserve">
     <value>Done</value>
   </data>
+  <data name="Report_Confirmation_ViewMyReports" xml:space="preserve">
+    <value>View my reports</value>
+  </data>
+  <data name="MyReports_Title" xml:space="preserve">
+    <value>My reports</value>
+  </data>
+  <data name="MyReports_Back_Description" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+  <data name="MyReports_FilterLabel_Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="MyReports_FilterLabel_Type" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="MyReports_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="MyReports_Filter_AllTypes" xml:space="preserve">
+    <value>All types</value>
+  </data>
+  <data name="MyReports_Status_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="MyReports_Status_ActionTaken" xml:space="preserve">
+    <value>Action taken</value>
+  </data>
+  <data name="MyReports_Status_Dismissed" xml:space="preserve">
+    <value>Dismissed</value>
+  </data>
+  <data name="MyReports_TargetType_Listing" xml:space="preserve">
+    <value>Listing</value>
+  </data>
+  <data name="MyReports_TargetType_User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="MyReports_SubmittedOnFormat" xml:space="preserve">
+    <value>Submitted {0}</value>
+  </data>
+  <data name="MyReports_ResolvedOnFormat" xml:space="preserve">
+    <value>Resolved {0}</value>
+  </data>
+  <data name="MyReports_YourNote_Heading" xml:space="preserve">
+    <value>Your note</value>
+  </data>
+  <data name="MyReports_AdminResponse_Heading" xml:space="preserve">
+    <value>Admin response</value>
+  </data>
+  <data name="MyReports_ViewListing" xml:space="preserve">
+    <value>View listing</value>
+  </data>
+  <data name="MyReports_Empty_Title" xml:space="preserve">
+    <value>No reports yet</value>
+  </data>
+  <data name="MyReports_Empty_Message" xml:space="preserve">
+    <value>Reports you submit for suspicious listings or abusive users will appear here with live status updates.</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Title" xml:space="preserve">
+    <value>No matching reports</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Message" xml:space="preserve">
+    <value>No reports match the selected status or type filters.</value>
+  </data>
+  <data name="MyReports_ClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
   <data name="Report_Guest_Title" xml:space="preserve">
     <value>Sign in to report this listing</value>
   </data>
@@ -1948,6 +2017,59 @@
   </data>
   <data name="Report_Back" xml:space="preserve">
     <value>Go back</value>
+  </data>
+
+  <!-- Report User (US18 / T18.2) -->
+  <data name="RoomDetail_ReportLandlord" xml:space="preserve">
+    <value>Report landlord</value>
+  </data>
+  <data name="Chat_ReportUser_Description" xml:space="preserve">
+    <value>Report user</value>
+  </data>
+  <data name="ReportReason_Harassment" xml:space="preserve">
+    <value>Harassment or abusive behaviour</value>
+  </data>
+  <data name="ReportReason_Spam" xml:space="preserve">
+    <value>Spam or unsolicited messages</value>
+  </data>
+  <data name="ReportReason_FakeProfile" xml:space="preserve">
+    <value>Fake or misleading profile</value>
+  </data>
+  <data name="ReportUser_Title" xml:space="preserve">
+    <value>Report this user</value>
+  </data>
+  <data name="ReportUser_NotePlaceholder" xml:space="preserve">
+    <value>Add details to help our team review this user...</value>
+  </data>
+  <data name="ReportUser_Guest_Title" xml:space="preserve">
+    <value>Sign in to report this user</value>
+  </data>
+  <data name="ReportUser_Guest_Message" xml:space="preserve">
+    <value>Sign in with your account so our moderation team can follow up on your report and prevent spam.</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Title" xml:space="preserve">
+    <value>User unavailable</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Message" xml:space="preserve">
+    <value>We could not identify the user to report. Please go back and try again.</value>
+  </data>
+  <data name="ReportUser_SelfReport_Title" xml:space="preserve">
+    <value>Cannot report yourself</value>
+  </data>
+  <data name="ReportUser_SelfReport_Message" xml:space="preserve">
+    <value>You cannot submit a report against your own account.</value>
+  </data>
+  <data name="ReportUser_Error_AlreadyReported" xml:space="preserve">
+    <value>You have already reported this user.</value>
+  </data>
+  <data name="ReportUser_Error_NotFound" xml:space="preserve">
+    <value>This user account could not be found.</value>
+  </data>
+  <data name="ReportUser_TargetCard_Accessibility" xml:space="preserve">
+    <value>Reporting {0}, {1}</value>
+  </data>
+  <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
+    <value>Reporting {0}</value>
   </data>
 
   <!-- Favourites (US06 / T06.2) -->
@@ -3233,6 +3355,21 @@
   </data>
   <data name="AdminMod_Title" xml:space="preserve">
     <value>Moderation</value>
+  </data>
+  <data name="AdminMod_AdminBadge" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="AdminMod_LandlordCallHint" xml:space="preserve">
+    <value>Call each landlord to confirm they own the rooms, then approve.</value>
+  </data>
+  <data name="AdminMod_RegisteredJustNow" xml:space="preserve">
+    <value>Registered just now</value>
+  </data>
+  <data name="AdminMod_RegisteredHoursAgo" xml:space="preserve">
+    <value>Registered {0} h ago</value>
+  </data>
+  <data name="AdminMod_RegisteredDaysAgo" xml:space="preserve">
+    <value>Registered {0} d ago</value>
   </data>
   <data name="AdminMod_Refresh_Description" xml:space="preserve">
     <value>Refresh list</value>

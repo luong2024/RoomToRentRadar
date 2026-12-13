@@ -33,6 +33,12 @@ public sealed class Room
     public const int DistrictMaxLength = 100;
     public const int OtherFeesNoteMaxLength = 200;
 
+    /// <summary>BR-ADDR-01/03: optional street name length when a catalog address is used.</summary>
+    public const int StreetNameMaxLength = 100;
+    public const int ProvinceIdMaxLength = 10;
+    public const int WardIdMaxLength = 20;
+    public const int HamletIdMaxLength = 64;
+
     /// <summary>BR-LST-04: a reject/suspend reason is required and must be 5..500 characters after trim.</summary>
     public const int StatusReasonMinLength = 5;
     public const int StatusReasonMaxLength = 500;
@@ -51,6 +57,16 @@ public sealed class Room
     public string AddressLine { get; private set; }
     public string Ward { get; private set; }
     public string District { get; private set; }
+
+    /// <summary>BR-ADDR-03: optional catalog ids/names; legacy rooms keep all of these null (BR-ADDR-04).</summary>
+    public string? ProvinceId { get; private set; }
+    public string? ProvinceName { get; private set; }
+    public string? WardId { get; private set; }
+    public string? WardName { get; private set; }
+    public string? HamletId { get; private set; }
+    public string? HamletName { get; private set; }
+    public string? StreetName { get; private set; }
+
     public double Latitude { get; private set; }
     public double Longitude { get; private set; }
     public long? ElectricityPriceVndPerKwh { get; private set; }
@@ -107,6 +123,13 @@ public sealed class Room
         string addressLine,
         string ward,
         string district,
+        string? provinceId,
+        string? provinceName,
+        string? wardId,
+        string? wardName,
+        string? hamletId,
+        string? hamletName,
+        string? streetName,
         double latitude,
         double longitude,
         long? electricityPriceVndPerKwh,
@@ -141,6 +164,14 @@ public sealed class Room
         AddressLine = addressLine;
         Ward = ward;
         District = district;
+        ProvinceId = NormalizeOptional(provinceId);
+        ProvinceName = NormalizeOptional(provinceName);
+        WardId = NormalizeOptional(wardId);
+        WardName = NormalizeOptional(wardName);
+        HamletId = NormalizeOptional(hamletId);
+        HamletName = NormalizeOptional(hamletName);
+        // BR-ADDR-03: a whitespace-only street name is invalid, not silently dropped.
+        StreetName = streetName is null ? null : streetName.Trim();
         Latitude = latitude;
         Longitude = longitude;
         ElectricityPriceVndPerKwh = electricityPriceVndPerKwh;
@@ -179,9 +210,15 @@ public sealed class Room
         };
     }
 
+    /// <summary>BR-ADDR-04: trims optional catalog values and treats blank as absent.</summary>
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     /// <summary>
-    /// BR-LST-04/06: a new listing always starts in <see cref="ListingStatus.PendingReview"/> and is
-    /// never verified or published before an Admin approves it.
+    /// BR-LST-04/06: a verified landlord publishes directly, so a new listing starts in
+    /// <see cref="ListingStatus.Available"/> and is verified and published at creation. The landlord,
+    /// not an Admin, is the publisher: <see cref="VerifiedByUserId"/> stays null and
+    /// <see cref="IsSafetyVerified"/> is false until an Admin confirms safety features (BR-LST-08).
     /// </summary>
     public static Room Create(
         string landlordId,
@@ -207,11 +244,17 @@ public sealed class Room
         string? otherFeesNote = null,
         DateTime? utcNow = null,
         IEnumerable<Amenity>? amenities = null,
-        IEnumerable<SafetyFeature>? safetyFeatures = null)
+        IEnumerable<SafetyFeature>? safetyFeatures = null,
+        string? provinceId = null,
+        string? provinceName = null,
+        string? wardId = null,
+        string? wardName = null,
+        string? hamletId = null,
+        string? hamletName = null,
+        string? streetName = null)
     {
         var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         var initialSafetyFeatures = safetyFeatures?
-            .Distinct()
             .Select(f => new RoomSafetyFeatureEntry(f, IsConfirmed: false))
             .ToList();
 
@@ -230,6 +273,13 @@ public sealed class Room
             addressLine: addressLine,
             ward: ward,
             district: district,
+            provinceId: provinceId,
+            provinceName: provinceName,
+            wardId: wardId,
+            wardName: wardName,
+            hamletId: hamletId,
+            hamletName: hamletName,
+            streetName: streetName,
             latitude: latitude,
             longitude: longitude,
             electricityPriceVndPerKwh: electricityPriceVndPerKwh,
@@ -238,13 +288,13 @@ public sealed class Room
             internetFeeVnd: internetFeeVnd,
             parkingFeeVnd: parkingFeeVnd,
             otherFeesNote: otherFeesNote,
-            status: ListingStatus.PendingReview,
+            status: ListingStatus.Available,
             statusReason: null,
             needsReReview: false,
             isSafetyVerified: false,
-            verifiedAtUtc: null,
+            verifiedAtUtc: now,
             verifiedByUserId: null,
-            publishedAtUtc: null,
+            publishedAtUtc: now,
             lastUpdatedAtUtc: now,
             createdAtUtc: now,
             version: 1,
@@ -293,7 +343,14 @@ public sealed class Room
         IEnumerable<Amenity>? amenities = null,
         IEnumerable<RoomSafetyFeatureEntry>? safetyFeatures = null,
         HouseRuleVersion? currentHouseRules = null,
-        IEnumerable<HouseRuleVersion>? houseRuleHistory = null)
+        IEnumerable<HouseRuleVersion>? houseRuleHistory = null,
+        string? provinceId = null,
+        string? provinceName = null,
+        string? wardId = null,
+        string? wardName = null,
+        string? hamletId = null,
+        string? hamletName = null,
+        string? streetName = null)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -325,6 +382,13 @@ public sealed class Room
             addressLine: addressLine,
             ward: ward,
             district: district,
+            provinceId: provinceId,
+            provinceName: provinceName,
+            wardId: wardId,
+            wardName: wardName,
+            hamletId: hamletId,
+            hamletName: hamletName,
+            streetName: streetName,
             latitude: latitude,
             longitude: longitude,
             electricityPriceVndPerKwh: electricityPriceVndPerKwh,
@@ -374,16 +438,13 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(features);
         var requested = NormalizeEnumList(features, "Safety feature", "INVALID_SAFETY_FEATURE");
         var existingConfirmed = SafetyFeatures.Where(f => f.IsConfirmed).Select(f => f.Feature).ToHashSet();
-        var addedAnyNew = requested.Any(f => !SafetyFeatures.Any(existing => existing.Feature == f));
 
         SafetyFeatures = requested
             .Select(f => new RoomSafetyFeatureEntry(f, existingConfirmed.Contains(f)))
             .ToList();
 
-        if (addedAnyNew && (Status == ListingStatus.Available || IsSafetyVerified))
-        {
-            NeedsReReview = true;
-        }
+        // BR-LST-05: edits apply immediately and never open the retired pre-publish re-review queue.
+        NeedsReReview = false;
 
         Touch();
     }
@@ -547,14 +608,11 @@ public sealed class Room
     }
 
     /// <summary>
-    /// Applies a landlord edit (BR-LST-05, BR-LST-09, ERD §4.6). Status rules:
-    /// <list type="bullet">
-    /// <item><c>Rejected</c> → back to <c>PendingReview</c> with the reason cleared.</item>
-    /// <item><c>Available</c>/<c>Rented</c>/<c>Unpublished</c> → keep the status; a material change
-    /// (address, pin, room type, newly added photos or safety feature) raises <see cref="NeedsReReview"/>.</item>
-    /// <item><c>PendingReview</c> → keep the status, no re-review needed.</item>
-    /// <item><c>Suspended</c> → untouched until the landlord calls <see cref="Resubmit"/>.</item>
-    /// </list>
+    /// Applies a landlord edit (BR-LST-05, BR-LST-09, ERD §4.6). Edits always apply immediately and
+    /// never open the retired pre-publish re-review queue: <paramref name="details"/> is written and
+    /// <see cref="Status"/>/<see cref="StatusReason"/> are kept for every status, including the legacy
+    /// <c>Rejected</c>/<c>PendingReview</c>/<c>Suspended</c> rows, while <see cref="NeedsReReview"/> is
+    /// reset to false.
     /// Confirmed safety features stay confirmed; a newly declared feature starts unconfirmed.
     /// </summary>
     public void UpdateDetails(RoomDetails details)
@@ -564,16 +622,17 @@ public sealed class Room
         var requestedAmenities = NormalizeEnumList(details.Amenities, "Amenity", "INVALID_AMENITY");
         var requestedSafetyFeatures = NormalizeEnumList(details.SafetyFeatures, "Safety feature", "INVALID_SAFETY_FEATURE"); // BR-LST-08
 
+        // Normalize catalog fields before assignment so " 19 " is stored as "19" and blank ids
+        // become null (BR-ADDR-03).
+        var provinceId = NormalizeOptional(details.ProvinceId);
+        var provinceName = NormalizeOptional(details.ProvinceName);
+        var wardId = NormalizeOptional(details.WardId);
+        var wardName = NormalizeOptional(details.WardName);
+        var hamletId = NormalizeOptional(details.HamletId);
+        var hamletName = NormalizeOptional(details.HamletName);
+        var streetName = details.StreetName is null ? null : details.StreetName.Trim();
+
         var confirmedByFeature = SafetyFeatures.ToDictionary(entry => entry.Feature, entry => entry.IsConfirmed);
-        var isMaterialChange =
-            !string.Equals(AddressLine, details.AddressLine, StringComparison.Ordinal) || // BR-LST-05
-            !string.Equals(Ward, details.Ward, StringComparison.Ordinal) ||
-            !string.Equals(District, details.District, StringComparison.Ordinal) ||
-            RoomType != details.RoomType ||
-            !Latitude.Equals(details.Latitude) ||
-            !Longitude.Equals(details.Longitude) ||
-            details.HasAddedNewPhotos ||
-            requestedSafetyFeatures.Any(feature => !confirmedByFeature.ContainsKey(feature));
 
         Title = (details.Title ?? string.Empty).Trim();
         Description = details.Description;
@@ -587,6 +646,13 @@ public sealed class Room
         AddressLine = details.AddressLine;
         Ward = details.Ward;
         District = details.District;
+        ProvinceId = provinceId;
+        ProvinceName = provinceName;
+        WardId = wardId;
+        WardName = wardName;
+        HamletId = hamletId;
+        HamletName = hamletName;
+        StreetName = streetName;
         Latitude = details.Latitude;
         Longitude = details.Longitude;
         ElectricityPriceVndPerKwh = details.ElectricityPriceVndPerKwh;
@@ -602,23 +668,7 @@ public sealed class Room
                 confirmedByFeature.TryGetValue(feature, out var isConfirmed) && isConfirmed))
             .ToArray();
 
-        if (Status == ListingStatus.Rejected)
-        {
-            Status = ListingStatus.PendingReview;
-            StatusReason = null;
-            NeedsReReview = false;
-        }
-        else if (Status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished)
-        {
-            if (isMaterialChange)
-            {
-                NeedsReReview = true;
-            }
-        }
-        else if (Status == ListingStatus.PendingReview)
-        {
-            NeedsReReview = false;
-        }
+        NeedsReReview = false;
 
         EnsureInvariants();
         Touch();
@@ -743,20 +793,17 @@ public sealed class Room
         Touch(utcNow);
     }
 
+    /// <summary>
+    /// Retired (ADR-011 Addendum 2026-12-08, BR-LST-04): the pre-publish moderation queue (UC-41) no
+    /// longer exists, so this method always rejects with a 409 invalid-state-transition for every
+    /// status, including the legacy <c>Rejected</c>/<c>Suspended</c> rows. Kept only for the API contract.
+    /// </summary>
     public void Resubmit(DateTime? utcNow = null)
     {
-        if (Status != ListingStatus.Rejected && Status != ListingStatus.Suspended)
-        {
-            throw InvalidTransition(
-                nameof(Resubmit),
-                Status,
-                $"{ListingStatus.Rejected}, {ListingStatus.Suspended} -> {ListingStatus.PendingReview}");
-        }
-
-        Status = ListingStatus.PendingReview;
-        StatusReason = null;
-        NeedsReReview = false;
-        Touch(utcNow);
+        throw InvalidTransition(
+            nameof(Resubmit),
+            Status,
+            "retired pre-publish moderation queue (UC-41)");
     }
 
     public void MarkRented()
@@ -789,13 +836,23 @@ public sealed class Room
         Touch();
     }
 
-    public void Republish()
+    /// <summary>
+    /// <c>Unpublished → Available</c>. The first republish of a migrated legacy room assigns
+    /// <see cref="PublishedAtUtc"/>/<see cref="VerifiedAtUtc"/> once (BR-LST-06, BR-ALR-02); later
+    /// republishes keep them. The retired <see cref="NeedsReReview"/> flag is preserved for compatibility.
+    /// </summary>
+    public void Republish(DateTime? utcNow = null)
     {
         EnsureTransition(ListingStatus.Unpublished, nameof(Republish), ListingStatus.Available);
 
+        var now = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         Status = ListingStatus.Available;
-        // NeedsReReview is deliberately preserved: a republished material edit must stay in the queue (D2).
-        Touch();
+        // The legacy pre-publish re-review queue is retired, so republishing clears the stale flag.
+        NeedsReReview = false;
+        StatusReason = null;
+        PublishedAtUtc ??= now;
+        VerifiedAtUtc ??= now;
+        Touch(now);
     }
 
     /// <summary>
@@ -972,6 +1029,44 @@ public sealed class Room
             throw new DomainValidationException(
                 $"Room district must be at most {DistrictMaxLength} characters.", // BR-LST-01
                 "INVALID_DISTRICT");
+        }
+
+        // BR-ADDR-03/04: catalog ids are optional, but when present they must form a valid
+        // Province -> Ward -> optional Hamlet selection.
+        if (StreetName is not null)
+        {
+            var trimmedStreetName = StreetName.Trim();
+            if (trimmedStreetName.Length is < 1 or > StreetNameMaxLength)
+            {
+                throw new DomainValidationException(
+                    $"Street name must be between 1 and {StreetNameMaxLength} characters.", // BR-ADDR-01
+                    "INVALID_ADDRESS");
+            }
+        }
+
+        var hasProvinceId = ProvinceId is not null;
+        var hasWardId = WardId is not null;
+        if (hasProvinceId != hasWardId)
+        {
+            throw new DomainValidationException(
+                "ProvinceId and WardId must be supplied together.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
+        }
+
+        if (HamletId is not null && (!hasProvinceId || !hasWardId))
+        {
+            throw new DomainValidationException(
+                "HamletId requires both ProvinceId and WardId.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
+        }
+
+        if (ProvinceId is { Length: > ProvinceIdMaxLength } ||
+            WardId is { Length: > WardIdMaxLength } ||
+            HamletId is { Length: > HamletIdMaxLength })
+        {
+            throw new DomainValidationException(
+                "Address catalog ids exceed their maximum length.", // BR-ADDR-03
+                "INVALID_ADDRESS_SELECTION");
         }
 
         if (OtherFeesNote is { Length: > OtherFeesNoteMaxLength })

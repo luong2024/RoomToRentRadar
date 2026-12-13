@@ -3,6 +3,7 @@ using System.Net;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -456,4 +457,79 @@ public class ChatConversationPageModelTests
             Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_NotSent", CultureInfo.GetCultureInfo("vi-VN"))));
         });
     }
+
+    #region Report User Entry Point (US18 / T18.2, UC-19, AC1-AC2, BR-RPT-06)
+
+    [Test]
+    public void CanReportUser_BeforeConversationLoads_IsFalse()
+    {
+        var vm = NewVm();
+
+        Assert.That(vm.CanReportUser, Is.False);
+    }
+
+    [TestCase(UserRole.Landlord)]
+    [TestCase(UserRole.Student)]
+    public async Task ReportUserCommand_ForLandlordOrStudentOtherParty_NavigatesOnceToUserReportRoute(UserRole otherRole)
+    {
+        var conv = Conversation() with
+        {
+            OtherParty = new ConversationPartyDto("other-42", "Trần Minh", otherRole)
+        };
+        _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(conv);
+        var vm = NewVm();
+        await vm.AppearAsync();
+
+        Assert.That(vm.CanReportUser, Is.True);
+
+        await vm.ReportUserCommand.ExecuteAsync(null);
+        await vm.ReportUserCommand.ExecuteAsync(null);
+
+        var expectedRoute =
+            $"{AppRoutes.UserReport}?targetType=User&userId=other-42&targetName={Uri.EscapeDataString("Trần Minh")}&targetRole={otherRole}";
+        await _navigation.Received(1).GoToAsync(expectedRoute);
+    }
+
+    [Test]
+    public async Task CanReportUser_WhenOtherPartyIsSelfOrAdmin_IsFalseAndCommandDoesNotNavigate()
+    {
+        var selfConv = Conversation() with
+        {
+            OtherParty = new ConversationPartyDto(Me, "Me", UserRole.Student)
+        };
+        _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(selfConv);
+        var vmSelf = NewVm();
+        await vmSelf.AppearAsync();
+        await vmSelf.ReportUserCommand.ExecuteAsync(null);
+
+        var adminConv = Conversation() with
+        {
+            OtherParty = new ConversationPartyDto("admin-1", "System Admin", UserRole.Admin)
+        };
+        _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(adminConv);
+        var vmAdmin = NewVm();
+        await vmAdmin.AppearAsync();
+        await vmAdmin.ReportUserCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vmSelf.CanReportUser, Is.False);
+            Assert.That(vmAdmin.CanReportUser, Is.False);
+        });
+        await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+    }
+
+    [Test]
+    public async Task SetCulture_LiveLanguageSwitch_RefreshesReportUserDescription()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        Assert.That(vm.ReportUserDescription, Is.EqualTo("Report user"));
+
+        LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+        Assert.That(vm.ReportUserDescription, Is.EqualTo("Báo cáo người dùng"));
+    }
+
+    #endregion
 }

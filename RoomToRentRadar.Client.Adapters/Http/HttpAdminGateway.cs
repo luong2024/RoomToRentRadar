@@ -222,15 +222,31 @@ public sealed class HttpAdminGateway : IAdminGateway
 
     // ---------------------------------------------------------------- T12.3 stubs
 
-    public async Task<PagedResult<ReportDto>> ListReportsAsync(ReportStatus? status = null, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default)
+    public async Task<PagedResult<ReportDto>> ListReportsAsync(
+        ReportStatus? status = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        ReportTargetType? targetType = null,
+        CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-        var url = status.HasValue
-            ? $"/api/admin/reports?status={Uri.EscapeDataString(status.Value.ToString())}&pageNumber={pageNumber}&pageSize={pageSize}"
-            : $"/api/admin/reports?pageNumber={pageNumber}&pageSize={pageSize}";
+        var queryParts = new List<string>(4);
+        if (status.HasValue)
+        {
+            queryParts.Add($"status={Uri.EscapeDataString(status.Value.ToString())}");
+        }
 
+        if (targetType.HasValue)
+        {
+            queryParts.Add($"targetType={Uri.EscapeDataString(targetType.Value.ToString())}");
+        }
+
+        queryParts.Add($"pageNumber={pageNumber}");
+        queryParts.Add($"pageSize={pageSize}");
+
+        var url = $"/api/admin/reports?{string.Join("&", queryParts)}";
         using var response = await _httpClient.GetAsync(url, ct);
         return await ApiResponseReader.ReadAsync<PagedResult<ReportDto>>(response, _logger, ct);
     }

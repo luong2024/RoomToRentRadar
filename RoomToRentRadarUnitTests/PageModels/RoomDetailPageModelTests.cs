@@ -2786,6 +2786,83 @@ public class RoomDetailPageModelTests
         Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("RoomDetail_NotFoundMessage", new CultureInfo("vi-VN"))));
     }
 
+    #region Report Landlord Entry Point (US18 / T18.2, UC-19, AC1-AC2, BR-RPT-06, BR-AUTH-07)
+
+    [Test]
+    public async Task InitializeAsync_WhenGuestViewsAvailableRoom_AllowsReportingLandlordInsideCardOnly()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(false);
+        var room = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(room);
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CanReportLandlord, Is.True);
+            Assert.That(_sut.ShowUnavailableReportLandlord, Is.False);
+        });
+    }
+
+    [TestCase(ListingStatus.Rented)]
+    [TestCase(ListingStatus.Unpublished)]
+    public async Task InitializeAsync_WhenRoomIsUnavailableAndNotOwnLandlord_ShowsFallbackReportLandlordAction(ListingStatus status)
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(new UserProfileDto(
+            "student-1", "student@ictu.edu.vn", "Student", "Student", "Local", null, null, true, DateTime.UtcNow));
+        var room = CreateSampleRoom(status, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(room);
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CanReportLandlord, Is.True);
+            Assert.That(_sut.ShowUnavailableReportLandlord, Is.True);
+        });
+    }
+
+    [TestCase(ListingStatus.Available)]
+    [TestCase(ListingStatus.Rented)]
+    public async Task InitializeAsync_WhenSignedInAsOwnLandlord_HidesReportLandlordAndBlocksNavigation(ListingStatus status)
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(new UserProfileDto(
+            "landlord-1", "landlord@ictu.edu.vn", "Nguyễn Thị Hoa", "Landlord", "Local", null, null, true, DateTime.UtcNow));
+        var room = CreateSampleRoom(status, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(room);
+
+        await _sut.InitializeAsync();
+        await _sut.ReportLandlordAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CanReportLandlord, Is.False);
+            Assert.That(_sut.ShowUnavailableReportLandlord, Is.False);
+        });
+        await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+    }
+
+    [Test]
+    public async Task ReportLandlordAsync_WhenAllowed_NavigatesToUserReportRouteWithLandlordDetails()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(new UserProfileDto(
+            "student-1", "student@ictu.edu.vn", "Student", "Student", "Local", null, null, true, DateTime.UtcNow));
+        var room = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(room);
+
+        await _sut.InitializeAsync();
+        await _sut.ReportLandlordAsync();
+
+        var expectedRoute =
+            $"{AppRoutes.UserReport}?targetType=User&userId=landlord-1&targetName={Uri.EscapeDataString("Nguyễn Thị Hoa")}&targetRole=Landlord";
+        await _navigation.Received(1).GoToAsync(expectedRoute);
+    }
+
+    #endregion
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);

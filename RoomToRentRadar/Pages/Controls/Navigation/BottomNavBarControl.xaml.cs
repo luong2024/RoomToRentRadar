@@ -240,6 +240,7 @@ public partial class BottomNavItem : ObservableObject
 
     public TabDescriptor Descriptor { get; }
     public string Route => Descriptor.Route;
+    public string AutomationId => $"Tab_{Route}";
     public string Glyph { get; }
     public ICommand SelectCommand { get; }
 

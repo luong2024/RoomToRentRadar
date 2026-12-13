@@ -271,7 +271,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         var conn = _dbContext.CreateOpenConnection();
         try
         {
-            const string whereClause = "WHERE Role = 'Landlord' AND LandlordVerificationStatus = 'Pending'";
+            const string whereClause = "WHERE Role = 'Landlord' AND (LandlordVerificationStatus = 'Pending' OR (LandlordVerificationStatus IS NULL AND IsVerified = 0))";
 
             int totalCount;
             await using (var countCmd = conn.CreateCommand())
@@ -351,7 +351,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
                         parameters.Add(("@nowUtc", nowIso));
                         break;
                     case "PendingLandlord":
-                        predicates.Add("(Role = 'Landlord' AND LandlordVerificationStatus = 'Pending')");
+                        predicates.Add("(Role = 'Landlord' AND (LandlordVerificationStatus = 'Pending' OR (LandlordVerificationStatus IS NULL AND IsVerified = 0)))");
                         break;
                     case "RejectedLandlord":
                         predicates.Add("(Role = 'Landlord' AND LandlordVerificationStatus = 'Rejected')");

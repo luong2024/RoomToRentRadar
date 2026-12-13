@@ -11,6 +11,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
@@ -594,9 +595,62 @@ public class ContractsJsonTests
             Assert.That(actionDocument.RootElement.TryGetProperty("resolution", out var resolution), Is.True);
             Assert.That(resolution.GetString(), Is.EqualTo("ActionTaken"));
             Assert.That(actionDocument.RootElement.GetProperty("suspendListing").GetBoolean(), Is.True);
+            Assert.That(actionDocument.RootElement.GetProperty("lockUser").GetBoolean(), Is.False);
             Assert.That(actionDocument.RootElement.GetProperty("note").GetString(), Is.EqualTo("Listing suspended after review."));
             Assert.That(dismissedDocument.RootElement.GetProperty("resolution").GetString(), Is.EqualTo("Dismissed"));
             Assert.That(dismissedDocument.RootElement.GetProperty("suspendListing").GetBoolean(), Is.False);
+            Assert.That(dismissedDocument.RootElement.GetProperty("lockUser").GetBoolean(), Is.False);
+        });
+    }
+
+    [Test]
+    public void MyReportDto_AndUserReportDto_RoundTripCamelCaseJson()
+    {
+        var created = new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc);
+        var resolved = created.AddHours(2);
+
+        var myReport = new MyReportDto(
+            Id: "rpt-u1",
+            TargetType: ReportTargetType.User,
+            TargetId: "user-9",
+            TargetSummary: "Nguyen Van B",
+            Reason: ReportReason.Harassment,
+            Note: "Abusive chat messages",
+            Status: ReportStatus.ActionTaken,
+            CreatedAtUtc: created,
+            ResolvedAtUtc: resolved,
+            ResolutionNote: "Account locked.");
+
+        var adminUserReport = new ReportDto(
+            Id: "rpt-u1",
+            RoomId: null,
+            RoomTitle: null,
+            RoomStatus: null,
+            ReporterId: "student-1",
+            ReporterName: "Le Thi C",
+            Reason: ReportReason.Harassment,
+            Note: "Abusive chat messages",
+            Status: ReportStatus.ActionTaken,
+            IsHighPriority: false,
+            CreatedAtUtc: created,
+            ResolvedAtUtc: resolved,
+            ResolutionNote: "Account locked.",
+            TargetType: ReportTargetType.User,
+            TargetUserId: "user-9",
+            TargetUserName: "Nguyen Van B",
+            TargetUserRole: UserRole.Landlord);
+
+        var lockRequest = new ResolveReportRequest(ReportResolution.ActionTaken, "Repeated harassment.", SuspendListing: false, LockUser: true);
+
+        var myJson = JsonSerializer.Serialize(myReport, ApiResponseReader.JsonOptions);
+        var adminJson = JsonSerializer.Serialize(adminUserReport, ApiResponseReader.JsonOptions);
+        var lockJson = JsonSerializer.Serialize(lockRequest, ApiResponseReader.JsonOptions);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonSerializer.Deserialize<MyReportDto>(myJson, ApiResponseReader.JsonOptions), Is.EqualTo(myReport));
+            Assert.That(JsonSerializer.Deserialize<ReportDto>(adminJson, ApiResponseReader.JsonOptions), Is.EqualTo(adminUserReport));
+            Assert.That(JsonSerializer.Deserialize<ResolveReportRequest>(lockJson, ApiResponseReader.JsonOptions), Is.EqualTo(lockRequest));
         });
     }
 }

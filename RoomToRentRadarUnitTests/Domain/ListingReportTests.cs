@@ -136,4 +136,68 @@ public class ListingReportTests
             Assert.That(end2, Is.EqualTo(new DateTime(2026, 12, 9, 17, 0, 0, DateTimeKind.Utc)));
         });
     }
+
+    [Test]
+    public void CreateForUser_ValidHarassment_InitializesOpenUserReport()
+    {
+        var report = ListingReport.CreateForUser("rpt-u1", "target-1", "reporter-1", ReportReason.Harassment, "Abusive chat", FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(report.RoomId, Is.Null);
+            Assert.That(report.TargetUserId, Is.EqualTo("target-1"));
+            Assert.That(report.TargetId, Is.EqualTo("target-1"));
+            Assert.That(report.ReporterUserId, Is.EqualTo("reporter-1"));
+            Assert.That(report.Reason, Is.EqualTo(ReportReason.Harassment));
+            Assert.That(report.Note, Is.EqualTo("Abusive chat"));
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(report.Version, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void CreateForUser_SelfReport_ThrowsDomainValidationException()
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            ListingReport.CreateForUser("rpt-u1", "user-1", "  user-1 ", ReportReason.Spam, null, FixedNow));
+    }
+
+    [TestCase(ReportReason.Harassment)]
+    [TestCase(ReportReason.Spam)]
+    [TestCase(ReportReason.FakeProfile)]
+    public void CreateForListing_UserOnlyReason_ThrowsDomainValidationException(ReportReason reason)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            ListingReport.CreateForListing("rpt-1", "room-1", "user-1", reason, "Note", FixedNow));
+    }
+
+    [TestCase(ReportReason.IncorrectInformation)]
+    [TestCase(ReportReason.AlreadyRented)]
+    [TestCase(ReportReason.Duplicate)]
+    public void CreateForUser_ListingOnlyReason_ThrowsDomainValidationException(ReportReason reason)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            ListingReport.CreateForUser("rpt-u1", "target-1", "user-1", reason, "Note", FixedNow));
+    }
+
+    [Test]
+    public void Reconstitute_InvalidTargetCombination_ThrowsDomainValidationException()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-1", "room-1", "user-1", ReportReason.Scam, null, ReportStatus.Open,
+                    null, null, FixedNow, null, 1, ReportTargetType.Listing, "target-1"));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-2", null, "user-1", ReportReason.Scam, null, ReportStatus.Open,
+                    null, null, FixedNow, null, 1, ReportTargetType.Listing, null));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-3", "room-1", "user-1", ReportReason.Scam, null, ReportStatus.Open,
+                    null, null, FixedNow, null, 1, ReportTargetType.User, "target-1"));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-4", null, "user-1", ReportReason.Scam, null, ReportStatus.Open,
+                    null, null, FixedNow, null, 1, ReportTargetType.User, null));
+        });
+    }
 }

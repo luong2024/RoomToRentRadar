@@ -9,8 +9,8 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
 /// <summary>
-/// SQLite persistence and moderation-queue projection for <see cref="ListingReport"/>
-/// (T12.1 / US12, erd.md §4.14, BR-RPT-01..05).
+/// SQLite persistence and moderation-queue / reporter-history projection for <see cref="ListingReport"/>
+/// (T12.1 / US12, T18.1 / US18, erd.md §4.14, BR-RPT-01..08).
 /// </summary>
 public sealed class SqliteListingReportRepository : IListingReportRepository
 {
@@ -19,10 +19,19 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
 
     private const string HighPriorityExpression = """
         CASE
-            WHEN lr.Status = 'Open' AND (
+            WHEN lr.Status = 'Open' AND lr.TargetType = 'Listing' AND (
                 SELECT COUNT(DISTINCT lr2.ReporterUserId)
                 FROM ListingReports lr2
-                WHERE lr2.RoomId = lr.RoomId
+                WHERE lr2.TargetType = 'Listing'
+                  AND lr2.RoomId = lr.RoomId
+                  AND lr2.Status = 'Open'
+                  AND lr2.Reason = 'Scam'
+            ) >= 3 THEN 1
+            WHEN lr.Status = 'Open' AND lr.TargetType = 'User' AND (
+                SELECT COUNT(DISTINCT lr2.ReporterUserId)
+                FROM ListingReports lr2
+                WHERE lr2.TargetType = 'User'
+                  AND lr2.TargetUserId = lr.TargetUserId
                   AND lr2.Status = 'Open'
                   AND lr2.Reason = 'Scam'
             ) >= 3 THEN 1
@@ -45,7 +54,7 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
-            SELECT Id, RoomId, ReporterUserId, Reason, Note, Status,
+            SELECT Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Note, Status,
                    ResolvedByUserId, ResolutionNote, CreatedAtUtc, ResolvedAtUtc, Version
             FROM ListingReports
             WHERE Id = @id
@@ -72,12 +81,35 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         cmd.CommandText = """
             SELECT 1
             FROM ListingReports
-            WHERE RoomId = @roomId
+            WHERE TargetType = 'Listing'
+              AND RoomId = @roomId
               AND ReporterUserId = @reporterUserId
               AND Status = 'Open'
             LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("@roomId", roomId.Trim());
+        cmd.Parameters.AddWithValue("@reporterUserId", reporterUserId.Trim());
+
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
+    }
+
+    public async Task<bool> HasOpenUserReportAsync(string targetUserId, string reporterUserId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetUserId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reporterUserId);
+
+        using var lease = SqliteConnectionLease.Acquire(_dbContext);
+        await using var cmd = lease.CreateCommand();
+        cmd.CommandText = """
+            SELECT 1
+            FROM ListingReports
+            WHERE TargetType = 'User'
+              AND TargetUserId = @targetUserId
+              AND ReporterUserId = @reporterUserId
+              AND Status = 'Open'
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("@targetUserId", targetUserId.Trim());
         cmd.Parameters.AddWithValue("@reporterUserId", reporterUserId.Trim());
 
         return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
@@ -116,10 +148,10 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
             INSERT INTO ListingReports (
-                Id, RoomId, ReporterUserId, Reason, Note, Status,
+                Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Note, Status,
                 ResolvedByUserId, ResolutionNote, CreatedAtUtc, ResolvedAtUtc, Version
             ) VALUES (
-                @id, @roomId, @reporterUserId, @reason, @note, @status,
+                @id, @targetType, @roomId, @targetUserId, @reporterUserId, @reason, @note, @status,
                 @resolvedByUserId, @resolutionNote, @createdAtUtc, @resolvedAtUtc, @version
             );
             """;
@@ -131,9 +163,10 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraintErrorCode
             && ex.SqliteExtendedErrorCode == SqliteConstraintUniqueExtendedCode
-            && ex.Message.Contains("ListingReports.RoomId", StringComparison.OrdinalIgnoreCase))
+            && (ex.Message.Contains("ListingReports.RoomId", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("ListingReports.TargetUserId", StringComparison.OrdinalIgnoreCase)))
         {
-            // BR-RPT-02: partial unique index UX_ListingReports_Open_Room_Reporter catches concurrent duplicate opens.
+            // BR-RPT-02: partial unique indexes catch concurrent duplicate Open reports for both Listing and User targets.
             throw new AlreadyReportedException();
         }
     }
@@ -176,16 +209,12 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
 
     public async Task<PagedReportRows> ListQueueAsync(
         ReportStatus? status,
+        ReportTargetType? targetType,
         int pageNumber,
         int pageSize,
         CancellationToken ct = default)
     {
-        if (status.HasValue && !Enum.IsDefined(status.Value))
-        {
-            throw new DomainValidationException(
-                $"Report status '{(int)status.Value}' is not valid.",
-                "VALIDATION_FAILED");
-        }
+        ValidateOptionalFilters(status, targetType);
 
         var effectivePageNumber = Math.Max(pageNumber, 1);
         var effectivePageSize = Math.Max(pageSize, 0);
@@ -193,10 +222,36 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
 
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
 
-        var totalCount = await ReadTotalCountAsync(lease, status, ct).ConfigureAwait(false);
-        var items = await ReadQueuePageAsync(lease, status, effectivePageSize, offset, ct).ConfigureAwait(false);
+        var totalCount = await ReadQueueTotalCountAsync(lease, status, targetType, ct).ConfigureAwait(false);
+        var items = await ReadQueuePageAsync(lease, status, targetType, effectivePageSize, offset, ct).ConfigureAwait(false);
 
         return new PagedReportRows(items, totalCount, effectivePageNumber, effectivePageSize);
+    }
+
+    public async Task<PagedMyReportRows> ListByReporterAsync(
+        string reporterUserId,
+        ReportStatus? status,
+        ReportTargetType? targetType,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reporterUserId);
+        ValidateOptionalFilters(status, targetType);
+
+        var normalizedReporterId = reporterUserId.Trim();
+        var effectivePageNumber = Math.Max(pageNumber, 1);
+        var effectivePageSize = Math.Max(pageSize, 0);
+        var offset = ((long)effectivePageNumber - 1) * effectivePageSize;
+
+        using var lease = SqliteConnectionLease.Acquire(_dbContext);
+
+        var totalCount = await ReadMyReportsTotalCountAsync(
+            lease, normalizedReporterId, status, targetType, ct).ConfigureAwait(false);
+        var items = await ReadMyReportsPageAsync(
+            lease, normalizedReporterId, status, targetType, effectivePageSize, offset, ct).ConfigureAwait(false);
+
+        return new PagedMyReportRows(items, totalCount, effectivePageNumber, effectivePageSize);
     }
 
     public async Task<ReportQueueRow?> GetDetailRowByIdAsync(string reportId, CancellationToken ct = default)
@@ -206,13 +261,26 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = $"""
-            SELECT lr.Id, lr.RoomId, COALESCE(r.Title, '') AS RoomTitle, r.Status AS RoomStatus,
-                   lr.ReporterUserId, COALESCE(u.FullName, '') AS ReporterName,
-                   lr.Reason, lr.Note, lr.Status,
+            SELECT lr.Id,
+                   lr.TargetType,
+                   lr.RoomId,
+                   CASE WHEN lr.TargetType = 'Listing' THEN COALESCE(r.Title, '') ELSE NULL END AS RoomTitle,
+                   r.Status AS RoomStatus,
+                   lr.TargetUserId,
+                   CASE WHEN lr.TargetType = 'User' THEN COALESCE(tu.FullName, '') ELSE NULL END AS TargetUserName,
+                   tu.Role AS TargetUserRole,
+                   lr.ReporterUserId,
+                   COALESCE(u.FullName, '') AS ReporterName,
+                   lr.Reason,
+                   lr.Note,
+                   lr.Status,
                    ({HighPriorityExpression}) AS IsHighPriority,
-                   lr.CreatedAtUtc, lr.ResolvedAtUtc, lr.ResolutionNote
+                   lr.CreatedAtUtc,
+                   lr.ResolvedAtUtc,
+                   lr.ResolutionNote
             FROM ListingReports lr
             LEFT JOIN Rooms r ON r.Id = lr.RoomId
+            LEFT JOIN Users tu ON tu.Id = lr.TargetUserId
             LEFT JOIN Users u ON u.Id = lr.ReporterUserId
             WHERE lr.Id = @id
             LIMIT 1;
@@ -230,21 +298,80 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
 
     // ----------------------------------------------------------------- helpers
 
-    private static async Task<int> ReadTotalCountAsync(
+    private static void ValidateOptionalFilters(ReportStatus? status, ReportTargetType? targetType)
+    {
+        if (status.HasValue && !Enum.IsDefined(status.Value))
+        {
+            throw new DomainValidationException(
+                $"Report status '{(int)status.Value}' is not valid.",
+                "VALIDATION_FAILED");
+        }
+
+        if (targetType.HasValue && !Enum.IsDefined(targetType.Value))
+        {
+            throw new DomainValidationException(
+                $"Report target type '{(int)targetType.Value}' is not valid.",
+                "VALIDATION_FAILED");
+        }
+    }
+
+    private static string BuildQueueWhereClause(
+        SqliteCommand cmd,
+        ReportStatus? status,
+        ReportTargetType? targetType)
+    {
+        var conditions = new List<string>(2);
+        if (status.HasValue)
+        {
+            conditions.Add("lr.Status = @status");
+            cmd.Parameters.AddWithValue("@status", status.Value.ToString());
+        }
+
+        if (targetType.HasValue)
+        {
+            conditions.Add("lr.TargetType = @targetType");
+            cmd.Parameters.AddWithValue("@targetType", targetType.Value.ToString());
+        }
+
+        return conditions.Count == 0
+            ? string.Empty
+            : "WHERE " + string.Join(" AND ", conditions);
+    }
+
+    private static string BuildMyReportsWhereClause(
+        SqliteCommand cmd,
+        string reporterUserId,
+        ReportStatus? status,
+        ReportTargetType? targetType)
+    {
+        // GUARDRAILS §1.5.6 / BR-RPT-07: strictly scope to authenticated reporter (anti-IDOR).
+        var conditions = new List<string>(3) { "lr.ReporterUserId = @reporterUserId" };
+        cmd.Parameters.AddWithValue("@reporterUserId", reporterUserId);
+
+        if (status.HasValue)
+        {
+            conditions.Add("lr.Status = @status");
+            cmd.Parameters.AddWithValue("@status", status.Value.ToString());
+        }
+
+        if (targetType.HasValue)
+        {
+            conditions.Add("lr.TargetType = @targetType");
+            cmd.Parameters.AddWithValue("@targetType", targetType.Value.ToString());
+        }
+
+        return "WHERE " + string.Join(" AND ", conditions);
+    }
+
+    private static async Task<int> ReadQueueTotalCountAsync(
         SqliteConnectionLease lease,
         ReportStatus? status,
+        ReportTargetType? targetType,
         CancellationToken ct)
     {
         await using var cmd = lease.CreateCommand();
-        if (status.HasValue)
-        {
-            cmd.CommandText = "SELECT COUNT(1) FROM ListingReports lr WHERE lr.Status = @status;";
-            cmd.Parameters.AddWithValue("@status", status.Value.ToString());
-        }
-        else
-        {
-            cmd.CommandText = "SELECT COUNT(1) FROM ListingReports lr;";
-        }
+        var whereClause = BuildQueueWhereClause(cmd, status, targetType);
+        cmd.CommandText = $"SELECT COUNT(1) FROM ListingReports lr {whereClause};";
 
         var count = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return Convert.ToInt32(count, CultureInfo.InvariantCulture);
@@ -253,17 +380,13 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
     private static async Task<IReadOnlyList<ReportQueueRow>> ReadQueuePageAsync(
         SqliteConnectionLease lease,
         ReportStatus? status,
+        ReportTargetType? targetType,
         int pageSize,
         long offset,
         CancellationToken ct)
     {
         await using var cmd = lease.CreateCommand();
-
-        var whereClause = status.HasValue ? "WHERE lr.Status = @status" : string.Empty;
-        if (status.HasValue)
-        {
-            cmd.Parameters.AddWithValue("@status", status.Value.ToString());
-        }
+        var whereClause = BuildQueueWhereClause(cmd, status, targetType);
 
         // BR-RPT-05 / UC-42: Open & unfiltered queues sort High Priority first, then oldest first (FIFO);
         // resolved queues (Dismissed / ActionTaken) sort newest resolved first.
@@ -272,13 +395,26 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
             : "IsHighPriority DESC, lr.CreatedAtUtc ASC, lr.Id ASC";
 
         cmd.CommandText = $"""
-            SELECT lr.Id, lr.RoomId, COALESCE(r.Title, '') AS RoomTitle, r.Status AS RoomStatus,
-                   lr.ReporterUserId, COALESCE(u.FullName, '') AS ReporterName,
-                   lr.Reason, lr.Note, lr.Status,
+            SELECT lr.Id,
+                   lr.TargetType,
+                   lr.RoomId,
+                   CASE WHEN lr.TargetType = 'Listing' THEN COALESCE(r.Title, '') ELSE NULL END AS RoomTitle,
+                   r.Status AS RoomStatus,
+                   lr.TargetUserId,
+                   CASE WHEN lr.TargetType = 'User' THEN COALESCE(tu.FullName, '') ELSE NULL END AS TargetUserName,
+                   tu.Role AS TargetUserRole,
+                   lr.ReporterUserId,
+                   COALESCE(u.FullName, '') AS ReporterName,
+                   lr.Reason,
+                   lr.Note,
+                   lr.Status,
                    ({HighPriorityExpression}) AS IsHighPriority,
-                   lr.CreatedAtUtc, lr.ResolvedAtUtc, lr.ResolutionNote
+                   lr.CreatedAtUtc,
+                   lr.ResolvedAtUtc,
+                   lr.ResolutionNote
             FROM ListingReports lr
             LEFT JOIN Rooms r ON r.Id = lr.RoomId
+            LEFT JOIN Users tu ON tu.Id = lr.TargetUserId
             LEFT JOIN Users u ON u.Id = lr.ReporterUserId
             {whereClause}
             ORDER BY {orderBy}
@@ -297,10 +433,71 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
         return items;
     }
 
+    private static async Task<int> ReadMyReportsTotalCountAsync(
+        SqliteConnectionLease lease,
+        string reporterUserId,
+        ReportStatus? status,
+        ReportTargetType? targetType,
+        CancellationToken ct)
+    {
+        await using var cmd = lease.CreateCommand();
+        var whereClause = BuildMyReportsWhereClause(cmd, reporterUserId, status, targetType);
+        cmd.CommandText = $"SELECT COUNT(1) FROM ListingReports lr {whereClause};";
+
+        var count = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return Convert.ToInt32(count, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<IReadOnlyList<MyReportRow>> ReadMyReportsPageAsync(
+        SqliteConnectionLease lease,
+        string reporterUserId,
+        ReportStatus? status,
+        ReportTargetType? targetType,
+        int pageSize,
+        long offset,
+        CancellationToken ct)
+    {
+        await using var cmd = lease.CreateCommand();
+        var whereClause = BuildMyReportsWhereClause(cmd, reporterUserId, status, targetType);
+
+        // BR-RPT-07 / US18 AC3: newest submitted reports first.
+        cmd.CommandText = $"""
+            SELECT lr.Id,
+                   lr.TargetType,
+                   CASE WHEN lr.TargetType = 'Listing' THEN lr.RoomId ELSE lr.TargetUserId END AS TargetId,
+                   CASE WHEN lr.TargetType = 'Listing' THEN COALESCE(r.Title, '') ELSE COALESCE(tu.FullName, '') END AS TargetSummary,
+                   lr.Reason,
+                   lr.Note,
+                   lr.Status,
+                   lr.CreatedAtUtc,
+                   lr.ResolvedAtUtc,
+                   CASE WHEN lr.Status = 'Open' THEN NULL ELSE lr.ResolutionNote END AS ResolutionNote
+            FROM ListingReports lr
+            LEFT JOIN Rooms r ON r.Id = lr.RoomId
+            LEFT JOIN Users tu ON tu.Id = lr.TargetUserId
+            {whereClause}
+            ORDER BY lr.CreatedAtUtc DESC, lr.Id DESC
+            LIMIT @pageSize OFFSET @offset;
+            """;
+        cmd.Parameters.AddWithValue("@pageSize", pageSize);
+        cmd.Parameters.AddWithValue("@offset", offset);
+
+        var items = new List<MyReportRow>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            items.Add(MapMyReportRow(reader));
+        }
+
+        return items;
+    }
+
     private static void BindParameters(SqliteCommand cmd, ListingReport report)
     {
         cmd.Parameters.AddWithValue("@id", report.Id);
-        cmd.Parameters.AddWithValue("@roomId", report.RoomId);
+        cmd.Parameters.AddWithValue("@targetType", report.TargetType.ToString());
+        cmd.Parameters.AddWithValue("@roomId", (object?)report.RoomId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@targetUserId", (object?)report.TargetUserId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@reporterUserId", report.ReporterUserId);
         cmd.Parameters.AddWithValue("@reason", report.Reason.ToString());
         cmd.Parameters.AddWithValue("@note", (object?)report.Note ?? DBNull.Value);
@@ -315,42 +512,69 @@ public sealed class SqliteListingReportRepository : IListingReportRepository
     private static ListingReport MapAggregate(SqliteDataReader reader) =>
         ListingReport.Reconstitute(
             id: reader.GetString(0),
-            roomId: reader.GetString(1),
-            reporterUserId: reader.GetString(2),
-            reason: Enum.Parse<ReportReason>(reader.GetString(3), ignoreCase: false),
-            note: reader.IsDBNull(4) ? null : reader.GetString(4),
-            status: Enum.Parse<ReportStatus>(reader.GetString(5), ignoreCase: false),
-            resolvedByUserId: reader.IsDBNull(6) ? null : reader.GetString(6),
-            resolutionNote: reader.IsDBNull(7) ? null : reader.GetString(7),
-            createdAtUtc: ParseUtc(reader.GetString(8)),
-            resolvedAtUtc: reader.IsDBNull(9) ? null : ParseUtc(reader.GetString(9)),
-            version: reader.GetInt32(10));
+            targetType: Enum.Parse<ReportTargetType>(reader.GetString(1), ignoreCase: false),
+            roomId: reader.IsDBNull(2) ? null : reader.GetString(2),
+            targetUserId: reader.IsDBNull(3) ? null : reader.GetString(3),
+            reporterUserId: reader.GetString(4),
+            reason: Enum.Parse<ReportReason>(reader.GetString(5), ignoreCase: false),
+            note: reader.IsDBNull(6) ? null : reader.GetString(6),
+            status: Enum.Parse<ReportStatus>(reader.GetString(7), ignoreCase: false),
+            resolvedByUserId: reader.IsDBNull(8) ? null : reader.GetString(8),
+            resolutionNote: reader.IsDBNull(9) ? null : reader.GetString(9),
+            createdAtUtc: ParseUtc(reader.GetString(10)),
+            resolvedAtUtc: reader.IsDBNull(11) ? null : ParseUtc(reader.GetString(11)),
+            version: reader.GetInt32(12));
 
     private static ReportQueueRow MapQueueRow(SqliteDataReader reader)
     {
         ListingStatus? roomStatus = null;
-        if (!reader.IsDBNull(3)
-            && Enum.TryParse<ListingStatus>(reader.GetString(3), ignoreCase: false, out var parsed)
-            && Enum.IsDefined(parsed))
+        if (!reader.IsDBNull(4)
+            && Enum.TryParse<ListingStatus>(reader.GetString(4), ignoreCase: false, out var parsedRoomStatus)
+            && Enum.IsDefined(parsedRoomStatus))
         {
-            roomStatus = parsed;
+            roomStatus = parsedRoomStatus;
+        }
+
+        UserRole? targetUserRole = null;
+        if (!reader.IsDBNull(7)
+            && Enum.TryParse<UserRole>(reader.GetString(7), ignoreCase: false, out var parsedUserRole)
+            && Enum.IsDefined(parsedUserRole))
+        {
+            targetUserRole = parsedUserRole;
         }
 
         return new ReportQueueRow(
             Id: reader.GetString(0),
-            RoomId: reader.GetString(1),
-            RoomTitle: reader.GetString(2),
+            TargetType: Enum.Parse<ReportTargetType>(reader.GetString(1), ignoreCase: false),
+            RoomId: reader.IsDBNull(2) ? null : reader.GetString(2),
+            RoomTitle: reader.IsDBNull(3) ? null : reader.GetString(3),
             RoomStatus: roomStatus,
-            ReporterId: reader.GetString(4),
-            ReporterName: reader.GetString(5),
-            Reason: Enum.Parse<ReportReason>(reader.GetString(6), ignoreCase: false),
-            Note: reader.IsDBNull(7) ? null : reader.GetString(7),
-            Status: Enum.Parse<ReportStatus>(reader.GetString(8), ignoreCase: false),
-            IsHighPriority: reader.GetInt64(9) != 0,
-            CreatedAtUtc: ParseUtc(reader.GetString(10)),
-            ResolvedAtUtc: reader.IsDBNull(11) ? null : ParseUtc(reader.GetString(11)),
-            ResolutionNote: reader.IsDBNull(12) ? null : reader.GetString(12));
+            TargetUserId: reader.IsDBNull(5) ? null : reader.GetString(5),
+            TargetUserName: reader.IsDBNull(6) ? null : reader.GetString(6),
+            TargetUserRole: targetUserRole,
+            ReporterId: reader.GetString(8),
+            ReporterName: reader.GetString(9),
+            Reason: Enum.Parse<ReportReason>(reader.GetString(10), ignoreCase: false),
+            Note: reader.IsDBNull(11) ? null : reader.GetString(11),
+            Status: Enum.Parse<ReportStatus>(reader.GetString(12), ignoreCase: false),
+            IsHighPriority: reader.GetInt64(13) != 0,
+            CreatedAtUtc: ParseUtc(reader.GetString(14)),
+            ResolvedAtUtc: reader.IsDBNull(15) ? null : ParseUtc(reader.GetString(15)),
+            ResolutionNote: reader.IsDBNull(16) ? null : reader.GetString(16));
     }
+
+    private static MyReportRow MapMyReportRow(SqliteDataReader reader) =>
+        new(
+            Id: reader.GetString(0),
+            TargetType: Enum.Parse<ReportTargetType>(reader.GetString(1), ignoreCase: false),
+            TargetId: reader.GetString(2),
+            TargetSummary: reader.GetString(3),
+            Reason: Enum.Parse<ReportReason>(reader.GetString(4), ignoreCase: false),
+            Note: reader.IsDBNull(5) ? null : reader.GetString(5),
+            Status: Enum.Parse<ReportStatus>(reader.GetString(6), ignoreCase: false),
+            CreatedAtUtc: ParseUtc(reader.GetString(7)),
+            ResolvedAtUtc: reader.IsDBNull(8) ? null : ParseUtc(reader.GetString(8)),
+            ResolutionNote: reader.IsDBNull(9) ? null : reader.GetString(9));
 
     private static string FormatUtc(DateTime utc)
     {

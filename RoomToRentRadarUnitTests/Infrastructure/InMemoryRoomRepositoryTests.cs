@@ -215,11 +215,47 @@ public class InMemoryRoomRepositoryTests
         });
     }
 
+    [Test]
+    public async Task Copy_CarriesCatalogAddressFields()
+    {
+        // GUARDRAILS §1.6.3 (LSP): the copy must not drop the catalog columns that SQLite persists.
+        var room = NewRoom(
+            "mem-catalog",
+            provinceId: "19",
+            provinceName: "Tỉnh Thái Nguyên",
+            wardId: "05455",
+            wardName: "Phường Quyết Thắng",
+            hamletId: "05455-STR-Z115",
+            hamletName: "Đường Z115",
+            streetName: "Z115");
+        var repository = new InMemoryRoomRepository(new[] { room });
+
+        var found = await repository.GetByIdAsync("mem-catalog");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found!.ProvinceId, Is.EqualTo("19"));
+            Assert.That(found.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(found.WardId, Is.EqualTo("05455"));
+            Assert.That(found.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(found.HamletId, Is.EqualTo("05455-STR-Z115"));
+            Assert.That(found.HamletName, Is.EqualTo("Đường Z115"));
+            Assert.That(found.StreetName, Is.EqualTo("Z115"));
+        });
+    }
+
     private static Room NewRoom(
         string id,
         ListingStatus status = ListingStatus.PendingReview,
         DateTime? lastUpdated = null,
-        string landlordId = "landlord-1") => Room.Reconstitute(
+        string landlordId = "landlord-1",
+        string? provinceId = null,
+        string? provinceName = null,
+        string? wardId = null,
+        string? wardName = null,
+        string? hamletId = null,
+        string? hamletName = null,
+        string? streetName = null) => Room.Reconstitute(
         id: id,
         landlordId: landlordId,
         title: "Phòng mới trong bộ nhớ",
@@ -235,5 +271,12 @@ public class InMemoryRoomRepositoryTests
         status: status,
         createdAtUtc: new DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc),
         lastUpdatedAtUtc: lastUpdated ?? new DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc),
-        version: 1);
+        version: 1,
+        provinceId: provinceId,
+        provinceName: provinceName,
+        wardId: wardId,
+        wardName: wardName,
+        hamletId: hamletId,
+        hamletName: hamletName,
+        streetName: streetName);
 }

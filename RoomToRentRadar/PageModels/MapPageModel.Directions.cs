@@ -118,14 +118,14 @@ public partial class MapPageModel
     private void OnCriteriaChangedWhileDirecting()
     {
         _criteriaChangedDuringDirections = true;
-        var campusId = _campusSelection.SelectedCampusId ?? _campusId;
+        var campusId = ResolveCampusId();
         if (string.Equals(campusId, _directionsCampusId, StringComparison.Ordinal))
         {
             return;
         }
 
         _directionsCampusId = campusId;
-        var campus = _campusSelection.SelectedCampus;
+        var campus = FindCampus(campusId);
         var position = campus is null ? DefaultCampusPosition : new GeoPoint(campus.Latitude, campus.Longitude);
         _ = Directions.UpdateCampusIfPreviewFromCampusAsync(position, campus?.ShortName ?? campusId);
     }

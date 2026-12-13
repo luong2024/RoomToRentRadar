@@ -2,7 +2,10 @@ namespace RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 using RoomToRentRadar.Domain.Enums;
 
-/// <summary>Matches <c>CompareRoomDto</c> in <c>docs/api/openapi.yaml</c> 1:1.</summary>
+/// <summary>
+/// Matches <c>CompareRoomDto</c> in <c>docs/api/openapi.yaml</c> 1:1, including the additive optional
+/// <see cref="ValueMetrics"/> value-based comparison block (BR-CPR-04).
+/// </summary>
 public sealed record CompareRoomDto(
     string Id,
     string Title,
@@ -16,5 +19,6 @@ public sealed record CompareRoomDto(
     IReadOnlyList<Amenity> Amenities,
     int SafetyScore,
     bool IsSafetyVerified,
-    long EstimatedMonthlyTotalVnd
+    long EstimatedMonthlyTotalVnd,
+    CompareRoomValueMetricsDto? ValueMetrics = null
 );

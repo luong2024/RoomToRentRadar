@@ -73,7 +73,7 @@ public sealed class ReportRoomUseCase : IReportRoomUseCase
             utcNow: now);
 
         var room = await _roomRepository
-            .GetByIdAsync(report.RoomId, ct)
+            .GetByIdAsync(report.RoomId!, ct)
             .ConfigureAwait(false);
 
         // BR-LST-04a: hidden or missing listings do not disclose existence and cannot be reported.

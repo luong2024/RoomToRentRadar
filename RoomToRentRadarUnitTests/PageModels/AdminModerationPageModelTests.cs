@@ -204,7 +204,7 @@ public class AdminModerationPageModelTests
     [Test]
     public async Task SelectReportsTabCommand_LoadsOpenReportsAndNavigatesToReportDetail()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-99", isHighPriority: true)],
                 TotalCount: 3, PageNumber: 1, PageSize: 20));
@@ -229,7 +229,7 @@ public class AdminModerationPageModelTests
     [Test]
     public async Task CultureSwitch_UpdatesLocalizedTabAndItemLabels()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 20, Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 20, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 2, 1, 20));
@@ -258,7 +258,7 @@ public class AdminModerationPageModelTests
             .Returns(new PagedResult<AdminUserSummaryDto>(
                 [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
@@ -335,7 +335,7 @@ public class AdminModerationPageModelTests
             Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         await _adminGateway.DidNotReceive().ListReportsAsync(
-            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
             Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Users));
@@ -477,7 +477,7 @@ public class AdminModerationPageModelTests
             .Returns(new PagedResult<AdminUserSummaryDto>(
                 [SampleSummary("u-1", UserRole.Student, isVerified: true, status: null, version: 1)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>([], TotalCount: 4, PageNumber: 1, PageSize: 1));
 
         await _sut.InitializeAsync();
@@ -489,12 +489,107 @@ public class AdminModerationPageModelTests
             Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Reports (4)"));
         });
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<PagedResult<ReportDto>>(new HttpRequestException("offline")));
 
         await _sut.InitializeAsync();
 
         Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+    }
+
+    [Test]
+    public async Task InitializeAsync_ComputesKpiCountsInitialsFormattedPhoneAndCallHint()
+    {
+        var recentPending = new AdminUserSummaryDto(
+            "ll-1",
+            "hoa.rooms@gmail.com",
+            "Nguyễn Thị Hoa",
+            UserRole.Landlord,
+            "0912345678",
+            false,
+            LandlordVerificationStatus.Pending,
+            false,
+            false,
+            DateTime.UtcNow.AddHours(-5),
+            1);
+        var noPhonePending = new AdminUserSummaryDto(
+            "ll-2",
+            "nophone@gmail.com",
+            "Admin",
+            UserRole.Landlord,
+            null,
+            false,
+            LandlordVerificationStatus.Pending,
+            false,
+            false,
+            DateTime.UtcNow.AddDays(-2),
+            1);
+
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>([recentPending, noPhonePending], TotalCount: 12, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 3, PageNumber: 1, PageSize: 1));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.UsersCountText, Is.EqualTo("12"));
+            Assert.That(_sut.ReportsCountText, Is.EqualTo("3"));
+            Assert.That(_sut.ShowLandlordCallHint, Is.True);
+
+            Assert.That(_sut.Users[0].Initials, Is.EqualTo("NH"));
+            Assert.That(_sut.Users[0].FormattedPhoneNumber, Is.EqualTo("0912 345 678"));
+            Assert.That(_sut.Users[0].CanCallPendingLandlord, Is.True);
+            Assert.That(_sut.Users[0].IsPendingWithoutPhone, Is.False);
+            Assert.That(_sut.Users[0].RelativeRegisteredText, Is.EqualTo("Registered 5 h ago"));
+
+            Assert.That(_sut.Users[1].Initials, Is.EqualTo("AD"));
+            Assert.That(_sut.Users[1].FormattedPhoneNumber, Is.EqualTo(string.Empty));
+            Assert.That(_sut.Users[1].CanCallPendingLandlord, Is.False);
+            Assert.That(_sut.Users[1].IsPendingWithoutPhone, Is.True);
+            Assert.That(_sut.Users[1].RelativeRegisteredText, Is.EqualTo("Registered 2 d ago"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Users[0].RelativeRegisteredText, Is.EqualTo("Đăng ký 5 giờ trước"));
+            Assert.That(_sut.Users[1].RelativeRegisteredText, Is.EqualTo("Đăng ký 2 ngày trước"));
+        });
+    }
+
+    [Test]
+    public void AdminReportQueueItemModel_UserReportWithNullRoom_FallsBackToTargetUserName()
+    {
+        var dto = new ReportDto(
+            Id: "rpt-u1",
+            RoomId: null,
+            RoomTitle: null,
+            RoomStatus: null,
+            ReporterId: "stu-1",
+            ReporterName: "Sinh Vien 1",
+            Reason: ReportReason.Harassment,
+            Note: "Abusive chat",
+            Status: ReportStatus.Open,
+            IsHighPriority: false,
+            CreatedAtUtc: FixedNowUtc,
+            ResolvedAtUtc: null,
+            ResolutionNote: null,
+            TargetType: ReportTargetType.User,
+            TargetUserId: "ll-1",
+            TargetUserName: "Chu Tro Vi Pham",
+            TargetUserRole: UserRole.Landlord);
+
+        var item = new AdminReportQueueItemModel(dto);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.RoomId, Is.EqualTo(string.Empty));
+            Assert.That(item.RoomTitle, Is.EqualTo("Chu Tro Vi Pham"));
+            Assert.That(item.Reason, Is.EqualTo(ReportReason.Harassment));
+        });
     }
 
     private static AdminUserSummaryDto SampleSummary(

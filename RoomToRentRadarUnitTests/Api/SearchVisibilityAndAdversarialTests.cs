@@ -100,6 +100,26 @@ public class SearchVisibilityAndAdversarialTests
         }
     }
 
+    [Test]
+    public async Task LandlordLocked_RoomsDisappearOnNextSearch()
+    {
+        try
+        {
+            _factory.Execute(
+                "UPDATE Users SET IsLockedByAdmin = 1, AdminLockReason = 'Reported by several students.' " +
+                "WHERE Id = 'ld-verified';");
+
+            var page = await _factory.Client.GetSearchPageAsync("/api/rooms?pageSize=50");
+
+            Assert.That(page.TotalCount, Is.Zero,
+                "BR-ADM-02: locking a landlord removes their listings from the public feed.");
+        }
+        finally
+        {
+            _factory.Execute("UPDATE Users SET IsLockedByAdmin = 0, AdminLockReason = NULL WHERE Id = 'ld-verified';");
+        }
+    }
+
     // ---------------------------------------------------------------------
     // BR-SRCH-02 / UC-05 E1 / ADR-012: invalid input contract
     // ---------------------------------------------------------------------

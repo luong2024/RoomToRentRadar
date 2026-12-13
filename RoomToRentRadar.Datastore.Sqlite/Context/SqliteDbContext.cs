@@ -78,6 +78,9 @@ public sealed class SqliteDbContext : IDisposable
                 // Campuses is reference data: always seeded, in every environment (H4 / ADR-002).
                 SeedCampuses(conn);
 
+                // BR-ADDR-01: address catalog is read-only reference data, seeded idempotently.
+                AddressCatalogSeeder.Seed(conn);
+
                 // Configured accounts (Admin:SeedAccounts, plus DemoData:Accounts in Development)
                 // run before SeedDemoLandlordUserIfMissing so configured credentials take precedence.
                 SeedConfiguredAccounts(conn, _settings.SeedAccounts);
@@ -94,6 +97,10 @@ public sealed class SqliteDbContext : IDisposable
                         DemoDataSeeder.Seed(conn, _settings.SeedPhotos);
                     }
                 }
+
+                // BR-ADDR-04: backfill legacy room address ids unconditionally, so existing databases
+                // are migrated on startup (safe to run repeatedly; only fills NULL catalog ids).
+                AddressCatalogSeeder.BackfillLegacyRoomAddresses(conn);
 
                 _schemaInitialized = true;
             }

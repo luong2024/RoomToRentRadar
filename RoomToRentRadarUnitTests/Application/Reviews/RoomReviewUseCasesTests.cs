@@ -178,7 +178,6 @@ public class RoomReviewUseCasesTests
             latitude: 21.585,
             longitude: 105.806,
             utcNow: FixedNow);
-        room.Approve(Array.Empty<SafetyFeature>(), "admin-1", FixedNow);
         return room;
     }
 
