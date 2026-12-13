@@ -40,7 +40,8 @@ public sealed record CompareSeedRoom(
     bool IsSafetyVerified,
     IReadOnlyList<(SafetyFeature Feature, bool IsConfirmed)> SafetyFeatures,
     IReadOnlyList<CompareSeedPhoto> Photos,
-    string? StatusReason = null);
+    string? StatusReason = null,
+    string? OtherFeesNote = null);
 
 /// <summary>Seeded user account for Guest / Student / Landlord / Admin compare tests.</summary>
 public sealed record CompareSeedUser(
@@ -76,6 +77,10 @@ public static class CompareDatasetSeeder
     public const string UnpublishedId = "cmp-unpublished";
     public const string PendingId = "cmp-pending";
     public const string SuspendedId = "cmp-suspended";
+
+    public const string ValueIncompleteNoteId = "cmp-val-incomplete-note";
+    public const string ValueFullGoldenId = "cmp-val-full-golden";
+    public const string ValuePerPersonRoundId = "cmp-val-perperson-round";
 
     private const string CreatedAtUtc = "2026-11-01T07:00:00.0000000Z";
     private const string VerifiedAtUtc = "2026-11-01T07:30:00.0000000Z";
@@ -332,6 +337,98 @@ public static class CompareDatasetSeeder
     }
 
     /// <summary>
+    /// Three deterministic <see cref="ListingStatus.Available"/> rooms for the US10 / T10.5 BR-CPR-04
+    /// golden fixtures (fully priced, incomplete fees with a trimmed note, and Included water with a
+    /// <c>null</c> price / free parking). Kept separate so <see cref="CreateDataset"/> stays canonical.
+    /// </summary>
+    public static IReadOnlyList<CompareSeedRoom> CreateValueMetricsSupplementalRooms()
+    {
+        var ictu = Campus("ICTU");
+
+        return
+        [
+            // Undeclared electricity/internet, Included water without a price, parking 0 (declared free), note present.
+            new CompareSeedRoom(
+                Id: ValueIncompleteNoteId,
+                LandlordId: OwnerLandlordId,
+                Title: "Compare Value Incomplete Note Boarding",
+                RoomType: RoomType.BoardingRoom,
+                Status: ListingStatus.Available,
+                MonthlyRentVnd: 2_000_000,
+                DepositVnd: 0,
+                AreaM2: 20.0,
+                Latitude: OffsetNorth(ictu.Latitude, 0.4),
+                Longitude: ictu.Longitude,
+                ElectricityPriceVndPerKwh: null,
+                WaterPriceVnd: null,
+                WaterPriceUnit: WaterPriceUnit.Included,
+                InternetFeeVnd: null,
+                ParkingFeeVnd: 0,
+                Amenities: [Amenity.Wifi],
+                IsSafetyVerified: true,
+                SafetyFeatures:
+                [
+                    (SafetyFeature.Cctv, true),
+                    (SafetyFeature.FireSafety, true)
+                ],
+                Photos: [],
+                OtherFeesNote: "Phí rác theo hợp đồng"),
+
+            // Fully priced utilities: every component declared so the breakdown is complete.
+            new CompareSeedRoom(
+                Id: ValueFullGoldenId,
+                LandlordId: OwnerLandlordId,
+                Title: "Compare Value Full Golden Boarding",
+                RoomType: RoomType.BoardingRoom,
+                Status: ListingStatus.Available,
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 1_000_000,
+                AreaM2: 25.0,
+                Latitude: OffsetNorth(ictu.Latitude, -0.4),
+                Longitude: ictu.Longitude,
+                ElectricityPriceVndPerKwh: 3_000,
+                WaterPriceVnd: 20_000,
+                WaterPriceUnit: WaterPriceUnit.PerCubicMeter,
+                InternetFeeVnd: 100_000,
+                ParkingFeeVnd: 50_000,
+                Amenities: [Amenity.Wifi],
+                IsSafetyVerified: true,
+                SafetyFeatures:
+                [
+                    (SafetyFeature.Cctv, true),
+                    (SafetyFeature.FireSafety, true)
+                ],
+                Photos: []),
+
+            // Per-person water, free (0) electricity/internet/parking, half-VND per-m² rounding.
+            new CompareSeedRoom(
+                Id: ValuePerPersonRoundId,
+                LandlordId: OwnerLandlordId,
+                Title: "Compare Value Per Person Round Boarding",
+                RoomType: RoomType.BoardingRoom,
+                Status: ListingStatus.Available,
+                MonthlyRentVnd: 1_000_005,
+                DepositVnd: 500_000,
+                AreaM2: 10.0,
+                Latitude: OffsetNorth(ictu.Latitude, 0.6),
+                Longitude: ictu.Longitude,
+                ElectricityPriceVndPerKwh: 0,
+                WaterPriceVnd: 50_000,
+                WaterPriceUnit: WaterPriceUnit.PerPerson,
+                InternetFeeVnd: 0,
+                ParkingFeeVnd: 0,
+                Amenities: [Amenity.Wifi],
+                IsSafetyVerified: true,
+                SafetyFeatures:
+                [
+                    (SafetyFeature.Cctv, true),
+                    (SafetyFeature.FireSafety, true)
+                ],
+                Photos: [])
+        ];
+    }
+
+    /// <summary>
     /// Computes the exact <see cref="CompareRoomDto"/> that the API is expected to return for
     /// <paramref name="room"/> relative to <paramref name="campus"/> using <see cref="CompareOracle"/>.
     /// </summary>
@@ -371,7 +468,17 @@ public static class CompareDatasetSeeder
                 room.WaterPriceVnd,
                 room.WaterPriceUnit,
                 room.InternetFeeVnd,
-                room.ParkingFeeVnd));
+                room.ParkingFeeVnd),
+            ValueMetrics: CompareOracle.CalculateValueMetrics(
+                room.MonthlyRentVnd,
+                room.DepositVnd,
+                room.AreaM2,
+                room.ElectricityPriceVndPerKwh,
+                room.WaterPriceVnd,
+                room.WaterPriceUnit,
+                room.InternetFeeVnd,
+                room.ParkingFeeVnd,
+                room.OtherFeesNote));
     }
 
     public static void Seed(
@@ -452,7 +559,7 @@ public static class CompareDatasetSeeder
                 @id, @landlordId, @title, @description, @roomType, @monthlyRentVnd, @depositVnd, @areaM2,
                 2, 'Basic', '2026-11-01', @addressLine, 'Tân Thịnh', 'TP. Thái Nguyên', @latitude, @longitude,
                 @electricityPriceVndPerKwh, @waterPriceVnd, @waterPriceUnit, @internetFeeVnd, @parkingFeeVnd,
-                NULL, @status, @statusReason, 0, @isSafetyVerified, @verifiedAtUtc,
+                @otherFeesNote, @status, @statusReason, 0, @isSafetyVerified, @verifiedAtUtc,
                 @verifiedByUserId, @publishedAtUtc, @lastUpdatedAtUtc, @createdAtUtc, 1
             );
             """;
@@ -473,6 +580,7 @@ public static class CompareDatasetSeeder
         var waterUnit = cmd.Parameters.Add("@waterPriceUnit", SqliteType.Text);
         var internet = cmd.Parameters.Add("@internetFeeVnd", SqliteType.Integer);
         var parking = cmd.Parameters.Add("@parkingFeeVnd", SqliteType.Integer);
+        var otherFeesNote = cmd.Parameters.Add("@otherFeesNote", SqliteType.Text);
         var status = cmd.Parameters.Add("@status", SqliteType.Text);
         var statusReason = cmd.Parameters.Add("@statusReason", SqliteType.Text);
         var isSafetyVerified = cmd.Parameters.Add("@isSafetyVerified", SqliteType.Integer);
@@ -503,6 +611,7 @@ public static class CompareDatasetSeeder
             waterUnit.Value = room.WaterPriceUnit.HasValue ? room.WaterPriceUnit.Value.ToString() : DBNull.Value;
             internet.Value = (object?)room.InternetFeeVnd ?? DBNull.Value;
             parking.Value = (object?)room.ParkingFeeVnd ?? DBNull.Value;
+            otherFeesNote.Value = (object?)room.OtherFeesNote ?? DBNull.Value;
             status.Value = room.Status.ToString();
             statusReason.Value = (object?)room.StatusReason ?? DBNull.Value;
             isSafetyVerified.Value = room.IsSafetyVerified ? 1 : 0;
