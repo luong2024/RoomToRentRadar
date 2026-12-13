@@ -59,11 +59,15 @@ public class LanguageSessionBridgeTests
     [Test]
     public async Task RoleChanged_WhenSynchronizeThrows_SwallowsWithoutUnobservedException()
     {
-        var unobserved = new List<Exception>();
+        var expectedException = new InvalidOperationException("unexpected sync failure");
+        var unobserved = new System.Collections.Concurrent.ConcurrentBag<Exception>();
         void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs args)
         {
-            unobserved.Add(args.Exception);
-            args.SetObserved();
+            if (args.Exception.Flatten().InnerExceptions.Any(ex => ReferenceEquals(ex, expectedException)))
+            {
+                unobserved.Add(args.Exception);
+                args.SetObserved();
+            }
         }
 
         TaskScheduler.UnobservedTaskException += OnUnobserved;
@@ -73,7 +77,7 @@ public class LanguageSessionBridgeTests
             _language.SynchronizeAsync(Arg.Any<CancellationToken>()).Returns(_ =>
             {
                 invoked.TrySetResult();
-                return Task.FromException(new InvalidOperationException("unexpected sync failure"));
+                return Task.FromException(expectedException);
             });
 
             var bridge = new LanguageSessionBridge(_language, _appSession);

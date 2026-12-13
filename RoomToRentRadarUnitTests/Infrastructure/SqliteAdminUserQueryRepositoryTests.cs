@@ -113,4 +113,50 @@ public class SqliteAdminUserQueryRepositoryTests
             Assert.That(reloaded.AdminLockedAtUtc, Is.EqualTo(FixedNow.AddMinutes(2)));
         });
     }
+
+    [Test]
+    public async Task ListPendingLandlordsAndUsersAsync_LegacyNullStatusUnverifiedLandlord_ReturnsOnlyLegacyPendingLandlord()
+    {
+        // BR-ADM-01 / UC-40: legacy Landlord rows with LandlordVerificationStatus IS NULL AND IsVerified = 0
+        // must still be treated as PendingLandlord without matching verified landlords or non-landlord roles.
+        var legacyPending = User.RegisterLocal("legacy.pending@ll.vn", "h", "Legacy Pending", UserRole.Landlord, "0911111111", null, FixedNow.AddDays(-2));
+        var legacyVerified = User.RegisterLocal("legacy.verified@ll.vn", "h", "Legacy Verified", UserRole.Landlord, "0922222222", null, FixedNow.AddDays(-1));
+        legacyVerified.ApproveLandlord(FixedNow);
+        var student = User.RegisterLocal("legacy.student@ictu.edu.vn", "h", "Legacy Student", UserRole.Student, null, "DTC9", FixedNow);
+
+        foreach (var u in new[] { legacyPending, legacyVerified, student })
+        {
+            await _repository.AddAsync(u);
+        }
+
+        // Simulate legacy rows persisted before migration 0013 backfilled LandlordVerificationStatus.
+        var conn = _dbContext.CreateOpenConnection();
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE Users SET LandlordVerificationStatus = NULL WHERE Id IN (@p, @v);";
+            cmd.Parameters.AddWithValue("@p", legacyPending.Id);
+            cmd.Parameters.AddWithValue("@v", legacyVerified.Id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var pendingPage = await _repository.ListPendingLandlordsAsync(pageNumber: 1, pageSize: 10);
+        var filteredUsersPage = await _repository.ListUsersAsync(
+            search: null,
+            role: null,
+            status: "PendingLandlord",
+            utcNow: FixedNow,
+            pageNumber: 1,
+            pageSize: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingPage.TotalCount, Is.EqualTo(1));
+            Assert.That(pendingPage.Items.Select(u => u.Id).ToArray(), Is.EqualTo(new[] { legacyPending.Id }));
+            Assert.That(pendingPage.Items[0].LandlordVerificationStatus, Is.EqualTo(LandlordVerificationStatus.Pending));
+
+            Assert.That(filteredUsersPage.TotalCount, Is.EqualTo(1));
+            Assert.That(filteredUsersPage.Items.Select(u => u.Id).ToArray(), Is.EqualTo(new[] { legacyPending.Id }));
+            Assert.That(filteredUsersPage.Items[0].LandlordVerificationStatus, Is.EqualTo(LandlordVerificationStatus.Pending));
+        });
+    }
 }
