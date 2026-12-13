@@ -82,4 +82,87 @@ public class SqliteRoomSearchReadModelRatingTests
             Assert.That(matches[0].ReviewCount, Is.EqualTo(3));
         });
     }
+
+    private void AddLandlord(string id, string email) => Execute($"""
+        INSERT INTO Users (Id, Email, NormalizedEmail, FullName, Role, AuthProvider, IsVerified, FailedLoginCount, CreatedAtUtc, UpdatedAtUtc, Version)
+        VALUES ('{id}', '{email}', '{email.ToUpperInvariant()}', 'Landlord {id}', 'Landlord', 'Local', 1, 0,
+            '2026-11-01T00:00:00.0000000Z', '2026-11-01T00:00:00.0000000Z', 1);
+        """);
+
+    private void AddRoom(string id, string landlordId) => Execute($"""
+        INSERT INTO Rooms (
+            Id, LandlordId, Title, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
+            AddressLine, Ward, District, Latitude, Longitude, Status,
+            NeedsReReview, IsSafetyVerified, VerifiedAtUtc, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
+        ) VALUES (
+            '{id}', '{landlordId}', 'Room {id}', 'BoardingRoom', 2000000, 2000000, 20,
+            '123 Quyet Thang', 'Quyet Thang', 'Thai Nguyen', 21.585, 105.806, 'Available',
+            0, 0, '2026-11-01T00:00:00.0000000Z', '2026-11-01T00:00:00.0000000Z', '2026-11-01T00:00:00.0000000Z', '2026-11-01T00:00:00.0000000Z', 1
+        );
+        """);
+
+    [Test]
+    public async Task QueryCandidatesAsync_MixedRatingTiers_AggregatesEachRoomIndependently()
+    {
+        AddLandlord("ll-test", "ll-test@example.com");
+        AddStudent("stu-1", "stu1@ictu.edu.vn");
+        AddStudent("stu-2", "stu2@ictu.edu.vn");
+        AddRoom("room-low", "ll-test");
+        AddRoom("room-high", "ll-test");
+        AddRoom("room-unrated", "ll-test");
+
+        // Low: (2 + 2) / 2 = 2.0
+        AddReview("rev-l1", "room-low", "stu-1", 2);
+        AddReview("rev-l2", "room-low", "stu-2", 2);
+        // High: (5 + 4) / 2 = 4.5
+        AddReview("rev-h1", "room-high", "stu-1", 5);
+        AddReview("rev-h2", "room-high", "stu-2", 4);
+
+        var candidates = await QueryAllAsync();
+        var low = candidates.Single(c => c.Id == "room-low");
+        var high = candidates.Single(c => c.Id == "room-high");
+        var unrated = candidates.Single(c => c.Id == "room-unrated");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(low.AverageRating, Is.EqualTo(2.0));
+            Assert.That(low.ReviewCount, Is.EqualTo(2));
+
+            Assert.That(high.AverageRating, Is.EqualTo(4.5));
+            Assert.That(high.ReviewCount, Is.EqualTo(2));
+
+            Assert.That(unrated.AverageRating, Is.Null);
+            Assert.That(unrated.ReviewCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task QueryCandidatesAsync_AfterReviewUpdateAndDelete_ReflectsLatestAggregation()
+    {
+        AddStudent("stu-1", "stu1@ictu.edu.vn");
+        AddReview("rev-1", "seed-z115", "stu-1", 5);
+
+        var initial = (await QueryAllAsync()).Single(c => c.Id == "seed-z115");
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial.AverageRating, Is.EqualTo(5.0));
+            Assert.That(initial.ReviewCount, Is.EqualTo(1));
+        });
+
+        Execute("UPDATE RoomReviews SET Rating = 2, Version = Version + 1 WHERE Id = 'rev-1';");
+        var updated = (await QueryAllAsync()).Single(c => c.Id == "seed-z115");
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.AverageRating, Is.EqualTo(2.0));
+            Assert.That(updated.ReviewCount, Is.EqualTo(1));
+        });
+
+        Execute("DELETE FROM RoomReviews WHERE Id = 'rev-1';");
+        var deleted = (await QueryAllAsync()).Single(c => c.Id == "seed-z115");
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted.AverageRating, Is.Null);
+            Assert.That(deleted.ReviewCount, Is.Zero);
+        });
+    }
 }
