@@ -79,6 +79,9 @@
     <Compile Include="..\RoomToRentRadar\Models\CreateListingDraftModels.cs" Link="Linked\Models\CreateListingDraftModels.cs" />
     <Compile Include="..\RoomToRentRadar\Models\RoomDetailUiModels.cs" Link="Linked\Models\RoomDetailUiModels.cs" />
     <Compile Include="..\RoomToRentRadar\Models\SearchFilterUiModels.cs" Link="Linked\Models\SearchFilterUiModels.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\RoomComparisonScoreHelper.cs" Link="Linked\Utilities\RoomComparisonScoreHelper.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\ICompareAiService.cs" Link="Linked\Services\ICompareAiService.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\MockCompareAiService.cs" Link="Linked\Services\MockCompareAiService.cs" />
   </ItemGroup>
 
 </Project>

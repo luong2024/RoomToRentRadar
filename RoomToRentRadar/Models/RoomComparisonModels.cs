@@ -32,6 +32,7 @@ public class RoomComparisonItemModel : ObservableObject
     public string Address { get; set; } = string.Empty;
     public string ThumbnailUrl { get; set; } = string.Empty;
     public bool IsVerified { get; set; } = true;
+    public bool Has360 { get; set; }
     public double SecurityScore { get; set; } = 4.6;
     public string AmenitiesSummary { get; set; } = "Wifi, Nóng lạnh, WC khép kín";
     public string QuietHours { get; set; } = "23:00 - 05:30";
@@ -125,6 +126,7 @@ public class RoomComparisonItemModel : ObservableObject
             Address = item.Address,
             ThumbnailUrl = item.ThumbnailUrl,
             IsVerified = item.IsVerified,
+            Has360 = index % 2 == 0,
             SecurityScore = Math.Min(5.0, security),
             AmenitiesSummary = amenities,
             QuietHours = index % 2 == 0 ? "23:00 - 05:30" : "Tự do 24/7"
