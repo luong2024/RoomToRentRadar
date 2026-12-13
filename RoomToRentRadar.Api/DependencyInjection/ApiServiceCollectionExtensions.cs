@@ -6,6 +6,7 @@ using RoomToRentRadar.Api.Services.HouseRules;
 using RoomToRentRadar.Api.Services.Landlord;
 using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.Notifications;
+using RoomToRentRadar.Api.Services.Recommendations;
 using RoomToRentRadar.Api.Services.Reports;
 using RoomToRentRadar.Api.Services.SavedSearches;
 
@@ -40,6 +41,7 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<IListingDetailService, ListingDetailService>();
         services.AddScoped<IListingSearchService, ListingSearchService>();
         services.AddScoped<IFavouriteService, FavouriteService>();
+        services.AddScoped<IFavouriteRecommendationService, FavouriteRecommendationService>();
         services.AddScoped<IListingModerationService, ListingModerationService>();
         services.AddScoped<IListingReportService, ListingReportService>();
         services.AddScoped<IHouseRulesService, HouseRulesService>();
