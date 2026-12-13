@@ -12,16 +12,44 @@ namespace RoomToRentRadar.Services;
 public sealed class MockSupportCenterService : ISupportCenterService
 {
     public Task<SupportChatResponseContract> AskChatAsync(
-        string question,
+        string message,
+        IReadOnlyList<SupportChatTurnContract>? history = null,
         CancellationToken cancellationToken = default)
     {
-        var q = (question ?? string.Empty).Trim();
+        var q = (message ?? string.Empty).Trim();
         string reply;
+        List<ListingCardDto> suggestions =
+        [
+            new()
+            {
+                Id = "room-2026-001",
+                CampusId = "ictu-main",
+                Title = "Phòng khép kín ban công - Ngõ 118 Z115",
+                Rent = 1_450_000m,
+                Area = 20,
+                DistanceMeters = 320,
+                RoomType = "Khép kín",
+                Address = "Ngõ 118 Z115, Quyết Thắng",
+                IsVerified = true
+            },
+            new()
+            {
+                Id = "room-2026-002",
+                CampusId = "ictu-main",
+                Title = "Studio Full nội thất gần Cổng chính ICTU",
+                Rent = 1_950_000m,
+                Area = 24,
+                DistanceMeters = 240,
+                RoomType = "Studio",
+                Address = "Đường Z115, Tân Thịnh",
+                IsVerified = true
+            }
+        ];
 
         if (q.Contains("1.5", StringComparison.OrdinalIgnoreCase)
             || q.Contains("rẻ", StringComparison.OrdinalIgnoreCase))
         {
-            reply = "Hiện có 3 phòng <= 1.5tr: Gò Cao (1.1tr), Quyết Thắng (1.3tr) và Ngõ 12 Z115 (1.5tr, cách ICTU 190m).";
+            reply = "Hiện có phòng <= 1.5tr gần ICTU (Ngõ 118 Z115, 1.450.000đ, cách 320m).";
         }
         else if (q.Contains("an ninh", StringComparison.OrdinalIgnoreCase)
                  || q.Contains("an toàn", StringComparison.OrdinalIgnoreCase))
@@ -30,17 +58,20 @@ public sealed class MockSupportCenterService : ISupportCenterService
         }
         else if (q.Contains("360", StringComparison.OrdinalIgnoreCase))
         {
-            reply = "Bạn có thể bật bộ lọc 'Có ảnh 360°' hoặc bấm nút 'Xem 360°' trên thẻ chi tiết phòng Ngõ 42 Z115 / Tân Thịnh.";
+            reply = "Bạn có thể bật bộ lọc 'Có ảnh 360°' hoặc bấm nút 'Xem 360°' trên thẻ chi tiết phòng Ngõ 118 Z115.";
         }
         else
         {
-            reply = "Bạn có thể dùng Bộ lọc theo khoảng giá hoặc mở tab Bản đồ để xem các vùng an toàn quanh ICTU.";
+            reply = "Mình gợi ý các phòng phù hợp tiêu chí của bạn quanh ICTU bên dưới:";
         }
 
         return Task.FromResult(new SupportChatResponseContract
         {
             Reply = reply,
-            SuggestedRoomIds = ["room-2026-001", "room-2026-002"]
+            ReplySource = "rule",
+            SuggestedListings = suggestions,
+            QuickPrompts = ["Phòng dưới 1.5tr gần ICTU", "Khu nào an ninh cao?"],
+            GeneratedAt = DateTimeOffset.UtcNow
         });
     }
 

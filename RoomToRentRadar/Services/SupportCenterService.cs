@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,21 +29,27 @@ public sealed class SupportCenterService : ISupportCenterService
         _logger = logger;
     }
 
+    public static SupportChatRequestContract BuildBoundedChatRequest(
+        string message,
+        IReadOnlyList<SupportChatTurnContract>? history,
+        string campusId = "ictu-main")
+        => SupportChatLimitsContract.BuildBoundedRequest(message, history, campusId);
+
     public async Task<SupportChatResponseContract> AskChatAsync(
-        string question,
+        string message,
+        IReadOnlyList<SupportChatTurnContract>? history = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            return await _apiService.AskChatAsync(
-                new SupportChatRequestContract { Question = question, CampusId = "ictu-main" },
-                cancellationToken);
+            var request = BuildBoundedChatRequest(message, history);
+            return await _apiService.AskChatAsync(request, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested
                                  && ex is HttpRequestException or TaskCanceledException or ApiException)
         {
             _logger.LogWarning(ex, "API T15.1 chưa khả dụng. Chuyển sang MockSupportCenterService.");
-            return await _mockService.AskChatAsync(question, cancellationToken);
+            return await _mockService.AskChatAsync(message, history, cancellationToken);
         }
     }
 

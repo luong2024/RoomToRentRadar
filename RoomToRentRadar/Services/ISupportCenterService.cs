@@ -8,7 +8,8 @@ namespace RoomToRentRadar.Services;
 public interface ISupportCenterService
 {
     Task<SupportChatResponseContract> AskChatAsync(
-        string question,
+        string message,
+        IReadOnlyList<SupportChatTurnContract>? history = null,
         CancellationToken cancellationToken = default);
 
     Task<SupportFeedbackResponseContract> SubmitFeedbackAsync(

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
 using System.Net.Mail;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -135,20 +138,60 @@ public partial class SupportCenterViewModel : ObservableObject
         var trimmed = (question ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(trimmed) || IsBusy) return;
 
+        if (trimmed.Length > SupportChatLimitsContract.MaxMessageLength)
+        {
+            ShowToast($"Câu hỏi tối đa {SupportChatLimitsContract.MaxMessageLength} ký tự theo quy định API.");
+            return;
+        }
+
+        var history = ChatMessages
+            .Skip(1) // Bỏ qua lời chào tĩnh ban đầu để gửi đúng các lượt hỏi-đáp thực tế
+            .TakeLast(SupportChatLimitsContract.MaxHistoryTurns)
+            .Select(m => new SupportChatTurnContract
+            {
+                Role = m.IsUser ? SupportChatLimitsContract.RoleUser : SupportChatLimitsContract.RoleAssistant,
+                Text = m.Text
+            })
+            .ToList();
+
         ChatMessages.Add(new SupportChatMessageModel { SenderLabel = "Bạn", Text = trimmed, IsUser = true });
 
         try
         {
             IsBusy = true;
-            var response = await _supportService.AskChatAsync(trimmed);
+            var response = await _supportService.AskChatAsync(trimmed, history);
             ChatMessages.Add(new SupportChatMessageModel
             {
-                SenderLabel = "AI RoomRadar",
-                Text = response.Reply,
+                SenderLabel = string.Equals(response.ReplySource, "ai", StringComparison.OrdinalIgnoreCase)
+                    ? "AI RoomRadar (Claude)"
+                    : "AI RoomRadar",
+                Text = FormatReplyWithSuggestions(response),
                 IsUser = false
             });
         }
         finally { IsBusy = false; }
+    }
+
+    private static string FormatReplyWithSuggestions(SupportChatResponseContract response)
+    {
+        if (response.SuggestedListings is null || response.SuggestedListings.Count == 0)
+        {
+            return response.Reply;
+        }
+
+        var vi = CultureInfo.GetCultureInfo("vi-VN");
+        var sb = new StringBuilder(response.Reply);
+        sb.AppendLine();
+        foreach (var item in response.SuggestedListings.Take(3))
+        {
+            sb.Append("• ")
+              .Append(item.Title)
+              .Append(" — ")
+              .Append(string.Format(vi, "{0:N0}đ", item.Rent))
+              .Append($" • {item.DistanceMeters:0}m tới ICTU")
+              .AppendLine();
+        }
+        return sb.ToString().TrimEnd();
     }
 
     private async Task SubmitFeedbackAsync()
