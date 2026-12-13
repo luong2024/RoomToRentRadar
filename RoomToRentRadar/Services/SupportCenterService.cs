@@ -10,7 +10,7 @@ using RoomToRentRadar.Models.Contracts;
 namespace RoomToRentRadar.Services;
 
 /// <summary>
-/// Dịch vụ FAQ &amp; Trung tâm hỗ trợ (US15 / T15.3); tự fallback sang MockSupportCenterService nếu Backend chưa bật.
+/// Gọi Backend Support AI Chatbot (T15.1) &amp; Feedback/FAQ (T15.2); tự fallback offline khi API chưa bật.
 /// </summary>
 public sealed class SupportCenterService : ISupportCenterService
 {
@@ -28,7 +28,50 @@ public sealed class SupportCenterService : ISupportCenterService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<SupportFaqItemContract>> GetFaqAsync(CancellationToken cancellationToken = default)
+    public async Task<SupportChatResponseContract> AskChatAsync(
+        string question,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _apiService.AskChatAsync(
+                new SupportChatRequestContract { Question = question, CampusId = "ictu-main" },
+                cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+                                 && ex is HttpRequestException or TaskCanceledException or ApiException)
+        {
+            _logger.LogWarning(ex, "API T15.1 chưa khả dụng. Chuyển sang MockSupportCenterService.");
+            return await _mockService.AskChatAsync(question, cancellationToken);
+        }
+    }
+
+    public async Task<SupportFeedbackResponseContract> SubmitFeedbackAsync(
+        string email,
+        string content,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _apiService.SubmitFeedbackAsync(
+                new SupportFeedbackRequestContract
+                {
+                    Email = email,
+                    Content = content,
+                    Recipient = "roomtorentradar.g3@gmail.com"
+                },
+                cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+                                 && ex is HttpRequestException or TaskCanceledException or ApiException)
+        {
+            _logger.LogWarning(ex, "API T15.2 chưa khả dụng. Chuyển sang MockSupportCenterService.");
+            return await _mockService.SubmitFeedbackAsync(email, content, cancellationToken);
+        }
+    }
+
+    public async Task<IReadOnlyList<SupportFaqItemContract>> GetFaqAsync(
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -37,7 +80,7 @@ public sealed class SupportCenterService : ISupportCenterService
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested
                                  && ex is HttpRequestException or TaskCanceledException or ApiException)
         {
-            _logger.LogWarning(ex, "Backend Support FAQ chưa sẵn sàng, chuyển sang MockSupportCenterService.");
+            _logger.LogWarning(ex, "API T15.2 FAQ chưa khả dụng. Chuyển sang MockSupportCenterService.");
             return await _mockService.GetFaqAsync(cancellationToken);
         }
     }

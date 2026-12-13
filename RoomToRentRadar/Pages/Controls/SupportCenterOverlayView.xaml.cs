@@ -16,4 +16,3 @@ public partial class SupportCenterOverlayView : ContentView
             ?? new SupportCenterViewModel(new MockSupportCenterService());
     }
 }
-

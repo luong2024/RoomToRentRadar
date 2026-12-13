@@ -1,16 +1,19 @@
 using System;
+using System.Collections.ObjectModel;
+using System.Net.Mail;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.Services;
 
 namespace RoomToRentRadar.PageModels;
 
 /// <summary>
-/// ViewModel cho nút Hỗ trợ nổi và Side Drawer Hub (US15 / T15.3).
+/// ViewModel cho nút Hỗ trợ nổi, Side Drawer, Chat bot AI &amp; Form Gmail góp ý (US15 / T15.3 &amp; T15.4).
 /// </summary>
-public sealed class SupportCenterViewModel : ObservableObject
+public partial class SupportCenterViewModel : ObservableObject
 {
     public const string SupportEmail = "roomtorentradar.g3@gmail.com";
     public const string SupportHotline = "1900 6868";
@@ -18,43 +21,177 @@ public sealed class SupportCenterViewModel : ObservableObject
 
     private readonly ISupportCenterService _supportService;
     private CancellationTokenSource? _toastCts;
-    private bool _isDrawerOpen;
-    private string _toastMessage = string.Empty;
+    private bool _isDrawerOpen, _isBusy;
+    private string _currentView = "menu";
+    private string _chatInput = string.Empty, _feedbackEmail = string.Empty, _feedbackBody = string.Empty;
+    private string _feedbackError = string.Empty, _toastMessage = string.Empty;
 
     public SupportCenterViewModel(ISupportCenterService supportService)
     {
         ArgumentNullException.ThrowIfNull(supportService);
         _supportService = supportService;
 
-        OpenDrawerCommand = new RelayCommand(() => IsDrawerOpen = true);
+        OpenDrawerCommand = new RelayCommand(OpenDrawer);
         CloseDrawerCommand = new RelayCommand(() => IsDrawerOpen = false);
+        ShowMenuCommand = new RelayCommand(() => SetView("menu"));
+        OpenChatViewCommand = new RelayCommand(() => SetView("chat"));
+        OpenFeedbackViewCommand = new RelayCommand(() => SetView("feedback"));
         CallHotlineCommand = new RelayCommand(() => ShowToast($"Đang kết nối tổng đài tư vấn {SupportHotline} (08:00–21:00)"));
         CopyHotlinePhoneCommand = new RelayCommand(() => ShowToast($"Đã sao chép SĐT liên hệ: {SupportPhone}"));
         ShowFaqCommand = new AsyncRelayCommand(ShowFaqAsync);
         ReportIssueCommand = new RelayCommand(() => ShowToast("Báo cáo sự cố: Đã ghi nhận phản ánh tới Group 3"));
-        OpenChatPlaceholderCommand = new RelayCommand(() => ShowToast("Tính năng Chat bot AI sẽ hoàn thiện ở T15.4."));
-        OpenFeedbackPlaceholderCommand = new RelayCommand(() => ShowToast($"Tính năng Gmail góp ý ({SupportEmail}) sẽ hoàn thiện ở T15.4."));
+        SendQuickPromptCommand = new AsyncRelayCommand<string>(SendQuickPromptAsync);
+        SendChatCommand = new AsyncRelayCommand(SendChatAsync);
+        SubmitFeedbackCommand = new AsyncRelayCommand(SubmitFeedbackAsync);
+
+        ChatMessages.Add(new SupportChatMessageModel
+        {
+            SenderLabel = "AI RoomRadar",
+            Text = "Chào bạn! Mình có thể gợi ý phòng theo giá, khoảng cách tới ICTU hoặc mức độ an ninh khu vực.",
+            IsUser = false
+        });
     }
+
+    public ObservableCollection<SupportChatMessageModel> ChatMessages { get; } = [];
 
     public IRelayCommand OpenDrawerCommand { get; }
     public IRelayCommand CloseDrawerCommand { get; }
+    public IRelayCommand ShowMenuCommand { get; }
+    public IRelayCommand OpenChatViewCommand { get; }
+    public IRelayCommand OpenFeedbackViewCommand { get; }
     public IRelayCommand CallHotlineCommand { get; }
     public IRelayCommand CopyHotlinePhoneCommand { get; }
     public IAsyncRelayCommand ShowFaqCommand { get; }
     public IRelayCommand ReportIssueCommand { get; }
-    public IRelayCommand OpenChatPlaceholderCommand { get; }
-    public IRelayCommand OpenFeedbackPlaceholderCommand { get; }
+    public IAsyncRelayCommand<string> SendQuickPromptCommand { get; }
+    public IAsyncRelayCommand SendChatCommand { get; }
+    public IAsyncRelayCommand SubmitFeedbackCommand { get; }
 
     public bool IsDrawerOpen { get => _isDrawerOpen; set => SetProperty(ref _isDrawerOpen, value); }
-    public string DrawerTitle => "Trung tâm hỗ trợ";
+    public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
+
+    public string CurrentView
+    {
+        get => _currentView;
+        private set
+        {
+            if (!SetProperty(ref _currentView, value)) return;
+            OnPropertyChanged(nameof(IsMenuView));
+            OnPropertyChanged(nameof(IsChatView));
+            OnPropertyChanged(nameof(IsFeedbackView));
+            OnPropertyChanged(nameof(CanGoBack));
+            OnPropertyChanged(nameof(DrawerTitle));
+        }
+    }
+
+    public bool IsMenuView => CurrentView == "menu";
+    public bool IsChatView => CurrentView == "chat";
+    public bool IsFeedbackView => CurrentView == "feedback";
+    public bool CanGoBack => CurrentView != "menu";
+    public string DrawerTitle => CurrentView switch
+    {
+        "chat" => "Chat bot AI",
+        "feedback" => "Gmail góp ý",
+        _ => "Trung tâm hỗ trợ"
+    };
+
+    public string ChatInput { get => _chatInput; set => SetProperty(ref _chatInput, value); }
+    public string FeedbackEmail { get => _feedbackEmail; set { if (SetProperty(ref _feedbackEmail, value)) FeedbackError = string.Empty; } }
+    public string FeedbackBody { get => _feedbackBody; set { if (SetProperty(ref _feedbackBody, value)) FeedbackError = string.Empty; } }
+    public string FeedbackError { get => _feedbackError; private set { if (SetProperty(ref _feedbackError, value)) OnPropertyChanged(nameof(HasFeedbackError)); } }
+    public bool HasFeedbackError => !string.IsNullOrEmpty(FeedbackError);
     public string ToastMessage { get => _toastMessage; private set { if (SetProperty(ref _toastMessage, value)) OnPropertyChanged(nameof(HasToast)); } }
     public bool HasToast => !string.IsNullOrEmpty(ToastMessage);
+
+    private void OpenDrawer()
+    {
+        SetView("menu");
+        IsDrawerOpen = true;
+    }
+
+    public void SetView(string view)
+    {
+        CurrentView = view is "chat" or "feedback" ? view : "menu";
+        FeedbackError = string.Empty;
+    }
 
     private async Task ShowFaqAsync()
     {
         var items = await _supportService.GetFaqAsync();
         var summary = items.Count > 0 ? items[0].Answer : "Kiểm tra ảnh 360° và nội quy trước khi đặt cọc.";
         ShowToast($"FAQ: {summary}");
+    }
+
+    private async Task SendChatAsync()
+    {
+        var question = ChatInput.Trim();
+        if (string.IsNullOrWhiteSpace(question)) return;
+        ChatInput = string.Empty;
+        await SendQuickPromptAsync(question);
+    }
+
+    private async Task SendQuickPromptAsync(string? question)
+    {
+        var trimmed = (question ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || IsBusy) return;
+
+        ChatMessages.Add(new SupportChatMessageModel { SenderLabel = "Bạn", Text = trimmed, IsUser = true });
+
+        try
+        {
+            IsBusy = true;
+            var response = await _supportService.AskChatAsync(trimmed);
+            ChatMessages.Add(new SupportChatMessageModel
+            {
+                SenderLabel = "AI RoomRadar",
+                Text = response.Reply,
+                IsUser = false
+            });
+        }
+        finally { IsBusy = false; }
+    }
+
+    private async Task SubmitFeedbackAsync()
+    {
+        if (IsBusy) return;
+
+        var email = FeedbackEmail.Trim();
+        var body = FeedbackBody.Trim();
+
+        if (!IsValidEmail(email))
+        {
+            FeedbackError = "Vui lòng nhập địa chỉ email hợp lệ (VD: sinhvien@ictu.edu.vn).";
+            return;
+        }
+
+        if (body.Length < 10)
+        {
+            FeedbackError = "Nội dung góp ý cần tối thiểu 10 ký tự.";
+            return;
+        }
+
+        try
+        {
+            IsBusy = true;
+            FeedbackError = string.Empty;
+            var res = await _supportService.SubmitFeedbackAsync(email, body);
+            FeedbackEmail = string.Empty;
+            FeedbackBody = string.Empty;
+            IsDrawerOpen = false;
+            ShowToast(string.IsNullOrWhiteSpace(res.Message) ? $"Đã gửi góp ý tới {SupportEmail}" : res.Message);
+        }
+        finally { IsBusy = false; }
+    }
+
+    private static bool IsValidEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        try
+        {
+            var parsed = new MailAddress(email);
+            return string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
     }
 
     private void ShowToast(string message)
