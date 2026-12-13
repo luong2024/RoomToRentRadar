@@ -1,6 +1,7 @@
 using RoomToRentRadar.Api.Filters;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
+using RoomToRentRadar.Api.Services.Compare;
 using RoomToRentRadar.Api.Services.Favourites;
 using RoomToRentRadar.Api.Services.HouseRules;
 using RoomToRentRadar.Api.Services.Landlord;
@@ -56,6 +57,8 @@ public static class ApiServiceCollectionExtensions
         services.AddHostedService<VerifiedListingNotificationWorker>();
         services.AddPhotoPipeline(configuration);
         services.AddCommuteRouting(configuration);
+        services.AddRadarAi(configuration);
+        services.AddScoped<IRoomComparisonService, RoomComparisonService>();
         return services;
     }
 

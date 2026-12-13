@@ -84,3 +84,12 @@ X-User-Id: usr-landlord-09
 {
   "status": "Rented"
 }
+
+### US14 / T14.1 — so sánh 2 phòng: điểm 3 trục /10 + tóm tắt AI (Ai:Enabled=false => tóm tắt theo luật)
+POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/compare/ai-summary
+Content-Type: application/json
+
+{
+  "roomAId": "room-2026-001",
+  "roomBId": "room-2026-005"
+}
