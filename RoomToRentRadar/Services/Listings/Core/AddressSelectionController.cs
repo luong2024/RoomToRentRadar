@@ -106,7 +106,7 @@ public sealed class AddressSelectionController : IDisposable
             return;
         }
 
-        if (!await LoadProvincesAsync(ct, useCache: true).ConfigureAwait(false))
+        if (!await LoadProvincesAsync(ct, useCache: true))
         {
             return;
         }
@@ -115,7 +115,7 @@ public sealed class AddressSelectionController : IDisposable
 
         if (SelectedProvince is null && Provinces.Count == 1)
         {
-            await SelectProvinceAsync(Provinces[0], ct).ConfigureAwait(false);
+            await SelectProvinceAsync(Provinces[0], ct);
         }
     }
 
@@ -141,7 +141,7 @@ public sealed class AddressSelectionController : IDisposable
         }
 
         ClearFrom(AddressLevel.Ward);
-        await LoadWardsAsync(province, ct, useCache: true).ConfigureAwait(false);
+        await LoadWardsAsync(province, ct, useCache: true);
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ public sealed class AddressSelectionController : IDisposable
         }
 
         ClearFrom(AddressLevel.Hamlet);
-        await LoadHamletsAsync(ward, ct, useCache: true).ConfigureAwait(false);
+        await LoadHamletsAsync(ward, ct, useCache: true);
     }
 
     /// <summary>Selects or clears the optional Hamlet/Street (ADD-05).</summary>
@@ -203,15 +203,15 @@ public sealed class AddressSelectionController : IDisposable
         {
             case AddressLevel.Province:
                 _provinceCache = null;
-                await LoadProvincesAsync(ct, useCache: false).ConfigureAwait(false);
+                await LoadProvincesAsync(ct, useCache: false);
                 break;
             case AddressLevel.Ward when SelectedProvince is not null:
                 _wardCache.Remove(SelectedProvince.ProvinceId);
-                await LoadWardsAsync(SelectedProvince, ct, useCache: false).ConfigureAwait(false);
+                await LoadWardsAsync(SelectedProvince, ct, useCache: false);
                 break;
             case AddressLevel.Hamlet when SelectedWard is not null:
                 _hamletCache.Remove(SelectedWard.WardId);
-                await LoadHamletsAsync(SelectedWard, ct, useCache: false).ConfigureAwait(false);
+                await LoadHamletsAsync(SelectedWard, ct, useCache: false);
                 break;
         }
     }
@@ -221,7 +221,7 @@ public sealed class AddressSelectionController : IDisposable
     {
         ArgumentNullException.ThrowIfNull(selection);
 
-        if (!await LoadProvincesAsync(ct, useCache: true).ConfigureAwait(false))
+        if (!await LoadProvincesAsync(ct, useCache: true))
         {
             return;
         }
@@ -240,7 +240,7 @@ public sealed class AddressSelectionController : IDisposable
 
             if (SelectedProvince is not null)
             {
-                await LoadWardsAsync(SelectedProvince, ct, useCache: true).ConfigureAwait(false);
+                await LoadWardsAsync(SelectedProvince, ct, useCache: true);
             }
 
             return;
@@ -262,11 +262,11 @@ public sealed class AddressSelectionController : IDisposable
         if (string.IsNullOrEmpty(selection.WardId))
         {
             ClearFrom(AddressLevel.Ward);
-            await LoadWardsAsync(province, ct, useCache: true).ConfigureAwait(false);
+            await LoadWardsAsync(province, ct, useCache: true);
             return;
         }
 
-        if (!await LoadWardsAsync(province, ct, useCache: true).ConfigureAwait(false))
+        if (!await LoadWardsAsync(province, ct, useCache: true))
         {
             return;
         }
@@ -287,11 +287,11 @@ public sealed class AddressSelectionController : IDisposable
         if (string.IsNullOrEmpty(selection.HamletId))
         {
             ClearFrom(AddressLevel.Hamlet);
-            await LoadHamletsAsync(ward, ct, useCache: true).ConfigureAwait(false);
+            await LoadHamletsAsync(ward, ct, useCache: true);
             return;
         }
 
-        if (!await LoadHamletsAsync(ward, ct, useCache: true).ConfigureAwait(false))
+        if (!await LoadHamletsAsync(ward, ct, useCache: true))
         {
             return;
         }
@@ -394,7 +394,7 @@ public sealed class AddressSelectionController : IDisposable
 
         try
         {
-            var result = await _gateway.ListProvincesAsync(true, token).ConfigureAwait(false);
+            var result = await _gateway.ListProvincesAsync(true, token);
             if (IsStale(sequence, ref _provinceSequence))
             {
                 return false;
@@ -441,7 +441,7 @@ public sealed class AddressSelectionController : IDisposable
 
         try
         {
-            var result = await _gateway.ListWardsAsync(province.ProvinceId, token).ConfigureAwait(false);
+            var result = await _gateway.ListWardsAsync(province.ProvinceId, token);
             if (IsStale(sequence, ref _wardSequence))
             {
                 return false;
@@ -488,7 +488,7 @@ public sealed class AddressSelectionController : IDisposable
 
         try
         {
-            var result = await _gateway.ListHamletsAsync(ward.WardId, null, token).ConfigureAwait(false);
+            var result = await _gateway.ListHamletsAsync(ward.WardId, null, token);
             if (IsStale(sequence, ref _hamletSequence))
             {
                 return false;

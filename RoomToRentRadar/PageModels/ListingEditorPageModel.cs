@@ -12,11 +12,13 @@ using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Listings.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -106,6 +108,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     private bool _syncingFields;
     private bool _suppressDraftSave;
     private bool _editingFromReview;
+    private bool _legacyAddressReselect;
     private bool _disposed;
 
     [ObservableProperty]
@@ -151,6 +154,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         IListingPhotoPickerService photoPicker,
         ICampusSelectionService campusSelection,
         INavigationService navigation,
+        IAddressCatalogGateway addressCatalogGateway,
         TimeProvider? timeProvider = null)
     {
         _listingGateway = listingGateway ?? throw new ArgumentNullException(nameof(listingGateway));
@@ -160,6 +164,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        AddressSelection = new AddressSelectionController(
+            addressCatalogGateway ?? throw new ArgumentNullException(nameof(addressCatalogGateway)));
 
         PopulateSelections();
         Photos.CollectionChanged += (_, _) => NotifyPhotosChanged();
@@ -169,6 +175,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     }
 
     public ListingEditorFormState Form { get; private set; } = new();
+
+    /// <summary>Province → Ward → optional Hamlet cascade state of the Location step (BR-ADDR-01..04).</summary>
+    public AddressSelectionController AddressSelection { get; }
 
     public ObservableCollection<ListingPhotoItem> Photos { get; } = [];
 
@@ -333,6 +342,53 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     [ObservableProperty]
     public partial bool HasConfirmedPin { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsAddressPickerOpen { get; set; }
+
+    [ObservableProperty]
+    public partial AddressLevel AddressPickerLevel { get; set; } = AddressLevel.Province;
+
+    [ObservableProperty]
+    public partial string AddressPickerSearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<AddressPickerOption> AddressPickerOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial ViewState AddressPickerState { get; set; } = ViewState.Content;
+
+    [ObservableProperty]
+    public partial string AddressPickerErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CanClearAddressPicker { get; set; }
+
+    public string ProvinceLabelText => GetString("ListingEditor_Location_Province");
+    public string ProvincePlaceholderText => GetString("ListingEditor_Location_ProvincePlaceholder");
+    public string HamletLabelText => GetString("ListingEditor_Location_Hamlet");
+    public string HamletPlaceholderText => GetString("ListingEditor_Location_HamletPlaceholder");
+    public string ReselectAreaHintText => GetString("ListingEditor_Location_ReselectArea");
+
+    public string AddressPickerTitle => AddressPickerLevel switch
+    {
+        AddressLevel.Ward => GetString("ListingEditor_AddressPicker_TitleWard"),
+        AddressLevel.Hamlet => GetString("ListingEditor_AddressPicker_TitleHamlet"),
+        _ => GetString("ListingEditor_AddressPicker_TitleProvince")
+    };
+
+    public string ProvinceValueText => AddressSelection.SelectedProvinceName
+        ?? (Form.ProvinceName ?? string.Empty).Trim();
+    public string WardValueText => AddressSelection.SelectedWardName
+        ?? ((string.IsNullOrWhiteSpace(Form.WardName) ? Form.Ward : Form.WardName) ?? string.Empty).Trim();
+    public string HamletValueText => AddressSelection.SelectedHamletName
+        ?? (Form.HamletName ?? string.Empty).Trim();
+
+    public bool CanOpenWardPicker => AddressSelection.SelectedProvince is not null;
+    public bool CanOpenHamletPicker => AddressSelection.SelectedWard is not null;
+
+    /// <summary>ADD-12: a draft with an address but no ward id asks the landlord to pick the area again.</summary>
+    public bool ShowAreaReselectHint => _legacyAddressReselect && string.IsNullOrWhiteSpace(Form.WardId);
+
     public bool HasPendingPin => PinLatitude.HasValue && PinLongitude.HasValue;
 
     public bool CanConfirmPin => HasPendingPin && !HasConfirmedPin;
@@ -481,8 +537,15 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         Furnishing.Full => GetString("Furnishing_Full"),
         _ => GetString("Furnishing_None")
     };
+    /// <summary>BR-ADDR-04: AddressLine, Hamlet, Ward, Province; legacy Ward/District only as fallbacks.</summary>
     public string ReviewAddressValue => string.Join(", ",
-        new[] { AddressLine, Ward, District }.Select(part => (part ?? string.Empty).Trim())
+        new[]
+        {
+            AddressLine,
+            Form.HamletName,
+            string.IsNullOrWhiteSpace(Form.WardName) ? Ward : Form.WardName,
+            string.IsNullOrWhiteSpace(Form.ProvinceName) ? District : Form.ProvinceName
+        }.Select(part => (part ?? string.Empty).Trim())
             .Where(part => part.Length > 0));
     public string ReviewPhotoSummaryValue => string.Format(
         Culture, GetString("ListingEditor_Review_PhotoSummary"), StandardPhotoCount, PanoramaPhotoCount);
@@ -543,6 +606,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string DescriptionError => GetErrorText(ListingFormFields.Description);
     public string AddressError => GetErrorText(ListingFormFields.AddressLine);
     public string WardError => GetErrorText(ListingFormFields.Ward);
+    public string ProvinceError => GetErrorText(ListingFormFields.District);
     public string DistrictError => GetErrorText(ListingFormFields.District);
     public string PinError => GetErrorText(ListingFormFields.Location);
     public string ElectricityError => GetErrorText(ListingFormFields.ElectricityPriceVndPerKwh);
@@ -637,7 +701,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     }
 
     [RelayCommand]
-    private void RestoreDraft()
+    private async Task RestoreDraftAsync()
     {
         if (_pendingDraft is not { } draft)
         {
@@ -647,6 +711,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         _pendingDraft = null;
         HasDraftToRestore = false;
         ApplyDraft(draft);
+
+        if (CurrentStep == ListingEditorStep.Location)
+        {
+            await EnsureAddressCatalogAsync();
+        }
     }
 
     [RelayCommand]
@@ -678,6 +747,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         try
         {
             Form = draft.Form ?? new ListingEditorFormState();
+            _legacyAddressReselect = string.IsNullOrEmpty(Form.ProvinceId) && HasLegacyAddress(Form);
             PushFormToBindings(Form);
 
             Photos.Clear();
@@ -765,6 +835,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
 
         UpdateLocationScene();
+        NotifyAddressProperties();
     }
 
     // ----- Draft persistence ------------------------------------------------------------------------
@@ -870,6 +941,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             ListingEditorStep.Location => ListingEditorStep.Amenities,
             _ => ListingEditorStep.Review
         });
+
+        if (CurrentStep == ListingEditorStep.Location)
+        {
+            await EnsureAddressCatalogAsync();
+        }
     }
 
     [RelayCommand]
@@ -904,7 +980,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     }
 
     [RelayCommand]
-    private void EditStep(ListingEditorStep step)
+    private async Task EditStepAsync(ListingEditorStep step)
     {
         if (IsSubmitting || IsSubmittedStep || step is ListingEditorStep.Review or ListingEditorStep.Submitted)
         {
@@ -913,6 +989,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
         _editingFromReview = true;
         GoToStep(step);
+
+        if (step == ListingEditorStep.Location)
+        {
+            await EnsureAddressCatalogAsync();
+        }
     }
 
     private void GoToStep(ListingEditorStep step)
@@ -1199,6 +1280,262 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     private void MoveCamera(GeoPoint center, double widthMeters) =>
         Camera = new MapCamera(center, widthMeters, ++_cameraVersion);
+
+    // ----- Address catalog selection (BR-ADDR-01..04, ADD-01..12) ----------------------------------
+
+    /// <summary>Loads the catalog when the Location step opens and restores/auto-selects the province.</summary>
+    private async Task EnsureAddressCatalogAsync()
+    {
+        var preserveLegacyText = ShouldPreserveLegacyText();
+
+        if (HasCatalogSelection(Form))
+        {
+            await AddressSelection.RestoreAsync(new AddressRestoreSelection(
+                Form.ProvinceId,
+                Form.ProvinceName,
+                Form.WardId,
+                Form.WardName,
+                Form.HamletId,
+                Form.HamletName,
+                Form.HamletKind));
+        }
+        else
+        {
+            await AddressSelection.EnsureInitializedAsync();
+        }
+
+        SyncFormWithController(preserveLegacyText);
+    }
+
+    [RelayCommand]
+    private Task OpenProvincePickerAsync() => OpenAddressPickerAsync(AddressLevel.Province);
+
+    [RelayCommand]
+    private Task OpenWardPickerAsync() =>
+        CanOpenWardPicker ? OpenAddressPickerAsync(AddressLevel.Ward) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task OpenHamletPickerAsync() =>
+        CanOpenHamletPicker ? OpenAddressPickerAsync(AddressLevel.Hamlet) : Task.CompletedTask;
+
+    private async Task OpenAddressPickerAsync(AddressLevel level)
+    {
+        AddressPickerLevel = level;
+        AddressPickerSearchText = string.Empty;
+        IsAddressPickerOpen = true;
+
+        if (level == AddressLevel.Province && !AddressSelection.IsInitialized)
+        {
+            AddressPickerState = ViewState.Loading;
+            AddressPickerOptions = [];
+            await AddressSelection.EnsureInitializedAsync();
+            SyncFormWithController(ShouldPreserveLegacyText());
+        }
+        else if (level == AddressLevel.Ward && CanOpenWardPicker &&
+                 AddressSelection.WardState == AddressLoadState.Idle)
+        {
+            AddressPickerState = ViewState.Loading;
+            await AddressSelection.RetryAsync(AddressLevel.Ward);
+        }
+        else if (level == AddressLevel.Hamlet && CanOpenHamletPicker &&
+                 AddressSelection.HamletState == AddressLoadState.Idle)
+        {
+            AddressPickerState = ViewState.Loading;
+            await AddressSelection.RetryAsync(AddressLevel.Hamlet);
+        }
+
+        RefreshAddressPickerOptions();
+    }
+
+    [RelayCommand]
+    private void CloseAddressPicker() => IsAddressPickerOpen = false;
+
+    [RelayCommand]
+    private async Task SelectAddressPickerOptionAsync(AddressPickerOption? option)
+    {
+        if (option is null)
+        {
+            return;
+        }
+
+        switch (option.Level)
+        {
+            case AddressLevel.Province:
+                if (AddressSelection.Provinces.FirstOrDefault(p =>
+                        string.Equals(p.ProvinceId, option.Id, StringComparison.Ordinal)) is not { } province)
+                {
+                    return;
+                }
+
+                await AddressSelection.SelectProvinceAsync(province);
+                break;
+            case AddressLevel.Ward:
+                if (AddressSelection.Wards.FirstOrDefault(w =>
+                        string.Equals(w.WardId, option.Id, StringComparison.Ordinal)) is not { } ward)
+                {
+                    return;
+                }
+
+                await AddressSelection.SelectWardAsync(ward);
+                break;
+            case AddressLevel.Hamlet:
+                if (AddressSelection.Hamlets.FirstOrDefault(h =>
+                        string.Equals(h.HamletId, option.Id, StringComparison.Ordinal)) is not { } hamlet)
+                {
+                    return;
+                }
+
+                AddressSelection.SelectHamlet(hamlet);
+                break;
+            default:
+                return;
+        }
+
+        SyncFormWithController(preserveLegacyText: false);
+        IsAddressPickerOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task RetryAddressPickerAsync()
+    {
+        // Show the sheet loading immediately instead of leaving the stale error visible (ADD-10).
+        AddressPickerState = ViewState.Loading;
+        AddressPickerErrorMessage = string.Empty;
+        await AddressSelection.RetryAsync(AddressPickerLevel);
+        RefreshAddressPickerOptions();
+    }
+
+    [RelayCommand]
+    private void ClearAddressPickerSelection()
+    {
+        if (AddressPickerLevel != AddressLevel.Hamlet)
+        {
+            return;
+        }
+
+        AddressSelection.SelectHamlet(null);
+        SyncFormWithController(preserveLegacyText: false);
+        IsAddressPickerOpen = false;
+    }
+
+    /// <summary>Mirrors the controller selection into the form; legacy text survives a draft restore.</summary>
+    private void SyncFormWithController(bool preserveLegacyText)
+    {
+        _syncingFields = true;
+        try
+        {
+            if (AddressSelection.SelectedProvince is { } province)
+            {
+                Form.ProvinceId = province.ProvinceId;
+                Form.ProvinceName = province.Name;
+                Form.District = province.Name;
+                District = province.Name;
+            }
+            else if (!preserveLegacyText &&
+                     AddressSelection.ProvinceState is AddressLoadState.Loaded or AddressLoadState.Empty)
+            {
+                Form.ProvinceId = null;
+                Form.ProvinceName = null;
+                Form.District = ListingEditorFormState.DefaultDistrict;
+                District = ListingEditorFormState.DefaultDistrict;
+            }
+
+            if (AddressSelection.SelectedWard is { } ward)
+            {
+                Form.WardId = ward.WardId;
+                Form.WardName = ward.Name;
+                Form.Ward = ward.Name;
+                Ward = ward.Name;
+            }
+            else if (!preserveLegacyText &&
+                     AddressSelection.WardState is AddressLoadState.Loaded or AddressLoadState.Empty
+                         or AddressLoadState.Idle)
+            {
+                Form.WardId = null;
+                Form.WardName = null;
+                Form.Ward = string.Empty;
+                Ward = string.Empty;
+            }
+
+            if (AddressSelection.SelectedHamlet is { } hamlet)
+            {
+                Form.HamletId = hamlet.HamletId;
+                Form.HamletName = hamlet.Name;
+                Form.HamletKind = hamlet.Kind;
+            }
+            else if (!preserveLegacyText &&
+                     AddressSelection.HamletState is AddressLoadState.Loaded or AddressLoadState.Empty
+                         or AddressLoadState.Idle)
+            {
+                Form.HamletId = null;
+                Form.HamletName = null;
+                Form.HamletKind = null;
+            }
+        }
+        finally
+        {
+            _syncingFields = false;
+        }
+
+        if (AddressSelection.SelectedWard is not null)
+        {
+            _legacyAddressReselect = false;
+        }
+
+        ClearFieldError(ListingFormFields.Ward);
+        ClearFieldError(ListingFormFields.District);
+        NotifyAddressProperties();
+        FormChanged();
+    }
+
+    private void RefreshAddressPickerOptions()
+    {
+        AddressPickerOptions = AddressSelection.GetOptions(AddressPickerLevel, AddressPickerSearchText);
+        AddressPickerState = MapAddressState(AddressPickerLevel switch
+        {
+            AddressLevel.Ward => AddressSelection.WardState,
+            AddressLevel.Hamlet => AddressSelection.HamletState,
+            _ => AddressSelection.ProvinceState
+        });
+        AddressPickerErrorMessage = AddressPickerState == ViewState.Error
+            ? GetString("ListingEditor_Err_AddressLoad")
+            : string.Empty;
+        CanClearAddressPicker = AddressPickerLevel == AddressLevel.Hamlet &&
+                                AddressSelection.SelectedHamlet is not null;
+    }
+
+    private static ViewState MapAddressState(AddressLoadState state) => state switch
+    {
+        AddressLoadState.Loading => ViewState.Loading,
+        AddressLoadState.Empty => ViewState.Empty,
+        AddressLoadState.Error => ViewState.Error,
+        _ => ViewState.Content
+    };
+
+    private void NotifyAddressProperties()
+    {
+        OnPropertyChanged(nameof(ProvinceValueText));
+        OnPropertyChanged(nameof(WardValueText));
+        OnPropertyChanged(nameof(HamletValueText));
+        OnPropertyChanged(nameof(CanOpenWardPicker));
+        OnPropertyChanged(nameof(CanOpenHamletPicker));
+        OnPropertyChanged(nameof(ShowAreaReselectHint));
+        OnPropertyChanged(nameof(ReviewAddressValue));
+        RefreshCanSubmit();
+    }
+
+    private static bool HasCatalogSelection(ListingEditorFormState form) =>
+        !string.IsNullOrEmpty(form.ProvinceId) ||
+        !string.IsNullOrEmpty(form.WardId) ||
+        !string.IsNullOrEmpty(form.HamletId);
+
+    private static bool HasLegacyAddress(ListingEditorFormState form) =>
+        !string.IsNullOrWhiteSpace(form.AddressLine) || !string.IsNullOrWhiteSpace(form.Ward);
+
+    private bool ShouldPreserveLegacyText() =>
+        string.IsNullOrEmpty(Form.WardId) &&
+        string.IsNullOrEmpty(Form.WardName) &&
+        !string.IsNullOrWhiteSpace(Form.Ward);
 
     // ----- Amenities, costs and safety handlers -----------------------------------------------------
 
@@ -1959,6 +2296,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(HasOccupantsError));
         OnPropertyChanged(nameof(HasPinError));
         OnPropertyChanged(nameof(HasWaterUnitError));
+        OnPropertyChanged(nameof(ProvinceError));
     }
 
     // ----- Shared plumbing --------------------------------------------------------------------------
@@ -1986,6 +2324,14 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     }
 
     private void RefreshCanSubmit() => OnPropertyChanged(nameof(CanSubmit));
+
+    partial void OnAddressPickerLevelChanged(AddressLevel value)
+    {
+        OnPropertyChanged(nameof(AddressPickerTitle));
+        RefreshAddressPickerOptions();
+    }
+
+    partial void OnAddressPickerSearchTextChanged(string value) => RefreshAddressPickerOptions();
 
     partial void OnCurrentStepChanged(ListingEditorStep value)
     {
@@ -2107,6 +2453,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     {
         SetPhotosError(_photosErrorKey);
         RefreshOptionLabels();
+        RefreshAddressPickerOptions();
         UpdateLocationScene();
 
         // M4b: photo tiles re-resolve their status and error labels.
@@ -2170,6 +2517,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         _draftDebounce?.Cancel();
         _draftDebounce?.Dispose();
         _draftDebounce = null;
+        AddressSelection.Dispose();
         foreach (var photo in Photos)
         {
             UnwatchPhoto(photo);

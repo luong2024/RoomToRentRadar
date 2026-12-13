@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
@@ -32,6 +35,7 @@ public sealed class ListingEditorPageModelTests
     private IListingPhotoPickerService _photoPicker = null!;
     private ICampusSelectionService _campusSelection = null!;
     private INavigationService _navigation = null!;
+    private IAddressCatalogGateway _addressCatalog = null!;
     private FileListingDraftStore _draftStore = null!;
     private FixedTimeProvider _time = null!;
     private ListingEditorPageModel _sut = null!;
@@ -58,6 +62,9 @@ public sealed class ListingEditorPageModelTests
         _photoPicker = Substitute.For<IListingPhotoPickerService>();
         _campusSelection = Substitute.For<ICampusSelectionService>();
         _navigation = Substitute.For<INavigationService>();
+        _addressCatalog = Substitute.For<IAddressCatalogGateway>();
+
+        UseAddressCatalog();
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
         _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(CreateProfile());
@@ -369,7 +376,7 @@ public sealed class ListingEditorPageModelTests
         await _sut.InitializeAsync();
         await ReachReviewAsync();
 
-        _sut.EditStepCommand.Execute(ListingEditorStep.Details);
+        await _sut.EditStepCommand.ExecuteAsync(ListingEditorStep.Details);
         Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Details));
 
         await _sut.ContinueCommand.ExecuteAsync(null);
@@ -808,6 +815,380 @@ public sealed class ListingEditorPageModelTests
         });
     }
 
+    // ----- Address catalog pickers (BR-ADDR-01..04, ADD-01..12) -------------------------------------
+
+    [Test]
+    public async Task LocationStep_WithSingleSupportedProvince_AutoSelectsAndDisplaysItsName()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.IsInitialized, Is.True);
+            Assert.That(_sut.AddressSelection.SelectedProvince?.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.Form.District, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.ProvinceValueText, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.CanOpenWardPicker, Is.True);
+            Assert.That(_sut.CanOpenHamletPicker, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SelectingWardAndHamlet_UpdatesFormIdsAndLegacyLabels()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.Ward, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.WardValueText, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.District, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.CanOpenHamletPicker, Is.True);
+        });
+
+        await OpenAndSelectAsync(_sut.OpenHamletPickerCommand, "H1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+            Assert.That(_sut.Form.HamletKind, Is.EqualTo(AddressSubdivisionKind.Hamlet));
+            Assert.That(_sut.HamletValueText, Is.EqualTo("Ngõ 5"));
+        });
+    }
+
+    [Test]
+    public async Task ChangingProvince_ClearsWardAndHamlet()
+    {
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressProvinceDto>>(
+            [
+                ThaiNguyenProvince,
+                new AddressProvinceDto("20", "Lào Cai", "Lào Cai", "Province", true, true, 1)
+            ]));
+        _addressCatalog.ListWardsAsync("20", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>(
+                [new AddressWardDto("W20", "20", "Phường Lào Cai", "Ward", true, 0)]));
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        await OpenAndSelectAsync(_sut.OpenProvincePickerCommand, "19");
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        await OpenAndSelectAsync(_sut.OpenHamletPickerCommand, "H1");
+
+        await OpenAndSelectAsync(_sut.OpenProvincePickerCommand, "20");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("20"));
+            Assert.That(_sut.Form.District, Is.EqualTo("Lào Cai"));
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.Form.WardName, Is.Null);
+            Assert.That(_sut.Form.Ward, Is.Empty);
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.AddressSelection.SelectedWard, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ClearAddressPickerSelection_RemovesOnlyTheOptionalHamlet()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        await OpenAndSelectAsync(_sut.OpenHamletPickerCommand, "H1");
+
+        _sut.ClearAddressPickerSelectionCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.Form.HamletName, Is.Null);
+            Assert.That(_sut.Form.HamletKind, Is.Null);
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task OpenProvincePicker_WhileLoading_ShowsLoadingThenContent()
+    {
+        var gate = new TaskCompletionSource<IReadOnlyList<AddressProvinceDto>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>()).Returns(gate.Task);
+        await _sut.InitializeAsync();
+
+        var opening = _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsAddressPickerOpen, Is.True);
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Loading));
+        });
+
+        gate.SetResult([ThaiNguyenProvince]);
+        await opening;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.AddressPickerOptions.Select(option => option.Id), Does.Contain("19"));
+        });
+
+        _sut.AddressPickerSearchText = "thai";
+        Assert.That(_sut.AddressPickerOptions.Select(option => option.Id), Is.EqualTo(new[] { "19" }));
+
+        _sut.AddressPickerSearchText = "khong-co";
+        Assert.That(_sut.AddressPickerOptions, Is.Empty);
+    }
+
+    [Test]
+    public async Task OpenWardPicker_WhenCatalogEmpty_ShowsEmptyState()
+    {
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>([]));
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        await _sut.OpenWardPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Empty));
+            Assert.That(_sut.AddressPickerOptions, Is.Empty);
+            Assert.That(_sut.AddressPickerErrorMessage, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task WardPicker_LoadError_ShowsErrorAndRetryReloads()
+    {
+        var calls = 0;
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            calls++;
+            return calls == 1
+                ? Task.FromException<IReadOnlyList<AddressWardDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressWardDto>>([TanThinhWard]);
+        });
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        await _sut.OpenWardPickerCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.AddressPickerErrorMessage, Is.EqualTo("Could not load the address list. Please try again."));
+        });
+
+        await _sut.RetryAddressPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.AddressPickerOptions.Select(option => option.Id), Is.EqualTo(new[] { "W1" }));
+        });
+    }
+
+    [Test]
+    public async Task LegacyDraft_RestoreKeepsAddressPinPhotosAndShowsReselectBanner()
+    {
+        var storedPhoto = CreatePickedPhoto("legacy-draft.jpg");
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng cũ",
+                AddressLine = "12 Chu Văn An",
+                Ward = "Tân Thịnh",
+                District = "TP. Thái Nguyên",
+                Latitude = 21.5851,
+                Longitude = 105.8066,
+                HasConfirmedPin = true
+            },
+            Photos =
+            [
+                new ListingDraftPhotoEntry
+                {
+                    LocalId = "local-1",
+                    StoredFilePath = storedPhoto.LocalFilePath,
+                    FileName = storedPhoto.FileName,
+                    ContentType = storedPhoto.ContentType,
+                    SizeBytes = storedPhoto.SizeBytes,
+                    Width = storedPhoto.Width,
+                    Height = storedPhoto.Height,
+                    Kind = PhotoKind.Standard,
+                    UploadedPhotoId = "photo-old",
+                    UploadedAtUtc = FixedUtcNow.AddHours(-1),
+                    IsCover = true,
+                    DisplayOrder = 0
+                }
+            ]
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.AddressLine, Is.EqualTo("12 Chu Văn An"));
+            Assert.That(_sut.Form.Latitude, Is.EqualTo(21.5851));
+            Assert.That(_sut.Form.HasConfirmedPin, Is.True);
+            Assert.That(_sut.Photos, Has.Count.EqualTo(1));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.WardValueText, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.ShowAreaReselectHint, Is.True);
+        });
+
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+
+        Assert.That(_sut.ShowAreaReselectHint, Is.False);
+    }
+
+    [Test]
+    public async Task DraftWithCatalogIds_RestoresControllerSelections()
+    {
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng mới",
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.SelectedProvince?.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.AddressSelection.SelectedWard?.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.ProvinceValueText, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.WardValueText, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.HamletValueText, Is.EqualTo("Ngõ 5"));
+            Assert.That(_sut.ShowAreaReselectHint, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RestoreDraft_WhenWardLoadFails_KeepsCatalogIdsAndShowsPickerError()
+    {
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<AddressWardDto>>(
+                new ApiException("x", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng mới",
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.AddressSelection.WardState, Is.EqualTo(AddressLoadState.Error));
+        });
+
+        await _sut.OpenWardPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.AddressPickerErrorMessage, Is.EqualTo("Could not load the address list. Please try again."));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+        });
+    }
+
+    [Test]
+    public async Task CultureChange_KeepsAddressIdsAndUpdatesLabels()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        var englishLabel = _sut.ProvinceLabelText;
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.ProvinceValueText, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.ProvinceLabelText, Is.Not.EqualTo(englishLabel));
+            Assert.That(_sut.ProvinceLabelText, Is.EqualTo(AppResources.GetString("ListingEditor_Location_Province")));
+            Assert.That(_sut.AddressPickerTitle, Is.EqualTo(AppResources.GetString("ListingEditor_AddressPicker_TitleWard")));
+        });
+    }
+
+    [Test]
+    public async Task ReviewAddressValue_OrdersAddressLineHamletWardProvince()
+    {
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
+        await _sut.InitializeAsync();
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.ReviewAddressValue, Is.EqualTo("12 Chu Văn An, Ngõ 5, Tân Thịnh, Thái Nguyên"));
+    }
+
+    private async Task OpenAndSelectAsync(IAsyncRelayCommand openPicker, string optionId)
+    {
+        await openPicker.ExecuteAsync(null);
+        var option = _sut.AddressPickerOptions.First(item => item.Id == optionId);
+        await _sut.SelectAddressPickerOptionCommand.ExecuteAsync(option);
+    }
+
     // ----- Draft (UC-30 A1, BR-MED-03) --------------------------------------------------------------
 
     [Test]
@@ -864,7 +1245,7 @@ public sealed class ListingEditorPageModelTests
         await _draftStore.SaveAsync("user-1", draft);
         await _sut.InitializeAsync();
 
-        _sut.RestoreDraftCommand.Execute(null);
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
 
         Assert.Multiple(() =>
         {
@@ -909,7 +1290,7 @@ public sealed class ListingEditorPageModelTests
         await _draftStore.SaveAsync("user-1", draft);
         await _sut.InitializeAsync();
 
-        _sut.RestoreDraftCommand.Execute(null);
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
         await _sut.WaitForUploadsAsync();
 
         Assert.Multiple(() =>
@@ -1391,7 +1772,7 @@ public sealed class ListingEditorPageModelTests
 
         Assert.That(_sut.HasDraftToRestore, Is.False);
 
-        _sut.RestoreDraftCommand.Execute(null);
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
 
         Assert.That(_sut.TitleText, Is.EqualTo("Phòng mới đang gõ"));
     }
@@ -1434,7 +1815,29 @@ public sealed class ListingEditorPageModelTests
     // ----- Helpers ----------------------------------------------------------------------------------
 
     private ListingEditorPageModel CreateSut() =>
-        new(_gateway, _sessionStore, _draftStore, _photoPicker, _campusSelection, _navigation, _time);
+        new(_gateway, _sessionStore, _draftStore, _photoPicker, _campusSelection, _navigation, _addressCatalog, _time);
+
+    private void UseAddressCatalog()
+    {
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressProvinceDto>>([ThaiNguyenProvince]));
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>([TanThinhWard]));
+        _addressCatalog.ListHamletsAsync("W1", Arg.Any<AddressSubdivisionKind?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressHamletDto>>([HamletH1, StreetS1]));
+    }
+
+    private static AddressProvinceDto ThaiNguyenProvince =>
+        new("19", "Thái Nguyên", "Thái Nguyên", "Province", true, true, 0);
+
+    private static AddressWardDto TanThinhWard =>
+        new("W1", "19", "Tân Thịnh", "Ward", true, 0);
+
+    private static AddressHamletDto HamletH1 =>
+        new("H1", "W1", "Ngõ 5", AddressSubdivisionKind.Hamlet, true, 0);
+
+    private static AddressHamletDto StreetS1 =>
+        new("S1", "W1", "Đường Lương Ngọc Quyến", AddressSubdivisionKind.Street, true, 1);
 
     private static UserProfileDto CreateProfile(string role = "Landlord", bool isVerified = true) => new(
         "user-1", "landlord@ictu.edu.vn", "Nguyễn Văn Chủ Trọ", role, "Password", null, null, isVerified,

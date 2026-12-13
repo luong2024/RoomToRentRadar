@@ -199,8 +199,15 @@ public sealed class ListingEditorFormState
     public int? MaxOccupants { get; set; }
     public DateOnly? AvailableFrom { get; set; }
 
-    // Step 3 — Location.
+    // Step 3 — Location. Catalog ids are nullable so drafts written before T08.9 still deserialize.
     public string AddressLine { get; set; } = string.Empty;
+    public string? ProvinceId { get; set; }
+    public string? ProvinceName { get; set; }
+    public string? WardId { get; set; }
+    public string? WardName { get; set; }
+    public string? HamletId { get; set; }
+    public string? HamletName { get; set; }
+    public AddressSubdivisionKind? HamletKind { get; set; }
     public string Ward { get; set; } = string.Empty;
     public string District { get; set; } = DefaultDistrict;
     public double? Latitude { get; set; }

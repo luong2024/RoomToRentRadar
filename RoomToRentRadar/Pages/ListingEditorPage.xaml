@@ -322,5 +322,19 @@
                 </VerticalStackLayout>
             </Grid>
         </Grid>
+
+        <!-- BR-ADDR-01..04: one overlay sheet serves Province, Ward and Hamlet/Street. -->
+        <editor:AddressPickerSheet Grid.RowSpan="2"
+                                   IsVisible="{Binding IsAddressPickerOpen}"
+                                   Title="{Binding AddressPickerTitle}"
+                                   SearchText="{Binding AddressPickerSearchText, Mode=TwoWay}"
+                                   Options="{Binding AddressPickerOptions}"
+                                   State="{Binding AddressPickerState}"
+                                   ErrorMessage="{Binding AddressPickerErrorMessage}"
+                                   CanClear="{Binding CanClearAddressPicker}"
+                                   SelectCommand="{Binding SelectAddressPickerOptionCommand}"
+                                   CloseCommand="{Binding CloseAddressPickerCommand}"
+                                   RetryCommand="{Binding RetryAddressPickerCommand}"
+                                   ClearCommand="{Binding ClearAddressPickerSelectionCommand}" />
     </Grid>
 </ContentPage>
