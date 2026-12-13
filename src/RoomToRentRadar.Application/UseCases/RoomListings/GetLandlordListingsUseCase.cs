@@ -11,6 +11,11 @@ internal static class LandlordListingMapper
 {
     public static string ResolveModerationState(Room room)
     {
+        if (room.ModerationStatus == ModerationStatus.Removed)
+        {
+            return "Removed";
+        }
+
         if (room.ModerationStatus == ModerationStatus.Rejected)
         {
             return "Rejected";

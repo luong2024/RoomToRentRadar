@@ -3,6 +3,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 
 using RoomToRentRadar.Application.UseCases.HouseRules;
 using RoomToRentRadar.Application.UseCases.RoomListings;
@@ -43,7 +44,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         _queryValidator.Validate(roomId);
 
         var room = await _roomRepository.GetByIdAsync(roomId, cancellationToken);
-        if (room is null)
+        if (room is null || room.ModerationStatus == ModerationStatus.Removed)
         {
             throw new NotFoundException($"Không tìm thấy phòng với ID '{roomId}'.");
         }

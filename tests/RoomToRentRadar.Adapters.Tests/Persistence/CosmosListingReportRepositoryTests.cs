@@ -206,4 +206,30 @@ public class CosmosListingReportRepositoryTests
             Assert.That(items.Select(i => i.Id), Is.EquivalentTo(new[] { first.Id, second.Id }));
         });
     }
+
+    [Test]
+    public async Task GetOpenReportsByRoomIdAsync_ReturnsOnlyPendingAndInReviewReportsForTargetRoomPartition()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosListingReportRepository(dbContext);
+        var now = DateTimeOffset.UtcNow;
+
+        var pending = ListingReport.Create("room-target", "Target", null, Guid.NewGuid(), ReportReason.SuspectedScam, "Scam", now);
+        var inReview = ListingReport.Create("room-target", "Target", null, Guid.NewGuid(), ReportReason.InaccurateInfo, "Price", now.AddMinutes(1));
+        inReview.ApplyReviewDecision(ReportStatus.InReview, Guid.NewGuid(), "Reviewing", now.AddMinutes(2));
+
+        var resolved = ListingReport.Create("room-target", "Target", null, Guid.NewGuid(), ReportReason.AlreadyRented, null, now.AddMinutes(3));
+        resolved.ApplyReviewDecision(ReportStatus.Resolved, Guid.NewGuid(), "Done", now.AddMinutes(4));
+
+        var otherRoomPending = ListingReport.Create("room-other", "Other", null, Guid.NewGuid(), ReportReason.SuspectedScam, "Other", now);
+
+        await repo.AddAsync(pending);
+        await repo.AddAsync(inReview);
+        await repo.AddAsync(resolved);
+        await repo.AddAsync(otherRoomPending);
+
+        var open = await repo.GetOpenReportsByRoomIdAsync("room-target");
+
+        Assert.That(open.Select(r => r.Id), Is.EquivalentTo(new[] { pending.Id, inReview.Id }));
+    }
 }

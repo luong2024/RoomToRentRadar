@@ -2,13 +2,17 @@ namespace RoomToRentRadar.Adapters.Tests.Persistence;
 
 using System.Reflection;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
+using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Domain.Enums;
 using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 using VerificationStatus = RoomToRentRadar.Domain.Enums.VerificationStatus;
@@ -399,5 +403,204 @@ public class CosmosStartupSynchronizationTests
             Assert.That(updatedDoc.HouseRules, Is.EqualTo(new[] { "No smoking" }));
             Assert.That(updatedDoc.LandlordPhone, Is.EqualTo("0912345678"));
         });
+    }
+
+    [Test]
+    public async Task Synchronize_WhenDetailIsRemoved_DoesNotOverwriteOrReviveFromStaleListing()
+    {
+        var listing = new RoomListingDocument
+        {
+            Id = "room-removed-sync",
+            CampusId = "campus-ictu",
+            Title = "Stale Active Listing",
+            ProjectionVersion = 15,
+            Status = 0,
+            VerificationStatus = 2
+        };
+        SetupListings(listing);
+
+        var removedDetail = new RoomDocument
+        {
+            Id = "room-removed-sync",
+            Title = "Removed Room",
+            ModerationStatus = (int)ModerationStatus.Removed,
+            RemovalReason = "Vi phạm quy định",
+            ProjectionVersion = 10,
+            IsDeleted = false
+        };
+        SetupExistingDetail(removedDetail);
+
+        await (Task)_synchronizeMethod.Invoke(_initializer, [_mockListingsContainer.Object, _mockRoomDetailsContainer.Object, CancellationToken.None])!;
+
+        _mockRoomDetailsContainer.Verify(c => c.ReplaceItemAsync(
+            It.IsAny<RoomDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(),
+            It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task SeedDefaultAdminAccount_InDevelopment_SeedsUsersEmailIndexAndUserProfilesIdempotently()
+    {
+        var passwordHasher = new BcryptPasswordHasher();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DevSeed:AdminEmail"] = "admin@123.com",
+                ["DevSeed:AdminPassword"] = "admin321"
+            })
+            .Build();
+
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Development);
+
+        var usersStore = new Dictionary<string, UserDocument>(StringComparer.Ordinal);
+        var emailIndexStore = new Dictionary<string, EmailIndexDocument>(StringComparer.Ordinal);
+        var profileStore = new Dictionary<string, UserProfileDocument>(StringComparer.Ordinal);
+
+        var usersContainer = new Mock<Container>();
+        usersContainer.Setup(c => c.GetItemQueryIterator<Newtonsoft.Json.Linq.JObject>(It.IsAny<QueryDefinition>(), null, It.IsAny<QueryRequestOptions>()))
+            .Returns(() =>
+            {
+                var page = new Mock<FeedResponse<Newtonsoft.Json.Linq.JObject>>();
+                var items = usersStore.Values
+                    .Where(u => u.NormalizedEmail == "admin@123.com")
+                    .Select(u => new Newtonsoft.Json.Linq.JObject { ["id"] = u.Id })
+                    .ToList();
+                page.Setup(p => p.GetEnumerator()).Returns(() => items.GetEnumerator());
+                var iter = new Mock<FeedIterator<Newtonsoft.Json.Linq.JObject>>();
+                iter.SetupSequence(i => i.HasMoreResults).Returns(true).Returns(false);
+                iter.Setup(i => i.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(page.Object);
+                return iter.Object;
+            });
+        usersContainer.Setup(c => c.CreateItemAsync(It.IsAny<UserDocument>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<UserDocument, PartitionKey?, ItemRequestOptions, CancellationToken>((doc, _, _, _) => usersStore[doc.Id] = doc)
+            .ReturnsAsync(new Mock<ItemResponse<UserDocument>>().Object);
+
+        var emailIndexContainer = new Mock<Container>();
+        emailIndexContainer.Setup(c => c.ReadItemAsync<EmailIndexDocument>(It.IsAny<string>(), It.IsAny<PartitionKey>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((string id, PartitionKey _, ItemRequestOptions _, CancellationToken _) =>
+            {
+                if (!emailIndexStore.TryGetValue(id, out var existing))
+                {
+                    return Task.FromException<ItemResponse<EmailIndexDocument>>(
+                        new CosmosException("Not found", System.Net.HttpStatusCode.NotFound, 0, "1", 0));
+                }
+
+                var resp = new Mock<ItemResponse<EmailIndexDocument>>();
+                resp.SetupGet(r => r.Resource).Returns(existing);
+                return Task.FromResult(resp.Object);
+            });
+        emailIndexContainer.Setup(c => c.CreateItemAsync(It.IsAny<EmailIndexDocument>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailIndexDocument, PartitionKey?, ItemRequestOptions, CancellationToken>((doc, _, _, _) => emailIndexStore[doc.Id] = doc)
+            .ReturnsAsync(new Mock<ItemResponse<EmailIndexDocument>>().Object);
+
+        var profilesContainer = new Mock<Container>();
+        profilesContainer.Setup(c => c.CreateItemAsync(It.IsAny<UserProfileDocument>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<UserProfileDocument, PartitionKey?, ItemRequestOptions, CancellationToken>((doc, _, _, _) => profileStore[doc.Id] = doc)
+            .ReturnsAsync(new Mock<ItemResponse<UserProfileDocument>>().Object);
+
+        var databaseMock = new Mock<Database>();
+        SetupCreateContainer(databaseMock, "Users", usersContainer.Object);
+        SetupCreateContainer(databaseMock, "EmailIndex", emailIndexContainer.Object);
+        SetupCreateContainer(databaseMock, "UserProfiles", profilesContainer.Object);
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb" }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            config,
+            passwordHasher);
+
+        var seedMethod = typeof(CosmosDbInitializer).GetMethod("SeedDefaultAdminAccountAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        // First run seeds all 3 containers
+        await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!;
+        // Second run is idempotent and skips creation
+        await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(emailIndexStore.ContainsKey("admin@123.com"), Is.True);
+            Assert.That(usersStore, Has.Count.EqualTo(1));
+            Assert.That(profileStore, Has.Count.EqualTo(1));
+
+            var seededUser = usersStore.Values.Single();
+            Assert.That(seededUser.Role, Is.EqualTo("ADMIN"));
+            Assert.That(seededUser.IsActive, Is.True);
+            Assert.That(passwordHasher.VerifyPassword("admin321", seededUser.PasswordHash!), Is.True);
+            Assert.That(emailIndexStore["admin@123.com"].UserId, Is.EqualTo(seededUser.Id));
+            Assert.That(profileStore[seededUser.Id].Role, Is.EqualTo("ADMIN"));
+        });
+
+        usersContainer.Verify(c => c.CreateItemAsync(
+            It.IsAny<UserDocument>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenNotDevelopment_NeverSeedsDefaultAdminAccount()
+    {
+        var passwordHasher = new Mock<RoomToRentRadar.Application.Ports.Outbound.IPasswordHasher>(MockBehavior.Strict);
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns("Testing");
+
+        var databaseMock = new Mock<Database>();
+        var dbResp = new Mock<DatabaseResponse>();
+        dbResp.SetupGet(r => r.Database).Returns(databaseMock.Object);
+        _mockClient.Setup(c => c.CreateDatabaseIfNotExistsAsync("TestDb", It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dbResp.Object);
+
+        var genericContainer = new Mock<Container>();
+        var campusResp = new Mock<ItemResponse<CampusDocument>>();
+        genericContainer.Setup(c => c.ReadItemAsync<CampusDocument>(It.IsAny<string>(), It.IsAny<PartitionKey>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(campusResp.Object);
+        genericContainer.Setup(c => c.GetItemQueryIterator<RoomListingDocument>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(() =>
+            {
+                var p = new Mock<FeedResponse<RoomListingDocument>>();
+                p.Setup(r => r.GetEnumerator()).Returns(() => Enumerable.Empty<RoomListingDocument>().GetEnumerator());
+                var it = new Mock<FeedIterator<RoomListingDocument>>();
+                it.SetupSequence(i => i.HasMoreResults).Returns(true).Returns(false);
+                it.Setup(i => i.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(p.Object);
+                return it.Object;
+            });
+
+        var legacyMissing = new Mock<Container>();
+        legacyMissing.Setup(c => c.ReadContainerAsync(It.IsAny<ContainerRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CosmosException("Not found", System.Net.HttpStatusCode.NotFound, 0, "1", 0));
+        databaseMock.Setup(d => d.GetContainer("Rooms")).Returns(legacyMissing.Object);
+
+        databaseMock.Setup(d => d.CreateContainerIfNotExistsAsync(It.IsAny<ContainerProperties>(), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((ContainerProperties props, int? _, RequestOptions? _, CancellationToken _) =>
+            {
+                var resp = new Mock<ContainerResponse>();
+                resp.SetupGet(r => r.Container).Returns(genericContainer.Object);
+                resp.SetupGet(r => r.Resource).Returns(props);
+                return Task.FromResult(resp.Object);
+            });
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", SeedSampleData = false }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            new ConfigurationBuilder().Build(),
+            passwordHasher.Object);
+
+        await initializer.InitializeAsync(isDevelopment: false);
+
+        passwordHasher.VerifyNoOtherCalls();
+    }
+
+    private static void SetupCreateContainer(Mock<Database> databaseMock, string containerName, Container container)
+    {
+        var resp = new Mock<ContainerResponse>();
+        resp.SetupGet(r => r.Container).Returns(container);
+        resp.SetupGet(r => r.Resource).Returns(new ContainerProperties(containerName, "/id"));
+        databaseMock.Setup(d => d.CreateContainerIfNotExistsAsync(
+                It.Is<ContainerProperties>(p => p.Id == containerName),
+                It.IsAny<int?>(),
+                It.IsAny<RequestOptions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resp.Object);
     }
 }

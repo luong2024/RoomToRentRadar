@@ -174,6 +174,40 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
         return (items, totalCount);
     }
 
+    public async Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
+        string roomId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return Array.Empty<ListingReport>();
+        }
+
+        var normalizedRoomId = roomId.Trim();
+        var pendingStatus = (int)ReportStatus.Pending;
+        var inReviewStatus = (int)ReportStatus.InReview;
+
+        var queryDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.roomId = @roomId AND (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+            .WithParameter("@pendingStatus", pendingStatus)
+            .WithParameter("@inReviewStatus", inReviewStatus);
+
+        var query = new CosmosReadQuery<ListingReportDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    IsReportDocument(d) &&
+                    CosmosRawJson.EqualsString(d, "roomId", normalizedRoomId) &&
+                    (d.Value<int?>("status") == pendingStatus || d.Value<int?>("status") == inReviewStatus))
+                .ToList(),
+            partitionKey: normalizedRoomId);
+
+        var matches = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
+        return matches.Select(d => d.ToDomain()).ToList();
+    }
+
     private static CosmosReadQuery<ListingReportDocument> CreateModerationCountQuery(ReportStatus? status)
     {
         if (status.HasValue)

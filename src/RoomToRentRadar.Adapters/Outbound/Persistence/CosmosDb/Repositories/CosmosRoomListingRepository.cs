@@ -11,6 +11,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Mappings;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Moderation;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -20,6 +21,7 @@ using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomListingSpatialSearch, IRoomListingVisibilityWriter
 {
     private const int MaxWriteAttempts = 3;
+    private static readonly Guid SystemReconcilerAdminId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private const string UpsertOperation = "upsert";
     private const string DeleteOperation = "delete";
     public const string ModerationPublishOperation = "ModerationPublish";
@@ -146,7 +148,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         HideAsync(roomId, maximumProjectionVersion: null, cancellationToken);
 
     private async Task<IReadOnlyList<string>> HideAsync(
-        string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken)
+        string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken, long? stampProjectionVersion = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         const string activeProjection = "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
@@ -167,12 +169,20 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             campusIds.UnionWith(page);
         }
 
-        var patch = new[]
-        {
-            PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
-            PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
-            PatchOperation.Set("/isPublished", false)
-        };
+        var patch = stampProjectionVersion.HasValue
+            ? new[]
+            {
+                PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
+                PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
+                PatchOperation.Set("/isPublished", false),
+                PatchOperation.Set("/projectionVersion", stampProjectionVersion.Value)
+            }
+            : new[]
+            {
+                PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
+                PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
+                PatchOperation.Set("/isPublished", false)
+            };
 
         foreach (var campusId in campusIds)
         {
@@ -201,14 +211,15 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         IRoomListingCacheInvalidator cacheInvalidator, CancellationToken cancellationToken = default)
     {
         var query = new QueryDefinition(
-                "SELECT c.id, c.projectionVersion, c.pendingVisibilitySyncId FROM c " +
+                "SELECT c.id, c.campusId, c.projectionVersion, c.pendingVisibilitySyncId, c.moderationStatus FROM c " +
                 "WHERE IS_STRING(c.pendingVisibilitySyncId) " +
                 "AND ((c.status = @pending AND c.isVerified = false AND (NOT IS_DEFINED(c.isPublished) OR c.isPublished = false)) " +
-                "OR c.moderationStatus = @rejected OR c.moderationStatus = @unpublished) " +
+                "OR c.moderationStatus = @rejected OR c.moderationStatus = @unpublished OR c.moderationStatus = @removed) " +
                 "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
             .WithParameter("@pending", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Pending)
             .WithParameter("@rejected", (int)ModerationStatus.Rejected)
-            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished);
+            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished)
+            .WithParameter("@removed", (int)ModerationStatus.Removed);
         using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
             query, requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
 
@@ -225,7 +236,15 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                 try
                 {
                     var campusIds = await HideAsync(room.Id, room.ProjectionVersion, cancellationToken);
-                    foreach (var campusId in campusIds)
+                    var campusesToInvalidate = new HashSet<string>(
+                        campusIds.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()),
+                        StringComparer.Ordinal);
+                    if (!string.IsNullOrWhiteSpace(room.CampusId))
+                    {
+                        campusesToInvalidate.Add(room.CampusId.Trim());
+                    }
+
+                    foreach (var campusId in campusesToInvalidate)
                     {
                         await cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
                     }
@@ -235,6 +254,167 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     _logger.LogWarning(ex, "Could not synchronize visibility for room {RoomId}; it will be retried.", room.Id);
+                }
+            }
+        }
+    }
+
+    public async Task<IReadOnlyList<string>> HideRemovedRoomAsync(
+        Room room,
+        Guid? syncId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        var currentDetail = await ReadDetailOrNullAsync(room.Id, cancellationToken);
+        if (currentDetail is null || currentDetail.IsDeleted)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (currentDetail.ToDomain().IsDisplayable)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (syncId.HasValue && currentDetail.PendingVisibilitySyncId != syncId.Value)
+        {
+            return Array.Empty<string>();
+        }
+
+        var campusId = !string.IsNullOrWhiteSpace(currentDetail.CampusId)
+            ? currentDetail.CampusId.Trim()
+            : room.CampusId?.Trim() ?? string.Empty;
+
+        var intent = await CreateOrGetHideIntentAsync(
+            room.Id,
+            campusId,
+            currentDetail.ProjectionVersion,
+            syncId,
+            cancellationToken);
+
+        var hiddenCampuses = await HideAsync(
+            intent.RoomId,
+            intent.Sequence,
+            cancellationToken,
+            stampProjectionVersion: intent.Sequence);
+
+        // Monotonically advance ProjectionVersion on the authoritative RoomDocument so older publish intents are fenced out.
+        var versionGuard = FormattableString.Invariant(
+            $"FROM c WHERE NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {intent.Sequence}");
+        try
+        {
+            await ExecuteWriteAsync(intent.RoomId, "stamp-removed-projection-version", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    intent.RoomId,
+                    new PartitionKey(intent.RoomId),
+                    [PatchOperation.Set("/projectionVersion", intent.Sequence)],
+                    new PatchItemRequestOptions
+                    {
+                        FilterPredicate = versionGuard,
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            // A higher projectionVersion is already stamped or room was deleted.
+        }
+
+        await CompleteIntentAsync(intent, cancellationToken);
+
+        var affectedCampuses = new HashSet<string>(
+            hiddenCampuses.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()),
+            StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(campusId))
+        {
+            affectedCampuses.Add(campusId);
+        }
+
+        return affectedCampuses.ToList();
+    }
+
+    public async Task MarkReportsReconciledAsync(string roomId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return;
+        }
+
+        var trimmedId = roomId.Trim();
+        try
+        {
+            await ExecuteWriteAsync(trimmedId, "mark-reports-reconciled", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    trimmedId,
+                    new PartitionKey(trimmedId),
+                    [PatchOperation.Set("/reportsReconciled", true)],
+                    new PatchItemRequestOptions
+                    {
+                        FilterPredicate = $"FROM c WHERE c.moderationStatus = {(int)ModerationStatus.Removed}",
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            // Room was deleted or is no longer in Removed status.
+        }
+    }
+
+    public async Task ReconcileRemovedRoomReportsAsync(
+        IListingReportRepository reportRepository,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reportRepository);
+
+        var query = new QueryDefinition(
+                "SELECT c.id, c.removedByAdminId, c.removedAtUtc, c.removalReason, c.moderatedBy, c.moderatedAt FROM c " +
+                "WHERE c.moderationStatus = @removed " +
+                "AND (NOT IS_DEFINED(c.reportsReconciled) OR c.reportsReconciled = false) " +
+                "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
+            .WithParameter("@removed", (int)ModerationStatus.Removed);
+
+        using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
+            query,
+            requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
+
+        if (iterator is null)
+        {
+            return;
+        }
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var roomDoc in page)
+            {
+                if (string.IsNullOrWhiteSpace(roomDoc.Id))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var adminId = roomDoc.RemovedByAdminId ?? roomDoc.ModeratedBy ?? SystemReconcilerAdminId;
+                    var reviewedAtUtc = roomDoc.RemovedAtUtc ?? roomDoc.ModeratedAt ?? DateTimeOffset.UtcNow;
+
+                    await RemovedListingReportCloser.CloseOpenReportsAsync(
+                        reportRepository,
+                        roomDoc.Id,
+                        adminId,
+                        roomDoc.RemovalReason,
+                        reviewedAtUtc,
+                        cancellationToken: cancellationToken);
+
+                    await MarkReportsReconciledAsync(roomDoc.Id, cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not reconcile open listing reports for removed room {RoomId}; it will be retried.",
+                        roomDoc.Id);
                 }
             }
         }
@@ -316,7 +496,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             detail.RequiresAdminApproval ||
             detail.Status != (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available ||
             detail.ModerationStatus == (int)ModerationStatus.Rejected ||
-            detail.ModerationStatus == (int)ModerationStatus.Unpublished)
+            detail.ModerationStatus == (int)ModerationStatus.Unpublished ||
+            detail.ModerationStatus == (int)ModerationStatus.Removed)
         {
             return false;
         }
@@ -377,7 +558,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             $"(NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {intent.Sequence})");
         var visibilityGuard =
             $"c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} " +
-            $"AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != {(int)ModerationStatus.Rejected} AND c.moderationStatus != {(int)ModerationStatus.Unpublished})) " +
+            $"AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != {(int)ModerationStatus.Rejected} AND c.moderationStatus != {(int)ModerationStatus.Unpublished} AND c.moderationStatus != {(int)ModerationStatus.Removed})) " +
             "AND (c.isVerified = true OR c.isPublished = true) " +
             "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
         var filterPredicate = intent.SyncId.HasValue
@@ -447,12 +628,13 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         var query = new QueryDefinition(
                 "SELECT * FROM c " +
                 "WHERE IS_STRING(c.pendingPublicationSyncId) AND c.status = @available " +
-                "AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != @rejected AND c.moderationStatus != @unpublished)) " +
+                "AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != @rejected AND c.moderationStatus != @unpublished AND c.moderationStatus != @removed)) " +
                 "AND (c.isVerified = true OR c.isPublished = true) " +
                 "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
             .WithParameter("@available", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available)
             .WithParameter("@rejected", (int)ModerationStatus.Rejected)
-            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished);
+            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished)
+            .WithParameter("@removed", (int)ModerationStatus.Removed);
 
         using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
             query,
@@ -921,6 +1103,63 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
 
         return cleanupCampusIds.ToList();
+    }
+
+    private async Task<RoomProjectionSyncDocument> CreateOrGetHideIntentAsync(
+        string roomId,
+        string campusId,
+        long currentProjectionVersion,
+        Guid? syncId,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= MaxWriteAttempts; attempt++)
+        {
+            var existing = await ReadOrNullAsync<RoomProjectionSyncDocument>(
+                _syncOutboxContainer,
+                roomId,
+                new PartitionKey(roomId),
+                cancellationToken);
+
+            if (existing is not null &&
+                syncId.HasValue &&
+                existing.SyncId == syncId.Value &&
+                string.Equals(existing.Operation, HideOperation, StringComparison.Ordinal))
+            {
+                return existing;
+            }
+
+            var previousCampusIds = DeterminePreviousCampusIds(existing, campusId);
+            var nextSequence = Math.Max(existing?.Sequence ?? 0, currentProjectionVersion) + 1;
+
+            var intent = new RoomProjectionSyncDocument
+            {
+                Id = roomId,
+                RoomId = roomId,
+                CampusId = campusId,
+                PreviousCampusIds = previousCampusIds,
+                Operation = HideOperation,
+                Listing = null,
+                Sequence = nextSequence,
+                SyncId = syncId,
+                State = RoomProjectionSyncDocument.PendingState,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            try
+            {
+                var response = existing is null
+                    ? await ExecuteWriteAsync(roomId, "create-moderation-hide-intent", () => _syncOutboxContainer.CreateItemAsync(intent, new PartitionKey(intent.Id), cancellationToken: cancellationToken), cancellationToken)
+                    : await ExecuteWriteAsync(roomId, "replace-moderation-hide-intent", () => _syncOutboxContainer.ReplaceItemAsync(intent, intent.Id, new PartitionKey(intent.Id), new ItemRequestOptions { IfMatchEtag = existing.ETag }, cancellationToken), cancellationToken);
+                intent.ETag = response?.ETag;
+                return intent;
+            }
+            catch (CosmosException ex) when ((ex.StatusCode == System.Net.HttpStatusCode.Conflict || ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed) && attempt < MaxWriteAttempts)
+            {
+                _logger.LogInformation("Moderation hide intent changed concurrently for room {RoomId}; retrying idempotent read-or-create.", roomId);
+            }
+        }
+
+        throw new InvalidOperationException($"Could not create or retrieve a moderation hide intent for room '{roomId}'.");
     }
 
     private async Task<RoomProjectionSyncDocument> CreateOrGetModerationPublishIntentAsync(

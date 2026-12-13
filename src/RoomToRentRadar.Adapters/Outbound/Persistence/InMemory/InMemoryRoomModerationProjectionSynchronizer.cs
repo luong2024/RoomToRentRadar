@@ -120,6 +120,53 @@ public sealed class InMemoryRoomModerationProjectionSynchronizer : IRoomModerati
         return campuses.ToList();
     }
 
+    public async Task<IReadOnlyList<string>> HideRemovedAsync(
+        Room room,
+        Guid? syncId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        var current = _roomRepository.GetSnapshotById(room.Id);
+        if (current is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (current.IsDisplayable || current.ModerationStatus != ModerationStatus.Removed)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (syncId.HasValue && current.PendingSyncId != syncId.Value)
+        {
+            return Array.Empty<string>();
+        }
+
+        var sequence = _roomRepository.GetOrAllocateSyncSequence(current.Id, syncId);
+        _roomRepository.TryStampHiddenProjectionVersion(current.Id, syncId, sequence);
+
+        var campuses = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(current.CampusId))
+        {
+            campuses.Add(current.CampusId.Trim());
+        }
+
+        if (_projectionSink is not null)
+        {
+            var hidden = await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+            foreach (var campusId in hidden)
+            {
+                if (!string.IsNullOrWhiteSpace(campusId))
+                {
+                    campuses.Add(campusId.Trim());
+                }
+            }
+        }
+
+        return campuses.ToList();
+    }
+
     public Task CompleteSyncAsync(
         string roomId,
         Guid? syncId,

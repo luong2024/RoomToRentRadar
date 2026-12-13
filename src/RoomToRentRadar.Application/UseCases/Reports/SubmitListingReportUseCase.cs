@@ -3,6 +3,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.UseCases.Reports;
 
@@ -37,8 +38,11 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
         }
 
         var trimmedRoomId = command.RoomId.Trim();
-        var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken)
-            ?? throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
+        var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken);
+        if (room is null || room.ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
+        }
 
         foreach (var rule in _submissionRules)
         {

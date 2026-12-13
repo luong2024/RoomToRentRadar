@@ -195,6 +195,18 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("rejectionReason", NullValueHandling = NullValueHandling.Ignore)]
     public string? RejectionReason { get; set; }
 
+    [JsonProperty("removalReason", NullValueHandling = NullValueHandling.Ignore)]
+    public string? RemovalReason { get; set; }
+
+    [JsonProperty("removedByAdminId", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? RemovedByAdminId { get; set; }
+
+    [JsonProperty("removedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTimeOffset? RemovedAtUtc { get; set; }
+
+    [JsonProperty("reportsReconciled", NullValueHandling = NullValueHandling.Ignore)]
+    public bool? ReportsReconciled { get; set; }
+
     [JsonProperty("deposit")]
     public decimal? Deposit { get; set; }
 
@@ -330,7 +342,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             detail.ModeratedBy = listing.ModeratedBy ?? detail.ModeratedBy;
             detail.ModeratedAt = listing.ModeratedAt ?? detail.ModeratedAt;
         }
-        else if (existingDetail?.ModerationStatus is not ((int)Domain.Enums.ModerationStatus.Rejected or (int)Domain.Enums.ModerationStatus.Unpublished))
+        else if (existingDetail?.ModerationStatus is not ((int)Domain.Enums.ModerationStatus.Rejected or (int)Domain.Enums.ModerationStatus.Unpublished or (int)Domain.Enums.ModerationStatus.Removed))
         {
             detail.ModerationStatus = (int)Domain.Enums.ModerationStatus.Pending;
         }
@@ -383,6 +395,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ModeratedBy = room.ModeratedBy,
             ModeratedAt = room.ModeratedAt,
             RejectionReason = room.RejectionReason,
+            RemovalReason = room.RemovalReason,
+            RemovedByAdminId = room.RemovedByAdminId,
+            RemovedAtUtc = room.RemovedAtUtc,
             Deposit = room.Deposit,
             RoomType = room.RoomType,
             Bedrooms = room.Bedrooms,
@@ -454,6 +469,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ModeratedBy = ModeratedBy,
             ModeratedAt = ModeratedAt,
             RejectionReason = RejectionReason,
+            RemovalReason = RemovalReason,
+            RemovedByAdminId = RemovedByAdminId,
+            RemovedAtUtc = RemovedAtUtc,
             Deposit = Deposit,
             RoomType = RoomType,
             Bedrooms = Bedrooms,
@@ -486,7 +504,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         }
 
         room.RequiresAdminApproval = RequiresAdminApproval ||
-            room.ModerationStatus == Domain.Enums.ModerationStatus.Rejected;
+            room.ModerationStatus is Domain.Enums.ModerationStatus.Rejected or Domain.Enums.ModerationStatus.Removed;
 
         return room;
     }

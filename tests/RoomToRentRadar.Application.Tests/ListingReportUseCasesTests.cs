@@ -224,5 +224,15 @@ public class ListingReportUseCasesTests
             var paged = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
             return Task.FromResult<(IReadOnlyList<ListingReport>, int)>((paged, filtered.Count));
         }
+
+        public Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
+            string roomId,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<ListingReport> open = _items
+                .Where(r => r.RoomId == roomId && r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                .ToList();
+            return Task.FromResult(open);
+        }
     }
 }

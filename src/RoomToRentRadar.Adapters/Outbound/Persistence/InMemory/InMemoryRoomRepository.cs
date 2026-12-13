@@ -87,7 +87,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             }
 
             var newEtag = NextEtag();
-            var syncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected
+            var syncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected or ModerationStatus.Removed
                 ? Guid.NewGuid()
                 : (Guid?)null;
 
@@ -188,6 +188,37 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         }
     }
 
+    internal bool TryStampHiddenProjectionVersion(string roomId, Guid? syncId, long sequence)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        var key = roomId.Trim();
+        lock (_mutationLock)
+        {
+            if (!_rooms.TryGetValue(key, out var existing) || existing.IsDisplayable)
+            {
+                return false;
+            }
+
+            if (syncId.HasValue && existing.PendingSyncId != syncId.Value)
+            {
+                return false;
+            }
+
+            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            if (sequence < current)
+            {
+                return false;
+            }
+
+            _projectionVersions[key] = sequence;
+            return true;
+        }
+    }
+
     public bool Remove(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -259,7 +290,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             stored.ConcurrencyToken = newEtag;
             stored.GalleryStateVersion = Math.Max(existing.GalleryStateVersion, room.GalleryStateVersion);
             var shouldHide = (stored.Status == DetailRoomStatus.Pending && !stored.IsVerified && !stored.IsPublished) ||
-                             stored.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Unpublished;
+                             stored.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Unpublished or ModerationStatus.Removed;
             // Landlord edit/unpublish/publish supersedes any prior projection sync intent.
             stored.PendingSyncId = shouldHide
                 ? Guid.NewGuid()
@@ -364,6 +395,9 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             ModeratedBy = source.ModeratedBy,
             ModeratedAt = source.ModeratedAt,
             RejectionReason = source.RejectionReason,
+            RemovalReason = source.RemovalReason,
+            RemovedByAdminId = source.RemovedByAdminId,
+            RemovedAtUtc = source.RemovedAtUtc,
             Deposit = source.Deposit,
             RoomType = source.RoomType,
             Bedrooms = source.Bedrooms,

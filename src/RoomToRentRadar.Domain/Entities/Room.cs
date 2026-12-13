@@ -16,6 +16,8 @@ public class Room
 {
     public const int MinRejectionReasonLength = 5;
     public const int MaxRejectionReasonLength = 500;
+    public const int MinRemovalReasonLength = 5;
+    public const int MaxRemovalReasonLength = 500;
 
     private ModerationStatus? _moderationStatus;
 
@@ -42,6 +44,9 @@ public class Room
     public Guid? ModeratedBy { get; set; }
     public DateTimeOffset? ModeratedAt { get; set; }
     public string? RejectionReason { get; set; }
+    public string? RemovalReason { get; set; }
+    public Guid? RemovedByAdminId { get; set; }
+    public DateTimeOffset? RemovedAtUtc { get; set; }
     public decimal? Deposit { get; set; }
     public string RoomType { get; set; } = string.Empty;
     public int? Bedrooms { get; set; }
@@ -94,11 +99,14 @@ public class Room
     /// while direct-published listings (IsPublished = true, IsVerified = false) become visible
     /// without pre-approval and without auto-publishing legacy unverified/pending rooms.
     /// </summary>
+    public bool IsRemoved => ModerationStatus == ModerationStatus.Removed;
+
     public bool IsDisplayable =>
         Status == RoomStatus.Available &&
         !RequiresAdminApproval &&
         ModerationStatus != ModerationStatus.Rejected &&
         ModerationStatus != ModerationStatus.Unpublished &&
+        ModerationStatus != ModerationStatus.Removed &&
         (IsVerified || IsPublished);
 
     /// <summary>
@@ -111,7 +119,8 @@ public class Room
         IsDisplayable ||
         (IsVerified &&
          ModerationStatus != ModerationStatus.Rejected &&
-         ModerationStatus != ModerationStatus.Unpublished);
+         ModerationStatus != ModerationStatus.Unpublished &&
+         ModerationStatus != ModerationStatus.Removed);
 
     public bool IsPendingModeration =>
         !IsVerified &&
@@ -257,6 +266,53 @@ public class Room
         LastUpdatedDate = moderatedAt.UtcDateTime;
     }
 
+    public void RemoveByAdmin(Guid adminId, string? removalReason, DateTimeOffset removedAtUtc)
+    {
+        if (adminId == Guid.Empty)
+        {
+            throw new RoomModerationDomainException("Administrator identifier is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(removalReason))
+        {
+            throw new RoomModerationDomainException("Removal reason is required.");
+        }
+
+        var trimmedReason = removalReason.Trim();
+        if (trimmedReason.Length < MinRemovalReasonLength || trimmedReason.Length > MaxRemovalReasonLength)
+        {
+            throw new RoomModerationDomainException(
+                $"Removal reason must be between {MinRemovalReasonLength} and {MaxRemovalReasonLength} characters.");
+        }
+
+        if (ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Room '{Id}' has already been removed by an administrator.");
+        }
+
+        ModerationStatus = ModerationStatus.Removed;
+        IsVerified = false;
+        IsPublished = false;
+        RequiresAdminApproval = true;
+        Status = RoomStatus.Pending;
+        RemovalReason = trimmedReason;
+        RemovedByAdminId = adminId;
+        RemovedAtUtc = removedAtUtc;
+        ModeratedBy = adminId;
+        ModeratedAt = removedAtUtc;
+        LastUpdatedDate = removedAtUtc.UtcDateTime;
+    }
+
+    public void EnsureEditableByLandlord()
+    {
+        if (ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was removed by an administrator and cannot be edited or resubmitted.");
+        }
+    }
+
     /// <summary>
     /// Publishes a listing directly for Explore, Search, and Map visibility without requiring prior
     /// administrator approval. Does not mark the listing as verified and strictly rejects
@@ -264,6 +320,12 @@ public class Room
     /// </summary>
     public void PublishDirectly(DateTimeOffset publishedAt)
     {
+        if (ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was removed by an administrator and cannot be published.");
+        }
+
         if (ModerationStatus == ModerationStatus.Rejected || RequiresAdminApproval)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -332,6 +394,12 @@ public class Room
 
     public void ResetModerationForResubmission(DateTimeOffset updatedAt)
     {
+        if (ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was removed by an administrator and cannot be resubmitted.");
+        }
+
         RequiresAdminApproval = RequiresAdminApproval || ModerationStatus == ModerationStatus.Rejected;
         ModerationStatus = ModerationStatus.Pending;
         IsVerified = false;
@@ -349,6 +417,12 @@ public class Room
     /// </summary>
     public void MarkAsUnpublished(DateTimeOffset updatedAt)
     {
+        if (ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was removed by an administrator and cannot be transitioned to Unpublished by its owner.");
+        }
+
         if (ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -364,6 +438,11 @@ public class Room
 
     private ModerationStatus DeriveModerationStatus()
     {
+        if (RemovedAtUtc.HasValue || !string.IsNullOrWhiteSpace(RemovalReason))
+        {
+            return ModerationStatus.Removed;
+        }
+
         if (!string.IsNullOrWhiteSpace(RejectionReason))
         {
             return ModerationStatus.Rejected;

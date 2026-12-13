@@ -30,7 +30,7 @@ public sealed class CosmosRoomModerationRepository : IRoomModerationRepository
             "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)",
             "c.isVerified = false",
             "(c.status = @pendingRoomStatus OR c.status = @availableRoomStatus)",
-            "(c.moderationStatus = @pendingModerationStatus OR ((NOT IS_DEFINED(c.moderationStatus) OR IS_NULL(c.moderationStatus)) AND (NOT IS_DEFINED(c.rejectionReason) OR IS_NULL(c.rejectionReason) OR c.rejectionReason = '')))"
+            "(c.moderationStatus = @pendingModerationStatus OR ((NOT IS_DEFINED(c.moderationStatus) OR IS_NULL(c.moderationStatus)) AND (NOT IS_DEFINED(c.rejectionReason) OR IS_NULL(c.rejectionReason) OR c.rejectionReason = '') AND (NOT IS_DEFINED(c.removalReason) OR IS_NULL(c.removalReason) OR c.removalReason = '')))"
         };
 
         if (!string.IsNullOrWhiteSpace(campusId))
@@ -152,10 +152,14 @@ public sealed class CosmosRoomModerationRepository : IRoomModerationRepository
             document.PendingPublicationSyncId = syncId;
             document.PendingVisibilitySyncId = null;
         }
-        else if (room.ModerationStatus == ModerationStatus.Rejected)
+        else if (room.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Removed)
         {
             document.PendingVisibilitySyncId = syncId;
             document.PendingPublicationSyncId = null;
+            if (room.ModerationStatus == ModerationStatus.Removed)
+            {
+                document.ReportsReconciled = false;
+            }
         }
         else
         {
@@ -180,7 +184,7 @@ public sealed class CosmosRoomModerationRepository : IRoomModerationRepository
                 requestOptions,
                 cancellationToken);
             room.ConcurrencyToken = response?.ETag ?? response?.Resource?.ETag;
-            room.PendingSyncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected
+            room.PendingSyncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected or ModerationStatus.Removed
                 ? syncId
                 : null;
         }

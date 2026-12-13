@@ -356,4 +356,164 @@ public class RoomModerationTests
             Assert.That(RoomListing.TryCreateFromRoom(incomplete), Is.Null);
         });
     }
+
+    [Test]
+    public void Room_RemoveByAdmin_SetsRemovedAuditFieldsDisablesDisplayAndExcludesFromPendingQueue()
+    {
+        var room = new Room
+        {
+            Id = "room-live-1",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ đang hiển thị",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        room.RemoveByAdmin(ModeratorId, "   Tin đăng giả mạo địa chỉ và hình ảnh   ", FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(room.IsRemoved, Is.True);
+            Assert.That(room.IsVerified, Is.False);
+            Assert.That(room.IsPublished, Is.False);
+            Assert.That(room.RequiresAdminApproval, Is.True);
+            Assert.That(room.Status, Is.EqualTo(DetailRoomStatus.Pending));
+            Assert.That(room.IsDisplayable, Is.False);
+            Assert.That(room.IsEligibleForFavourites, Is.False);
+            Assert.That(room.IsPendingModeration, Is.False);
+            Assert.That(room.RemovalReason, Is.EqualTo("Tin đăng giả mạo địa chỉ và hình ảnh"));
+            Assert.That(room.RemovedByAdminId, Is.EqualTo(ModeratorId));
+            Assert.That(room.RemovedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(room.ModeratedBy, Is.EqualTo(ModeratorId));
+            Assert.That(room.ModeratedAt, Is.EqualTo(FixedNow));
+            Assert.That(room.LastUpdatedDate, Is.EqualTo(FixedNow.UtcDateTime));
+        });
+    }
+
+    [TestCase(5, true)]
+    [TestCase(500, true)]
+    [TestCase(4, false)]
+    [TestCase(501, false)]
+    public void Room_RemoveByAdmin_ReasonBoundaryLengths_EnforcesMin5AndMax500Characters(int length, bool shouldSucceed)
+    {
+        var room = new Room
+        {
+            Id = "room-remove-boundary",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        var reason = new string('x', length);
+
+        if (shouldSucceed)
+        {
+            room.RemoveByAdmin(ModeratorId, reason, FixedNow);
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(room.RemovalReason, Has.Length.EqualTo(length));
+        }
+        else
+        {
+            Assert.Throws<RoomModerationDomainException>(() => room.RemoveByAdmin(ModeratorId, reason, FixedNow));
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Approved));
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("     ")]
+    public void Room_RemoveByAdmin_NullEmptyOrWhitespaceReasonOrEmptyAdminId_ThrowsRoomModerationDomainException(string? invalidReason)
+    {
+        var room = new Room { Id = "room-1", Status = DetailRoomStatus.Available, IsVerified = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<RoomModerationDomainException>(() => room.RemoveByAdmin(ModeratorId, invalidReason, FixedNow));
+            Assert.Throws<RoomModerationDomainException>(() => room.RemoveByAdmin(Guid.Empty, "Vi phạm nghiêm trọng", FixedNow));
+        });
+    }
+
+    [Test]
+    public void Room_RemoveByAdmin_WhenAlreadyRemoved_ThrowsInvalidRoomModerationTransitionException()
+    {
+        var room = new Room
+        {
+            Id = "room-already-removed",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        room.RemoveByAdmin(ModeratorId, "Vi phạm chính sách", FixedNow);
+
+        Assert.Throws<InvalidRoomModerationTransitionException>(() =>
+            room.RemoveByAdmin(ModeratorId, "Gỡ trùng lần hai", FixedNow.AddMinutes(1)));
+    }
+
+    [Test]
+    public void Room_Removed_BlocksApproveRejectPublishUnpublishResubmitAndLandlordEdit()
+    {
+        var room = new Room
+        {
+            Id = "room-removed-guards",
+            CampusId = "campus-ictu",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        room.RemoveByAdmin(ModeratorId, "Tin đăng lừa đảo", FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.EnsureEditableByLandlord());
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.Approve(ModeratorId, FixedNow.AddMinutes(1)));
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.Reject(ModeratorId, "Từ chối lại", FixedNow.AddMinutes(1)));
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.PublishDirectly(FixedNow.AddMinutes(1)));
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.MarkAsUnpublished(FixedNow.AddMinutes(1)));
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.ResetModerationForResubmission(FixedNow.AddMinutes(1)));
+        });
+    }
+
+    [Test]
+    public void RoomListing_TryCreateFromRoom_And_SyncFromRoom_WhenRoomRemoved_MarksProjectionHiddenAndNotDisplayable()
+    {
+        var room = new Room
+        {
+            Id = "listing-removed-1",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ bị gỡ",
+            Description = "Mô tả",
+            Price = 1_500_000m,
+            Area = 18,
+            Address = "Đường Z115",
+            Latitude = 21.585,
+            Longitude = 105.807,
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var projection = RoomListing.TryCreateFromRoom(room)!;
+        Assert.That(projection.IsDisplayable, Is.True);
+
+        room.RemoveByAdmin(ModeratorId, "Lừa đảo tiền cọc", FixedNow);
+        projection.SyncFromRoom(room);
+
+        var createdFromRemoved = RoomListing.TryCreateFromRoom(room)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(projection.IsDisplayable, Is.False);
+            Assert.That(projection.Status, Is.EqualTo(ListingRoomStatus.Hidden));
+            Assert.That(projection.VerificationStatus, Is.EqualTo(VerificationStatus.Rejected));
+            Assert.That(projection.IsPublished, Is.False);
+
+            Assert.That(createdFromRemoved.IsDisplayable, Is.False);
+            Assert.That(createdFromRemoved.Status, Is.EqualTo(ListingRoomStatus.Hidden));
+            Assert.That(createdFromRemoved.VerificationStatus, Is.EqualTo(VerificationStatus.Rejected));
+        });
+    }
 }

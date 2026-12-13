@@ -1,13 +1,21 @@
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.Validators;
+using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
 using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
+using DomainUser = RoomToRentRadar.Domain.Entities.User;
 
 public sealed class CosmosDbInitializer
 {
@@ -15,21 +23,31 @@ public sealed class CosmosDbInitializer
     private readonly CosmosDbOptions _settings;
     private readonly ILogger<CosmosDbInitializer> _logger;
     private readonly IHostEnvironment? _environment;
+    private readonly IConfiguration? _configuration;
+    private readonly IPasswordHasher? _passwordHasher;
 
     public CosmosDbInitializer(
         CosmosClient cosmosClient,
         IOptions<CosmosDbOptions> options,
         ILogger<CosmosDbInitializer> logger,
-        IHostEnvironment? environment = null)
+        IHostEnvironment? environment = null,
+        IConfiguration? configuration = null,
+        IPasswordHasher? passwordHasher = null)
     {
         _cosmosClient = cosmosClient;
         _settings = options.Value;
         _logger = logger;
         _environment = environment;
+        _configuration = configuration;
+        _passwordHasher = passwordHasher;
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public Task InitializeAsync(CancellationToken cancellationToken = default) =>
+        InitializeAsync(_environment?.IsDevelopment() ?? false, cancellationToken);
+
+    public async Task InitializeAsync(bool isDevelopment, CancellationToken cancellationToken = default)
     {
+        var effectiveIsDevelopment = isDevelopment && (_environment is null || _environment.IsDevelopment());
         try
         {
             _logger.LogInformation("Initializing Cosmos DB database '{DatabaseName}'...", _settings.DatabaseName);
@@ -115,6 +133,11 @@ public sealed class CosmosDbInitializer
             else
             {
                 _logger.LogWarning("Skipping room-details synchronization because the '{RoomsContainerName}' container is unavailable.", roomsContainerName);
+            }
+
+            if (effectiveIsDevelopment)
+            {
+                await SeedDefaultAdminAccountAsync(database, cancellationToken);
             }
 
             _logger.LogInformation("Cosmos DB initialization completed successfully.");
@@ -786,6 +809,12 @@ public sealed class CosmosDbInitializer
                         continue;
                     }
 
+                    if (existingDetail.ModerationStatus == (int)ModerationStatus.Removed)
+                    {
+                        _logger.LogDebug("Preserved admin-removed room {RoomId} during startup synchronization.", listing.Id);
+                        continue;
+                    }
+
                     if (existingDetail.ProjectionVersion > listing.ProjectionVersion)
                     {
                         _logger.LogDebug("Skipped stale listing {RoomId} during startup synchronization.", listing.Id);
@@ -797,7 +826,7 @@ public sealed class CosmosDbInitializer
                           existingDetail.Status == (int)DetailRoomStatus.Pending &&
                           !existingDetail.IsVerified &&
                           !existingDetail.IsPublished) ||
-                         existingDetail.ModerationStatus is (int)ModerationStatus.Rejected or (int)ModerationStatus.Unpublished))
+                         existingDetail.ModerationStatus is (int)ModerationStatus.Rejected or (int)ModerationStatus.Unpublished or (int)ModerationStatus.Removed))
                     {
                         // Preserve non-public landlord rooms (pending, rejected, or owner-unpublished) during startup sync.
                         _logger.LogDebug("Preserved non-public landlord listing {RoomId} during startup synchronization.", listing.Id);
@@ -861,5 +890,136 @@ public sealed class CosmosDbInitializer
         if (detail.LandlordId is null && listing.LandlordId is not null) return true;
 
         return false;
+    }
+
+    private async Task SeedDefaultAdminAccountAsync(Database database, CancellationToken cancellationToken)
+    {
+        if (_passwordHasher is null)
+        {
+            _logger.LogWarning("Skipping development admin seed because IPasswordHasher is unavailable.");
+            return;
+        }
+
+        var configuredEmail = _configuration?["DevSeed:AdminEmail"];
+        var configuredPassword = _configuration?["DevSeed:AdminPassword"];
+        var adminEmailRaw = string.IsNullOrWhiteSpace(configuredEmail) ? "admin@123.com" : configuredEmail.Trim();
+        var adminPassword = string.IsNullOrWhiteSpace(configuredPassword) ? "admin321" : configuredPassword;
+
+        var email = EmailAddress.Create(adminEmailRaw);
+        PasswordPolicyValidator.Validate(adminPassword);
+
+        var usersContainerName = string.IsNullOrWhiteSpace(_settings.UsersContainerName) ? "Users" : _settings.UsersContainerName;
+        var emailIndexContainerName = string.IsNullOrWhiteSpace(_settings.EmailIndexContainerName) ? "EmailIndex" : _settings.EmailIndexContainerName;
+        var userProfilesContainerName = string.IsNullOrWhiteSpace(_settings.UserProfilesContainerName) ? "UserProfiles" : _settings.UserProfilesContainerName;
+
+        var usersContainer = (await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(usersContainerName, "/id"),
+            cancellationToken: cancellationToken)).Container;
+        var emailIndexContainer = (await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(emailIndexContainerName, "/id"),
+            cancellationToken: cancellationToken)).Container;
+        var userProfilesContainer = (await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(userProfilesContainerName, "/id"),
+            cancellationToken: cancellationToken)).Container;
+
+        var existingEmailIndex = await ReadItemOrNullAsync<EmailIndexDocument>(
+            emailIndexContainer,
+            email.Value,
+            new PartitionKey(email.Value),
+            cancellationToken);
+        if (existingEmailIndex is not null)
+        {
+            _logger.LogDebug("Development admin account '{AdminEmail}' already exists in EmailIndex; skipping seed.", email.Value);
+            return;
+        }
+
+        var existingUserQuery = new QueryDefinition("SELECT TOP 1 c.id FROM c WHERE c.normalizedEmail = @email")
+            .WithParameter("@email", email.Value);
+        using (var userIterator = usersContainer.GetItemQueryIterator<Newtonsoft.Json.Linq.JObject>(
+                   existingUserQuery,
+                   requestOptions: new QueryRequestOptions { MaxItemCount = 1 }))
+        {
+            if (userIterator is not null)
+            {
+                while (userIterator.HasMoreResults)
+                {
+                    var page = await userIterator.ReadNextAsync(cancellationToken);
+                    if (page.Any())
+                    {
+                        _logger.LogDebug("Development admin account '{AdminEmail}' already exists in Users; skipping seed.", email.Value);
+                        return;
+                    }
+                }
+            }
+        }
+
+        var utcNow = DateTimeOffset.UtcNow;
+        var passwordHash = _passwordHasher.HashPassword(adminPassword);
+        var adminUser = DomainUser.ProvisionAdminUser(email, passwordHash, utcNow);
+        adminUser.MarkAsVerified(utcNow);
+
+        var emailIndexDoc = new EmailIndexDocument
+        {
+            Id = email.Value,
+            UserId = adminUser.Id.ToString(),
+            CreatedAt = utcNow
+        };
+        var userDoc = CosmosUserRepository.MapToDocument(adminUser);
+        var adminProfile = UserProfile.CreateDefault(adminUser.Id, UserRole.Admin, utcNow);
+        adminProfile.UpdateBasicInfo("System Administrator", null, null, null, utcNow);
+        var profileDoc = UserProfileDocument.FromDomain(adminProfile);
+
+        try
+        {
+            await emailIndexContainer.CreateItemAsync(emailIndexDoc, new PartitionKey(emailIndexDoc.Id), cancellationToken: cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            _logger.LogDebug("Development admin account '{AdminEmail}' was seeded concurrently; skipping.", email.Value);
+            return;
+        }
+
+        try
+        {
+            await usersContainer.CreateItemAsync(userDoc, new PartitionKey(userDoc.Id), cancellationToken: cancellationToken);
+        }
+        catch
+        {
+            try
+            {
+                await emailIndexContainer.DeleteItemAsync<EmailIndexDocument>(emailIndexDoc.Id, new PartitionKey(emailIndexDoc.Id), cancellationToken: CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort cleanup of email index on failed seed.
+            }
+
+            throw;
+        }
+
+        try
+        {
+            await userProfilesContainer.CreateItemAsync(profileDoc, new PartitionKey(profileDoc.Id), cancellationToken: cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            // Profile already exists.
+        }
+        catch
+        {
+            try
+            {
+                await usersContainer.DeleteItemAsync<UserDocument>(userDoc.Id, new PartitionKey(userDoc.Id), cancellationToken: CancellationToken.None);
+                await emailIndexContainer.DeleteItemAsync<EmailIndexDocument>(emailIndexDoc.Id, new PartitionKey(emailIndexDoc.Id), cancellationToken: CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort rollback on failed profile creation.
+            }
+
+            throw;
+        }
+
+        _logger.LogInformation("Seeded default development admin account '{AdminEmail}' (UserId: {UserId}).", email.Value, adminUser.Id);
     }
 }
