@@ -11,6 +11,7 @@
 
         <!-- Filters + active-count badge -->
         <Border Grid.Column="0"
+                AutomationId="ExploreFiltersButton"
                 HeightRequest="48"
                 Padding="14,0"
                 StrokeThickness="0"
@@ -45,6 +46,7 @@
                         IsVisible="{Binding HasActiveFilters}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}">
                     <Label Text="{Binding ActiveFilterCount}"
+                           AutomationId="ExploreFiltersBadgeCount"
                            FontSize="{StaticResource FontSizeCaption}"
                            HorizontalTextAlignment="Center"
                            VerticalTextAlignment="Center"
@@ -56,6 +58,7 @@
 
         <!-- Sort selector -->
         <Border Grid.Column="1"
+                AutomationId="ExploreSortButton"
                 HeightRequest="48"
                 Padding="14,0"
                 StrokeThickness="1"
@@ -84,6 +87,7 @@
 
         <!-- Map view -->
         <Border Grid.Column="2"
+                AutomationId="ExploreMapButton"
                 WidthRequest="48"
                 HeightRequest="48"
                 Padding="0"

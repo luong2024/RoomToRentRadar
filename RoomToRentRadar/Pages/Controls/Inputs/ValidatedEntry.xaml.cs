@@ -140,6 +140,17 @@ public partial class ValidatedEntry : ContentView
         _ = new WeakLocalizationSubscription<ValidatedEntry>(this, static v => v.UpdatePasswordMaskingState());
     }
 
+    protected override void OnPropertyChanged(string? propertyName = null)
+    {
+        base.OnPropertyChanged(propertyName);
+        if (propertyName == nameof(AutomationId) &&
+            !string.IsNullOrEmpty(AutomationId) &&
+            string.IsNullOrEmpty(InnerEntry.AutomationId))
+        {
+            InnerEntry.AutomationId = AutomationId;
+        }
+    }
+
     private void UpdateHasLabel()
     {
         HasLabel = !string.IsNullOrWhiteSpace(LabelText);

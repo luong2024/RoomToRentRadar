@@ -59,18 +59,15 @@ public class LanguageSessionBridgeTests
     [Test]
     public async Task RoleChanged_WhenSynchronizeThrows_SwallowsWithoutUnobservedException()
     {
-        var syncFailure = new InvalidOperationException("unexpected sync failure");
-        var unobserved = new List<Exception>();
+        var expectedException = new InvalidOperationException("unexpected sync failure");
+        var unobserved = new System.Collections.Concurrent.ConcurrentBag<Exception>();
         void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs args)
         {
-            // Host-build failure tests in other fixtures leak unrelated faulted tasks that the GC
-            // can finalize at any moment; only this scenario's own exception is our subject.
-            if (args.Exception.Flatten().InnerExceptions.Contains(syncFailure))
+            if (args.Exception.Flatten().InnerExceptions.Any(ex => ReferenceEquals(ex, expectedException)))
             {
                 unobserved.Add(args.Exception);
+                args.SetObserved();
             }
-
-            args.SetObserved();
         }
 
         TaskScheduler.UnobservedTaskException += OnUnobserved;
@@ -80,7 +77,7 @@ public class LanguageSessionBridgeTests
             _language.SynchronizeAsync(Arg.Any<CancellationToken>()).Returns(_ =>
             {
                 invoked.TrySetResult();
-                return Task.FromException(syncFailure);
+                return Task.FromException(expectedException);
             });
 
             var bridge = new LanguageSessionBridge(_language, _appSession);

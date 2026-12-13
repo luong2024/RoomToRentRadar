@@ -96,7 +96,17 @@ public static class LandlordListingMapper
             MaxOccupants: room.MaxOccupants,
             Furnishing: ParseEnumName<Furnishing>(room.Furnishing) ?? Furnishing.Unfurnished,
             AvailableFrom: room.AvailableFrom,
-            Address: new AddressDto(room.AddressLine, room.Ward, room.District),
+            Address: new AddressDto(
+                room.AddressLine,
+                room.Ward,
+                room.District,
+                room.ProvinceId,
+                room.ProvinceName,
+                room.WardId,
+                room.WardName,
+                room.HamletId,
+                room.HamletName,
+                room.StreetName),
             Location: new GeoPointDto(room.Latitude, room.Longitude),
             Utilities: new UtilitiesDto(
                 room.ElectricityPriceVndPerKwh,

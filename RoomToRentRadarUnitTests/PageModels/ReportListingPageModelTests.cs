@@ -951,5 +951,19 @@ public class ReportListingPageModelTests
         });
     }
 
+    [Test]
+    public async Task ViewMyReportsCommand_NavigatesToMyReportsWithCreatedReportId()
+    {
+        await _sut.InitializeAsync();
+        _sut.SelectReason(_sut.Reasons[0]);
+        _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new ReportCreatedDto("rep-777", ReportStatus.Open, DateTime.UtcNow));
+
+        await _sut.SubmitAsync();
+        await _sut.ViewMyReportsCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToAsync("my-reports?reportId=rep-777");
+    }
+
     #endregion
 }

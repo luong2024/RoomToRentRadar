@@ -118,6 +118,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-CMP-01 | Campuses are reference data seeded from [erd.md §4.1](erd.md#41-campuses-reference-seeded) (8 Thái Nguyên University campuses). Default campus is **ICTU** (`21.5851, 105.8066`). Adding a campus = adding one seed row; no code change. |
 | BR-CMP-02 | A signed-in user's selected campus is stored in the profile (`Users.SelectedCampusId`) and syncs across devices; a guest's selection is stored on the device only. |
 | BR-CMP-03 | Every distance, distance filter, distance sort and travel time is relative to the *selected* campus at request time; it is never stored on the listing. |
+| BR-CMP-04 | Running a saved search uses that search's campus for the current list and map without changing the user's selected campus; clearing filters or choosing a campus returns the search to the selected campus. |
 
 ### 7.2a Language (`BR-I18N`) — US15
 | ID | Rule |
@@ -127,10 +128,18 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-I18N-03 | Translated: all app text, validation and `errorCode` messages, enum/reference labels (room types, amenities, safety features, listing/report statuses), and number/date/price formats (§6 of ui-ux-spec). **Not** translated: user-written content (titles, descriptions, house rules, report notes, chat) and proper nouns (campus names, addresses, people). |
 | BR-I18N-04 | Server-generated text (push notifications and inbox `Notifications.Title/Body`) is rendered in the recipient's `PreferredLanguage` when it is created; existing inbox items are not re-translated after a language change. API `ProblemDetails.title/detail` stay English (for developers) — the client shows only its own text for `errorCode`. |
 
+### 7.2b Address catalog (`BR-ADDR`) — US08
+| ID | Rule |
+|---|---|
+| BR-ADDR-01 | Vietnam 2-level administrative catalog effective 2025-07-01 (QĐ 19/2025/QĐ-TTg, NQ 202/2025/QH15, NQ 1683/NQ-UBTVQH15): Province (2-digit GSO code) → Ward (5-digit GSO code) → optional Hamlet/Street (system slug tied to WardId, Kind Hamlet\|Street). Read-only reference data, idempotently seeded with CatalogVersion. |
+| BR-ADDR-02 | The catalog holds all 34 provinces; only `AddressProvinces.IsListingSupported = true` (currently only "19" Thái Nguyên) may be used by create/update listing, else `400 UNSUPPORTED_LISTING_PROVINCE`. Thái Nguyên pin bounding box BR-LST-01 stays independently required. |
+| BR-ADDR-03 | Zero-trust ID validation: if any of ProvinceId/WardId/HamletId is supplied, ProvinceId+WardId are mandatory; records must exist and be active; `Ward.ProvinceId` must equal `ProvinceId`; `Hamlet.WardId` must equal `WardId`; else `400 INVALID_ADDRESS_SELECTION`. Client-sent display names are ignored; server fills canonical names from the catalog (the legacy District label stores the province name, since the 2-level catalog has no district level). |
+| BR-ADDR-04 | Transitional compatibility: when all three catalog ids are absent, the legacy AddressLine/Ward/District mode stays valid until T08.9; legacy rooms with NULL catalog ids remain readable; backfill maps only verified 1-1 pairs and never overwrites legacy Ward/District; a legacy edit that keeps Ward/District unchanged preserves the backfilled catalog ids (a changed Ward/District clears them). |
+
 ### 7.3 Listings (`BR-LST`)
 | ID | Rule |
 |---|---|
-| BR-LST-01 | Required on create: title (10–100 chars), address line (≤ 200), ward, district (default "TP. Thái Nguyên"), pin location (lat/lng inside Thái Nguyên province bounding box), monthly rent (100,000–50,000,000 ₫), deposit (0–3× rent), area (5–200 m²), room type, ≥ 3 standard photos. (US08 AC1) |
+| BR-LST-01 | Required on create: title (10–100 chars), address line (≤ 200), ward, district (default "TP. Thái Nguyên"), pin location (lat/lng inside Thái Nguyên province bounding box), monthly rent (100,000–50,000,000 ₫), deposit (0–3× rent), area (5–200 m²), room type, ≥ 3 standard photos. (US08 AC1) Address may additionally be catalog-validated per BR-ADDR-02/03 while the legacy fields remain required in legacy mode (BR-ADDR-04). |
 | BR-LST-02 | Optional: description (≤ 2,000), max occupants (1–10), furnishing (`Unfurnished`, `Basic`, `Full`), available-from date, amenities (catalog codes), safety features (catalog codes), house rules. |
 | BR-LST-03 | Utilities: electricity price ₫/kWh (0–10,000), water price with unit (`PerCubicMeter`, `PerPerson`, `Included`), internet fee ₫/month (0 = included), parking fee ₫/month, other fees note (≤ 200). Displayed as a monthly cost breakdown with an **estimated monthly total** = rent + 100 kWh × electricity price + water (4 m³ × price, or 1 × per-person price, or 0 if included) + internet + parking; labelled "est." (estimate). |
 | BR-LST-04 | **State machine** (direct status assignment forbidden): Verified landlords publish directly to `Available`. Transitions: `CreateListing → Available`; `Available ⇄ Rented`; `Available`/`Rented → Unpublished`; `Unpublished → Available`; Admin `Available`/`Rented`/`Unpublished → Suspended` via report resolution (`UC-42`). `Suspended` does not allow a landlord `Resubmit` or self-restore; Admin-only restoration is deferred to US20. Legacy `PendingReview`/`Rejected` records are backfilled to `Unpublished` by `T08.11`, not auto-published. Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |

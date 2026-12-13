@@ -54,6 +54,7 @@
     <Compile Include="..\RoomToRentRadar\Services\Media\Core\IDebugGalleryRoomSource.cs" Link="Services\Media\Core\IDebugGalleryRoomSource.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" Link="Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ReportListingPageModel.cs" Link="PageModels\ReportListingPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\MyReportsPageModel.cs" Link="PageModels\MyReportsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminReportDetailPageModel.cs" Link="PageModels\AdminReportDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminModerationPageModel.cs" Link="PageModels\AdminModerationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminUserDetailPageModel.cs" Link="PageModels\AdminUserDetailPageModel.cs" />

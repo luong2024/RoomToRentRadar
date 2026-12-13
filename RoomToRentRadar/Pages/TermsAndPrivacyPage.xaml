@@ -121,7 +121,8 @@
                 Padding="16,12"
                 Shadow="{StaticResource Elevation2Shadow}">
             <VerticalStackLayout MaximumWidthRequest="540" HorizontalOptions="Center" Spacing="0">
-                <common:RadaButton Text="{Binding AcceptAndContinueText}"
+                <common:RadaButton AutomationId="TermsAcceptButton"
+                                   Text="{Binding AcceptAndContinueText}"
                                    Variant="Primary"
                                    Command="{Binding AcceptCommand}"
                                    ButtonHeight="48"

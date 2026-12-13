@@ -88,14 +88,16 @@
                         </Border>
 
                         <!-- Full Name Input -->
-                        <inputs:ValidatedEntry LabelText="{Binding FullNameLabelText}"
+                        <inputs:ValidatedEntry AutomationId="RegisterFullNameInput"
+                                               LabelText="{Binding FullNameLabelText}"
                                                Placeholder="{Binding FullNamePlaceholderText}"
                                                Text="{Binding FullName, Mode=TwoWay}"
                                                ErrorMessage="{Binding FullNameError}"
                                                ReturnType="Next" />
 
                         <!-- Email Input -->
-                        <inputs:ValidatedEntry LabelText="{Binding EmailLabelText}"
+                        <inputs:ValidatedEntry AutomationId="RegisterEmailInput"
+                                               LabelText="{Binding EmailLabelText}"
                                                Placeholder="{Binding EmailPlaceholderText}"
                                                Text="{Binding Email, Mode=TwoWay}"
                                                ErrorMessage="{Binding EmailError}"
@@ -103,7 +105,8 @@
                                                ReturnType="Next" />
 
                         <!-- Student Code Input (Visible only if Student, Optional per BR-AUTH-04) -->
-                        <inputs:ValidatedEntry LabelText="{Binding StudentCodeLabelText}"
+                        <inputs:ValidatedEntry AutomationId="RegisterStudentCodeInput"
+                                               LabelText="{Binding StudentCodeLabelText}"
                                                Placeholder="{Binding StudentCodePlaceholderText}"
                                                Text="{Binding StudentCode, Mode=TwoWay}"
                                                ErrorMessage="{Binding StudentCodeError}"
@@ -133,7 +136,8 @@
                         </Border>
 
                         <!-- Password Input (BR-AUTH-05: 8-128 chars, upper, lower, digit) -->
-                        <inputs:ValidatedEntry LabelText="{Binding PasswordLabelText}"
+                        <inputs:ValidatedEntry AutomationId="RegisterPasswordInput"
+                                               LabelText="{Binding PasswordLabelText}"
                                                Placeholder="{Binding PasswordPlaceholderText}"
                                                IsPassword="True"
                                                Text="{Binding Password, Mode=TwoWay}"
@@ -220,7 +224,8 @@
                         </VerticalStackLayout>
 
                         <!-- Confirm Password Input -->
-                        <inputs:ValidatedEntry LabelText="{Binding ConfirmPasswordLabelText}"
+                        <inputs:ValidatedEntry AutomationId="RegisterConfirmPasswordInput"
+                                               LabelText="{Binding ConfirmPasswordLabelText}"
                                                Placeholder="{Binding ConfirmPasswordPlaceholderText}"
                                                IsPassword="True"
                                                Text="{Binding ConfirmPassword, Mode=TwoWay}"
@@ -231,11 +236,13 @@
                         <VerticalStackLayout Spacing="4" Margin="0,4,0,0">
                             <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
                                 <CheckBox Grid.Column="0"
+                                          AutomationId="RegisterTermsCheckBox"
                                           IsChecked="{Binding IsAgreedToTerms, Mode=TwoWay}"
                                           Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
                                           VerticalOptions="Center"
                                           SemanticProperties.Description="{Binding TermsCheckboxAccessibilityText}" />
                                 <Label Grid.Column="1"
+                                       AutomationId="RegisterTermsLink"
                                        Style="{StaticResource TextCaption}"
                                        LineBreakMode="WordWrap"
                                        VerticalTextAlignment="Center"
@@ -256,7 +263,7 @@
                                 </Label>
                             </Grid>
 
-                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasTermsError}">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasTermsError}" AutomationId="RegisterTermsError">
                                 <Label Grid.Column="0"
                                        Text="{x:Static fonts:FluentUI.warning_20_regular}"
                                        FontFamily="{x:Static fonts:FluentUI.FontFamily}"
@@ -273,7 +280,8 @@
                         </VerticalStackLayout>
 
                         <!-- Submit Button -->
-                        <common:RadaButton Text="{Binding SubmitText}"
+                        <common:RadaButton AutomationId="RegisterSubmitButton"
+                                           Text="{Binding SubmitText}"
                                            Variant="Primary"
                                            IsLoading="{Binding IsBusy}"
                                            Command="{Binding RegisterCommand}"

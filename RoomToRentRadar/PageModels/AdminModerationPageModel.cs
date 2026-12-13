@@ -52,6 +52,12 @@ public sealed partial class AdminUserListItemModel : ObservableObject
 
     public bool CanCallPendingLandlord => IsPendingLandlord && HasPhoneNumber;
 
+    public bool IsPendingWithoutPhone => IsPendingLandlord && !HasPhoneNumber;
+
+    public string Initials { get; }
+
+    public string FormattedPhoneNumber { get; }
+
     public bool IsVerifiedLandlord =>
         !IsLocked
         && Role == UserRole.Landlord
@@ -77,6 +83,9 @@ public sealed partial class AdminUserListItemModel : ObservableObject
     [ObservableProperty]
     public partial string RegisteredDateText { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string RelativeRegisteredText { get; set; } = string.Empty;
+
     public AdminUserListItemModel(AdminUserSummaryDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
@@ -84,6 +93,8 @@ public sealed partial class AdminUserListItemModel : ObservableObject
         FullName = dto.FullName;
         Email = dto.Email;
         PhoneNumber = dto.PhoneNumber;
+        Initials = AdminFormatting.GetInitials(dto.FullName);
+        FormattedPhoneNumber = AdminFormatting.FormatPhoneNumber(dto.PhoneNumber);
         Role = dto.Role;
         IsVerified = dto.IsVerified;
         LandlordVerificationStatus = dto.LandlordVerificationStatus;
@@ -101,6 +112,8 @@ public sealed partial class AdminUserListItemModel : ObservableObject
         FullName = dto.FullName;
         Email = dto.Email;
         PhoneNumber = dto.PhoneNumber;
+        Initials = AdminFormatting.GetInitials(dto.FullName);
+        FormattedPhoneNumber = AdminFormatting.FormatPhoneNumber(dto.PhoneNumber);
         Role = dto.Role;
         IsVerified = dto.IsVerified;
         LandlordVerificationStatus = dto.LandlordVerificationStatus;
@@ -120,6 +133,7 @@ public sealed partial class AdminUserListItemModel : ObservableObject
             CultureInfo.CurrentCulture,
             AppResources.GetString("AdminMod_RegisteredOn"),
             CreatedDateText);
+        RelativeRegisteredText = AdminFormatting.FormatRelativeRegisteredText(CreatedAtUtc);
     }
 }
 
@@ -176,6 +190,96 @@ public sealed partial class AdminReportQueueItemModel : ObservableObject
 
 internal static class AdminFormatting
 {
+    public static string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            return "?";
+        }
+
+        var parts = fullName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+
+        var culture = CultureInfo.CurrentCulture;
+        if (parts.Length == 1)
+        {
+            var single = parts[0];
+            return single.Length >= 2
+                ? single[..2].ToUpper(culture)
+                : single[..1].ToUpper(culture);
+        }
+
+        var first = parts[0][0];
+        var last = parts[^1][0];
+        return string.Create(2, (first, last, culture), static (span, state) =>
+        {
+            span[0] = char.ToUpper(state.first, state.culture);
+            span[1] = char.ToUpper(state.last, state.culture);
+        });
+    }
+
+    public static string FormatPhoneNumber(string? phoneNumber)
+    {
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = phoneNumber.Trim();
+        var digitsOnly = true;
+        foreach (var ch in trimmed)
+        {
+            if (!char.IsAsciiDigit(ch))
+            {
+                digitsOnly = false;
+                break;
+            }
+        }
+
+        if (digitsOnly && trimmed.Length == 10)
+        {
+            return $"{trimmed[..4]} {trimmed[4..7]} {trimmed[7..]}";
+        }
+
+        return trimmed;
+    }
+
+    public static string FormatRelativeRegisteredText(DateTime utcDate, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var createdUtc = utcDate.Kind == DateTimeKind.Utc ? utcDate : utcDate.ToUniversalTime();
+        var elapsed = now - createdUtc;
+
+        if (elapsed.TotalMinutes >= -5 && elapsed.TotalHours < 1)
+        {
+            return AppResources.GetString("AdminMod_RegisteredJustNow");
+        }
+
+        if (elapsed.TotalHours >= 1 && elapsed.TotalHours < 24)
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                AppResources.GetString("AdminMod_RegisteredHoursAgo"),
+                (int)elapsed.TotalHours);
+        }
+
+        if (elapsed.TotalDays >= 1 && elapsed.TotalDays < 7)
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                AppResources.GetString("AdminMod_RegisteredDaysAgo"),
+                (int)elapsed.TotalDays);
+        }
+
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            AppResources.GetString("AdminMod_RegisteredOn"),
+            FormatDate(utcDate));
+    }
+
     public static string FormatDate(DateTime utcDate)
     {
         var culture = CultureInfo.CurrentCulture;
@@ -334,6 +438,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUsersTab))]
     [NotifyPropertyChangedFor(nameof(IsReportsTab))]
+    [NotifyPropertyChangedFor(nameof(ShowLandlordCallHint))]
     [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     public partial AdminModerationTab ActiveTab { get; set; } = AdminModerationTab.Users;
@@ -343,6 +448,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReportsTabTitle))]
+    [NotifyPropertyChangedFor(nameof(ReportsCountText))]
     [NotifyPropertyChangedFor(nameof(ReportsTotalPages))]
     [NotifyPropertyChangedFor(nameof(HasMultipleReportPages))]
     [NotifyPropertyChangedFor(nameof(CanGoNextReportsPage))]
@@ -351,6 +457,13 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public partial int OpenReportsCount { get; set; }
 
     public string UsersTabTitle => AppResources.GetString("AdminMod_Tab_Users");
+
+    public string UsersCountText => TotalUsersCount.ToString(CultureInfo.CurrentCulture);
+
+    public string ReportsCountText => OpenReportsCount.ToString(CultureInfo.CurrentCulture);
+
+    public bool ShowLandlordCallHint =>
+        IsUsersTab && (IsStatusPendingLandlord || Users.Any(static u => u.IsPendingLandlord));
 
     public string ReportsTabTitle => OpenReportsCount > 0
         ? string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_Tab_ReportsCount"), OpenReportsCount)
@@ -374,6 +487,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public partial int UsersCurrentPage { get; set; } = 1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsersCountText))]
     [NotifyPropertyChangedFor(nameof(UsersTotalPages))]
     [NotifyPropertyChangedFor(nameof(HasMultipleUserPages))]
     [NotifyPropertyChangedFor(nameof(CanGoNextUsersPage))]
@@ -485,6 +599,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsStatusLocked))]
     [NotifyPropertyChangedFor(nameof(IsStatusPendingLandlord))]
     [NotifyPropertyChangedFor(nameof(IsStatusRejectedLandlord))]
+    [NotifyPropertyChangedFor(nameof(ShowLandlordCallHint))]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     public partial string? SelectedStatus { get; set; }
 
@@ -549,6 +664,8 @@ public sealed partial class AdminModerationPageModel : BasePageModel
                 OnPropertyChanged(nameof(IsOffline));
             }
         };
+
+        Users.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowLandlordCallHint));
     }
 
     partial void OnSelectedRoleIndexChanged(int value)
@@ -936,7 +1053,9 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         }
 
         OnPropertyChanged(nameof(UsersTabTitle));
+        OnPropertyChanged(nameof(UsersCountText));
         OnPropertyChanged(nameof(ReportsTabTitle));
+        OnPropertyChanged(nameof(ReportsCountText));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
         OnPropertyChanged(nameof(UsersPageIndicatorText));
