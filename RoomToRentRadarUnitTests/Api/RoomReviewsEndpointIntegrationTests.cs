@@ -161,9 +161,21 @@ public class RoomReviewsEndpointIntegrationTests
         var s3 = await RegisterAsync("stu3-page@ictu.edu.vn", "Student Three", UserRole.Student);
         SeedRoom("room-page-1", landlord.UserId);
 
-        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s1.Token, new CreateRoomReviewRequest(5, "First"));
-        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s2.Token, new CreateRoomReviewRequest(3, "Second"));
-        await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s3.Token, new CreateRoomReviewRequest(1, "Third"));
+        var r1Resp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s1.Token, new CreateRoomReviewRequest(5, "First"));
+        var r2Resp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s2.Token, new CreateRoomReviewRequest(3, "Second"));
+        var r3Resp = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-page-1/reviews", s3.Token, new CreateRoomReviewRequest(1, "Third"));
+
+        var created = new[]
+        {
+            (await r1Resp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions))!,
+            (await r2Resp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions))!,
+            (await r3Resp.Content.ReadFromJsonAsync<RoomReviewDto>(JsonOptions))!
+        };
+        var expectedOrder = created
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ThenByDescending(x => x.Id, StringComparer.Ordinal)
+            .Select(x => x.Id)
+            .ToArray();
 
         var page1Resp = await _client.GetAsync("/api/rooms/room-page-1/reviews?pageNumber=1&pageSize=2");
         var page2Resp = await _client.GetAsync("/api/rooms/room-page-1/reviews?pageNumber=2&pageSize=2");
@@ -184,8 +196,8 @@ public class RoomReviewsEndpointIntegrationTests
             Assert.That(page1.Summary.Breakdown.OneStar, Is.EqualTo(1));
 
             Assert.That(page1.Reviews.TotalCount, Is.EqualTo(3));
-            Assert.That(page1.Reviews.Items.Select(x => x.Comment), Is.EqualTo(new[] { "Third", "Second" }));
-            Assert.That(page2!.Reviews.Items.Select(x => x.Comment), Is.EqualTo(new[] { "First" }));
+            Assert.That(page1.Reviews.Items.Select(x => x.Id), Is.EqualTo(expectedOrder[..2]));
+            Assert.That(page2!.Reviews.Items.Select(x => x.Id), Is.EqualTo(expectedOrder[2..]));
         });
     }
 
