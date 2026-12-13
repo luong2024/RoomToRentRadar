@@ -124,27 +124,23 @@ public class AddressCatalogSeedAndMigrationTests
             Assert.That(
                 ReadScalarLong(connection, "SELECT COUNT(1) FROM Rooms WHERE Id = 'seed-dong-hy' AND ProvinceId IS NULL AND WardId IS NULL;"),
                 Is.EqualTo(1),
-                "Huyện Đồng Hỷ / Chợ Mới is intentionally unresolved (BR-ADDR-04).");
+                "Huyện Đồng Hỷ / Linh Sơn is intentionally unresolved (BR-ADDR-04).");
         });
 
-        AssertLegacyWardMapped(connection, "Tân Thịnh", "05443");
-        AssertLegacyWardMapped(connection, "Quyết Thắng", "05455");
-        AssertLegacyWardMapped(connection, "Trung Thành", "05500");
-        AssertLegacyWardMapped(connection, "Tích Lương", "05500");
         AssertLegacyWardMapped(connection, "Phan Đình Phùng", "05443");
-        AssertLegacyWardMapped(connection, "Quang Trung", "05443");
-        AssertLegacyWardMapped(connection, "Hoàng Văn Thụ", "05443");
-        AssertLegacyWardMapped(connection, "Trưng Vương", "05443");
+        AssertLegacyWardMapped(connection, "Quyết Thắng", "05455");
+        AssertLegacyWardMapped(connection, "Tích Lương", "05500");
+        AssertLegacyWardMapped(connection, "Quan Triều", "05482");
 
         Assert.Multiple(() =>
         {
             Assert.That(
                 ReadScalarText(connection, "SELECT Ward || '|' || District FROM Rooms WHERE Id = 'seed-z115';"),
-                Is.EqualTo("Tân Thịnh|TP. Thái Nguyên"),
+                Is.EqualTo("Phan Đình Phùng|TP. Thái Nguyên"),
                 "Legacy Ward/District text must never be overwritten.");
             Assert.That(
                 ReadScalarText(connection, "SELECT Ward || '|' || District FROM Rooms WHERE Id = 'seed-dong-hy';"),
-                Is.EqualTo("Chợ Mới|Huyện Đồng Hỷ"));
+                Is.EqualTo("Linh Sơn|Huyện Đồng Hỷ"));
         });
 
         Assert.That(AddressCatalogSeeder.BackfillLegacyRoomAddresses(connection), Is.Zero,

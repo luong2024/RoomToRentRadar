@@ -187,6 +187,7 @@ public static class AddressCatalogSeedData
             [("TP. Thái Nguyên", "Quyết Thắng")] = ("19", "05455"),
             [("TP. Thái Nguyên", "Thịnh Đán")] = ("19", "05455"),
             [("TP. Thái Nguyên", "Phúc Hà")] = ("19", "05455"),
+            [("TP. Thái Nguyên", "Quan Triều")] = ("19", "05482"),
             [("TP. Thái Nguyên", "Tích Lương")] = ("19", "05500"),
             [("TP. Thái Nguyên", "Trung Thành")] = ("19", "05500"),
             [("TP. Thái Nguyên", "Phú Xá")] = ("19", "05500"),
