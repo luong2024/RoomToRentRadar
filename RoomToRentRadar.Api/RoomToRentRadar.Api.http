@@ -93,3 +93,13 @@ Content-Type: application/json
   "roomAId": "room-2026-001",
   "roomBId": "room-2026-005"
 }
+
+### US15 / T15.1 — chatbot tư vấn phòng (tối đa 500 ký tự, gợi ý tối đa 3 phòng công khai)
+POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/support/chat
+Content-Type: application/json
+
+{
+  "message": "Phòng dưới 2 triệu gần trường",
+  "history": [],
+  "campusId": "ictu-main"
+}
