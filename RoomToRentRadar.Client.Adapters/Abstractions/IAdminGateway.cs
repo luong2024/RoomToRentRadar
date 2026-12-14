@@ -66,8 +66,16 @@ public interface IAdminGateway
         int pageNumber = 1,
         int pageSize = 20,
         ReportTargetType? targetType = null,
+        ReportReason? reason = null,
         CancellationToken ct = default);
 
+    [ApiOperation("getReportDetail")]
+    Task<ReportDetailDto> GetReportDetailAsync(string reportId, CancellationToken ct = default);
+
     [ApiOperation("resolveReport")]
-    Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default);
+    Task<ReportDto> ResolveReportAsync(
+        string reportId,
+        ResolveReportRequest request,
+        long expectedVersion,
+        CancellationToken ct = default);
 }
