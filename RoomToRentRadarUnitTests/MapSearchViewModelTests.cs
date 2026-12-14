@@ -121,7 +121,7 @@ public class MapSearchViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(vm.IsDrawingMode, Is.False);
-            Assert.That(vm.DrawToggleButtonText, Is.EqualTo("Vẽ khu vực"));
+            Assert.That(vm.DrawToggleButtonText, Is.EqualTo("Vẽ khoanh vùng"));
         });
 
         vm.ToggleDrawModeCommand.Execute(null);
@@ -137,7 +137,7 @@ public class MapSearchViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(vm.IsDrawingMode, Is.False);
-            Assert.That(vm.DrawToggleButtonText, Is.EqualTo("Vẽ khu vực"));
+            Assert.That(vm.DrawToggleButtonText, Is.EqualTo("Vẽ khoanh vùng"));
         });
     }
 

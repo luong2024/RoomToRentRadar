@@ -46,6 +46,8 @@ public sealed class FavouriteItemDto
 
     public bool IsVerified { get; set; }
 
+    public bool Has360 { get; set; }
+
     public DateTimeOffset SavedAt { get; set; }
 }
 

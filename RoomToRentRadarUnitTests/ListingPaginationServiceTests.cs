@@ -1,8 +1,10 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Api.Controllers;
+using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
+using RoomToRentRadar.Api.Services.Mapping;
 using RoomToRentRadar.Shared.Dtos;
 using Xunit;
 
@@ -16,6 +18,24 @@ public class ListingPaginationServiceTests
     public ListingPaginationServiceTests()
     {
         _sut = new ListingService(_repo);
+    }
+
+    [Xunit.Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListingCards_MapPanoramaFlagFromPhotos(bool is360)
+    {
+        var listing = new ListingDocument
+        {
+            IsVerified = true,
+            Photos = [new PhotoDocument { Url = "/photos/sample.jpg", Is360 = is360 }]
+        };
+        var service = new ListingService(new InMemoryListingRepository([listing]));
+
+        ListingCardMapper.ToCard(listing).Has360.Should().Be(is360);
+
+        var result = await service.GetListingsAsync(new ListingQueryRequest());
+        result.Items.Should().ContainSingle().Which.Has360.Should().Be(is360);
     }
 
     [Fact]

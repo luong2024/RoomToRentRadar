@@ -5,32 +5,54 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:sf="clr-namespace:Syncfusion.Maui.Toolkit.SegmentedControl;assembly=Syncfusion.Maui.Toolkit"
     xmlns:pages="clr-namespace:RoomToRentRadar.Pages"
+    xmlns:fonts="clr-namespace:Fonts"
     Shell.FlyoutBehavior="Flyout"
+    Shell.TabBarBackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
+    Shell.TabBarForegroundColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+    Shell.TabBarTitleColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+    Shell.TabBarUnselectedColor="{AppThemeBinding Light=#64748B, Dark=#94A3B8}"
     Title="RoomToRentRadar">
 
-    <ShellContent
-        Title="Tìm phòng"
-        Icon="{StaticResource IconRooms}"
-        ContentTemplate="{DataTemplate pages:RoomListPage}"
-        Route="rooms"
-        SemanticProperties.Description="Danh sách phòng trọ"
-        SemanticProperties.Hint="Xem danh sách phòng trọ quanh ICTU"/>
-
-    <ShellContent
-        Title="Bản đồ"
-        Icon="{StaticResource IconMap}"
-        ContentTemplate="{DataTemplate pages:MapSearchPage}"
-        Route="map"
-        SemanticProperties.Description="Tìm phòng trên bản đồ"
-        SemanticProperties.Hint="Khoanh vùng tìm phòng quanh ICTU"/>
-
-    <ShellContent
-        Title="Yêu thích"
-        Icon="{StaticResource IconFavourites}"
-        ContentTemplate="{DataTemplate pages:FavouritesPage}"
-        Route="favourites"
-        SemanticProperties.Description="Danh sách phòng đã lưu"
-        SemanticProperties.Hint="Xem và quản lý các phòng trọ yêu thích"/>
+    <FlyoutItem Route="main"
+                Title="Khám phá"
+                Icon="{StaticResource IconRooms}"
+                FlyoutDisplayOptions="AsSingleItem">
+        <Tab Route="explore-tab" Title="Khám phá">
+            <Tab.Icon>
+                <FontImageSource Glyph="{x:Static fonts:FluentUI.compass_northwest_24_regular}"
+                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
+            </Tab.Icon>
+            <ShellContent Route="rooms" ContentTemplate="{DataTemplate pages:RoomListPage}" />
+        </Tab>
+        <Tab Route="map-tab" Title="Bản đồ">
+            <Tab.Icon>
+                <FontImageSource Glyph="{x:Static fonts:FluentUI.map_24_regular}"
+                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
+            </Tab.Icon>
+            <ShellContent Route="map" ContentTemplate="{DataTemplate pages:MapSearchPage}" />
+        </Tab>
+        <Tab Route="compare-tab" Title="So sánh">
+            <Tab.Icon>
+                <FontImageSource Glyph="{x:Static fonts:FluentUI.branch_24_regular}"
+                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
+            </Tab.Icon>
+            <ShellContent Route="compare-rooms" ContentTemplate="{DataTemplate pages:CompareRoomsPage}" />
+        </Tab>
+        <Tab Route="saved-tab" Title="Đã lưu">
+            <Tab.Icon>
+                <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_24_regular}"
+                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
+            </Tab.Icon>
+            <ShellContent Route="favourites" ContentTemplate="{DataTemplate pages:FavouritesPage}" />
+        </Tab>
+        <Tab Route="publish-tab" Title="Đăng tin">
+            <Tab.Icon>
+                <FontImageSource Glyph="{x:Static fonts:FluentUI.add_square_24_regular}"
+                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
+            </Tab.Icon>
+            <ShellContent Route="create-listing" ContentTemplate="{DataTemplate pages:CreateListingPage}" />
+        </Tab>
+    </FlyoutItem>
 
     <ShellContent
         Title="Di chuyển"
@@ -55,22 +77,6 @@
         Route="room-detail"
         SemanticProperties.Description="Chi tiết phòng trọ"
         SemanticProperties.Hint="Xem thông tin chi tiết phòng trọ, tiện ích, nội quy và liên hệ chủ trọ"/>
-
-    <ShellContent
-        Title="Đăng tin trọ"
-        Icon="{StaticResource IconAdd}"
-        ContentTemplate="{DataTemplate pages:CreateListingPage}"
-        Route="create-listing"
-        SemanticProperties.Description="Đăng tin phòng trọ"
-        SemanticProperties.Hint="Đăng tin phòng trọ mới kèm ảnh thực tế chờ kiểm duyệt"/>
-
-    <ShellContent
-        Title="So sánh phòng"
-        Icon="{StaticResource IconProjects}"
-        ContentTemplate="{DataTemplate pages:CompareRoomsPage}"
-        Route="compare-rooms"
-        SemanticProperties.Description="So sánh phòng trọ"
-        SemanticProperties.Hint="So sánh tối đa 3 phòng trọ cạnh nhau về giá, diện tích và khoảng cách ICTU"/>
 
     <Shell.FlyoutFooter>
         <Grid Padding="15">
