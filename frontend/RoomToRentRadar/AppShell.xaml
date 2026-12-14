@@ -6,6 +6,7 @@
     xmlns:sf="clr-namespace:Syncfusion.Maui.Toolkit.SegmentedControl;assembly=Syncfusion.Maui.Toolkit"
     xmlns:home="clr-namespace:RoomToRentRadar.Features.Home"
     xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+    xmlns:alerts="clr-namespace:RoomToRentRadar.Features.Alerts"
     xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
     xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
     Shell.FlyoutBehavior="Flyout"
@@ -61,6 +62,13 @@
         ContentTemplate="{DataTemplate auth:LoginPage}"
         Route="login-menu"
         SemanticProperties.Description="Đăng nhập hoặc tạo tài khoản RoomToRentRadar"/>
+    <!-- T08.2: route "search-alerts-menu" (not "search-alerts") because "search-alerts" is registered in AlertsFeatureModule. -->
+    <ShellContent
+        Title="Cảnh báo tin mới"
+        Icon="{StaticResource IconMeta}"
+        ContentTemplate="{DataTemplate alerts:SearchAlertsPage}"
+        Route="search-alerts-menu"
+        SemanticProperties.Description="Cài đặt cảnh báo phòng mới và thông báo trong ứng dụng"/>
 
     <Shell.FlyoutFooter>
         <Grid Padding="15">

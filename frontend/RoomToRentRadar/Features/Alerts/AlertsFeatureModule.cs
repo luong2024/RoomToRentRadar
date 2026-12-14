@@ -1,3 +1,7 @@
+using CommunityToolkit.Maui;
+using RoomToRentRadar.Abstractions.Alerts;
+using RoomToRentRadar.Services.Api;
+
 namespace RoomToRentRadar.Features.Alerts
 {
     /// <summary>
@@ -7,8 +11,10 @@ namespace RoomToRentRadar.Features.Alerts
     {
         public static IServiceCollection AddAlertsFeature(this IServiceCollection services)
         {
-            // T08.1 (Thuy): services.AddSingleton<ISavedSearchAlertRepository, SavedSearchAlertRepository>();
-            // T08.2 (Nam):  services.AddTransientWithShellRoute<SearchAlertsPage, SearchAlertsPageModel>(Constants.Routes.SearchAlerts);
+            // T08.2 (Nam): client HTTP gọi /api/alerts + màn hình SearchAlertsPage
+            services.AddSingleton<ApiSavedSearchAlertRepository>();
+            services.AddSingleton<ISavedSearchAlertRepository>(sp => sp.GetRequiredService<ApiSavedSearchAlertRepository>());
+            services.AddTransientWithShellRoute<SearchAlertsPage, SearchAlertsPageModel>(Constants.Routes.SearchAlerts);
             return services;
         }
     }

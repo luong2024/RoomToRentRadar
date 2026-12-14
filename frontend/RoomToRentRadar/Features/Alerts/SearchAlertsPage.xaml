@@ -1,0 +1,445 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US08 / T08.2: Giao diện cài đặt thông báo trong ứng dụng (tông màu chủ đạo #993300). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:alerts="clr-namespace:RoomToRentRadar.Features.Alerts"
+             xmlns:icons="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Features.Alerts.SearchAlertsPage"
+             x:DataType="alerts:SearchAlertsPageModel"
+             Title="Cài đặt thông báo"
+             BackgroundColor="#FFF7F0">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- A. Phần đầu trang (Header): Nút quay lại + Tiêu đề + Mô tả ngắn -->
+        <Border Grid.Row="0" Padding="16,12" StrokeThickness="0" BackgroundColor="#FFFFFF">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <ImageButton Grid.Column="0"
+                             WidthRequest="42"
+                             HeightRequest="42"
+                             Padding="9"
+                             CornerRadius="21"
+                             BackgroundColor="#FCEBDD"
+                             Command="{Binding GoBackCommand}"
+                             SemanticProperties.Description="Quay lại"
+                             AutomationId="AlertsBackButton">
+                    <ImageButton.Source>
+                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}"
+                                         Glyph="{x:Static icons:FluentUI.arrow_left_24_regular}"
+                                         Color="#993300"
+                                         Size="20" />
+                    </ImageButton.Source>
+                </ImageButton>
+
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label Text="Cài đặt thông báo"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           TextColor="#321F18" />
+                    <Label Text="Chủ động kiểm soát loại thông báo bạn muốn nhận"
+                           FontSize="12"
+                           TextColor="#4D3930"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation" />
+                </VerticalStackLayout>
+
+                <Border Grid.Column="2"
+                        IsVisible="{Binding HasUnreadBadge}"
+                        BackgroundColor="#993300"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12"
+                        Padding="10,4"
+                        VerticalOptions="Center"
+                        AutomationId="AlertUnreadBadge">
+                    <Label Text="{Binding UnreadBadgeText}"
+                           FontSize="12"
+                           FontAttributes="Bold"
+                           TextColor="#FFFFFF" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Nội dung cuộn chính -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="16" Spacing="14" MaximumWidthRequest="720">
+
+                <!-- Trạng thái đang tải -->
+                <HorizontalStackLayout IsVisible="{Binding IsBusy}" Spacing="10" HorizontalOptions="Center">
+                    <ActivityIndicator IsRunning="{Binding IsBusy}" Color="#993300" WidthRequest="22" HeightRequest="22" />
+                    <Label Text="Đang tải cài đặt thông báo..." FontSize="13" TextColor="#4D3930" VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <!-- B. Khu vực giới thiệu -->
+                <Border Padding="16"
+                        Stroke="#E5CDC0"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 16"
+                        BackgroundColor="#FCEBDD">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <Border Grid.Column="0"
+                                WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 24"
+                                BackgroundColor="#993300"
+                                VerticalOptions="Center">
+                            <Image HorizontalOptions="Center" VerticalOptions="Center" WidthRequest="24" HeightRequest="24">
+                                <Image.Source>
+                                    <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}"
+                                                     Glyph="{x:Static icons:FluentUI.alert_24_regular}"
+                                                     Color="#FFFFFF"
+                                                     Size="24" />
+                                </Image.Source>
+                            </Image>
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                            <Label Text="Không bỏ lỡ phòng trọ phù hợp"
+                                   FontSize="15"
+                                   FontAttributes="Bold"
+                                   TextColor="#321F18" />
+                            <Label Text="Tùy chỉnh thông báo giá thuê, phòng yêu thích và tin nhắn từ chủ trọ theo lịch sinh hoạt của bạn."
+                                   FontSize="13"
+                                   TextColor="#4D3930" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- C. Thông báo chung (General Notifications) -->
+                <Border Padding="16"
+                        Stroke="#993300"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 16"
+                        BackgroundColor="#FFFFFF">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Grid.Column="0" Spacing="4" VerticalOptions="Center">
+                            <Label Text="Bật tất cả thông báo"
+                                   FontSize="15"
+                                   FontAttributes="Bold"
+                                   TextColor="#321F18" />
+                            <Label Text="Cho phép nhận toàn bộ thông báo trong ứng dụng RoomToRentRadar."
+                                   FontSize="12"
+                                   TextColor="#4D3930" />
+                            <Label Text="{Binding GeneralStatusText}"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="#993300"
+                                   AutomationId="GeneralNotificationsStatusLabel" />
+                        </VerticalStackLayout>
+                        <Switch Grid.Column="1"
+                                IsToggled="{Binding EnableAllNotifications}"
+                                IsEnabled="{Binding CanEdit}"
+                                OnColor="#993300"
+                                ThumbColor="#FFFFFF"
+                                VerticalOptions="Center"
+                                SemanticProperties.Description="Bật hoặc tắt tất cả thông báo"
+                                AutomationId="EnableAllNotificationsSwitch" />
+                    </Grid>
+                </Border>
+
+                <!-- D. Các nhóm thông báo độc lập (Notification Categories) -->
+                <VerticalStackLayout Spacing="10"
+                                     Opacity="{Binding CategoriesOpacity}"
+                                     IsEnabled="{Binding IsMasterEnabled}">
+                    <Label Text="Các loại thông báo"
+                           FontSize="16"
+                           FontAttributes="Bold"
+                           TextColor="#321F18" />
+
+                    <!-- 1. Phòng yêu thích -->
+                    <Border Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" WidthRequest="42" HeightRequest="42" StrokeThickness="0" StrokeShape="RoundRectangle 21" BackgroundColor="#FCEBDD" VerticalOptions="Center">
+                                <Image WidthRequest="22" HeightRequest="22" HorizontalOptions="Center" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.heart_24_regular}" Color="#993300" Size="22" />
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="Phòng yêu thích" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                <Label Text="Thông báo cập nhật tình trạng các phòng trọ bạn đã lưu." FontSize="12" TextColor="#4D3930" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="2" IsToggled="{Binding NotifyFavoriteRooms}" IsEnabled="{Binding CanEdit}" OnColor="#993300" ThumbColor="#FFFFFF" VerticalOptions="Center" AutomationId="FavoriteRoomsSwitch" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 2. Thay đổi giá thuê -->
+                    <Border Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" WidthRequest="42" HeightRequest="42" StrokeThickness="0" StrokeShape="RoundRectangle 21" BackgroundColor="#FCEBDD" VerticalOptions="Center">
+                                <Image WidthRequest="22" HeightRequest="22" HorizontalOptions="Center" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.money_24_regular}" Color="#993300" Size="22" />
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="Thay đổi giá thuê" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                <Label Text="Báo ngay khi giá phòng hoặc tiền cọc có sự điều chỉnh." FontSize="12" TextColor="#4D3930" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="2" IsToggled="{Binding NotifyPriceChanges}" IsEnabled="{Binding CanEdit}" OnColor="#993300" ThumbColor="#FFFFFF" VerticalOptions="Center" AutomationId="PriceChangesSwitch" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 3. Phòng mới phù hợp -->
+                    <Border Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" WidthRequest="42" HeightRequest="42" StrokeThickness="0" StrokeShape="RoundRectangle 21" BackgroundColor="#FCEBDD" VerticalOptions="Center">
+                                <Image WidthRequest="22" HeightRequest="22" HorizontalOptions="Center" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.home_24_regular}" Color="#993300" Size="22" />
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="Phòng mới phù hợp" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                <Label Text="Thông báo khi có phòng mới khớp bộ lọc tìm kiếm đã lưu." FontSize="12" TextColor="#4D3930" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="2" IsToggled="{Binding NotifyNewMatchingRooms}" IsEnabled="{Binding CanEdit}" OnColor="#993300" ThumbColor="#FFFFFF" VerticalOptions="Center" AutomationId="NewMatchingRoomsSwitch" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 4. Thông báo quan trọng -->
+                    <Border Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" WidthRequest="42" HeightRequest="42" StrokeThickness="0" StrokeShape="RoundRectangle 21" BackgroundColor="#FCEBDD" VerticalOptions="Center">
+                                <Image WidthRequest="22" HeightRequest="22" HorizontalOptions="Center" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.info_24_regular}" Color="#993300" Size="22" />
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="Thông báo quan trọng" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                <Label Text="Cảnh báo xác minh, bảo mật và cập nhật quan trọng từ hệ thống." FontSize="12" TextColor="#4D3930" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="2" IsToggled="{Binding NotifyImportantAlerts}" IsEnabled="{Binding CanEdit}" OnColor="#993300" ThumbColor="#FFFFFF" VerticalOptions="Center" AutomationId="ImportantAlertsSwitch" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 5. Tin nhắn từ chủ trọ -->
+                    <Border Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" WidthRequest="42" HeightRequest="42" StrokeThickness="0" StrokeShape="RoundRectangle 21" BackgroundColor="#FCEBDD" VerticalOptions="Center">
+                                <Image WidthRequest="22" HeightRequest="22" HorizontalOptions="Center" VerticalOptions="Center">
+                                    <Image.Source>
+                                        <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.chat_24_regular}" Color="#993300" Size="22" />
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="Tin nhắn từ chủ trọ" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                <Label Text="Thông báo khi chủ trọ phản hồi câu hỏi hoặc lịch xem phòng." FontSize="12" TextColor="#4D3930" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="2" IsToggled="{Binding NotifyLandlordMessages}" IsEnabled="{Binding CanEdit}" OnColor="#993300" ThumbColor="#FFFFFF" VerticalOptions="Center" AutomationId="LandlordMessagesSwitch" />
+                        </Grid>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- E. Tùy chọn khung giờ & tần suất (Notification Preferences) -->
+                <Border Padding="16" Stroke="#E5CDC0" StrokeShape="RoundRectangle 16" BackgroundColor="#FFFFFF">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Tùy chọn nhận thông báo" FontSize="15" FontAttributes="Bold" TextColor="#321F18" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                <Label Text="Từ giờ" FontSize="12" FontAttributes="Bold" TextColor="#4D3930" />
+                                <Border Padding="8,0" Stroke="#E5CDC0" StrokeShape="RoundRectangle 10" BackgroundColor="#FFFDFC">
+                                    <TimePicker Time="{Binding QuietHoursStart}" IsEnabled="{Binding CanEdit}" TextColor="#321F18" Format="HH:mm" />
+                                </Border>
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="Đến giờ" FontSize="12" FontAttributes="Bold" TextColor="#4D3930" />
+                                <Border Padding="8,0" Stroke="#E5CDC0" StrokeShape="RoundRectangle 10" BackgroundColor="#FFFDFC">
+                                    <TimePicker Time="{Binding QuietHoursEnd}" IsEnabled="{Binding CanEdit}" TextColor="#321F18" Format="HH:mm" />
+                                </Border>
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Tần suất thông báo" FontSize="12" FontAttributes="Bold" TextColor="#4D3930" />
+                            <Border Padding="10,0" Stroke="#E5CDC0" StrokeShape="RoundRectangle 10" BackgroundColor="#FFFDFC">
+                                <Picker ItemsSource="{Binding FrequencyOptions}"
+                                        SelectedItem="{Binding SelectedFrequency}"
+                                        IsEnabled="{Binding CanEdit}"
+                                        TextColor="#321F18"
+                                        AutomationId="NotificationFrequencyPicker" />
+                            </Border>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Yêu cầu đăng nhập nếu đang ở chế độ khách -->
+                <Border IsVisible="{Binding RequiresSignIn}"
+                        Padding="16"
+                        Stroke="#E5CDC0"
+                        StrokeShape="RoundRectangle 16"
+                        BackgroundColor="#FFFFFF">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Đăng nhập để đồng bộ cảnh báo phòng mới"
+                               FontSize="15"
+                               FontAttributes="Bold"
+                               TextColor="#321F18" />
+                        <Label Text="Lưu tiêu chí giá, diện tích, khoảng cách tới ICTU và xem danh sách tin mới phù hợp."
+                               FontSize="13"
+                               TextColor="#4D3930" />
+                        <Button Text="Đăng nhập ngay"
+                                Command="{Binding GoToLoginCommand}"
+                                BackgroundColor="#993300"
+                                TextColor="#FFFFFF"
+                                CornerRadius="12"
+                                MinimumHeightRequest="44"
+                                AutomationId="AlertsSignInButton" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Thông báo lỗi / trạng thái phần tìm kiếm đã lưu -->
+                <Border IsVisible="{Binding HasError}" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="#FDECEA">
+                    <Label Text="{Binding ErrorMessage}" TextColor="#A32922" FontSize="13" AutomationId="AlertsErrorLabel" />
+                </Border>
+                <Border IsVisible="{Binding HasStatusMessage}" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="#E8F5E9">
+                    <Label Text="{Binding StatusMessage}" TextColor="#1B5E20" FontSize="13" AutomationId="AlertsStatusLabel" />
+                </Border>
+
+                <!-- Khu vực cảnh báo tìm kiếm đã lưu & tin mới phù hợp (US08) -->
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0" Text="Cảnh báo tìm kiếm đã lưu" FontSize="16" FontAttributes="Bold" TextColor="#321F18" VerticalOptions="Center" />
+                        <Button Grid.Column="1" Text="+ Tạo mới" Command="{Binding ToggleCreateFormCommand}" IsEnabled="{Binding CanEdit}" BackgroundColor="#993300" TextColor="#FFFFFF" FontSize="12" CornerRadius="8" Padding="10,4" MinimumHeightRequest="34" AutomationId="ToggleCreateAlertButton" />
+                        <Button Grid.Column="2" Text="Làm mới" Command="{Binding LoadCommand}" IsEnabled="{Binding CanEdit}" BackgroundColor="#FCEBDD" TextColor="#993300" FontSize="12" CornerRadius="8" Padding="10,4" MinimumHeightRequest="34" AutomationId="RefreshAlertsButton" />
+                    </Grid>
+
+                    <!-- Biểu mẫu tạo cảnh báo mới -->
+                    <Border IsVisible="{Binding IsCreateFormVisible}" Padding="14" Stroke="#E5CDC0" StrokeShape="RoundRectangle 14" BackgroundColor="#FFFFFF">
+                        <VerticalStackLayout Spacing="8">
+                            <Entry Text="{Binding NewAlertName}" IsEnabled="{Binding CanEdit}" Placeholder="Tên cảnh báo (VD: Gần ICTU dưới 2 triệu)" MaxLength="120" TextColor="#321F18" AutomationId="NewAlertNameEntry" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Entry Grid.Column="0" Text="{Binding MinPriceText}" IsEnabled="{Binding CanEdit}" Placeholder="Giá từ (đ)" Keyboard="Numeric" TextColor="#321F18" AutomationId="NewAlertMinPriceEntry" />
+                                <Entry Grid.Column="1" Text="{Binding MaxPriceText}" IsEnabled="{Binding CanEdit}" Placeholder="Giá đến (đ)" Keyboard="Numeric" TextColor="#321F18" AutomationId="NewAlertMaxPriceEntry" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Entry Grid.Column="0" Text="{Binding MinAreaText}" IsEnabled="{Binding CanEdit}" Placeholder="Diện tích từ (m²)" Keyboard="Numeric" TextColor="#321F18" AutomationId="NewAlertMinAreaEntry" />
+                                <Entry Grid.Column="1" Text="{Binding MaxDistanceKmText}" IsEnabled="{Binding CanEdit}" Placeholder="Cách ICTU (km)" Keyboard="Numeric" TextColor="#321F18" AutomationId="NewAlertMaxDistanceEntry" />
+                            </Grid>
+                            <Picker ItemsSource="{Binding RoomTypeOptions}" SelectedItem="{Binding SelectedRoomType}" IsEnabled="{Binding CanEdit}" TextColor="#321F18" AutomationId="NewAlertRoomTypePicker" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Button Grid.Column="0" Text="Hủy" Command="{Binding ToggleCreateFormCommand}" BackgroundColor="#FFF9F4" BorderColor="#993300" BorderWidth="1" TextColor="#993300" CornerRadius="8" MinimumHeightRequest="40" />
+                                <Button Grid.Column="1" Text="Lưu cảnh báo" Command="{Binding CreateAlertCommand}" IsEnabled="{Binding CanEdit}" BackgroundColor="#993300" TextColor="#FFFFFF" CornerRadius="8" MinimumHeightRequest="40" AutomationId="SaveAlertButton" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Tin mới phù hợp -->
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasNotifications}">
+                        <Label Text="Tin mới phù hợp gần đây" FontSize="14" FontAttributes="Bold" TextColor="#321F18" VerticalOptions="Center" />
+                        <Button Grid.Column="1" Text="Đánh dấu đã đọc" IsVisible="{Binding HasUnreadBadge}" Command="{Binding MarkAllReadCommand}" BackgroundColor="Transparent" TextColor="#993300" FontSize="12" FontAttributes="Bold" Padding="6,2" AutomationId="MarkAllAlertsReadButton" />
+                    </Grid>
+
+                    <CollectionView ItemsSource="{Binding Notifications}" IsVisible="{Binding HasNotifications}" SelectionMode="None">
+                        <CollectionView.ItemsLayout>
+                            <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                        </CollectionView.ItemsLayout>
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="alerts:InAppAlertNotificationItem">
+                                <Border Padding="12" Stroke="#E5CDC0" StrokeShape="RoundRectangle 12" BackgroundColor="#FFFFFF">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=OpenNotificationRoomCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                            CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                                        <Label Grid.Row="0" Grid.Column="0" Text="{Binding RoomTitle}" FontSize="13" FontAttributes="Bold" TextColor="#321F18" MaxLines="1" LineBreakMode="TailTruncation" />
+                                        <Border Grid.Row="0" Grid.Column="1" IsVisible="{Binding IsUnread}" BackgroundColor="#993300" StrokeThickness="0" StrokeShape="RoundRectangle 6" Padding="6,2">
+                                            <Label Text="Mới" FontSize="10" FontAttributes="Bold" TextColor="#FFFFFF" />
+                                        </Border>
+                                        <Label Grid.Row="1" Grid.Column="0" Text="{Binding RentLabel}" FontSize="12" FontAttributes="Bold" TextColor="#993300" />
+                                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding TimeLabel}" FontSize="11" TextColor="#4D3930" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+
+                    <!-- Danh sách cảnh báo đã lưu -->
+                    <CollectionView ItemsSource="{Binding Alerts}" SelectionMode="None">
+                        <CollectionView.ItemsLayout>
+                            <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                        </CollectionView.ItemsLayout>
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="alerts:SavedSearchAlertItem">
+                                <Border Padding="12" Stroke="#E5CDC0" StrokeShape="RoundRectangle 14" BackgroundColor="#FFFFFF">
+                                    <VerticalStackLayout Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding Name}" FontSize="14" FontAttributes="Bold" TextColor="#321F18" />
+                                            <Border Grid.Column="1" BackgroundColor="#FCEBDD" StrokeThickness="0" StrokeShape="RoundRectangle 6" Padding="8,2">
+                                                <Label Text="{Binding StatusLabel}" FontSize="11" FontAttributes="Bold" TextColor="#993300" />
+                                            </Border>
+                                        </Grid>
+                                        <Label Text="{Binding CriteriaSummary}" FontSize="12" TextColor="#4D3930" />
+                                        <Label Text="{Binding QuotaSummary}" FontSize="11" TextColor="#4D3930" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <Button Grid.Column="0"
+                                                    Text="{Binding ToggleActionText}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=ToggleAlertCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="#FFF9F4"
+                                                    BorderColor="#993300"
+                                                    BorderWidth="1"
+                                                    TextColor="#993300"
+                                                    FontSize="12"
+                                                    CornerRadius="8"
+                                                    MinimumHeightRequest="36" />
+                                            <Button Grid.Column="1"
+                                                    Text="Xóa"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=DeleteAlertCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="#FDECEA"
+                                                    TextColor="#A32922"
+                                                    FontSize="12"
+                                                    CornerRadius="8"
+                                                    MinimumHeightRequest="36" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- F. Khối Lưu cài đặt cố định ở cuối màn hình -->
+        <Border Grid.Row="2" Padding="16,12" StrokeThickness="0" BackgroundColor="#FFFFFF">
+            <VerticalStackLayout Spacing="8" MaximumWidthRequest="720">
+                <Border IsVisible="{Binding HasSaveSuccess}" Padding="10,8" StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="#ECFDF5">
+                    <Label Text="{Binding SaveSuccessMessage}" TextColor="#15803D" FontSize="13" FontAttributes="Bold" AutomationId="SavePreferencesSuccessLabel" />
+                </Border>
+                <Border IsVisible="{Binding HasSaveError}" Padding="10,8" StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="#FEF2F2">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0" Text="{Binding SaveErrorMessage}" TextColor="#B91C1C" FontSize="13" VerticalOptions="Center" AutomationId="SavePreferencesErrorLabel" />
+                        <Button Grid.Column="1" Text="Thử lại" Command="{Binding SavePreferencesCommand}" BackgroundColor="Transparent" TextColor="#B91C1C" FontSize="12" FontAttributes="Bold" Padding="6,2" />
+                    </Grid>
+                </Border>
+                <Grid>
+                    <Button Text="{Binding SaveButtonText}"
+                            Command="{Binding SavePreferencesCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            BackgroundColor="#993300"
+                            TextColor="#FFFFFF"
+                            FontSize="15"
+                            FontAttributes="Bold"
+                            CornerRadius="14"
+                            MinimumHeightRequest="50"
+                            AutomationId="SaveNotificationPreferencesButton" />
+                    <ActivityIndicator IsRunning="{Binding IsSaving}"
+                                       IsVisible="{Binding IsSaving}"
+                                       HorizontalOptions="End"
+                                       Margin="0,0,16,0"
+                                       Color="#FFFFFF" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+    </Grid>
+</ContentPage>
