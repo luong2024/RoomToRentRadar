@@ -19,4 +19,7 @@ public interface ISupportCenterService
 
     Task<IReadOnlyList<SupportFaqItemContract>> GetFaqAsync(
         CancellationToken cancellationToken = default);
+
+    Task<SupportContactInfoContract> GetContactsAsync(
+        CancellationToken cancellationToken = default);
 }

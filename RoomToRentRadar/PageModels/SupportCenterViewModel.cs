@@ -24,10 +24,14 @@ public partial class SupportCenterViewModel : ObservableObject
 
     private readonly ISupportCenterService _supportService;
     private CancellationTokenSource? _toastCts;
-    private bool _isDrawerOpen, _isBusy;
+    private bool _isDrawerOpen, _isBusy, _contactsLoaded;
     private string _currentView = "menu";
     private string _chatInput = string.Empty, _feedbackEmail = string.Empty, _feedbackBody = string.Empty;
     private string _feedbackError = string.Empty, _toastMessage = string.Empty;
+    private string _hotlineDisplay = SupportHotline;
+    private string _hotlineHoursDisplay = "08:00 – 21:00";
+    private string _zaloPhoneDisplay = SupportPhone;
+    private string _supportEmailDisplay = SupportEmail;
 
     public SupportCenterViewModel(ISupportCenterService supportService)
     {
@@ -39,8 +43,8 @@ public partial class SupportCenterViewModel : ObservableObject
         ShowMenuCommand = new RelayCommand(() => SetView("menu"));
         OpenChatViewCommand = new RelayCommand(() => SetView("chat"));
         OpenFeedbackViewCommand = new RelayCommand(() => SetView("feedback"));
-        CallHotlineCommand = new RelayCommand(() => ShowToast($"Đang kết nối tổng đài tư vấn {SupportHotline} (08:00–21:00)"));
-        CopyHotlinePhoneCommand = new RelayCommand(() => ShowToast($"Đã sao chép SĐT liên hệ: {SupportPhone}"));
+        CallHotlineCommand = new RelayCommand(() => ShowToast($"Đang kết nối tổng đài tư vấn {HotlineDisplay} ({HotlineHoursDisplay})"));
+        CopyHotlinePhoneCommand = new RelayCommand(() => ShowToast($"Đã sao chép SĐT liên hệ: {ZaloPhoneDisplay}"));
         ShowFaqCommand = new AsyncRelayCommand(ShowFaqAsync);
         ReportIssueCommand = new RelayCommand(() => ShowToast("Báo cáo sự cố: Đã ghi nhận phản ánh tới Group 3"));
         SendQuickPromptCommand = new AsyncRelayCommand<string>(SendQuickPromptAsync);
@@ -98,9 +102,40 @@ public partial class SupportCenterViewModel : ObservableObject
         _ => "Trung tâm hỗ trợ"
     };
 
+    public string HotlineDisplay
+    {
+        get => _hotlineDisplay;
+        private set { if (SetProperty(ref _hotlineDisplay, value)) OnPropertyChanged(nameof(HotlineSubtitle)); }
+    }
+    public string HotlineHoursDisplay
+    {
+        get => _hotlineHoursDisplay;
+        private set { if (SetProperty(ref _hotlineHoursDisplay, value)) OnPropertyChanged(nameof(HotlineSubtitle)); }
+    }
+    public string ZaloPhoneDisplay
+    {
+        get => _zaloPhoneDisplay;
+        private set { if (SetProperty(ref _zaloPhoneDisplay, value)) OnPropertyChanged(nameof(ZaloSubtitle)); }
+    }
+    public string SupportEmailDisplay { get => _supportEmailDisplay; private set => SetProperty(ref _supportEmailDisplay, value); }
+    public string HotlineSubtitle => $"{HotlineDisplay} • {HotlineHoursDisplay}";
+    public string ZaloSubtitle => $"{ZaloPhoneDisplay} (Zalo / Hotline)";
+
     public string ChatInput { get => _chatInput; set => SetProperty(ref _chatInput, value); }
     public string FeedbackEmail { get => _feedbackEmail; set { if (SetProperty(ref _feedbackEmail, value)) FeedbackError = string.Empty; } }
-    public string FeedbackBody { get => _feedbackBody; set { if (SetProperty(ref _feedbackBody, value)) FeedbackError = string.Empty; } }
+    public string FeedbackBody
+    {
+        get => _feedbackBody;
+        set
+        {
+            if (SetProperty(ref _feedbackBody, value))
+            {
+                FeedbackError = string.Empty;
+                OnPropertyChanged(nameof(FeedbackLengthLabel));
+            }
+        }
+    }
+    public string FeedbackLengthLabel => $"{FeedbackBody.Length}/{SupportFeedbackLimitsContract.MaxContentLength}";
     public string FeedbackError { get => _feedbackError; private set { if (SetProperty(ref _feedbackError, value)) OnPropertyChanged(nameof(HasFeedbackError)); } }
     public bool HasFeedbackError => !string.IsNullOrEmpty(FeedbackError);
     public string ToastMessage { get => _toastMessage; private set { if (SetProperty(ref _toastMessage, value)) OnPropertyChanged(nameof(HasToast)); } }
@@ -110,6 +145,25 @@ public partial class SupportCenterViewModel : ObservableObject
     {
         SetView("menu");
         IsDrawerOpen = true;
+        _ = LoadContactsIfNeededAsync();
+    }
+
+    private async Task LoadContactsIfNeededAsync()
+    {
+        if (_contactsLoaded) return;
+        _contactsLoaded = true;
+        try
+        {
+            var info = await _supportService.GetContactsAsync();
+            if (!string.IsNullOrWhiteSpace(info.Hotline)) HotlineDisplay = info.Hotline.Trim();
+            if (!string.IsNullOrWhiteSpace(info.HotlineHours)) HotlineHoursDisplay = info.HotlineHours.Trim();
+            if (!string.IsNullOrWhiteSpace(info.Zalo)) ZaloPhoneDisplay = info.Zalo.Trim();
+            if (!string.IsNullOrWhiteSpace(info.SupportEmail)) SupportEmailDisplay = info.SupportEmail.Trim();
+        }
+        catch
+        {
+            _contactsLoaded = false;
+        }
     }
 
     public void SetView(string view)
@@ -207,9 +261,15 @@ public partial class SupportCenterViewModel : ObservableObject
             return;
         }
 
-        if (body.Length < 10)
+        if (body.Length < SupportFeedbackLimitsContract.MinContentLength)
         {
-            FeedbackError = "Nội dung góp ý cần tối thiểu 10 ký tự.";
+            FeedbackError = $"Nội dung góp ý cần tối thiểu {SupportFeedbackLimitsContract.MinContentLength} ký tự.";
+            return;
+        }
+
+        if (body.Length > SupportFeedbackLimitsContract.MaxContentLength)
+        {
+            FeedbackError = $"Nội dung góp ý tối đa {SupportFeedbackLimitsContract.MaxContentLength} ký tự.";
             return;
         }
 
@@ -221,20 +281,31 @@ public partial class SupportCenterViewModel : ObservableObject
             FeedbackEmail = string.Empty;
             FeedbackBody = string.Empty;
             IsDrawerOpen = false;
-            ShowToast(string.IsNullOrWhiteSpace(res.Message) ? $"Đã gửi góp ý tới {SupportEmail}" : res.Message);
+            ShowToast(string.IsNullOrWhiteSpace(res.Message) ? $"Đã gửi góp ý tới {SupportEmailDisplay}" : res.Message);
+        }
+        catch (SupportFeedbackSubmissionException ex)
+        {
+            FeedbackError = ex.UserMessage;
         }
         finally { IsBusy = false; }
     }
 
     private static bool IsValidEmail(string email)
     {
-        if (string.IsNullOrWhiteSpace(email)) return false;
-        try
+        if (string.IsNullOrWhiteSpace(email)
+            || email.Length > SupportFeedbackLimitsContract.MaxEmailLength)
         {
-            var parsed = new MailAddress(email);
-            return string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase);
+            return false;
         }
-        catch { return false; }
+
+        if (!MailAddress.TryCreate(email, out var parsed)
+            || !string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var domain = parsed.Host;
+        return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.');
     }
 
     private void ShowToast(string message)

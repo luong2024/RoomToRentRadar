@@ -107,6 +107,13 @@ public sealed class SupportChatCriteriaContract
     public string? RoomType { get; set; }
 }
 
+public static class SupportFeedbackLimitsContract
+{
+    public const int MinContentLength = 10;
+    public const int MaxContentLength = 2000;
+    public const int MaxEmailLength = 254;
+}
+
 public sealed class SupportFeedbackRequestContract
 {
     [JsonPropertyName("email")]
@@ -114,9 +121,6 @@ public sealed class SupportFeedbackRequestContract
 
     [JsonPropertyName("content")]
     public string Content { get; set; } = string.Empty;
-
-    [JsonPropertyName("recipient")]
-    public string Recipient { get; set; } = "roomtorentradar.g3@gmail.com";
 }
 
 public sealed class SupportFeedbackResponseContract
@@ -126,6 +130,12 @@ public sealed class SupportFeedbackResponseContract
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "Received";
+
+    [JsonPropertyName("createdAt")]
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public sealed class SupportFaqItemContract
@@ -133,11 +143,49 @@ public sealed class SupportFaqItemContract
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
+    [JsonPropertyName("category")]
+    public string Category { get; set; } = string.Empty;
+
     [JsonPropertyName("question")]
     public string Question { get; set; } = string.Empty;
 
     [JsonPropertyName("answer")]
     public string Answer { get; set; } = string.Empty;
+}
+
+public sealed class SupportContactInfoContract
+{
+    [JsonPropertyName("hotline")]
+    public string Hotline { get; set; } = string.Empty;
+
+    [JsonPropertyName("hotlineHours")]
+    public string HotlineHours { get; set; } = string.Empty;
+
+    [JsonPropertyName("zalo")]
+    public string Zalo { get; set; } = string.Empty;
+
+    [JsonPropertyName("supportEmail")]
+    public string SupportEmail { get; set; } = string.Empty;
+
+    [JsonPropertyName("reportListingPath")]
+    public string ReportListingPath { get; set; } = "/api/v1/listings/{listingId}/reports";
+}
+
+public sealed class SupportFeedbackSubmissionException : Exception
+{
+    public int StatusCode { get; }
+
+    public string UserMessage { get; }
+
+    public SupportFeedbackSubmissionException(
+        int statusCode,
+        string userMessage,
+        Exception? innerException = null)
+        : base(userMessage, innerException)
+    {
+        StatusCode = statusCode;
+        UserMessage = userMessage;
+    }
 }
 
 public sealed class SupportChatMessageModel

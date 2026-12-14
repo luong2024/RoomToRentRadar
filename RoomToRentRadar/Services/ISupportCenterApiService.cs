@@ -21,4 +21,8 @@ public interface ISupportCenterApiService
     [Get("/api/v1/support/faq")]
     Task<IReadOnlyList<SupportFaqItemContract>> GetFaqAsync(
         CancellationToken cancellationToken = default);
+
+    [Get("/api/v1/support/contacts")]
+    Task<SupportContactInfoContract> GetContactsAsync(
+        CancellationToken cancellationToken = default);
 }

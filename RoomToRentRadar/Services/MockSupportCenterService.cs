@@ -83,7 +83,9 @@ public sealed class MockSupportCenterService : ISupportCenterService
         return Task.FromResult(new SupportFeedbackResponseContract
         {
             TicketId = $"FB-{DateTimeOffset.UtcNow:yyyyMMddHHmm}",
-            Message = "Đã gửi góp ý tới roomtorentradar.g3@gmail.com"
+            Message = "Đã gửi góp ý tới roomtorentradar.g3@gmail.com",
+            Status = "Received",
+            CreatedAt = DateTimeOffset.UtcNow
         });
     }
 
@@ -95,17 +97,32 @@ public sealed class MockSupportCenterService : ISupportCenterService
             new()
             {
                 Id = "faq-1",
+                Category = "An toàn",
                 Question = "Làm sao kiểm tra phòng trọ uy tín trước khi đặt cọc?",
                 Answer = "Kiểm tra nhãn Đã xác minh, xem ảnh toàn cảnh 360° và đọc kỹ phiên bản Nội quy (US11) trước khi đặt cọc."
             },
             new()
             {
                 Id = "faq-2",
+                Category = "Tìm phòng",
                 Question = "Làm sao nhận cảnh báo khi có phòng mới?",
                 Answer = "Vào Bản đồ -> khoanh vùng quanh ICTU -> bấm Lưu vùng tìm kiếm (tối đa 3 thông báo/ngày)."
             }
         ];
 
         return Task.FromResult(items);
+    }
+
+    public Task<SupportContactInfoContract> GetContactsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SupportContactInfoContract
+        {
+            Hotline = "1900 6868",
+            HotlineHours = "08:00 – 21:00",
+            Zalo = "0984.112.999",
+            SupportEmail = "roomtorentradar.g3@gmail.com",
+            ReportListingPath = "/api/v1/listings/{listingId}/reports"
+        });
     }
 }
