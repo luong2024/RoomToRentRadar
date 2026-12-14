@@ -59,11 +59,6 @@
                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
         </VerticalStackLayout>
 
-        <!-- Top Scrim Gradient for button contrast -->
-        <BoxView HeightRequest="80"
-                 VerticalOptions="Start"
-                 Color="#33000000" />
-
         <!-- 2. Top Navigation Bar: Back, Share, Favourite -->
         <Grid Padding="16,16,16,0"
               VerticalOptions="Start">
