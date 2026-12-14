@@ -1508,14 +1508,105 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/dashboard/summary:
+    get:
+      tags: [Admin]
+      operationId: getAdminDashboardSummary
+      summary: Admin operational KPI summary (US21 AC1, BR-ADM-05)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      responses:
+        '200':
+          description: Real-time operational KPI counters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboardSummaryDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/campuses:
+    get:
+      tags: [Admin]
+      operationId: listAdminCampuses
+      summary: List reference campuses with master-data metadata (US21 AC2, BR-ADM-06)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      responses:
+        '200':
+          description: Campuses ordered by default flag then sortOrder
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AdminCampusDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/campuses/{campusId}:
+    get:
+      tags: [Admin]
+      operationId: getAdminCampus
+      summary: Get reference campus details for editing (US21 AC2, BR-ADM-06)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: campusId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Campus master-data record
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCampusDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin]
+      operationId: updateAdminCampus
+      summary: Update reference campus name, address, and verified coordinates (US21 AC2, BR-ADM-06)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: campusId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAdminCampusRequest' }
+      responses:
+        '200':
+          description: Updated campus master-data record
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCampusDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
   /api/admin/audit-logs:
     get:
       tags: [Admin]
       operationId: getAuditLogs
-      summary: Query audit logs (BR-AUD-02) — implemented on develop2
+      summary: Query audit logs (BR-AUD-02, BR-ADM-07)
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
+        - { name: actor, in: query, schema: { type: string }, description: 'Filter by actor userId or email substring' }
         - { name: userId, in: query, schema: { type: string } }
         - { name: action, in: query, schema: { type: string } }
         - { name: entityType, in: query, schema: { type: string } }
@@ -1531,6 +1622,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedAuditLogs' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2876,3 +2968,52 @@ components:
                 items:
                   type: array
                   items: { $ref: '#/components/schemas/RoomReviewDto' }
+    AdminUsersByRoleCountDto:
+      type: object
+      required: [totalStudents, totalLandlords, totalAdmins, totalUsers]
+      properties:
+        totalStudents: { type: integer, minimum: 0 }
+        totalLandlords: { type: integer, minimum: 0 }
+        totalAdmins: { type: integer, minimum: 0 }
+        totalUsers: { type: integer, minimum: 0 }
+    AdminListingsSummaryCountDto:
+      type: object
+      required: [activeCount, suspendedCount, lowRatedFlaggedCount]
+      properties:
+        activeCount: { type: integer, minimum: 0 }
+        suspendedCount: { type: integer, minimum: 0 }
+        lowRatedFlaggedCount: { type: integer, minimum: 0 }
+    AdminDashboardSummaryDto:
+      type: object
+      required: [usersByRole, pendingLandlordsCount, listings, openReportsCount, generatedAtUtc]
+      properties:
+        usersByRole: { $ref: '#/components/schemas/AdminUsersByRoleCountDto' }
+        pendingLandlordsCount: { type: integer, minimum: 0 }
+        listings: { $ref: '#/components/schemas/AdminListingsSummaryCountDto' }
+        openReportsCount: { type: integer, minimum: 0 }
+        generatedAtUtc: { type: string, format: date-time }
+    AdminCampusDto:
+      type: object
+      required: [id, name, shortName, latitude, longitude, isCoordinatesVerified, isDefault, sortOrder, version]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        shortName: { type: string }
+        address: { type: [string, 'null'] }
+        latitude: { type: number, format: double }
+        longitude: { type: number, format: double }
+        isCoordinatesVerified: { type: boolean }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer }
+        updatedAtUtc: { type: [string, 'null'], format: date-time }
+        version: { type: integer, format: int64 }
+    UpdateAdminCampusRequest:
+      type: object
+      required: [name, shortName, latitude, longitude, isCoordinatesVerified]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        shortName: { type: string, minLength: 1, maxLength: 32 }
+        address: { type: [string, 'null'], maxLength: 300 }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180 }
+        isCoordinatesVerified: { type: boolean }
