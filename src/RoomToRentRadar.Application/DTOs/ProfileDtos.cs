@@ -37,7 +37,8 @@ public sealed record LandlordDetailsDto(
     string? BankAccountNumber,
     string? BankAccountHolder,
     double Rating,
-    int ReviewCount);
+    int ReviewCount,
+    DateOnly? DateOfBirth = null);
 
 public sealed record AdminDetailsDto(
     string? StaffCode,

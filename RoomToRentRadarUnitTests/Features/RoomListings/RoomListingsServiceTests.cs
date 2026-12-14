@@ -425,6 +425,67 @@ public class RoomListingsServiceTests
         });
     }
 
+    [Test]
+    public async Task GetRoomListingsAsync_WhenApiReturnsPublishedUnverifiedAndLegacyVerifiedRooms_PreservesAllItemsAndVerificationFlag()
+    {
+        // Arrange (T1.4 / US01: Explore shows publicly published listings without requiring a verification badge)
+        var apiResponse = new PagedResponse<RoomListingApiDto>(
+            Items:
+            [
+                new RoomListingApiDto
+                {
+                    Id = "room-published-unverified",
+                    Title = "Phòng mới đăng gần ICTU",
+                    MonthlyRent = 1_650_000m,
+                    AreaSquareMeters = 20,
+                    DistanceToCampusKm = 0.35,
+                    IsVerified = false,
+                    Address = "Ngõ 15, Đường Z115",
+                    ThumbnailUrl = "https://cdn.roomradar.vn/pub-1.jpg",
+                    IsAvailable = true
+                },
+                new RoomListingApiDto
+                {
+                    Id = "room-legacy-verified",
+                    Title = "Phòng đã xác thực cũ",
+                    MonthlyRent = 1_800_000m,
+                    AreaSquareMeters = 22,
+                    DistanceToCampusKm = 0.8,
+                    IsVerified = true,
+                    Address = "Đường Z115, Quyết Thắng",
+                    ThumbnailUrl = "https://cdn.roomradar.vn/ver-1.jpg",
+                    IsAvailable = true
+                }
+            ],
+            Page: 1,
+            PageSize: 10,
+            TotalCount: 2);
+
+        var fakeApiClient = new FakeApiClient(_ => apiResponse);
+        var service = new RoomListingsService(fakeApiClient);
+
+        // Act
+        var result = await service.GetRoomListingsAsync(1, 10, RoomSortOption.DistanceAsc);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TotalCount, Is.EqualTo(2));
+            Assert.That(result.Items, Has.Count.EqualTo(2));
+
+            Assert.That(result.Items[0].Id, Is.EqualTo("room-published-unverified"));
+            Assert.That(result.Items[0].Title, Is.EqualTo("Phòng mới đăng gần ICTU"));
+            Assert.That(result.Items[0].Price, Is.EqualTo(1_650_000m));
+            Assert.That(result.Items[0].AreaSqm, Is.EqualTo(20));
+            Assert.That(result.Items[0].DistanceToCampusKm, Is.EqualTo(0.35));
+            Assert.That(result.Items[0].IsVerified, Is.False);
+            Assert.That(result.Items[0].IsAvailable, Is.True);
+
+            Assert.That(result.Items[1].Id, Is.EqualTo("room-legacy-verified"));
+            Assert.That(result.Items[1].IsVerified, Is.True);
+        });
+    }
+
     [TestCase(true, 0)]
     [TestCase(false, 1)]
     public async Task SearchRoomsAsync_WhenPrimaryThrowsTaskCanceledException_DistinguishesCancellationFromTimeout(

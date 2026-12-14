@@ -27,6 +27,6 @@ public sealed class GetPublicProfileUseCase : IGetPublicProfileUseCase
             profile.Tenant?.University,
             profile.Landlord?.Rating ?? 0.0,
             profile.Landlord?.ReviewCount ?? 0,
-            profile.Landlord?.VerificationStatus == KycVerificationStatus.Verified);
+            false);
     }
 }

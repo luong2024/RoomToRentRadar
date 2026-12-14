@@ -65,6 +65,17 @@ public sealed class ShellNavigationService : INavigationService
         }
     }
 
+    internal static string? ResolveBottomTabRoute(string? tab) => tab switch
+    {
+        AppRoutes.ExploreTab => AppRoutes.Explore,
+        AppRoutes.FavoritesTab => $"//{AppRoutes.RoomListings}",
+        AppRoutes.MapSearch => $"//{AppRoutes.MapSearch}",
+        AppRoutes.MyListings => "//my-listings",
+        AppRoutes.AdminModerationShell => $"//{AppRoutes.AdminModerationShell}",
+        AppRoutes.Profile => $"//{AppRoutes.Profile}",
+        _ => null
+    };
+
     internal static IAsyncRelayCommand CreateBottomTabCommand(IAsyncRelayCommand? listingSectionCommand = null)
     {
         var isNavigating = false;
@@ -105,6 +116,12 @@ public sealed class ShellNavigationService : INavigationService
                         break;
                     case AppRoutes.MyListings when shell is AppShell appShell:
                         await appShell.OpenManageRoomsAsync();
+                        break;
+                    case AppRoutes.AdminModerationShell when shell is AppShell appShell:
+                        await appShell.OpenAdminModerationAsync();
+                        break;
+                    case AppRoutes.AdminModerationShell:
+                        await NavigateAsync(shell, $"//{AppRoutes.AdminModerationShell}");
                         break;
                     case AppRoutes.Profile when shell is AppShell appShell:
                         await appShell.OpenAccountAsync();

@@ -30,6 +30,7 @@ public class AuthenticationHeaderHandler : DelegatingHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
+        RequestSessionScope.VerifyCurrent();
         var isSessionBound = request.Options.TryGetValue(RequiredSession, out var required);
         if (isSessionBound && !IsSameActiveSession(required.UserId, required.Epoch))
             throw new OperationCanceledException("The request's account session has ended.");
@@ -37,6 +38,7 @@ public class AuthenticationHeaderHandler : DelegatingHandler
         var initialSessionEpoch = _sessionService.SessionEpoch;
         var initialUserId = _sessionService.CurrentUser?.Id;
         var token = await _sessionService.GetAccessTokenAsync(cancellationToken);
+        RequestSessionScope.VerifyCurrent();
         if (isSessionBound && !IsSameActiveSession(required.UserId, required.Epoch))
             throw new OperationCanceledException("The request's account session has ended.");
         initialUserId ??= _sessionService.CurrentUser?.Id;

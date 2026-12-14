@@ -199,6 +199,11 @@ namespace RoomToRentRadar
         {
             // Capture the owner of the redirect before dispatching the session notification to the UI.
             var wasSigningOut = _isSigningOut;
+            if (MainThread.IsMainThread)
+            {
+                UpdateAuthVisibility();
+            }
+
             MainThread.BeginInvokeOnMainThread(async () =>
             {
                 UpdateAuthVisibility();
@@ -229,6 +234,91 @@ namespace RoomToRentRadar
                     _isRedirecting = false;
                 }
             });
+        }
+
+        internal static bool ShouldRedirectRestoredAdminOnStartup(AuthUser? user) =>
+            user is not null &&
+            string.Equals(user.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+
+        internal static bool ShouldRedirectRestoredAdminFromRoute(AuthUser? user, string? currentLocation) =>
+            ShouldRedirectRestoredAdminOnStartup(user) && IsInitialDefaultRoute(currentLocation);
+
+        internal static bool IsInitialDefaultRoute(string? currentLocation)
+        {
+            if (string.IsNullOrWhiteSpace(currentLocation))
+            {
+                return false;
+            }
+
+            var trimmed = currentLocation.Trim();
+            var queryIndex = trimmed.IndexOf('?');
+            var queryPart = queryIndex >= 0 ? trimmed[(queryIndex + 1)..] : string.Empty;
+            var pathPart = queryIndex >= 0 ? trimmed[..queryIndex] : trimmed;
+
+            var hashIndex = pathPart.IndexOf('#');
+            if (hashIndex >= 0)
+            {
+                pathPart = pathPart[..hashIndex];
+            }
+
+            if (!string.IsNullOrEmpty(queryPart))
+            {
+                var queryHashIndex = queryPart.IndexOf('#');
+                if (queryHashIndex >= 0)
+                {
+                    queryPart = queryPart[..queryHashIndex];
+                }
+
+                if (queryPart.Contains($"{AppRoutes.RoomListingsTabQueryKey}={AppRoutes.FavoritesTab}", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            var segments = pathPart.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0 ||
+                !string.Equals(segments[^1], AppRoutes.RoomListings, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            for (var i = 0; i < segments.Length - 1; i++)
+            {
+                if (!segments[i].StartsWith("IMPL_", StringComparison.OrdinalIgnoreCase) &&
+                    !segments[i].StartsWith("D_FAULT_", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        internal async Task RedirectRestoredAdminFromDefaultRouteAsync(AuthUser? user)
+        {
+            UpdateAuthVisibility();
+
+            if (_isRedirecting ||
+                Shell.Current is null ||
+                Navigation?.NavigationStack is { Count: > 1 } ||
+                !ShouldRedirectRestoredAdminFromRoute(user, CurrentState?.Location?.OriginalString))
+            {
+                return;
+            }
+
+            try
+            {
+                _isRedirecting = true;
+                await ShellNavigationService.NavigateAsync(this, $"//{AppRoutes.AdminModerationShell}");
+            }
+            catch
+            {
+                // Suppress navigation transition race errors during cold start
+            }
+            finally
+            {
+                _isRedirecting = false;
+            }
         }
 
         internal static string? GetSessionLossRedirect(IRouteGuardService? guard, string? currentUri, bool isSigningOut)
@@ -320,6 +410,16 @@ namespace RoomToRentRadar
                 Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
             }
 
+            if (ViewingAppointmentsShellContent != null)
+            {
+                var role = _sessionService?.CurrentUser?.Role;
+                var canAccessViewings = _sessionService?.IsAuthenticated == true &&
+                    (string.Equals(role, "STUDENT", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(role, "LANDLORD", StringComparison.OrdinalIgnoreCase));
+                ViewingAppointmentsShellContent.IsVisible = canAccessViewings;
+                Shell.SetFlyoutItemIsVisible(ViewingAppointmentsShellContent, canAccessViewings);
+            }
+
             if (AdminModerationShellContent != null)
             {
                 var canAccessAdminModeration = _routeGuardService != null &&
@@ -334,6 +434,9 @@ namespace RoomToRentRadar
 
         internal Task OpenManageRoomsAsync() =>
             NavigateProtectedTabAsync("//my-listings");
+
+        internal Task OpenAdminModerationAsync() =>
+            NavigateProtectedTabAsync($"//{AppRoutes.AdminModerationShell}");
 
         private async Task NavigateProtectedTabAsync(string route)
         {

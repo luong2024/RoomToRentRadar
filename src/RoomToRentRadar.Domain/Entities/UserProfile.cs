@@ -157,6 +157,33 @@ public sealed class UserProfile
         UpdatedAt = utcNow;
     }
 
+    public void SaveIdentityDocuments(
+        string citizenIdNumber, DateOnly issueDate, string frontBlobName, string backBlobName, DateTimeOffset utcNow)
+    {
+        if (Role != UserRole.Landlord || Landlord is null)
+            throw new ProfileRoleMismatchException("Only landlords can save identity documents.");
+        if (string.IsNullOrWhiteSpace(citizenIdNumber) || string.IsNullOrWhiteSpace(frontBlobName) || string.IsNullOrWhiteSpace(backBlobName))
+            throw new KycOperationInvalidException("Citizen ID and both identity photos are required.");
+        ValidateCitizenIdNumber(citizenIdNumber);
+        if (issueDate > BusinessTime.ToBusinessDate(utcNow))
+            throw new KycOperationInvalidException("Citizen ID issue date cannot be in the future.");
+
+        Landlord = Landlord with
+        {
+            CitizenIdNumber = citizenIdNumber.Trim(), CitizenIdIssueDate = issueDate,
+            IdentityFrontBlobName = frontBlobName.Trim(), IdentityBackBlobName = backBlobName.Trim(),
+            VerificationStatus = KycVerificationStatus.Unverified, VerificationNotes = null, VerifiedAt = null
+        };
+        UpdatedAt = utcNow;
+    }
+
+    public static void ValidateCitizenIdNumber(string citizenIdNumber)
+    {
+        var normalized = citizenIdNumber?.Trim();
+        if (normalized is null || normalized.Length != 12 || normalized.Any(c => c is < '0' or > '9'))
+            throw new KycOperationInvalidException("Citizen ID must contain exactly 12 digits.");
+    }
+
     public void SubmitKycForVerification(
         string citizenIdNumber,
         DateOnly issueDate,

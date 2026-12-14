@@ -27,6 +27,7 @@ public static class AppRoutes
     public const string RentalConfirmationHistory = "rental-confirmation-history";
     public const string RentalConfirmationDetail = "rental-confirmation-detail";
     public const string Booking = "booking";
+    public const string ViewingAppointments = "viewings";
     public const string RoommateMatching = "roommates";
     public const string Profile = "profile";
     public const string Login = "auth/login";

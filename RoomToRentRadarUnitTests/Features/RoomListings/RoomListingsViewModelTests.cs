@@ -1346,6 +1346,74 @@ public class RoomListingsViewModelTests
         Assert.That(vm.IsLandlord, Is.False);
     }
 
+    [Test]
+    public async Task InitializeAsync_WhenExploreContainsPublishedUnverifiedAndLegacyVerifiedRooms_DisplaysAllWithoutRequiringVerificationBadge()
+    {
+        var publishedUnverified = new RoomListItemModel
+        {
+            Id = "room-published-new",
+            Title = "Phòng mới publish không badge",
+            Price = 1_550_000m,
+            AreaSqm = 19,
+            Address = "Ngõ 8, Đường Z115",
+            DistanceToCampusKm = 0.3,
+            IsVerified = false,
+            IsAvailable = true
+        };
+        var legacyVerified = new RoomListItemModel
+        {
+            Id = "room-legacy-verified",
+            Title = "Phòng legacy có badge",
+            Price = 1_900_000m,
+            AreaSqm = 22,
+            Address = "Đường Z115, Quyết Thắng",
+            DistanceToCampusKm = 0.7,
+            IsVerified = true,
+            IsAvailable = true
+        };
+
+        _fakeService.SetupPages(totalCount: 2, pageSize: 6, [publishedUnverified, legacyVerified]);
+        var vm = CreateViewModel(pageSize: 6);
+
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ShowContentState, Is.True);
+            Assert.That(vm.TotalCount, Is.EqualTo(2));
+            Assert.That(vm.Rooms, Has.Count.EqualTo(2));
+            Assert.That(vm.Rooms[0].Id, Is.EqualTo("room-published-new"));
+            Assert.That(vm.Rooms[0].IsVerified, Is.False);
+            Assert.That(vm.Rooms[0].DistanceToCampusKm, Is.EqualTo(0.3));
+            Assert.That(vm.Rooms[1].Id, Is.EqualTo("room-legacy-verified"));
+            Assert.That(vm.Rooms[1].IsVerified, Is.True);
+            Assert.That(_fakeService.LastRequestedSort, Is.EqualTo(RoomSortOption.DistanceAsc));
+        });
+    }
+
+    [Test]
+    public async Task OpenRoomDetailsAsync_WhenPublishedRoomIsNotVerified_NavigatesToRoomDetail()
+    {
+        var publishedUnverified = new RoomListItemModel
+        {
+            Id = "room-pub-42",
+            Title = "Phòng mới đăng",
+            Price = 1_600_000m,
+            AreaSqm = 20,
+            Address = "Đường Z115",
+            DistanceToCampusKm = 0.4,
+            IsVerified = false,
+            IsAvailable = true
+        };
+
+        var vm = CreateViewModel(pageSize: 6);
+
+        await vm.OpenRoomDetailsAsync(publishedUnverified);
+
+        Assert.That(_fakeNavigationService.NavigatedRoutes, Has.Count.EqualTo(1));
+        Assert.That(_fakeNavigationService.NavigatedRoutes[0], Is.EqualTo($"{AppRoutes.RoomDetail}?id=room-pub-42"));
+    }
+
     private RoomListingsViewModel CreateViewModel(int pageSize)
     {
         var session = Mock.Of<IAuthenticationSessionService>();
