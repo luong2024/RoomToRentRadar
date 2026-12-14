@@ -1,21 +1,61 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:contracts="clr-namespace:RoomToRentRadar.Models.Contracts"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.Controls.SupportCenterOverlayView"
              x:DataType="pageModels:SupportCenterViewModel"
              InputTransparent="True"
              CascadeInputTransparent="False">
 
+    <ContentView.Resources>
+        <Color x:Key="SupportFabBg">#0F172A</Color>
+        <Color x:Key="SupportFabStroke">#334155</Color>
+        <Color x:Key="SupportOnlineDot">#34D399</Color>
+        <Color x:Key="SupportBackdrop">#730F172A</Color>
+
+        <Color x:Key="SupportDrawerLightBg">#FFFFFF</Color>
+        <Color x:Key="SupportDrawerDarkBg">#1E293B</Color>
+        <Color x:Key="SupportSurfaceLightBg">#F8FAFC</Color>
+        <Color x:Key="SupportSurfaceDarkBg">#0F172A</Color>
+        <Color x:Key="SupportCardLightBg">#FFFFFF</Color>
+        <Color x:Key="SupportCardDarkBg">#0F172A</Color>
+        <Color x:Key="SupportIconTileLightBg">#F1F5F9</Color>
+        <Color x:Key="SupportIconTileDarkBg">#1E293B</Color>
+
+        <Color x:Key="SupportBorderLight">#E2E8F0</Color>
+        <Color x:Key="SupportBorderStrongLight">#CBD5E1</Color>
+        <Color x:Key="SupportBorderDark">#334155</Color>
+
+        <Color x:Key="SupportTextPrimaryLight">#0F172A</Color>
+        <Color x:Key="SupportTextPrimaryDark">#F8FAFC</Color>
+        <Color x:Key="SupportTextSecondaryLight">#475569</Color>
+        <Color x:Key="SupportTextSecondaryDark">#CBD5E1</Color>
+        <Color x:Key="SupportTextMutedLight">#64748B</Color>
+        <Color x:Key="SupportTextMutedDark">#94A3B8</Color>
+
+        <Color x:Key="SupportAccentBlue">#1E40AF</Color>
+        <Color x:Key="SupportAccentBlueSoftLight">#EFF6FF</Color>
+        <Color x:Key="SupportAccentBlueSoftDark">#1E3A8A</Color>
+        <Color x:Key="SupportAccentBlueBorderLight">#DBEAFE</Color>
+        <Color x:Key="SupportAccentBlueBorderDark">#3B82F6</Color>
+        <Color x:Key="SupportAccentBlueTextLight">#1E40AF</Color>
+        <Color x:Key="SupportAccentBlueTextDark">#DBEAFE</Color>
+
+        <Color x:Key="SupportDangerLight">#DC2626</Color>
+        <Color x:Key="SupportDangerDark">#F87171</Color>
+    </ContentView.Resources>
+
     <Grid InputTransparent="True"
           CascadeInputTransparent="False">
 
         <!-- FLOATING SUPPORT FAB (Sharp 5px Geometry + Headset Lucide Icon + Emerald Status Dot) -->
         <Border AutomationId="SupportBubbleButton"
+                SemanticProperties.Description="Mở trung tâm hỗ trợ"
                 WidthRequest="44"
                 HeightRequest="44"
-                BackgroundColor="#0F172A"
-                Stroke="#334155"
+                BackgroundColor="{StaticResource SupportFabBg}"
+                Stroke="{StaticResource SupportFabStroke}"
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 5"
                 HorizontalOptions="End"
@@ -38,7 +78,7 @@
                       VerticalOptions="Center" />
                 <BoxView WidthRequest="8"
                          HeightRequest="8"
-                         BackgroundColor="#34D399"
+                         BackgroundColor="{StaticResource SupportOnlineDot}"
                          HorizontalOptions="End"
                          VerticalOptions="Start"
                          Margin="0,5,5,0" />
@@ -47,8 +87,8 @@
 
         <!-- TOAST BAR -->
         <Border IsVisible="{Binding HasToast}"
-                BackgroundColor="#0F172A"
-                Stroke="#1E293B"
+                BackgroundColor="{StaticResource SupportFabBg}"
+                Stroke="{StaticResource SupportDrawerDarkBg}"
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 5"
                 Padding="12,10"
@@ -56,7 +96,7 @@
                 VerticalOptions="End">
             <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
                 <Path Data="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3"
-                      Stroke="#34D399"
+                      Stroke="{StaticResource SupportOnlineDot}"
                       StrokeThickness="1.8"
                       StrokeLineCap="Round"
                       StrokeLineJoin="Round"
@@ -74,9 +114,9 @@
             </HorizontalStackLayout>
         </Border>
 
-        <!-- SLIDE-OVER SUPPORT SIDE DRAWER (US15 / T15.3) -->
+        <!-- SLIDE-OVER SUPPORT SIDE DRAWER (US15 / T15.3 & T15.4) -->
         <Grid IsVisible="{Binding IsDrawerOpen}"
-              BackgroundColor="#730F172A">
+              BackgroundColor="{StaticResource SupportBackdrop}">
             <Grid.GestureRecognizers>
                 <TapGestureRecognizer Command="{Binding CloseDrawerCommand}" />
             </Grid.GestureRecognizers>
@@ -85,8 +125,8 @@
                     WidthRequest="320"
                     HorizontalOptions="End"
                     VerticalOptions="Fill"
-                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
-                    Stroke="#CBD5E1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportDrawerLightBg}, Dark={StaticResource SupportDrawerDarkBg}}"
+                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderStrongLight}, Dark={StaticResource SupportBorderDark}}"
                     StrokeThickness="1"
                     StrokeShape="RoundRectangle 0"
                     Padding="0">
@@ -94,59 +134,81 @@
                     <TapGestureRecognizer />
                 </Border.GestureRecognizers>
 
-                <Grid RowDefinitions="Auto,*">
+                <Grid RowDefinitions="Auto,*,Auto">
 
                     <!-- DRAWER TOP HEADER -->
                     <Border Grid.Row="0"
-                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
-                            Stroke="#E2E8F0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                            Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                             StrokeThickness="1"
                             StrokeShape="RoundRectangle 0"
-                            Padding="14,12">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                            <Path Grid.Column="0"
+                            Padding="10,8">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                            <Button Grid.Column="0"
+                                    AutomationId="SupportBackButton"
+                                    SemanticProperties.Description="Quay lại danh mục hỗ trợ"
+                                    IsVisible="{Binding CanGoBack}"
+                                    Text="&lt;"
+                                    Command="{Binding ShowMenuCommand}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderStrongLight}, Dark={StaticResource SupportBorderDark}}"
+                                    BorderWidth="1"
+                                    FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                    FontSize="14"
+                                    FontAttributes="Bold"
+                                    WidthRequest="44"
+                                    HeightRequest="44"
+                                    Padding="0"
+                                    CornerRadius="5"
+                                    VerticalOptions="Center" />
+
+                            <Path Grid.Column="1"
                                   Data="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"
-                                  Stroke="#1E40AF"
+                                  Stroke="{AppThemeBinding Light={StaticResource SupportAccentBlueTextLight}, Dark={StaticResource SupportAccentBlueTextDark}}"
                                   StrokeThickness="1.8"
                                   WidthRequest="16"
                                   HeightRequest="16"
                                   Aspect="Uniform"
                                   VerticalOptions="Center" />
 
-                            <Label Grid.Column="1"
+                            <Label Grid.Column="2"
                                    Text="{Binding DrawerTitle}"
                                    FontSize="13"
                                    FontAttributes="Bold"
-                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                                   TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
                                    LineBreakMode="TailTruncation"
                                    VerticalOptions="Center" />
 
-                            <Button Grid.Column="2"
+                            <Button Grid.Column="3"
                                     AutomationId="CloseSupportDrawerButton"
+                                    SemanticProperties.Description="Đóng trung tâm hỗ trợ"
                                     Text="x"
                                     Command="{Binding CloseDrawerCommand}"
-                                    BackgroundColor="#F1F5F9"
-                                    TextColor="#475569"
-                                    BorderColor="#E2E8F0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportIconTileLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     BorderWidth="1"
                                     FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
-                                    FontSize="12"
+                                    FontSize="13"
                                     FontAttributes="Bold"
-                                    WidthRequest="28"
-                                    HeightRequest="28"
+                                    WidthRequest="44"
+                                    HeightRequest="44"
                                     Padding="0"
-                                    CornerRadius="4"
+                                    CornerRadius="5"
                                     VerticalOptions="Center" />
                         </Grid>
                     </Border>
 
-                    <!-- SUPPORT HUB MENU (T15.3) -->
-                    <ScrollView Grid.Row="1">
-                        <VerticalStackLayout Padding="12" Spacing="8">
+                    <!-- VIEW 1: SUPPORT HUB MENU (T15.3) -->
+                    <ScrollView Grid.Row="1"
+                                IsVisible="{Binding IsMenuView}">
+                        <VerticalStackLayout Padding="12"
+                                             Spacing="8">
 
                             <!-- Hotline Item -->
-                            <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
-                                    Stroke="#E2E8F0"
+                            <Border BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportCardDarkBg}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     StrokeThickness="1"
                                     StrokeShape="RoundRectangle 5"
                                     Padding="10">
@@ -154,44 +216,91 @@
                                     <TapGestureRecognizer Command="{Binding CallHotlineCommand}" />
                                 </Border.GestureRecognizers>
                                 <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
-                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                    <Border Grid.Column="0"
+                                            WidthRequest="34"
+                                            HeightRequest="34"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SupportIconTileLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                            Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                            StrokeThickness="1"
+                                            StrokeShape="RoundRectangle 5"
+                                            Padding="0">
                                         <Path Data="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0a9 9 0 1 1 18 0"
-                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="16" HeightRequest="16" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                              Stroke="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                              StrokeThickness="1.75"
+                                              WidthRequest="16"
+                                              HeightRequest="16"
+                                              Aspect="Uniform"
+                                              HorizontalOptions="Center"
+                                              VerticalOptions="Center" />
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
-                                        <Label Text="Tổng đài tư vấn khách hàng" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                                        <Label Text="1900 6868 • 08:00 – 21:00" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" />
+                                        <Label Text="Tổng đài tư vấn khách hàng"
+                                               FontSize="12.5"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}" />
+                                        <Label Text="{Binding HotlineSubtitle}"
+                                               FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                               FontSize="10.5"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}" />
                                     </VerticalStackLayout>
-                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                    <Label Grid.Column="2"
+                                           Text="&gt;"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource SupportTextMutedDark}"
+                                           VerticalOptions="Center" />
                                 </Grid>
                             </Border>
 
-                            <!-- Chat bot AI Entry -->
+                            <!-- Chat bot AI Highlight Card -->
                             <Border AutomationId="OpenAiChatMenuButton"
-                                    BackgroundColor="#EFF6FF"
-                                    Stroke="#DBEAFE"
+                                    SemanticProperties.Description="Mở Chat bot AI gợi ý phòng trọ"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportAccentBlueSoftLight}, Dark={StaticResource SupportAccentBlueSoftDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportAccentBlueBorderLight}, Dark={StaticResource SupportAccentBlueBorderDark}}"
                                     StrokeThickness="1"
                                     StrokeShape="RoundRectangle 5"
                                     Padding="10">
                                 <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding OpenChatPlaceholderCommand}" />
+                                    <TapGestureRecognizer Command="{Binding OpenChatViewCommand}" />
                                 </Border.GestureRecognizers>
                                 <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
-                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#1E40AF" StrokeThickness="0" StrokeShape="RoundRectangle 5" Padding="0">
+                                    <Border Grid.Column="0"
+                                            WidthRequest="34"
+                                            HeightRequest="34"
+                                            BackgroundColor="{StaticResource SupportAccentBlue}"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 5"
+                                            Padding="0">
                                         <Path Data="M12 8V4H8M4 8h16v12H4zM9 13v2M15 13v2"
-                                              Stroke="White" StrokeThickness="1.75" WidthRequest="16" HeightRequest="16" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                              Stroke="White"
+                                              StrokeThickness="1.75"
+                                              WidthRequest="16"
+                                              HeightRequest="16"
+                                              Aspect="Uniform"
+                                              HorizontalOptions="Center"
+                                              VerticalOptions="Center" />
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
-                                        <Label Text="Chat bot AI" FontSize="12.5" FontAttributes="Bold" TextColor="#1E40AF" />
-                                        <Label Text="Gợi ý phòng trọ thông minh 24/7" FontSize="10.5" TextColor="#475569" />
+                                        <Label Text="Chat bot AI"
+                                               FontSize="12.5"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportAccentBlueTextLight}, Dark={StaticResource SupportAccentBlueTextDark}}" />
+                                        <Label Text="Gợi ý phòng trọ thông minh 24/7"
+                                               FontSize="10.5"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}" />
                                     </VerticalStackLayout>
-                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#1E40AF" VerticalOptions="Center" />
+                                    <Label Grid.Column="2"
+                                           Text="&gt;"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource SupportAccentBlueTextLight}, Dark={StaticResource SupportAccentBlueTextDark}}"
+                                           VerticalOptions="Center" />
                                 </Grid>
                             </Border>
 
                             <!-- Phone Item -->
-                            <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
-                                    Stroke="#E2E8F0"
+                            <Border BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportCardDarkBg}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     StrokeThickness="1"
                                     StrokeShape="RoundRectangle 5"
                                     Padding="10">
@@ -199,48 +308,101 @@
                                     <TapGestureRecognizer Command="{Binding CopyHotlinePhoneCommand}" />
                                 </Border.GestureRecognizers>
                                 <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
-                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                    <Border Grid.Column="0"
+                                            WidthRequest="34"
+                                            HeightRequest="34"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SupportIconTileLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                            Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                            StrokeThickness="1"
+                                            StrokeShape="RoundRectangle 5"
+                                            Padding="0">
                                         <Path Data="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"
-                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="15" HeightRequest="15" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                              Stroke="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                              StrokeThickness="1.75"
+                                              WidthRequest="15"
+                                              HeightRequest="15"
+                                              Aspect="Uniform"
+                                              HorizontalOptions="Center"
+                                              VerticalOptions="Center" />
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
-                                        <Label Text="Số điện thoại liên hệ" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                                        <Label Text="0984.112.999 (Zalo / Hotline)" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" />
+                                        <Label Text="Số điện thoại liên hệ"
+                                               FontSize="12.5"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}" />
+                                        <Label Text="{Binding ZaloSubtitle}"
+                                               FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                               FontSize="10.5"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}" />
                                     </VerticalStackLayout>
-                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                    <Label Grid.Column="2"
+                                           Text="&gt;"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource SupportTextMutedDark}"
+                                           VerticalOptions="Center" />
                                 </Grid>
                             </Border>
 
-                            <!-- Gmail Feedback Entry -->
+                            <!-- Gmail Feedback Item -->
                             <Border AutomationId="OpenFeedbackMenuButton"
-                                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
-                                    Stroke="#E2E8F0"
+                                    SemanticProperties.Description="Mở biểu mẫu gửi góp ý qua Gmail"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportCardDarkBg}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     StrokeThickness="1"
                                     StrokeShape="RoundRectangle 5"
                                     Padding="10">
                                 <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding OpenFeedbackPlaceholderCommand}" />
+                                    <TapGestureRecognizer Command="{Binding OpenFeedbackViewCommand}" />
                                 </Border.GestureRecognizers>
                                 <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
-                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                    <Border Grid.Column="0"
+                                            WidthRequest="34"
+                                            HeightRequest="34"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SupportIconTileLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                            Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                            StrokeThickness="1"
+                                            StrokeShape="RoundRectangle 5"
+                                            Padding="0">
                                         <Path Data="M4 4h16v16H4zM22 6l-10 7L2 6"
-                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="15" HeightRequest="15" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                              Stroke="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                              StrokeThickness="1.75"
+                                              WidthRequest="15"
+                                              HeightRequest="15"
+                                              Aspect="Uniform"
+                                              HorizontalOptions="Center"
+                                              VerticalOptions="Center" />
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
-                                        <Label Text="Gmail góp ý" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                                        <Label Text="roomtorentradar.g3@gmail.com" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" LineBreakMode="TailTruncation" />
+                                        <Label Text="Gmail góp ý"
+                                               FontSize="12.5"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}" />
+                                        <Label Text="{Binding SupportEmailDisplay}"
+                                               FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                               FontSize="10.5"
+                                               TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}"
+                                               LineBreakMode="TailTruncation" />
                                     </VerticalStackLayout>
-                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                    <Label Grid.Column="2"
+                                           Text="&gt;"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource SupportTextMutedDark}"
+                                           VerticalOptions="Center" />
                                 </Grid>
                             </Border>
 
-                            <BoxView HeightRequest="1" Color="#E2E8F0" Margin="0,4" />
+                            <BoxView HeightRequest="1"
+                                     Color="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                     Margin="0,4" />
 
                             <Button Text="Câu hỏi thường gặp (FAQ)"
+                                    SemanticProperties.Description="Xem câu hỏi thường gặp"
                                     Command="{Binding ShowFaqCommand}"
-                                    BackgroundColor="#F8FAFC"
-                                    TextColor="#0F172A"
-                                    BorderColor="#E2E8F0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     BorderWidth="1"
                                     FontSize="11.5"
                                     FontAttributes="Bold"
@@ -248,10 +410,11 @@
                                     Padding="10,8" />
 
                             <Button Text="Báo cáo sự cố / Khiếu nại"
+                                    SemanticProperties.Description="Báo cáo sự cố hoặc khiếu nại"
                                     Command="{Binding ReportIssueCommand}"
-                                    BackgroundColor="#F8FAFC"
-                                    TextColor="#0F172A"
-                                    BorderColor="#E2E8F0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
                                     BorderWidth="1"
                                     FontSize="11.5"
                                     FontAttributes="Bold"
@@ -259,6 +422,222 @@
                                     Padding="10,8" />
                         </VerticalStackLayout>
                     </ScrollView>
+
+                    <!-- VIEW 2: AI ROOMRADAR CHATBOT (T15.4) -->
+                    <Grid Grid.Row="1"
+                          IsVisible="{Binding IsChatView}"
+                          RowDefinitions="*,Auto,Auto">
+                        <ScrollView Grid.Row="0">
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding ChatMessages}"
+                                                 Padding="12"
+                                                 Spacing="8">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="contracts:SupportChatMessageModel">
+                                        <Border BackgroundColor="{Binding BubbleBgHex}"
+                                                Stroke="{Binding BubbleBorderHex}"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 4"
+                                                Padding="10,8"
+                                                Margin="0,0,28,0">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsUser}" Value="True">
+                                                    <Setter Property="Margin" Value="36,0,0,0" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <VerticalStackLayout Spacing="2">
+                                                <Label Text="{Binding SenderLabel}" FontSize="10" FontAttributes="Bold" TextColor="{Binding SenderTextColorHex}" />
+                                                <Label Text="{Binding Text}" FontSize="12" TextColor="{Binding MessageTextColorHex}" />
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </ScrollView>
+
+                        <!-- Quick Prompts -->
+                        <HorizontalStackLayout Grid.Row="1"
+                                               Padding="12,4,12,8"
+                                               Spacing="6">
+                            <Button Text="Phòng &lt;= 1.5tr?"
+                                    Command="{Binding SendQuickPromptCommand}"
+                                    CommandParameter="Phòng dưới 1.5tr gần ICTU?"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                    BorderWidth="1"
+                                    FontSize="10.5"
+                                    CornerRadius="4"
+                                    Padding="8,5" />
+                            <Button Text="Khu an ninh cao?"
+                                    Command="{Binding SendQuickPromptCommand}"
+                                    CommandParameter="Khu nào an ninh cao?"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                    BorderWidth="1"
+                                    FontSize="10.5"
+                                    CornerRadius="4"
+                                    Padding="8,5" />
+                        </HorizontalStackLayout>
+
+                        <!-- Chat Input Bar -->
+                        <Grid Grid.Row="2"
+                              ColumnDefinitions="*,Auto"
+                              ColumnSpacing="6"
+                              Padding="10"
+                              BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}">
+                            <Border Grid.Column="0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportIconTileDarkBg}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderStrongLight}, Dark={StaticResource SupportBorderDark}}"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 5"
+                                    Padding="8,0"
+                                    HeightRequest="40">
+                                <Entry AutomationId="AiChatInput"
+                                       SemanticProperties.Description="Nhập câu hỏi cho trợ lý AI"
+                                       Placeholder="Hỏi trợ lý AI..."
+                                       PlaceholderColor="{StaticResource SupportTextMutedDark}"
+                                       Text="{Binding ChatInput}"
+                                       TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                       FontSize="12"
+                                       VerticalOptions="Center" />
+                            </Border>
+                            <Button Grid.Column="1"
+                                    AutomationId="SendAiChatButton"
+                                    SemanticProperties.Description="Gửi câu hỏi cho trợ lý AI"
+                                    Text="Gửi"
+                                    Command="{Binding SendChatCommand}"
+                                    BackgroundColor="{StaticResource SupportFabBg}"
+                                    TextColor="White"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    CornerRadius="5"
+                                    HeightRequest="40"
+                                    Padding="14,0" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- VIEW 3: GMAIL FEEDBACK FORM (T15.4) -->
+                    <Grid Grid.Row="1"
+                          IsVisible="{Binding IsFeedbackView}"
+                          RowDefinitions="*,Auto"
+                          Padding="12">
+                        <VerticalStackLayout Grid.Row="0" Spacing="10">
+                            <Border BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 4"
+                                    Padding="10,8">
+                                <Label FontSize="11.5"
+                                       TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}">
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="Gửi tới: " />
+                                            <Span Text="{Binding SupportEmailDisplay}"
+                                                  FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                                  FontAttributes="Bold"
+                                                  TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </Border>
+
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="Email của bạn *"
+                                       FontSize="11.5"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}" />
+                                <Border BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource SupportBorderStrongLight}, Dark={StaticResource SupportBorderDark}}"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 5"
+                                        Padding="10,0"
+                                        HeightRequest="40">
+                                    <Entry AutomationId="FeedbackEmailEntry"
+                                           SemanticProperties.Description="Nhập email liên hệ của bạn"
+                                           Keyboard="Email"
+                                           MaxLength="254"
+                                           Placeholder="sinhvien@ictu.edu.vn"
+                                           PlaceholderColor="{StaticResource SupportTextMutedDark}"
+                                           Text="{Binding FeedbackEmail}"
+                                           TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                           FontSize="12"
+                                           VerticalOptions="Center" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <VerticalStackLayout Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Grid.Column="0"
+                                           Text="Nội dung góp ý *"
+                                           FontSize="11.5"
+                                           FontAttributes="Bold"
+                                           TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}" />
+                                    <Label Grid.Column="1"
+                                           AutomationId="FeedbackLengthCounterLabel"
+                                           Text="{Binding FeedbackLengthLabel}"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="10.5"
+                                           TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}"
+                                           VerticalOptions="Center" />
+                                </Grid>
+                                <Border BackgroundColor="{AppThemeBinding Light={StaticResource SupportCardLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource SupportBorderStrongLight}, Dark={StaticResource SupportBorderDark}}"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 5"
+                                        Padding="8">
+                                    <Editor AutomationId="FeedbackBodyEditor"
+                                            SemanticProperties.Description="Nhập nội dung góp ý từ 10 đến 2000 ký tự"
+                                            MaxLength="2000"
+                                            Placeholder="Góp ý giao diện, báo lỗi hoặc đề xuất tính năng..."
+                                            PlaceholderColor="{StaticResource SupportTextMutedDark}"
+                                            Text="{Binding FeedbackBody}"
+                                            TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
+                                            FontSize="12"
+                                            HeightRequest="110" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <Label IsVisible="{Binding HasFeedbackError}"
+                                   Text="{Binding FeedbackError}"
+                                   FontSize="11.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource SupportDangerLight}, Dark={StaticResource SupportDangerDark}}" />
+                        </VerticalStackLayout>
+
+                        <Button Grid.Row="1"
+                                AutomationId="SubmitFeedbackButton"
+                                SemanticProperties.Description="Gửi góp ý qua Gmail tới bộ phận hỗ trợ"
+                                Text="Gửi góp ý qua Gmail"
+                                Command="{Binding SubmitFeedbackCommand}"
+                                BackgroundColor="{StaticResource SupportFabBg}"
+                                TextColor="White"
+                                FontSize="12"
+                                FontAttributes="Bold"
+                                CornerRadius="5"
+                                HeightRequest="44"
+                                Padding="12,10" />
+                    </Grid>
+
+                    <!-- DRAWER FOOTER -->
+                    <Border Grid.Row="2"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
+                            Stroke="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 0"
+                            Padding="14,9">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Grid.Column="0"
+                                   Text="RoomToRentRadar • ICTU"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                   FontSize="10.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}" />
+                            <Label Grid.Column="1"
+                                   Text="Support Desk"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                   FontSize="10.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}" />
+                        </Grid>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
