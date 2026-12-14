@@ -24,7 +24,7 @@
     <VerticalStackLayout Spacing="0">
 
         <!-- 1. Ảnh banner phòng + badge ĐÃ XÁC MINH + pill Giá -->
-        <Grid HeightRequest="140"
+        <Grid HeightRequest="{OnIdiom Phone=116, Tablet=156, Desktop=172}"
               BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#2A2A34}">
             <Image Source="placeholder_room.png"
                    Aspect="AspectFill"
@@ -37,13 +37,13 @@
                    VerticalOptions="Fill" />
 
             <!-- Tag ĐÃ XÁC MINH góc trên trái (isVerified) -->
-            <Border Margin="8"
-                    Padding="7,3"
+            <Border Margin="6"
+                    Padding="5,3"
                     HorizontalOptions="Start"
                     VerticalOptions="Start"
                     IsVisible="{Binding IsVerified}"
                     AutomationId="{Binding VerifiedBadgeAutomationId}"
-                    BackgroundColor="#E60F172A"
+                    BackgroundColor="#047857"
                     StrokeThickness="0"
                     StrokeShape="RoundRectangle 4">
                 <HorizontalStackLayout Spacing="4">
@@ -59,38 +59,76 @@
                     </Image>
                     <Label Text="ĐÃ XÁC MINH"
                            TextColor="White"
-                           FontSize="10"
+                           FontSize="9"
                            FontAttributes="Bold"
                            VerticalOptions="Center" />
                 </HorizontalStackLayout>
             </Border>
 
             <!-- Nút Yêu thích góc trên phải (US06 T06.2) -->
-            <Border Margin="8"
-                    HeightRequest="34"
-                    WidthRequest="34"
+            <Border Margin="6"
+                    HeightRequest="30"
+                    WidthRequest="30"
                     HorizontalOptions="End"
                     VerticalOptions="Start"
                     AutomationId="{Binding FavHeartAutomationId}"
-                    BackgroundColor="#CC0F172A"
-                    Stroke="#475569"
+                    BackgroundColor="White"
+                    Stroke="#E2E8F0"
                     StrokeThickness="1"
-                    StrokeShape="RoundRectangle 17">
+                    StrokeShape="RoundRectangle 5">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer
                         Command="{Binding Source={x:Reference RoomCardRoot}, Path=ToggleFavouriteCommand, x:DataType=controls:RoomCardView}"
                         CommandParameter="{Binding .}" />
                 </Border.GestureRecognizers>
-                <Label Text="{Binding HeartIconText}"
-                       TextColor="{Binding HeartColorHex}"
-                       FontSize="17"
-                       HorizontalTextAlignment="Center"
-                       VerticalTextAlignment="Center" />
+                <Image HeightRequest="16"
+                       WidthRequest="16"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       InputTransparent="True">
+                    <Image.Source>
+                        <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_16_regular}"
+                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Color="#475569"
+                                         Size="16" />
+                    </Image.Source>
+                    <Image.Triggers>
+                        <DataTrigger TargetType="Image" Binding="{Binding IsFavourite}" Value="True">
+                            <Setter Property="Source">
+                                <Setter.Value>
+                                    <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_16_regular}"
+                                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Color="White"
+                                                     Size="16" />
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                    </Image.Triggers>
+                </Image>
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding IsFavourite}" Value="True">
+                        <Setter Property="BackgroundColor" Value="#0F172A" />
+                        <Setter Property="Stroke" Value="#0F172A" />
+                    </DataTrigger>
+                </Border.Triggers>
             </Border>
 
+            <HorizontalStackLayout Margin="6" Spacing="3"
+                                   HorizontalOptions="End" VerticalOptions="End">
+                <Border Padding="4,2" BackgroundColor="#F8FAFC" Stroke="#E2E8F0"
+                        StrokeShape="RoundRectangle 4">
+                    <Label Text="{Binding FormattedArea}" FontSize="9"
+                           FontAttributes="Bold" TextColor="#0F172A" />
+                </Border>
+                <Border Padding="4,2" IsVisible="{Binding Has360}" BackgroundColor="#F20F172A"
+                        StrokeThickness="0" StrokeShape="RoundRectangle 4">
+                    <Label Text="360°" FontSize="9" FontAttributes="Bold" TextColor="White" />
+                </Border>
+            </HorizontalStackLayout>
+
             <!-- Pill Giá thuê góc dưới trái (rent) -->
-            <Border Margin="8"
-                    Padding="8,3"
+            <Border Margin="6"
+                    Padding="6,3"
                     HorizontalOptions="Start"
                     VerticalOptions="End"
                     BackgroundColor="#F20F172A"
@@ -101,12 +139,12 @@
                                        VerticalOptions="Center">
                     <Label Text="{Binding FormattedRentAmount}"
                            TextColor="White"
-                           FontSize="13.5"
+                           FontSize="11"
                            FontAttributes="Bold"
                            VerticalOptions="Center" />
-                    <Label Text="/ tháng"
+                    <Label Text="/th"
                            TextColor="#CBD5E1"
-                           FontSize="10.5"
+                           FontSize="9"
                            VerticalOptions="Center" />
                 </HorizontalStackLayout>
             </Border>
@@ -116,12 +154,12 @@
                  Color="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}" />
 
         <!-- 2. Tiêu đề + Địa chỉ + Khoảng cách tới ICTU -->
-        <VerticalStackLayout Padding="12,10"
+        <VerticalStackLayout Padding="8,7"
                              Spacing="8">
 
             <VerticalStackLayout Spacing="3">
                 <Label Text="{Binding Title}"
-                       FontSize="14.5"
+                       FontSize="12"
                        FontAttributes="Bold"
                        TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
                        MaxLines="2"
@@ -142,7 +180,7 @@
                     </Image>
                     <Label Grid.Column="1"
                            Text="{Binding Address}"
-                           FontSize="12"
+                           FontSize="11"
                            TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}"
                            MaxLines="1"
                            LineBreakMode="TailTruncation"
@@ -151,13 +189,13 @@
             </VerticalStackLayout>
 
             <!-- Khoảng cách tới trường (chỉ hiển thị đúng distanceMeters của Backend) -->
-            <Border Padding="8,6"
+            <Border Padding="5,4"
                     StrokeShape="RoundRectangle 4"
                     BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1E202B}"
                     Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}"
                     StrokeThickness="1">
                 <Grid ColumnDefinitions="Auto,*,Auto"
-                      ColumnSpacing="6">
+                      ColumnSpacing="4">
                     <Image Grid.Column="0"
                            HeightRequest="14"
                            WidthRequest="14"
@@ -171,7 +209,7 @@
                     </Image>
 
                     <Label Grid.Column="1"
-                           Text="ĐH CNTT&amp;TT (ICTU)"
+                           Text="ICTU"
                            FontSize="12"
                            FontAttributes="Bold"
                            TextColor="{AppThemeBinding Light=#0F172A, Dark=#F1F5F9}"
@@ -198,46 +236,15 @@
                  Color="{AppThemeBinding Light=#F1F5F9, Dark=#2A2A34}" />
 
         <!-- 3. Footer thẻ: RoomType + Area + chỉ dẫn Chi tiết -->
-        <Grid Padding="12,7,12,9"
+        <Grid Padding="8,5,8,7"
               ColumnDefinitions="*,Auto"
-              ColumnSpacing="8">
-            <HorizontalStackLayout Grid.Column="0"
-                                   Spacing="6"
-                                   VerticalOptions="Center">
-                <Border Padding="6,2"
-                        StrokeShape="RoundRectangle 4"
-                        BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#2A2A34}"
-                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#3F3F4E}"
-                        StrokeThickness="1">
-                    <Label Text="{Binding RoomType}"
-                           FontSize="11"
-                           TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
-                           VerticalOptions="Center" />
-                </Border>
-
-                <Border Padding="6,2"
-                        StrokeShape="RoundRectangle 4"
-                        BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#2A2A34}"
-                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#3F3F4E}"
-                        StrokeThickness="1">
-                    <HorizontalStackLayout Spacing="3">
-                        <Image HeightRequest="11"
-                               WidthRequest="11"
-                               VerticalOptions="Center">
-                            <Image.Source>
-                                <FontImageSource Glyph="{x:Static fonts:FluentUI.ruler_16_regular}"
-                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                 Color="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
-                                                 Size="11" />
-                            </Image.Source>
-                        </Image>
-                        <Label Text="{Binding FormattedArea}"
-                               FontSize="11"
-                               TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
-                               VerticalOptions="Center" />
-                    </HorizontalStackLayout>
-                </Border>
-            </HorizontalStackLayout>
+              ColumnSpacing="4">
+            <Label Text="{Binding RoomType}"
+                   MaxLines="1"
+                   LineBreakMode="TailTruncation"
+                   FontSize="10"
+                   TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
+                   VerticalOptions="Center" />
 
             <HorizontalStackLayout Grid.Column="1"
                                    Spacing="3"

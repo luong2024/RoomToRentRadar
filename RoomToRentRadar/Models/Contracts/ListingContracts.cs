@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace RoomToRentRadar.Models.Contracts;
@@ -41,6 +41,9 @@ public sealed class ListingCardDto
 
     [JsonPropertyName("isVerified")]
     public bool IsVerified { get; set; }
+
+    [JsonPropertyName("has360")]
+    public bool Has360 { get; set; }
 }
 
 public sealed class PagedResult<T>

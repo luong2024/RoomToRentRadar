@@ -6,7 +6,7 @@
              xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              x:Class="RoomToRentRadar.Pages.FilterBottomSheet"
              x:DataType="pageModels:SearchFilterViewModel"
-             Title="STAY.TN • Bộ lọc phòng trọ"
+             Title="RoomToRentRadar • Bộ lọc phòng trọ"
              BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
 
     <!-- ROOT LAYER WITH 3 OVERLAYS (Main Workspace + Slide-over Drawer + Quick View Modal + Toast) -->
@@ -15,7 +15,7 @@
         <!-- MAIN PAGE STRUCTURE: Sticky 64px Header + Scrollable Content -->
         <Grid RowDefinitions="64,*">
 
-            <!-- 1. STICKY HEADER (h-16 / 64px): Square 36x36 Logo + Web/Mobile Toggle + Saved Counter -->
+            <!-- 1. STICKY HEADER (h-16 / 64px): Square 36x36 Logo + Saved Counter -->
             <Border Grid.Row="0"
                     BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
                     Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
@@ -35,7 +35,7 @@
                                 StrokeThickness="0"
                                 StrokeShape="RoundRectangle 5"
                                 Padding="0">
-                            <Label Text="ST"
+                            <Label Text="RR"
                                    FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                    FontSize="12.5"
                                    FontAttributes="Bold"
@@ -45,7 +45,7 @@
                         </Border>
                         <VerticalStackLayout Spacing="1"
                                              VerticalOptions="Center">
-                            <Label Text="STAY.TN"
+                            <Label Text="RoomToRentRadar"
                                    FontSize="14.5"
                                    FontAttributes="Bold"
                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
@@ -57,7 +57,7 @@
                         </VerticalStackLayout>
                     </HorizontalStackLayout>
 
-                    <!-- Header Right Controls: Saved + Web Grid / Mobile 430px Switcher -->
+                    <!-- Header Right Controls: Saved Filter -->
                     <HorizontalStackLayout Grid.Column="1"
                                            Spacing="8"
                                            VerticalOptions="Center">
@@ -101,71 +101,11 @@
                                 </Border>
                             </HorizontalStackLayout>
                         </Border>
-
-                        <!-- Web Grid / Mobile 430px Switcher -->
-                        <Border BackgroundColor="#F1F5F9"
-                                Stroke="#E2E8F0"
-                                StrokeThickness="1"
-                                StrokeShape="RoundRectangle 5"
-                                Padding="3"
-                                HeightRequest="34">
-                            <HorizontalStackLayout Spacing="3">
-                                <Border BackgroundColor="{Binding DesktopModeBgHex}"
-                                        StrokeThickness="0"
-                                        StrokeShape="RoundRectangle 4"
-                                        Padding="8,4">
-                                    <Border.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding SetDesktopModeCommand}" />
-                                    </Border.GestureRecognizers>
-                                    <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
-                                        <Path Data="M2 3h20v14H2zM8 21h8M12 17v4"
-                                              Stroke="{Binding DesktopModeTextHex}"
-                                              StrokeThickness="1.75"
-                                              StrokeLineCap="Round"
-                                              StrokeLineJoin="Round"
-                                              WidthRequest="14"
-                                              HeightRequest="14"
-                                              Aspect="Uniform"
-                                              VerticalOptions="Center" />
-                                        <Label Text="Web"
-                                               FontSize="11"
-                                               FontAttributes="Bold"
-                                               TextColor="{Binding DesktopModeTextHex}"
-                                               VerticalOptions="Center" />
-                                    </HorizontalStackLayout>
-                                </Border>
-                                <Border BackgroundColor="{Binding MobileModeBgHex}"
-                                        StrokeThickness="0"
-                                        StrokeShape="RoundRectangle 4"
-                                        Padding="8,4">
-                                    <Border.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding SetMobileModeCommand}" />
-                                    </Border.GestureRecognizers>
-                                    <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
-                                        <Path Data="M5 2h14v20H5zM12 18h.01"
-                                              Stroke="{Binding MobileModeTextHex}"
-                                              StrokeThickness="1.75"
-                                              StrokeLineCap="Round"
-                                              StrokeLineJoin="Round"
-                                              WidthRequest="14"
-                                              HeightRequest="14"
-                                              Aspect="Uniform"
-                                              VerticalOptions="Center" />
-                                        <Label Text="430px"
-                                               FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
-                                               FontSize="10.5"
-                                               FontAttributes="Bold"
-                                               TextColor="{Binding MobileModeTextHex}"
-                                               VerticalOptions="Center" />
-                                    </HorizontalStackLayout>
-                                </Border>
-                            </HorizontalStackLayout>
-                        </Border>
                     </HorizontalStackLayout>
                 </Grid>
             </Border>
 
-            <!-- SCROLLABLE WORKSPACE (Respects ViewportMaxWidth 1280 vs 430) -->
+            <!-- SCROLLABLE WORKSPACE (Auto-adapts to Windows vs Android Mobile) -->
             <ScrollView Grid.Row="1">
                 <VerticalStackLayout Padding="14,14,14,28"
                                      Spacing="12"
@@ -423,7 +363,7 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 4. LISTING CARD GRID (3 Columns on Web Grid / 1 Column on Mobile 430px) -->
+                    <!-- 4. LISTING CARD GRID (Auto 3 Columns on Windows / 1 Column on Mobile) -->
                     <CollectionView ItemsSource="{Binding FilteredRooms}"
                                     SelectionMode="None">
                         <CollectionView.ItemsLayout>
@@ -460,7 +400,7 @@
                                                       HeightRequest="28"
                                                       Aspect="Uniform"
                                                       HorizontalOptions="Center" />
-                                                <Label Text="STAY.TN • ICTU"
+                                                <Label Text="RoomToRentRadar • ICTU"
                                                        FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                                        FontSize="10.5"
                                                        TextColor="White" />

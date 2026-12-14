@@ -42,17 +42,21 @@
                                       HeightRequest="32"
                                       Aspect="Uniform"
                                       HorizontalOptions="Center" />
-                                <Label Text="Không gian thực tế • Hỗ trợ xem 360°"
+                                <Label Text="Ảnh phòng"
                                        FontSize="12"
                                        TextColor="#CBD5E1"
                                        HorizontalOptions="Center" />
                             </VerticalStackLayout>
 
-                            <Image Source="{Binding HeroImageUrl}"
+                            <Image x:Name="DetailHeroImage" Source="{Binding HeroImageUrl}"
                                    Aspect="AspectFill"
                                    HeightRequest="250"
                                    HorizontalOptions="Fill"
                                    VerticalOptions="Fill" />
+
+                            <WebView x:Name="DetailPanorama"
+                                     AutomationId="DetailPanoramaWebView"
+                                     IsVisible="False" />
 
                             <!-- Top & Bottom Semantic Badges (4px) -->
                             <Grid Padding="12"
@@ -119,33 +123,34 @@
                                         </HorizontalStackLayout>
                                     </Border>
 
-                                    <Border Grid.Column="2"
-                                            BackgroundColor="#F20F172A"
-                                            StrokeThickness="0"
-                                            StrokeShape="RoundRectangle 4"
-                                            Padding="10,5">
-                                        <HorizontalStackLayout Spacing="5" VerticalOptions="Center">
-                                            <Path Data="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 13a4 4 0 1 0 0-8 4 4 0 1 0 0 8z"
-                                                  Stroke="White"
-                                                  StrokeThickness="1.75"
-                                                  WidthRequest="14"
-                                                  HeightRequest="14"
-                                                  Aspect="Uniform" />
-                                            <Label Text="8 ảnh • 360° VR"
-                                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
-                                                   FontSize="11.5"
-                                                   FontAttributes="Bold"
-                                                   TextColor="White" />
-                                        </HorizontalStackLayout>
-                                    </Border>
+                                    <HorizontalStackLayout Grid.Column="2" Spacing="5">
+                                        <Button Text="Xem ảnh"
+                                                AutomationId="OpenGalleryFromDetailButton"
+                                                Clicked="OnOpenGalleryClicked"
+                                                BackgroundColor="#F20F172A" TextColor="White"
+                                                FontSize="11" FontAttributes="Bold"
+                                                Padding="8,4" MinimumHeightRequest="36" CornerRadius="5" />
+                                        <Button x:Name="DetailPanoramaButton" Text="Xem 360°"
+                                                AutomationId="Open360FromDetailButton"
+                                                IsVisible="{Binding HasPanorama}"
+                                                Clicked="OnOpenPanoramaClicked"
+                                                BackgroundColor="#F20F172A" TextColor="White"
+                                                FontSize="11" FontAttributes="Bold"
+                                                Padding="8,4" MinimumHeightRequest="36" CornerRadius="5" />
+                                    </HorizontalStackLayout>
                                 </Grid>
                             </Grid>
                         </Grid>
                     </Border>
 
+                    <Label x:Name="PhotoActionError"
+                           IsVisible="False"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}" />
+
                     <!-- Thumbnails Strip -->
                     <CollectionView ItemsSource="{Binding RoomPhotos}"
-                                    HeightRequest="64"
+                                    HeightRequest="50"
                                     SelectionMode="None">
                         <CollectionView.ItemsLayout>
                             <LinearItemsLayout Orientation="Horizontal"
@@ -153,23 +158,23 @@
                         </CollectionView.ItemsLayout>
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="models:RoomPhotoItem">
-                                <Border WidthRequest="96"
-                                        HeightRequest="62"
+                                <Border WidthRequest="64"
+                                        HeightRequest="48"
                                         BackgroundColor="#0F172A"
                                         Stroke="{Binding BorderStrokeColorHex}"
                                         StrokeThickness="2"
                                         StrokeShape="RoundRectangle 4"
                                         Padding="0">
                                     <Border.GestureRecognizers>
-                                        <TapGestureRecognizer
+                                        <TapGestureRecognizer Tapped="OnDetailPhotoTapped"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:RoomDetailViewModel}}, Path=SelectPhotoCommand, x:DataType=pageModels:RoomDetailViewModel}"
                                             CommandParameter="{Binding .}" />
                                     </Border.GestureRecognizers>
                                     <Grid>
                                         <Image Source="{Binding ImageUrl}"
                                                Aspect="AspectFill"
-                                               WidthRequest="96"
-                                               HeightRequest="62" />
+                                               WidthRequest="64"
+                                               HeightRequest="48" />
                                         <Border VerticalOptions="End"
                                                 BackgroundColor="#E60F172A"
                                                 StrokeThickness="0"
@@ -344,19 +349,14 @@
                                 </VerticalStackLayout>
                             </Border>
 
-                            <Border Grid.Row="1" Grid.Column="0" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="12,10">
+                            <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="12,10">
                                 <VerticalStackLayout Spacing="3">
                                     <Label Text="Khoảng cách tới ICTU" FontSize="11.5" TextColor="#64748B" />
                                     <Label Text="{Binding FormattedDistance}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="14" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                                 </VerticalStackLayout>
                             </Border>
 
-                            <Border Grid.Row="1" Grid.Column="1" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="12,10">
-                                <VerticalStackLayout Spacing="3">
-                                    <Label Text="Di chuyển ước tính" FontSize="11.5" TextColor="#64748B" />
-                                    <Label Text="{Binding CommuteEstimateText}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12.5" FontAttributes="Bold" TextColor="#1D4ED8" />
-                                </VerticalStackLayout>
-                            </Border>
+
                         </Grid>
 
                         <!-- Address Row with Lucide Map-Pin -->
@@ -377,6 +377,8 @@
                         </Grid>
                     </VerticalStackLayout>
                 </Border>
+
+                <controls:CommuteSectionView BindingContext="{Binding Commute, x:DataType=pageModels:RoomDetailViewModel}" />
 
                 <!-- AMENITIES SECTION -->
                 <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"

@@ -7,7 +7,7 @@ namespace RoomToRentRadar.Services;
 
 /// <summary>
 /// Dịch vụ mô phỏng đăng tin phòng trọ khi Backend API T08.2 chưa khả dụng.
-/// Trả về trạng thái PendingReview (IsVerified = false) đúng theo US08.
+/// Sau khi vượt qua kiểm duyệt tự động, tin được xuất bản công khai ngay (Published / IsVerified = true).
 /// </summary>
 public sealed class MockLandlordListingService : ILandlordListingService
 {
@@ -24,12 +24,12 @@ public sealed class MockLandlordListingService : ILandlordListingService
 
         var response = new CreateListingResponseContract
         {
-            ListingId = $"room-pending-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4]}",
-            Status = "PendingReview",
-            IsVerified = false,
-            ModerationStatus = "PendingReview",
+            ListingId = $"room-pub-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4]}",
+            Status = "Published",
+            IsVerified = true,
+            ModerationStatus = "AutoApproved",
             SubmittedAt = DateTimeOffset.UtcNow,
-            Message = "Tin đăng phòng trọ đã được lưu ở trạng thái PendingReview và đang chờ kiểm duyệt viên xác minh."
+            Message = "Tin đăng đã vượt qua kiểm duyệt tự động (chống spam, từ ngữ nhạy cảm, phản động) và được đăng công khai ngay."
         };
 
         return Task.FromResult(new CreateListingSubmitResult(response, IsFromLiveApi: false));
