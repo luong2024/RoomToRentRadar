@@ -58,6 +58,8 @@ public sealed partial class RoomMap : ContentView
     private readonly Grid _root = new();
     private readonly MapAttributionPill _attribution = new() { Margin = new Thickness(8, 0) };
     private MapControl _control = null!;
+    // A preview map is one button; a MAUI gesture also makes it one for TalkBack.
+    private readonly TapGestureRecognizer _previewTap = new();
     private TileLayer _tiles = null!;
     private MemoryLayer _areaLayer = null!;
     private MemoryLayer _markerLayer = null!;
@@ -70,6 +72,7 @@ public sealed partial class RoomMap : ContentView
 
     public RoomMap()
     {
+        _previewTap.Tapped += (_, _) => OnPreviewTapped();
         _root.Children.Add(_attribution);
         Content = _root;
         PlaceAttribution();
@@ -242,9 +245,12 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
-        var preview = InteractionMode == MapInteractionMode.Preview;
-        // A preview map is one button: no gesture may reach the library.
-        e.Handled = preview;
+        // The preview's own gesture answers for it.
+        if (InteractionMode == MapInteractionMode.Preview)
+        {
+            e.Handled = true;
+            return;
+        }
 
         // A double tap zooms; only a single tap means "here".
         if (e.GestureType != GestureType.SingleTap)
@@ -252,7 +258,7 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
-        if (!preview && TryTapPin(e))
+        if (TryTapPin(e))
         {
             e.Handled = true;
             return;
@@ -267,6 +273,9 @@ public sealed partial class RoomMap : ContentView
         }
     }
 
+    private void OnPreviewTapped() =>
+        TapCommand?.Execute(Camera is { } camera ? new MapTap(camera.Center, 0) : null);
+
     private void ApplyInteractionMode()
     {
         if (_released)
@@ -278,6 +287,13 @@ public sealed partial class RoomMap : ContentView
         var preview = InteractionMode == MapInteractionMode.Preview;
         _control.Map.Navigator.PanLock = preview;
         _control.Map.Navigator.ZoomLock = preview;
+        // Touches pass the preview's map by, so the page scrolls and the control takes the tap.
+        _control.InputTransparent = preview;
+        GestureRecognizers.Remove(_previewTap);
+        if (preview)
+        {
+            GestureRecognizers.Add(_previewTap);
+        }
     }
 
     private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
