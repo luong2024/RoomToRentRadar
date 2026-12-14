@@ -26,7 +26,7 @@ public sealed partial class RoomMap
     // Zoom changes smaller than this do not move any pin into or out of a group.
     private const double RegroupZoomShare = 0.02;
 
-    private readonly MemoryLayer _pinLayer = new("pins") { Style = null };
+    private MemoryLayer _pinLayer = null!;
     private double _groupedMetersPerDip;
 
     static RoomMap() => MapRenderer.RegisterStyleRenderer(typeof(RoomPinStyle), new RoomPinRenderer());

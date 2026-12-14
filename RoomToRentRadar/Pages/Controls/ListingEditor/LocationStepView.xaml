@@ -43,8 +43,7 @@
                     StrokeThickness="1"
                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
-                <controls:RoomMap IsolateInstanceLifecycle="True"
-                                  InteractionMode="PinPicker"
+                <controls:RoomMap InteractionMode="PinPicker"
                                   AutomationId="ListingEditorPinMap"
                                   Scene="{Binding Scene}"
                                   Camera="{Binding Camera}"

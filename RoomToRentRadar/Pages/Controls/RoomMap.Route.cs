@@ -18,7 +18,7 @@ public sealed partial class RoomMap
     public static readonly BindableProperty UserMoveCommandProperty = BindableProperty.Create(
         nameof(UserMoveCommand), typeof(ICommand), typeof(RoomMap));
 
-    private readonly MemoryLayer _routeLayer = new("route") { Style = null };
+    private MemoryLayer _routeLayer = null!;
     // True while this control moves the camera, so that its own moves are not taken for the user's.
     private bool _movingCamera;
     private Viewport? _lastViewport;
