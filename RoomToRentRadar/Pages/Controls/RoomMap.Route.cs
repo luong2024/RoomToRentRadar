@@ -55,9 +55,8 @@ public sealed partial class RoomMap
         var route = (Scene ?? MapScene.Empty).Route;
         _routeLayer.Features = route is null ? [] : RouteFeatures(route).ToArray();
         _routeLayer.DataHasChanged();
-
-        // The directions panel shows its own, longer credit above its sheet (ADR-007).
-        _tiles.Attribution.Enabled = route is null;
+        // A route drawn on the map is credited together with the tiles (ADR-007).
+        PlaceAttribution();
     }
 
     private static IEnumerable<IFeature> RouteFeatures(MapRouteScene route)

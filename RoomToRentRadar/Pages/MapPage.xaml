@@ -166,7 +166,14 @@
                           PinCommand="{Binding TapPinCommand}"
                           ViewportCommand="{Binding ViewportChangedCommand}"
                           UserMoveCommand="{Binding MapMovedByUserCommand}"
-                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
+                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}">
+            <controls:RoomMap.Triggers>
+                <!-- The guest sheet covers the map and shows the credit itself. -->
+                <DataTrigger TargetType="controls:RoomMap" Binding="{Binding IsGuest}" Value="True">
+                    <Setter Property="AttributionMode" Value="Hidden" />
+                </DataTrigger>
+            </controls:RoomMap.Triggers>
+        </controls:RoomMap>
 
         <!-- Top controls. Empty parts of the overlay let touches reach the map. -->
         <VerticalStackLayout Grid.Row="0"

@@ -46,10 +46,17 @@ public sealed partial class RoomMap : ContentView
         nameof(InteractionMode), typeof(MapInteractionMode), typeof(RoomMap), MapInteractionMode.Interactive,
         propertyChanged: (view, _, _) => ((RoomMap)view).ApplyInteractionMode());
 
+    public static readonly BindableProperty AttributionModeProperty = BindableProperty.Create(
+        nameof(AttributionMode), typeof(MapAttributionMode), typeof(RoomMap), MapAttributionMode.Standard,
+        propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
+
     public static readonly BindableProperty AttributionOffsetProperty = BindableProperty.Create(
         nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
         propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
 
+    // The map below, its credit above; the credit stays when the native map is released.
+    private readonly Grid _root = new();
+    private readonly MapAttributionPill _attribution = new() { Margin = new Thickness(8, 0) };
     private MapControl _control = null!;
     private TileLayer _tiles = null!;
     private MemoryLayer _areaLayer = null!;
@@ -63,6 +70,9 @@ public sealed partial class RoomMap : ContentView
 
     public RoomMap()
     {
+        _root.Children.Add(_attribution);
+        Content = _root;
+        PlaceAttribution();
         Build();
         Unloaded += (_, _) => OnUnloaded();
         Loaded += (_, _) => OnLoaded();
@@ -81,6 +91,9 @@ public sealed partial class RoomMap : ContentView
         _markerLayer = new("markers") { Style = null };
         _pinLayer = new("pins") { Style = null };
 
+        // The credit is the MAUI pill, which can be read and tapped.
+        _tiles.Attribution.Enabled = false;
+
         var map = _control.Map;
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
@@ -94,7 +107,7 @@ public sealed partial class RoomMap : ContentView
 
         _released = false;
         _lastViewport = null;
-        Content = _control;
+        _root.Children.Insert(0, _control);
         WatchDragging();
     }
 
@@ -113,7 +126,6 @@ public sealed partial class RoomMap : ContentView
         Build();
         ApplyInteractionMode();
         DrawScene();
-        PlaceAttribution();
 
         if (_leftAt is not { } left || _cameraChangedWhileReleased)
         {
@@ -168,7 +180,7 @@ public sealed partial class RoomMap : ContentView
         map.Tapped -= OnMapTapped;
         map.Navigator.ViewportChanged -= OnViewportChanged;
         UnwatchDragging();
-        Content = null;
+        _root.Children.Remove(_control);
         _control.Handler?.DisconnectHandler();
         _control.Dispose();
         map.Dispose();
@@ -207,7 +219,16 @@ public sealed partial class RoomMap : ContentView
         set => SetValue(InteractionModeProperty, value);
     }
 
-    /// <summary>Lifts the tile attribution above anything drawn over the bottom of the map.</summary>
+    /// <summary>
+    /// Hidden when something over the map shows the credit itself; otherwise the map credits what it draws.
+    /// </summary>
+    public MapAttributionMode AttributionMode
+    {
+        get => (MapAttributionMode)GetValue(AttributionModeProperty);
+        set => SetValue(AttributionModeProperty, value);
+    }
+
+    /// <summary>Lifts the credit above anything drawn over the bottom of the map.</summary>
     public double AttributionOffset
     {
         get => (double)GetValue(AttributionOffsetProperty);
@@ -353,14 +374,10 @@ public sealed partial class RoomMap : ContentView
 
     private void PlaceAttribution()
     {
-        if (_released)
-        {
-            return;
-        }
-
-        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
-        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
-        _control.Map.RefreshGraphics();
+        var mode = AttributionMode != MapAttributionMode.Hidden && Scene?.Route is not null
+            ? MapAttributionMode.Route
+            : AttributionMode;
+        _attribution.Show(AttributionLayoutCalculator.Compute(mode, AttributionOffset));
     }
 
     private void DrawScene()

@@ -22,17 +22,41 @@ public partial class MapPage : ContentPage
                 MakeRoomForSheet();
             }
         };
+        // A layout change reaches the map and the panel one after the other, so both report it.
+        DirectionsHost.SizeChanged += (_, _) => MakeRoomForSheet();
+        DirectionsHost.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsVisible))
+            {
+                MakeRoomForSheet();
+            }
+            else if (e.PropertyName == nameof(DirectionsHost.Content) &&
+                     DirectionsHost.Content is DirectionsPanel directions)
+            {
+                // The panel is built anew each time the page resumes, so there is nothing to unsubscribe.
+                directions.SheetHeightChanged += (_, _) => MakeRoomForSheet();
+                MakeRoomForSheet();
+            }
+        };
     }
 
     // The Android Back button closes the open card, sheet or list before it leaves the app.
     protected override bool OnBackButtonPressed() => _viewModel.HandleBack() || base.OnBackButtonPressed();
 
-    // The half sheet fits the map's height, and the tile attribution moves above it (ADR-006).
+    // The half sheet fits the map's height, and the map credit moves above any sheet that reaches the
+    // bottom edge (ADR-006). Cards with a margin below leave room for the credit under them.
     private void MakeRoomForSheet()
     {
         if (HalfPanel.Content is RoomHalfSheet sheet)
         {
             sheet.AvailableHeight = Map.Height;
+        }
+
+        if (DirectionsHost.IsVisible && DirectionsHost.Content is DirectionsPanel directions)
+        {
+            // The directions reach below the map, over the row of the bottom bar.
+            Map.AttributionOffset = Math.Max(0, directions.SheetHeight - Math.Max(0, DirectionsHost.Height - Map.Height));
+            return;
         }
 
         Map.AttributionOffset = HalfPanel.IsVisible ? Math.Max(0, HalfPanel.Height) : 0;
