@@ -70,4 +70,20 @@ public partial class MapPageModelTests
 
         Assert.That(_model.ShowMapLegend, Is.False);
     }
+
+    [Test]
+    public async Task ShowMapLegend_HidesWhenDirecting()
+    {
+        await OpenWithRoomsAsync();
+        Assert.That(_model.ShowMapLegend, Is.True);
+
+        await TapPinAsync("a");
+        await _model.StartDirectionsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Scene.Route, Is.Not.Null);
+            Assert.That(_model.ShowMapLegend, Is.False);
+        });
+    }
 }

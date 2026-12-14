@@ -142,4 +142,129 @@ public class RoomReviewTests
             Assert.That(high.Tier, Is.EqualTo(RatingTier.High));
         });
     }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Rehydrate_VersionLessThanOne_ThrowsDomainValidationException(int invalidVersion)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            RoomReview.Rehydrate("rev-1", "room-1", "student-1", 4, "Ok", FixedNow, FixedNow, invalidVersion));
+    }
+
+    [Test]
+    public void Rehydrate_UnspecifiedOrLocalTimestamps_NormalizesToUtc()
+    {
+        var unspecifiedCreated = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Unspecified);
+        var localUpdated = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Local);
+
+        var review = RoomReview.Rehydrate(
+            "rev-1",
+            "room-1",
+            "student-1",
+            5,
+            "Good",
+            unspecifiedCreated,
+            localUpdated,
+            version: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(review.CreatedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
+            Assert.That(review.CreatedAtUtc, Is.EqualTo(unspecifiedCreated));
+            Assert.That(review.UpdatedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
+            Assert.That(review.UpdatedAtUtc, Is.EqualTo(localUpdated.ToUniversalTime()));
+            Assert.That(review.Version, Is.EqualTo(2));
+            Assert.That(review.ConcurrencyToken, Is.EqualTo("2"));
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(6)]
+    public void Update_InvalidRating_ThrowsDomainValidationException(int invalidRating)
+    {
+        var review = RoomReview.Create("rev-1", "room-1", "student-1", 4, "Ok", FixedNow);
+
+        Assert.Throws<DomainValidationException>(() =>
+            review.Update(invalidRating, "Still ok", FixedNow.AddMinutes(5)));
+    }
+
+    [Test]
+    public void Update_CommentExceeds500Chars_ThrowsDomainValidationException()
+    {
+        var review = RoomReview.Create("rev-1", "room-1", "student-1", 4, "Ok", FixedNow);
+        var tooLong = new string('b', RoomReview.MaxCommentLength + 1);
+
+        Assert.Throws<DomainValidationException>(() =>
+            review.Update(4, tooLong, FixedNow.AddMinutes(5)));
+    }
+
+    [Test]
+    public void Update_BlankComment_ClearsCommentToNull()
+    {
+        var review = RoomReview.Create("rev-1", "room-1", "student-1", 4, "Initial comment", FixedNow);
+
+        review.Update(5, "   ", FixedNow.AddMinutes(5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(review.Rating, Is.EqualTo(5));
+            Assert.That(review.Comment, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Update_TimestampBeforeCreatedAt_ClampsUpdatedAtToCreatedAt()
+    {
+        var review = RoomReview.Create("rev-1", "room-1", "student-1", 4, "Initial", FixedNow);
+
+        review.Update(5, "Edited", FixedNow.AddMinutes(-15));
+
+        Assert.That(review.UpdatedAtUtc, Is.EqualTo(FixedNow));
+    }
+
+    [TestCase(-1, 0, 0, 0, 0)]
+    [TestCase(0, -1, 0, 0, 0)]
+    [TestCase(0, 0, -1, 0, 0)]
+    [TestCase(0, 0, 0, -1, 0)]
+    [TestCase(0, 0, 0, 0, -1)]
+    public void StarBreakdown_NegativeCount_ThrowsDomainValidationException(
+        int five, int four, int three, int two, int one)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new StarBreakdown(five, four, three, two, one));
+    }
+
+    [TestCase(4.5, 0, RatingTier.Unrated)]
+    [TestCase(4.5, -1, RatingTier.Unrated)]
+    [TestCase(null, 2, RatingTier.Unrated)]
+    [TestCase(2.499, 3, RatingTier.Low)]
+    [TestCase(2.5, 2, RatingTier.Medium)]
+    [TestCase(3.999, 5, RatingTier.Medium)]
+    [TestCase(4.0, 1, RatingTier.High)]
+    public void RoomRatingSummary_ClassifyTier_HandlesZeroCountNullAndExactBoundaries(
+        double? average,
+        int totalReviews,
+        RatingTier expectedTier)
+    {
+        Assert.That(RoomRatingSummary.ClassifyTier(average, totalReviews), Is.EqualTo(expectedTier));
+    }
+
+    [TestCase(0, 1, 2, 0, 0, 3.33, RatingTier.Medium)]
+    [TestCase(2, 0, 0, 1, 0, 4.0, RatingTier.High)]
+    [TestCase(0, 0, 1, 1, 0, 2.5, RatingTier.Medium)]
+    [TestCase(0, 0, 1, 2, 0, 2.33, RatingTier.Low)]
+    public void RoomRatingSummary_FromCounts_RoundsAverageAndAssignsTier(
+        int five, int four, int three, int two, int one,
+        double expectedAverage,
+        RatingTier expectedTier)
+    {
+        var summary = RoomRatingSummary.FromCounts(five, four, three, two, one);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary.AverageRating, Is.EqualTo(expectedAverage));
+            Assert.That(summary.Tier, Is.EqualTo(expectedTier));
+            Assert.That(summary.TotalReviews, Is.EqualTo(five + four + three + two + one));
+        });
+    }
 }

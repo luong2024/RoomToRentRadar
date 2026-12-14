@@ -102,6 +102,116 @@ public class SqliteRoomReviewRepositoryTests
         Assert.That(await _repository.GetByIdAsync("rev-1"), Is.Null);
     }
 
+    [Test]
+    public async Task ListByRoomAsync_EqualTimestamps_OrdersByIdDescending()
+    {
+        await _repository.AddAsync(RoomReview.Create("rev-a", "room-1", "student-1", 4, "A", FixedNow));
+        await _repository.AddAsync(RoomReview.Create("rev-b", "room-1", "student-2", 5, "B", FixedNow));
+
+        var page = await _repository.ListByRoomAsync("room-1", pageNumber: 1, pageSize: 10);
+
+        Assert.That(page.Items.Select(x => x.Id), Is.EqualTo(new[] { "rev-b", "rev-a" }));
+    }
+
+    [Test]
+    public async Task ListByRoomAsync_MultiplePages_ReturnsCorrectSlicesAndEmptyBeyondLastPage()
+    {
+        InsertUser("student-3", "student3@ictu.edu.vn", "Student Three", UserRole.Student);
+        await _repository.AddAsync(RoomReview.Create("rev-1", "room-1", "student-1", 3, "First", FixedNow));
+        await _repository.AddAsync(RoomReview.Create("rev-2", "room-1", "student-2", 4, "Second", FixedNow.AddMinutes(1)));
+        await _repository.AddAsync(RoomReview.Create("rev-3", "room-1", "student-3", 5, "Third", FixedNow.AddMinutes(2)));
+
+        var page1 = await _repository.ListByRoomAsync("room-1", pageNumber: 1, pageSize: 2);
+        var page2 = await _repository.ListByRoomAsync("room-1", pageNumber: 2, pageSize: 2);
+        var page3 = await _repository.ListByRoomAsync("room-1", pageNumber: 3, pageSize: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1.TotalCount, Is.EqualTo(3));
+            Assert.That(page1.Items.Select(x => x.Id), Is.EqualTo(new[] { "rev-3", "rev-2" }));
+
+            Assert.That(page2.TotalCount, Is.EqualTo(3));
+            Assert.That(page2.Items.Select(x => x.Id), Is.EqualTo(new[] { "rev-1" }));
+
+            Assert.That(page3.TotalCount, Is.EqualTo(3));
+            Assert.That(page3.Items, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task GetSummaryByRoomIdAsync_AfterUpdateAndDelete_RecalculatesAndResetsToEmpty()
+    {
+        var rev1 = RoomReview.Create("rev-1", "room-1", "student-1", 5, "Great", FixedNow);
+        var rev2 = RoomReview.Create("rev-2", "room-1", "student-2", 3, "Okay", FixedNow.AddMinutes(1));
+        await _repository.AddAsync(rev1);
+        await _repository.AddAsync(rev2);
+
+        var initial = await _repository.GetSummaryByRoomIdAsync("room-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial.AverageRating, Is.EqualTo(4.0));
+            Assert.That(initial.Tier, Is.EqualTo(RatingTier.High));
+        });
+
+        rev1.Update(1, "Changed mind", FixedNow.AddMinutes(10));
+        await _repository.UpdateAsync(rev1);
+
+        var afterUpdate = await _repository.GetSummaryByRoomIdAsync("room-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterUpdate.AverageRating, Is.EqualTo(2.0));
+            Assert.That(afterUpdate.TotalReviews, Is.EqualTo(2));
+            Assert.That(afterUpdate.Breakdown.FiveStars, Is.Zero);
+            Assert.That(afterUpdate.Breakdown.OneStar, Is.EqualTo(1));
+            Assert.That(afterUpdate.Tier, Is.EqualTo(RatingTier.Low));
+        });
+
+        await _repository.DeleteAsync("rev-1", "student-1");
+        await _repository.DeleteAsync("rev-2", "student-2");
+
+        var afterDeleteAll = await _repository.GetSummaryByRoomIdAsync("room-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDeleteAll.AverageRating, Is.Null);
+            Assert.That(afterDeleteAll.TotalReviews, Is.Zero);
+            Assert.That(afterDeleteAll.Tier, Is.EqualTo(RatingTier.Unrated));
+        });
+    }
+
+    [Test]
+    public async Task GetSummaryByRoomIdAsync_MultipleRooms_IsolatesPerRoom()
+    {
+        InsertRoom("room-2", "landlord-1");
+        await _repository.AddAsync(RoomReview.Create("rev-1", "room-1", "student-1", 5, "Room 1", FixedNow));
+        await _repository.AddAsync(RoomReview.Create("rev-2", "room-2", "student-1", 1, "Room 2", FixedNow));
+
+        var summary1 = await _repository.GetSummaryByRoomIdAsync("room-1");
+        var summary2 = await _repository.GetSummaryByRoomIdAsync("room-2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary1.AverageRating, Is.EqualTo(5.0));
+            Assert.That(summary1.TotalReviews, Is.EqualTo(1));
+            Assert.That(summary2.AverageRating, Is.EqualTo(1.0));
+            Assert.That(summary2.TotalReviews, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task DeleteRoom_CascadesToRoomReviews()
+    {
+        await _repository.AddAsync(RoomReview.Create("rev-1", "room-1", "student-1", 4, "Cascade test", FixedNow));
+
+        using (var lease = SqliteConnectionLease.Acquire(_dbContext))
+        using (var cmd = lease.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM Rooms WHERE Id = 'room-1';";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.That(await _repository.GetByIdAsync("rev-1"), Is.Null);
+    }
+
     private void InsertUser(string id, string email, string fullName, UserRole role)
     {
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
