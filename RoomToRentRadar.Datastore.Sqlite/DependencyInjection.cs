@@ -18,11 +18,15 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddSingleton(effectiveSettings);
             services.AddSingleton<SqliteDbContext>();
             services.AddScoped<IUserRepository, SqliteUserRepository>();
+            services.AddScoped<IPendingEmailRegistrationRepository, SqlitePendingEmailRegistrationRepository>();
+            services.AddScoped<ISsoUserLookupRepository, SqliteUserRepository>();
+            services.AddScoped<IAdminUserQueryRepository, SqliteUserRepository>();
             services.AddScoped<IAuditLogRepository, SqliteAuditLogRepository>();
             services.AddScoped<IRoomRepository, SqliteRoomRepository>();
             services.AddScoped<IRoomPhotoRepository, SqliteRoomPhotoRepository>();
             services.AddScoped<IUnitOfWork, SqliteUnitOfWork>();
             services.AddScoped<ICampusRepository, SqliteCampusRepository>();
+            services.AddScoped<IAddressCatalogRepository, SqliteAddressCatalogRepository>();
             services.AddScoped<IRoomSearchReadModel, SqliteRoomSearchReadModel>();
             services.AddScoped<IModerationRoomReadRepository, SqliteModerationRoomReadRepository>();
             services.AddScoped<ITravelTimeCacheRepository, SqliteTravelTimeCacheRepository>();
@@ -35,6 +39,8 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddScoped<INotificationRepository, SqliteNotificationRepository>();
             services.AddScoped<IAlertLogRepository, SqliteAlertLogRepository>();
             services.AddScoped<IAlertMatchingQueryRepository, SqliteAlertMatchingReadRepository>();
+            services.AddScoped<IRoomReviewRepository, SqliteRoomReviewRepository>();
+            services.AddScoped<IListingReportRepository, SqliteListingReportRepository>();
 
             return services;
         }

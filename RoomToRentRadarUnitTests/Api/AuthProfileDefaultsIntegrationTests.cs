@@ -19,13 +19,15 @@ public class AuthProfileDefaultsIntegrationTests
 {
     private const string JwtSigningKey = "integration-test-signing-key-at-least-32-bytes-long!!";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _factory = CreateFactory();
+        _emailCapture = new TestEmailSenderCapture();
+        _factory = CreateFactory(_emailCapture);
         _client = _factory.CreateClient();
     }
 
@@ -37,7 +39,7 @@ public class AuthProfileDefaultsIntegrationTests
     }
 
     // Same UseSetting pattern as RoomsEndpointIntegrationTests: host configuration reaches builder.Configuration.
-    private static WebApplicationFactory<Program> CreateFactory() =>
+    private static WebApplicationFactory<Program> CreateFactory(TestEmailSenderCapture emailCapture) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -47,6 +49,7 @@ public class AuthProfileDefaultsIntegrationTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, emailCapture));
         });
 
     private static RegisterUserRequest StudentRequest() =>
@@ -56,7 +59,9 @@ public class AuthProfileDefaultsIntegrationTests
             FullName: "Nguyen Van Sinh Vien",
             Role: "Student",
             PhoneNumber: "0912345678",
-            StudentCode: "DTC225180");
+            StudentCode: "DTC225180",
+            AcceptedTerms: true,
+            TermsVersion: "1.0");
 
     private static RegisterUserRequest LandlordRequest() =>
         new(
@@ -64,13 +69,18 @@ public class AuthProfileDefaultsIntegrationTests
             Password: "StrongPass123",
             FullName: "Tran Van Chu Tro",
             Role: "Landlord",
-            PhoneNumber: "0987654321");
+            PhoneNumber: "0987654321",
+            AcceptedTerms: true,
+            TermsVersion: "1.0");
 
     private async Task<JsonDocument> RegisterAsync(RegisterUserRequest request)
     {
         var response = await _client.PostAsJsonAsync("/api/auth/register", request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync("/api/auth/verify-email",
+            new VerifyEmailRequest(request.Email, _emailCapture.GetRequiredOtp(request.Email)));
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        return JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
     }
 
     [Test]
@@ -180,8 +190,29 @@ public class AuthProfileDefaultsIntegrationTests
         {
             Assert.That(user.TryGetProperty("selectedCampusId", out _), Is.True);
             Assert.That(user.TryGetProperty("preferredLanguage", out _), Is.True);
+            Assert.That(user.TryGetProperty("termsAcceptedAtUtc", out _), Is.True);
+            Assert.That(user.TryGetProperty("termsVersion", out _), Is.True);
+            Assert.That(user.GetProperty("termsVersion").GetString(), Is.EqualTo("1.0"));
             Assert.That(user.TryGetProperty("SelectedCampusId", out _), Is.False);
             Assert.That(user.TryGetProperty("PreferredLanguage", out _), Is.False);
         });
+    }
+
+    [Test]
+    public async Task Register_WithoutAcceptedTerms_Returns400ValidationFailed()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterUserRequest(
+                Email: "notos@ictu.edu.vn",
+                Password: "StrongPass123",
+                FullName: "No Terms User",
+                Role: "Student",
+                AcceptedTerms: false,
+                TermsVersion: "1.0"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(problem.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("VALIDATION_FAILED"));
     }
 }

@@ -31,14 +31,19 @@ public static class PageRegistration
             provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
         services.AddPage<MessagesPage, MessagesPageModel>();
+        // My listings (Landlord tab, US08 / T08.6, SCR-LL-01)
+        services.AddPage<MyListingsPage, MyListingsPageModel>();
         // Conversation (US14 / T14.2, SCR-CHAT-02)
         services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
+        services.AddPage<CompleteGoogleRegistrationPage, CompleteGoogleRegistrationPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
+        services.AddPage<VerifyEmailPage, VerifyEmailPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
+        services.AddPage<TermsAndPrivacyPage, TermsAndPrivacyPageModel>();
 
-        // One shared placeholder for the 12 detail routes and the my-listings / moderation tabs (T00.15).
+        // One shared placeholder for the 12 detail routes and the moderation tab (T00.15).
         services.AddPage<PlaceholderPage, PlaceholderPageModel>();
 
         // Room Detail Screen (US02 / T02.2)
@@ -50,8 +55,15 @@ public static class PageRegistration
         // Report Listing Screen (US12 / T12.2, SCR-ROOM-04)
         services.AddPage<ReportListingPage, ReportListingPageModel>();
 
+        // My Reports History Screen (US18 / T18.3, SCR-ACC-04)
+        services.AddPage<MyReportsPage, MyReportsPageModel>();
+
         // Admin Report Resolution Screen (US12 / T12.3, SCR-ADM-03)
         services.AddPage<AdminReportDetailPage, AdminReportDetailPageModel>();
+
+        // Admin Moderation Hub & User Account Detail (US19 / T19.2, SCR-ADM-01)
+        services.AddPage<AdminModerationPage, AdminModerationPageModel>();
+        services.AddPage<AdminUserDetailPage, AdminUserDetailPageModel>();
 
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
@@ -70,6 +82,9 @@ public static class PageRegistration
 
         // Listing editor wizard (US08 / T08.1, SCR-LL-02)
         services.AddPage<ListingEditorPage, ListingEditorPageModel>();
+
+        // House rules editor with versioning (US11 / T11.2, SCR-LL-03)
+        services.AddPage<HouseRulesEditorPage, HouseRulesEditorPageModel>();
 
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();

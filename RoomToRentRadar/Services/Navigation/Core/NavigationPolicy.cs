@@ -11,8 +11,8 @@ public static class NavigationPolicy
     /// <summary>The role a route is restricted to, or null when any role may open it.</summary>
     public static string? RequiredRole(string route) => route switch
     {
-        AppRoutes.MyListings or AppRoutes.ListingEditor => "Landlord",
-        AppRoutes.Moderation or AppRoutes.AdminReview or AppRoutes.AdminReport => "Admin",
+        AppRoutes.MyListings or AppRoutes.ListingEditor or AppRoutes.HouseRulesEditor => "Landlord",
+        AppRoutes.Moderation or AppRoutes.AdminReview or AppRoutes.AdminReport or AppRoutes.AdminUser => "Admin",
         _ => null
     };
 

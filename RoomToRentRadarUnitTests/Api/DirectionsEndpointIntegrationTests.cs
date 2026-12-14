@@ -306,7 +306,7 @@ public class DirectionsEndpointIntegrationTests
             builder.UseSetting("Sqlite:SeedDemoRooms", "true");
             builder.UseSetting("Sqlite:SeedExtendedDemoData", "false");
             builder.UseSetting("Jwt:SigningKey", JwtSigningKey);
-            builder.UseSetting("IctuSso:UseMockVerifier", "true");
+            builder.UseSetting("GoogleAuth:UseMockVerifier", "true");
             builder.UseSetting("Routing:UseMock", "true");
             builder.UseSetting("Media:PhotoCleanupEnabled", "false");
             builder.ConfigureLogging(logging => logging.AddProvider(loggerProvider));

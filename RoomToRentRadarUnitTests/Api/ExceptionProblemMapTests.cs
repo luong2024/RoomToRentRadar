@@ -65,6 +65,12 @@ public class ExceptionProblemMapTests
         yield return new TestCaseData(
             new UnsupportedMediaTypeException(),
             415, ProblemCodes.UnsupportedMediaType, "Unsupported Media Type").SetName("R19_UnsupportedMediaType_415");
+        yield return new TestCaseData(
+            new AlreadyReportedException(),
+            409, ProblemCodes.AlreadyReported, "Conflict").SetName("R20_AlreadyReported_409");
+        yield return new TestCaseData(
+            new RateLimitExceededException(),
+            429, ProblemCodes.RateLimited, "Too Many Requests").SetName("R21_RateLimitExceeded_429");
     }
 
     [TestCaseSource(nameof(MappingRows))]
@@ -241,7 +247,9 @@ public class ExceptionProblemMapTests
             new IfMatchRequiredException(),
             new EtagMismatchException(),
             new FileTooLargeException(),
-            new UnsupportedMediaTypeException()
+            new UnsupportedMediaTypeException(),
+            new AlreadyReportedException(),
+            new RateLimitExceededException()
         ];
 
         Assert.Multiple(() =>

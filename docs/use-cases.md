@@ -23,7 +23,7 @@ SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by defau
 | Guest | Primary | Anonymous user. Can browse, search, view details (no phone), compare. Opening the map asks to sign in. |
 | Student | Primary | Signed-in `Student` (local or ICTU SSO). Guest capabilities + map and directions, favourites, saved searches/alerts, contact, chat, report. |
 | Landlord | Primary | Signed-in `Landlord`. **Unverified**: profile only. **Verified**: manage listings, reply to chats. |
-| Admin | Primary | Moderation of landlords, listings, reports; audit logs. Has every Student permission too. |
+| Admin | Primary | Moderation of landlords/users and listing/user reports; audit logs. Has every Student permission too. |
 | Scheduler | Secondary (system) | Background jobs inside the API (alert matcher, photo cleanup). |
 | Routing service | Secondary (external) | OpenRouteService — travel time and directions. |
 | Push service | Secondary (external) | Firebase Cloud Messaging. |
@@ -37,7 +37,7 @@ flowchart LR
   G([Guest]) --- UC01[UC-01 Browse] & UC03[UC-03 Details] & UC05[UC-05 Filter] & UC13[UC-13 Compare]
   S([Student]) --- UC06[UC-06 Map area] & UC18[UC-18 Directions] & UC10[UC-10 Favourites] & UC07[UC-07 Saved search] & UC08[UC-08 Alerts] & UC15[UC-15 Report] & UC17[UC-17 Chat]
   L([Landlord]) --- UC30[UC-30 Create listing] & UC32[UC-32 Edit listing] & UC34[UC-34 House rules] & UC17
-  A([Admin]) --- UC40[UC-40 Approve landlord] & UC41[UC-41 Moderate listing] & UC42[UC-42 Resolve report]
+  A([Admin]) --- UC40[UC-40 Approve/reject landlord] & UC45[UC-45 Manage users] & UC42[UC-42 Resolve report]
   SCH([Scheduler]) --- UC09[UC-09 Deliver alert]
   S -.inherits.-> G
 ```
@@ -72,7 +72,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Main:** 1) User taps a card/pin/favourite/alert. 2) App shows header from the card data immediately, requests `getRoomDetail` (campusId). 3) Screen shows gallery, title, rent, status, last-updated, key facts, monthly cost breakdown, amenities, Safety Score, house rules, location map, travel time (UC-12), landlord block, sticky contact bar.
 - **A1 Guest:** landlord phone is `null`; contact bar shows "Sign in to contact" → UC-21 → returns to detail.
 - **A2 Unavailable** (`Rented`/`Unpublished`, BR-LST-04a): banner "This room is no longer available", contact disabled, section "Similar rooms" from `getSimilarRooms` (BR-LST-10).
-- **E1:** listing not found / `PendingReview`/`Rejected`/`Suspended` for non-owner → `404` → "Listing does not exist" + back.
+- **E1:** listing not found / `Suspended` / legacy `PendingReview`/`Rejected` for non-owner/non-admin → `404` → "Listing does not exist" + back.
 - **Rules:** BR-AUTH-07, BR-LST-03, -06, -08, -09, -10, BR-HR-01, -03, BR-CNT-01.
 
 #### UC-04 View gallery & 360°
@@ -110,7 +110,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 #### UC-09 Deliver new-listing alert (system)
 - **Actor:** Scheduler · **Story:** US07 AC2, AC4
-- **Trigger:** UC-41 approves a listing (first `Available`) → domain event `ListingPublished`; plus sweep every 5 min.
+- **Trigger:** `UC-30` creates a listing directly as `Available` (or `UC-33` republishes a migrated legacy listing with `PublishedAtUtc == null` for the first time) → domain event `ListingPublished`; plus sweep every 5 min.
 - **Main:** 1) Matcher loads saved searches with alert `Active`. 2) For each match (filters + polygon + distance to that search's campus) not yet alerted (BR-ALR-05): 3) if today's push count < 3 → send FCM to all user devices; 4) always write inbox notification + alert log.
 - **A1:** no device token → inbox only. **A2:** FCM returns invalid token → delete token.
 - **E1:** FCM outage → retry with backoff up to 10 min, then inbox only.
@@ -153,6 +153,18 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **A1:** Guest → sign-in prompt. **E1:** already reported (open) → `409` "You have already reported this listing". **E2:** `Other` without note → inline error. **E3:** daily limit → `429`.
 - **Rules:** BR-RPT-01..03, -05.
 
+#### UC-19 Report a user (US18)
+- **Actor:** Signed-in user (Student / Landlord / Admin) · **Story:** US18 AC1–AC2
+- **Main:** 1) From listing detail (landlord) or chat (other participant), user opens Report User form, selects a user-scoped reason (`Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other`) and optional note (required for `Other`). 2) `reportUser` (`POST /api/users/{userId}/reports`) → `201 ReportCreatedDto`.
+- **E1:** target user missing → `404`. **E2:** self-report, target is `Admin`, invalid reason for User, or `Other` without note → `400`. **E3:** already has an `Open` report against the same user → `409 ALREADY_REPORTED`. **E4:** shared daily limit (10/day UTC+7) exceeded → `429 RATE_LIMITED`.
+- **Rules:** BR-RPT-01..03, -05, -06.
+
+#### UC-26 View my submitted reports (US18)
+- **Actor:** Signed-in user · **Story:** US18 AC3
+- **Main:** 1) User opens *Account → My Reports* (`listMyReports`, `GET /api/me/reports`, optional `status` and `targetType` filters). 2) Sees paginated history (newest first) showing target summary, type (`Listing`/`User`), reason, submitted date, current status (`Open`/`Dismissed`/`ActionTaken`), and Admin resolution note when resolved.
+- **E1:** invalid filter or page params → `400`. **E2:** unauthenticated → `401`.
+- **Rules:** BR-RPT-07.
+
 #### UC-16 Call / Zalo the landlord
 - **Actor:** Student · **Story:** US02 AC4, US11 AC2
 - **Main:** 1) Tap *Call* or *Zalo* on contact bar. 2) First time for this listing → house-rules summary sheet → *Continue*. 3) App opens dialer (`tel:`) or `https://zalo.me/<phone>`.
@@ -182,19 +194,28 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 #### UC-20 Register
 - **Actor:** Guest · **Story:** US13 AC1, AC4
-- **Main:** SCR-AUTH-02: choose role *Student* / *Landlord* → email, password, full name, (phone required for landlord), (student code optional) → `registerUser` → tokens → home. Landlord sees banner "Your account is awaiting verification".
-- **E1:** duplicate email `409`. **E2:** weak password / invalid phone `400` (message from server shown inline). **E3:** `Admin` role → `403`.
-- **Rules:** BR-AUTH-01..03, -05.
+- **Main:** SCR-AUTH-02: choose role *Student* / *Landlord* → email, password, full name, (phone required for landlord), (student code optional), review/accept Terms & Privacy (SCR-AUTH-03, `acceptedTerms = true`, `termsVersion = "1.0"`) → `registerUser` → server validates input, sends 6-digit OTP via SMTP, stores a temporary `PendingEmailRegistration` (no `Users` row or JWT created yet), returns `201 RegisterResultDto` → app opens SCR-AUTH-04 (*Verify Email*).
+- **E1:** duplicate email in `Users` `409 EMAIL_TAKEN`. **E2:** weak password / invalid phone `400` (message from server shown inline). **E3:** `Admin` role → `403 FORBIDDEN_ROLE`. **E4:** Terms not accepted or unsupported `termsVersion` → `400 VALIDATION_FAILED`. **E5:** resend/re-register within 60 s cooldown → `429 VERIFICATION_COOLDOWN`. **E6:** SMTP delivery failure → `503 EMAIL_DELIVERY_FAILED` (no pending record written).
+- **Rules:** BR-AUTH-01..03, -05, -08, -09.
+
+#### UC-20a Verify email (OTP) & resend code
+- **Actor:** Guest completing Local registration · **Story:** US13 AC1, AC4 (T13.10, T13.11)
+- **Main:** SCR-AUTH-04 shows target email, 6-digit OTP input, *Verify* button, and *Resend code* button with 60 s countdown → user enters 6-digit OTP → `verifyEmail` → atomically creates the `Users` account (`EmailVerifiedAtUtc` set, `Version = 1`) + marks pending registration completed → returns `200 AuthTokensDto` → app saves session and enters home.
+- **A1 (Resend):** after 60 s cooldown, user taps *Resend code* → `resendEmailVerification` → sends new 6-digit OTP via SMTP, revokes prior pending record, restarts 60 s countdown.
+- **E1:** invalid OTP or missing pending registration → `400 INVALID_VERIFICATION_CODE`. **E2:** expired OTP (> 10 min) → `400 VERIFICATION_CODE_EXPIRED`. **E3:** 5 wrong attempts → `400 VERIFICATION_TOO_MANY_ATTEMPTS` (pending revoked; must resend/re-register). **E4:** resend before 60 s → `429 VERIFICATION_COOLDOWN`. **E5:** email already registered concurrently → `409 EMAIL_TAKEN`. **E6:** SMTP failure → `503 EMAIL_DELIVERY_FAILED` (cooldown not consumed).
+- **Rules:** BR-AUTH-06, BR-AUTH-09.
 
 #### UC-21 Sign in with email/password
 - **Main:** `loginUser` → tokens stored (refresh in SecureStorage) → resume pending action (favourite, contact…).
-- **E1:** wrong credentials `401` "Invalid email or password.". **E2:** locked `403` "Account locked until HH:mm".
+- **E1:** wrong credentials (including unconfirmed registrations not yet in `Users`) `401 INVALID_CREDENTIALS`. **E2:** locked `403 ACCOUNT_LOCKED` "Account locked until HH:mm".
 - **Rules:** BR-AUTH-05, -06.
 
-#### UC-22 Sign in with ICTU SSO
-- **Main:** *Sign in with ICTU email* → system browser (WebAuthenticator) → id_token → `loginWithIctuSso` → Student account provisioned/linked.
-- **E1:** non-`@ictu.edu.vn` → `400`/`401` "Only @ictu.edu.vn accounts are accepted".
-- **Rules:** BR-AUTH-04.
+#### UC-22 Sign in with Google
+- **Main:** *Continue with Google* → system browser (`WebAuthenticator` + PKCE S256) → Google `id_token` → `loginWithGoogle`. Existing `Student`/`Landlord` → tokens issued → home.
+- **A1 New user (2-step completion):** `loginWithGoogle` returns `requiresRegistration = true` with verified Google email/name (and auto-suggested `suggestedStudentCode` for `@ictu.edu.vn`) → app shows *Complete Sign-Up* (choose `Student` or `Landlord`, enter Vietnamese phone if `Landlord`, review/accept Terms & Privacy SCR-AUTH-03) → submits `loginWithGoogle` with `acceptedTerms = true`, `termsVersion = "1.0"` → `201` tokens → home.
+- **A2 User cancels browser:** returns silently to sign-in screen without error banner.
+- **E1:** invalid/expired/unverified token → `401 INVALID_TOKEN`. **E2:** existing `Admin` account or `role = Admin` → `403 FORBIDDEN_ROLE`. **E3:** Landlord missing/invalid phone → `400 VALIDATION_FAILED`. **E4:** Step 2 Terms not accepted or unsupported `termsVersion` → `400 VALIDATION_FAILED`.
+- **Rules:** BR-AUTH-02, BR-AUTH-03, BR-AUTH-04, BR-AUTH-08.
 
 #### UC-23 Keep session / sign out
 - **Main:** HTTP handler refreshes on `401` once (single-flight) via `refreshToken`; *Sign out* → `revokeToken` + clear tokens, device registration removed (`unregisterDevice`).
@@ -216,21 +237,21 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-30 Create listing
 - **Actor:** Verified Landlord · **Story:** US08 AC1, AC2, AC4
 - **Pre:** `is_verified = true` (else SCR-LL-01 shows "Awaiting verification" and *Post listing* disabled — `403` server-side).
-- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Submit for review* → `createListing { photoIds, … }` → status `PendingReview` → success screen "Listing submitted for review (usually < 24 h)".
+- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Publish listing* → `createListing { photoIds, … }` → server re-checks the landlord account in the DB → status `Available` immediately (`PublishedAtUtc` and `VerifiedAtUtc` assigned, `ListingPublished` emitted) → success screen "Listing published" (the room is visible on the public feed at once; post-publish moderation goes through user reports — `UC-15`/`UC-42`).
 - **A1:** leave mid-way → draft kept on device (not server) and offered next time.
-- **E1:** photo problems are rejected client-side first, and always re-checked by the server: > 10 MB → `413 FILE_TOO_LARGE`; not a real JPEG/PNG (magic bytes, even if named `.jpg`) or malformed/truncated/unsupported structure (including a broken marker/chunk chain) → `415 UNSUPPORTED_MEDIA_TYPE`; other invalid input (empty file, panorama not 2:1, missing `kind`, declared-length mismatch, pixel cap) → `400 VALIDATION_FAILED`. **E2:** < 3 photos → *Submit for review* disabled. **E3:** validation `400` per field.
-- **Rules:** BR-LST-01..03, -11, BR-MED-01..03, BR-AUTH-03.
+- **E1:** photo problems are rejected client-side first, and always re-checked by the server: > 10 MB → `413 FILE_TOO_LARGE`; not a real JPEG/PNG (magic bytes, even if named `.jpg`) or malformed/truncated/unsupported structure (including a broken marker/chunk chain) → `415 UNSUPPORTED_MEDIA_TYPE`; other invalid input (empty file, panorama not 2:1, missing `kind`, declared-length mismatch, pixel cap) → `400 VALIDATION_FAILED`. **E2:** < 3 photos → *Publish listing* disabled. **E3:** validation `400` per field. **E4:** account verification revoked or account locked by Admin after the JWT was issued → server DB check returns `403` (`BR-AUTH-03`, `BR-LST-06`, `BR-ADM-02`).
+- **Rules:** BR-LST-01..03, -06, -11, BR-MED-01..03, BR-AUTH-03.
 
 #### UC-31 Manage my listings
-- **Main:** SCR-LL-01 lists own listings grouped by status with counts (Pending review, Live, Rented, Unpublished, Rejected/Suspended) via `listMyListings`; rejected shows reason.
+- **Main:** SCR-LL-01 lists own listings grouped by the effective statuses (*Available / Live*, *Rented*, *Unpublished*, *Suspended*) with counts via `listMyListings`; a suspended listing shows its `statusReason`; legacy `PendingReview`/`Rejected` rows are moved to `Unpublished` when migrated in `T08.11` (not auto-published).
 
 #### UC-32 Edit listing
 - **Actor:** Landlord (owner) · **Story:** US08 AC3
-- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved; material changes flag re-review (BR-LST-05).
-- **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`.
+- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved immediately after full validation; `NeedsReReview` is deprecated and stays `false`; post-publish moderation happens through user reports (`UC-15`/`UC-42`, `BR-LST-05`).
+- **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`. **E3:** account verification revoked or account locked by Admin after the JWT was issued → server DB check returns `403` (`BR-AUTH-03`, `BR-LST-06`, `BR-ADM-02`).
 
-#### UC-33 Change availability / unpublish / republish / resubmit
-- **Main:** actions on SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`), *Resubmit* (`resubmitListing`). Invalid transitions return `409` (BR-LST-04).
+#### UC-33 Change availability / unpublish / republish
+- **Main:** Actions on a SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`, requires a verified and active landlord). `MarkAvailable` and `Republish` re-read the account in the DB and return `403` if verification was revoked or the account is locked (`BR-LST-06`, `BR-ADM-02`). `resubmitListing` is deprecated and returns `409 INVALID_STATE_TRANSITION`; a `Suspended` listing cannot be reopened by the landlord in US08 MVP (Admin unsuspend is deferred to US20); other invalid transitions return `409` (`BR-LST-04`).
 
 #### UC-34 Update house rules
 - **Actor:** Landlord (owner) · **Story:** US11 AC3
@@ -239,16 +260,21 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 ### 3.5 Admin (supporting US08, US12, US13)
 
-#### UC-40 Approve landlord
-- **Main:** SCR-ADM-01 › *Landlords* lists pending landlords (`listPendingLandlords`); Admin calls the phone to verify, taps *Approve* → `approveLandlord` → landlord gets push/inbox "Your account has been verified". New tokens carry `is_verified = true` after refresh.
-- **E1:** user not a landlord → `400`.
+#### UC-40 Approve or reject landlord (US13, US19)
+- **Main:** SCR-ADM-01 › *Users* (merged with UC-45; filterable by *Pending landlord*) lists pending landlords (`listAdminUsers` / `listPendingLandlords`); Admin calls the phone to verify, taps *Approve* (`approveLandlordAdmin` with `If-Match`) → `LandlordVerificationStatus = Approved`, `IsVerified = true`, audit log `LANDLORD_APPROVED`, landlord gets push/inbox "Your account has been verified" (`LandlordApproved`). New tokens carry `is_verified = true` after refresh.
+- **A1 (Reject):** Admin taps *Reject* with required reason (`rejectLandlord` with `If-Match`) → `LandlordVerificationStatus = Rejected`, `IsVerified = false`, `LandlordRejectionReason` saved, audit log `LANDLORD_REJECTED`, landlord gets push/inbox (`LandlordRejected`).
+- **E1:** user not a landlord → `400`. **E2:** landlord already approved/rejected → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-AUTH-03, BR-ADM-01, BR-ADM-04.
 
-#### UC-41 Moderate listing
-- **Main:** *Listings* queue (`listModerationRooms?queue=pending`) oldest first → SCR-ADM-02 shows all fields, photos, pin → Admin ticks verified safety features → *Approve* (`approveListing`) → `Available`, `VerifiedAtUtc` set (first time) → triggers UC-09. Or *Reject* with reason (`rejectListing`) → landlord notified.
-- **A1:** re-review queue (`queue=rereview`) → *Acknowledge changes* (`acknowledgeListingChanges`) or *Suspend* (`suspendListing`).
+#### UC-45 Manage user accounts (US19)
+- **Main:** SCR-ADM-01 › *Users* lists users (`listAdminUsers` with optional `search`, `role`, `status`) → Admin opens user detail (`getAdminUser`, receives `ETag`) → taps *Lock* with required reason (`lockUser` with `If-Match`) → `IsLockedByAdmin = true`, all refresh tokens revoked, audit log `USER_LOCKED`.
+- **A1 (Unlock):** On a locked user, Admin taps *Unlock* (`unlockUser` with `If-Match`) → clears admin lock and auto-lockout (`FailedLoginCount = 0`, `LockoutEndUtc = null`), audit log `USER_UNLOCKED`.
+- **E1:** self-lock or target is `Admin` → `403`. **E2:** already locked (on lock) or not locked (on unlock) → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-ADM-02, BR-ADM-03, BR-ADM-04.
+
+#### UC-41 Moderate listing *(Retired)*
+- **Retired:** pre-publish listing approval queue (*Listings* / *Changes* and *SCR-ADM-02*) is removed from `SCR-ADM-01`. Verified landlords publish listings directly; post-publish moderation is handled via **UC-42 Resolve report** (*SCR-ADM-01 › Reports* → *SCR-ADM-03*).
 
 #### UC-42 Resolve report
-- **Main:** *Reports* queue (`listReports?status=Open`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows listing + all reports → *Dismiss* or *Take action* (optionally suspend listing) with note → `resolveReport`. Reporter gets inbox notification.
+- **Main:** *Reports* queue (`listReports?status=Open&targetType=...`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows target summary (listing or user) + reports → *Dismiss* or *Take action* (optionally `suspendListing` for Listing reports or `lockUser` for User reports) with required note → `resolveReport`. Reporter always receives a localized `ReportResolved` inbox + push notification (`targetType = Report`, `targetId = reportId`, BR-RPT-08).
 
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
@@ -266,12 +292,14 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
-| US08 | UC-30…UC-33, UC-41 | SCR-LL-01, SCR-LL-02, SCR-ADM-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listModerationRooms`, `getModerationRoom`, `approveListing`, `rejectListing`, `suspendListing`, `acknowledgeListingChanges` |
+| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing` (`resubmitListing` is deprecated), `listAddressProvinces`, `listAddressWards`, `listAddressHamlets`, `getAddressCatalogVersion` |
 | US09 | UC-12 | SCR-ROOM-01 | `getRoomTravelTimes` |
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |
 | US12 | UC-15, UC-42 | SCR-ROOM-04, SCR-ADM-03 | `reportRoom`, `listReports`, `resolveReport` |
-| US13 | UC-20…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `loginUser`, `loginWithIctuSso`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
+| US13 | UC-20, UC-20a, UC-21…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-AUTH-03, SCR-AUTH-04, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `verifyEmail`, `resendEmailVerification`, `loginUser`, `loginWithGoogle`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
+| US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |

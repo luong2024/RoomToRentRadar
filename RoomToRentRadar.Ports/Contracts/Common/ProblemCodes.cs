@@ -13,6 +13,11 @@ public static class ProblemCodes
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string InvalidToken = "INVALID_TOKEN";
     public const string AccountLocked = "ACCOUNT_LOCKED";
+    public const string InvalidVerificationCode = "INVALID_VERIFICATION_CODE";
+    public const string VerificationCodeExpired = "VERIFICATION_CODE_EXPIRED";
+    public const string VerificationTooManyAttempts = "VERIFICATION_TOO_MANY_ATTEMPTS";
+    public const string VerificationCooldown = "VERIFICATION_COOLDOWN";
+    public const string EmailDeliveryFailed = "EMAIL_DELIVERY_FAILED";
     public const string ForbiddenRole = "FORBIDDEN_ROLE";
     public const string LandlordNotApproved = "LANDLORD_NOT_APPROVED";
     public const string EmailTaken = "EMAIL_TAKEN";
@@ -27,6 +32,8 @@ public static class ProblemCodes
     public const string FileTooLarge = "FILE_TOO_LARGE";
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string RateLimited = "RATE_LIMITED";
+    public const string InvalidAddressSelection = "INVALID_ADDRESS_SELECTION";
+    public const string UnsupportedListingProvince = "UNSUPPORTED_LISTING_PROVINCE";
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string Unauthorized = "UNAUTHORIZED";
@@ -44,6 +51,11 @@ public static class ProblemCodes
         InvalidCredentials,
         InvalidToken,
         AccountLocked,
+        InvalidVerificationCode,
+        VerificationCodeExpired,
+        VerificationTooManyAttempts,
+        VerificationCooldown,
+        EmailDeliveryFailed,
         ForbiddenRole,
         LandlordNotApproved,
         EmailTaken,
@@ -58,6 +70,8 @@ public static class ProblemCodes
         FileTooLarge,
         UnsupportedMediaType,
         RateLimited,
+        InvalidAddressSelection,
+        UnsupportedListingProvince,
         NotFound,
         Forbidden,
         Unauthorized,

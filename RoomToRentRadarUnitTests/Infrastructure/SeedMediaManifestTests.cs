@@ -112,6 +112,10 @@ public class SeedMediaManifestTests
         });
     }
 
+    // Both seeded sources are licence-compatible; every photo still needs a real source page.
+    private static readonly string[] CreditedSourcePages =
+        ["https://www.pexels.com/photo/", "https://polyhaven.com/a/"];
+
     [Test]
     public void EveryPhoto_IsCreditedWithItsSourcePage()
     {
@@ -122,7 +126,8 @@ public class SeedMediaManifestTests
             foreach (var photo in LoadPhotos())
             {
                 Assert.That(
-                    lines.Any(l => l.Contains($"`{photo.Key}`") && l.Contains("https://www.pexels.com/photo/")),
+                    lines.Any(l => l.Contains($"`{photo.Key}`")
+                        && CreditedSourcePages.Any(source => l.Contains(source))),
                     Is.True,
                     photo.Key);
             }

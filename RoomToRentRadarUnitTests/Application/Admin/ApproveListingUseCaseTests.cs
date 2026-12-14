@@ -123,6 +123,26 @@ public class ApproveListingUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_DirectPublishedAvailableRoom_CannotBeApproved()
+    {
+        // BR-LST-04 / ADR-011: a direct-published room is already Available and published, so the legacy
+        // approve path must reject it with 409 and never re-emit ListingPublished or notify.
+        _room = AdminModerationTestData.NewRoom(
+            status: ListingStatus.Available,
+            version: 2,
+            publishedAtUtc: AdminModerationTestData.Now.AddDays(-1));
+        _rooms.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(_room);
+
+        await Assert.ThatAsync(
+            () => _useCase.ExecuteAsync(Command("\"2\"")),
+            Throws.TypeOf<InvalidStateTransitionException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _events.DidNotReceiveWithAnyArgs().PublishListingPublishedAsync(default!, default);
+        await _notifications.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
     public async Task ExecuteAsync_MissingIfMatch_ThrowsIfMatchRequired()
     {
         await Assert.ThatAsync(() => _useCase.ExecuteAsync(Command(null)), Throws.TypeOf<IfMatchRequiredException>());

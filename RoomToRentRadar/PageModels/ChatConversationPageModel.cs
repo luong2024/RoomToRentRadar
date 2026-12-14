@@ -37,9 +37,11 @@ public partial class ChatConversationPageModel : BasePageModel
 
     private string? _nextBefore;
     private string? _myUserId;
+    private ApiException? _lastBannerException;
     private bool _subscribed;
     private bool _loadedOnce;
     private bool _isNavigatingToRoom;
+    private bool _isNavigatingToReport;
 
     public ChatConversationPageModel(
         IChatGateway gateway,
@@ -80,6 +82,7 @@ public partial class ChatConversationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(CanSend))]
     [NotifyPropertyChangedFor(nameof(ShowComposer))]
     [NotifyPropertyChangedFor(nameof(ShowCannotSendNotice))]
+    [NotifyPropertyChangedFor(nameof(CanReportUser))]
     public partial ConversationDto? Conversation { get; set; }
 
     [ObservableProperty]
@@ -153,10 +156,18 @@ public partial class ChatConversationPageModel : BasePageModel
 
     public bool CanSendDraft => ShowComposer && !string.IsNullOrWhiteSpace(DraftText);
 
+    /// <summary>US18 AC1–AC2, BR-RPT-06: allows reporting Student/Landlord participants, never self or Admin.</summary>
+    public bool CanReportUser =>
+        Conversation is not null
+        && !string.IsNullOrWhiteSpace(Conversation.OtherParty.Id)
+        && !string.Equals(Conversation.OtherParty.Id, _myUserId, StringComparison.Ordinal)
+        && Conversation.OtherParty.Role != UserRole.Admin;
+
     /// <summary>Hint shown in the empty thread so a new conversation does not look broken.</summary>
     public bool ShowEmptyHint => Conversation is not null && Items.Count == 0;
 
     public string BackDescription => AppResources.GetString("Chat_Back");
+    public string ReportUserDescription => AppResources.GetString("Chat_ReportUser_Description");
     public string ComposerHint => AppResources.GetString("Chat_Composer_Hint");
     public string SendDescription => AppResources.GetString("Chat_Send");
     public string ViewRoomText => AppResources.GetString("Chat_ViewRoom");
@@ -170,6 +181,7 @@ public partial class ChatConversationPageModel : BasePageModel
     public async Task AppearAsync()
     {
         _isNavigatingToRoom = false;
+        _isNavigatingToReport = false;
         Subscribe();
         if (!_loadedOnce)
         {
@@ -204,6 +216,7 @@ public partial class ChatConversationPageModel : BasePageModel
             body = body[..MaxBodyLength];
         }
 
+        _lastBannerException = null;
         BannerMessage = string.Empty;
         DraftText = string.Empty;
         var clientMessageId = Guid.NewGuid().ToString("D");
@@ -221,6 +234,7 @@ public partial class ChatConversationPageModel : BasePageModel
             return;
         }
 
+        _lastBannerException = null;
         BannerMessage = string.Empty;
         _timeline.MarkSending(item.ClientMessageId);
         await DeliverAsync(item);
@@ -281,11 +295,47 @@ public partial class ChatConversationPageModel : BasePageModel
         await _navigation.GoToAsync($"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(roomId)}");
     }
 
+    [RelayCommand]
+    private async Task ReportUserAsync()
+    {
+        if (!CanReportUser || _isNavigatingToReport || Conversation is null)
+        {
+            return;
+        }
+
+        var other = Conversation.OtherParty;
+        var targetId = other.Id.Trim();
+        var route = $"{AppRoutes.UserReport}?targetType=User&userId={Uri.EscapeDataString(targetId)}";
+        if (!string.IsNullOrWhiteSpace(other.DisplayName))
+        {
+            route += $"&targetName={Uri.EscapeDataString(other.DisplayName.Trim())}";
+        }
+
+        route += $"&targetRole={Uri.EscapeDataString(other.Role.ToString())}";
+
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch
+        {
+            _isNavigatingToReport = false;
+            throw;
+        }
+    }
+
     protected override void OnLanguageChanged()
     {
+        if (_lastBannerException is not null)
+        {
+            BannerMessage = ErrorMessageMapper.Map(_lastBannerException, null);
+        }
+
         OnPropertyChanged(nameof(RoleText));
         OnPropertyChanged(nameof(RoomSubtitle));
         OnPropertyChanged(nameof(BackDescription));
+        OnPropertyChanged(nameof(ReportUserDescription));
         OnPropertyChanged(nameof(ComposerHint));
         OnPropertyChanged(nameof(SendDescription));
         OnPropertyChanged(nameof(ViewRoomText));
@@ -319,6 +369,7 @@ public partial class ChatConversationPageModel : BasePageModel
 
         var page = await _gateway.GetConversationMessagesAsync(ConversationId, null, HistoryPageSize);
         Conversation = conversation;
+        OnPropertyChanged(nameof(CanReportUser));
         _nextBefore = page.NextBefore;
         HasMoreOlder = !string.IsNullOrEmpty(page.NextBefore);
         _timeline.Reset(_myUserId, page.Items.Reverse());
@@ -375,6 +426,7 @@ public partial class ChatConversationPageModel : BasePageModel
             if (ex is ApiException { IsNetworkError: false } api)
             {
                 // Offline needs no banner (the bubble says "Not sent · Retry"); other failures explain themselves.
+                _lastBannerException = api;
                 BannerMessage = ErrorMessageMapper.Map(api, null);
                 if (api.ErrorCode == ProblemCodes.ListingNotAvailable && Conversation is not null)
                 {

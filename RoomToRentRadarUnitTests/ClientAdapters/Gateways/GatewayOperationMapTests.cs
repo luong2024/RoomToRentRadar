@@ -24,25 +24,38 @@ public class GatewayOperationMapTests
     private static readonly MethodInfo[] GatewayMethods =
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
-    // Explicit exclusions (PLAN §5.3, Q3): the 6 auth operations already on IAuthGateway (T00.13);
+    // Explicit exclusions (PLAN §5.3, Q3): the auth operations already on IAuthGateway (T00.13 + T13.6);
     // getHealth is a liveness probe, not a feature operation; getAuditLogs is a server-side audit query
     // outside the client gateway scope.
     private static readonly string[] ExcludedOperationIds =
     [
         "registerUser",
+        "verifyEmail",
+        "resendEmailVerification",
         "loginUser",
-        "loginWithIctuSso",
+        "loginWithGoogle",
         "refreshToken",
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        "getAuditLogs"
+        "getAuditLogs",
+        // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
+        "listRoomReviews",
+        "createRoomReview",
+        "updateRoomReview",
+        "deleteRoomReview",
+        // T08.8 address catalog read API is backend-only; T08.9 wires the client gateway/mock.
+        "listAddressProvinces",
+        "listAddressWards",
+        "listAddressHamlets",
+        "getAddressCatalogVersion"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),
+        ("IRoomReviewGateway", 4),
         ("ICampusGateway", 1),
         ("IDirectionsGateway", 1),
         ("IFavouriteGateway", 3),
@@ -50,8 +63,8 @@ public class GatewayOperationMapTests
         ("INotificationGateway", 4),
         ("IChatGateway", 6),
         ("IMyListingGateway", 13),
-        ("IReportGateway", 1),
-        ("IAdminGateway", 10),
+        ("IReportGateway", 3),
+        ("IAdminGateway", 16),
         ("IProfileGateway", 1)
     ];
 
@@ -136,7 +149,9 @@ public class GatewayOperationMapTests
     [Test]
     public void OperationsRequiringIfMatch_TakeLongExpectedVersion()
     {
-        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch");
+        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch")
+            .Where(id => !ExcludedOperationIds.Contains(id))
+            .ToArray();
         var actual = GatewayMethods
             .Where(m => m.GetParameters().Any(p => p.Name == "expectedVersion" && p.ParameterType == typeof(long)))
             .Select(m => m.GetCustomAttribute<ApiOperationAttribute>()?.OperationId)
@@ -151,10 +166,10 @@ public class GatewayOperationMapTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(11),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(51),
-                "51 of the 59 openapi operations belong to the feature gateways (59 - 6 auth - getHealth - getAuditLogs).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(12),
+                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4) and IRoomReviewGateway (T16.2).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(63),
+                "63 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, and 2 US18 report operations wired in T18.1).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

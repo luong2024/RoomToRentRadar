@@ -15,6 +15,8 @@ public interface ISearchCriteriaStore
 
     void Apply(RoomSearchCriteria criteria);
 
+    RoomSearchCriteria CreateClearedCriteria();
+
     void ClearFilters();
 
     void RemoveChip(ActiveFilterChipKind kind, RoomType? roomType = null);

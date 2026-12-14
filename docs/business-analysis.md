@@ -22,10 +22,10 @@ ICTU (University of Information and Communication Technology, Thái Nguyên Univ
 RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 
 ```
- Landlords ──publish──▶ [ Moderation (Admin) ] ──verified listings──▶ Students
-     ▲                                                                   │
-     └──────────── contact (call / Zalo / in-app chat) ◀─────────────────┘
-                 reports ─────────▶ [ Moderation (Admin) ]
+ Verified Landlords ──publish directly to Available──▶ Students
+   ▲ (Admin verifies accounts, UC-40)                        │
+   └────────── contact (call / Zalo / in-app chat) ◀─────────┘
+        Students ──reports (US12)──▶ [ Reports queue (Admin, UC-42) ] ──suspend──▶ Suspended
 ```
 
 ## 2. Reference & competitor analysis
@@ -56,7 +56,7 @@ RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 
 **P3 — Cô Hoa, landlord with 12 rooms (Landlord).** 50+, uses Zalo daily, not tech-savvy. Wants: post quickly from her phone, get calls/Zalo from serious students, mark rooms as rented. Pain: long forms, typing on phone.
 
-**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, approve listings, resolve reports — each in < 1 minute.
+**P4 — Anh Tuấn, admin/moderator (Admin).** Student-affairs staff or team member. Wants a short queue: approve landlords, manage accounts, resolve listing and user reports — each in < 1 minute.
 
 ## 5. As-is vs to-be process
 
@@ -75,7 +75,7 @@ RoomToRentRadar introduces a **two-sided marketplace with a trust layer**:
 ### 5.2 Landlord publishes a room
 
 As-is: write a Facebook post, repost daily, answer the same questions repeatedly.
-To-be: register as Landlord (phone required) → Admin approves the landlord → create listing (form + ≥ 3 photos + pin on map) → `PendingReview` → Admin approves → `Available` → alerts fire → landlord receives calls/Zalo/chat → marks `Rented`.
+To-be: register as Landlord (phone required) → Admin verifies the landlord account (`UC-40`) → create listing (form + ≥ 3 photos + pin on map) → immediately `Available` → saved-search alerts fire → landlord receives calls/Zalo/chat → marks `Rented` (post-publish violations are reported by users and suspended by Admin via Reports, `UC-42`).
 
 ## 6. Domain glossary (EN ↔ VI)
 
@@ -87,14 +87,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | Deposit | Tiền cọc | Integer VND. |
 | Area | Diện tích | m², decimal(1). |
 | Utilities | Chi phí dịch vụ | Electricity (₫/kWh), water (₫/m³ or ₫/person), internet, parking, other fees. |
-| Verified listing | Tin đã xác minh | Listing approved by Admin at least once and owned by a verified landlord. |
+| Verified listing | Tin đã xác minh | Listing published by a verified, active landlord (`Users.IsVerified = true`, `VerifiedAtUtc` recorded on first publication — `BR-LST-06`); distinct from safety verification (`IsSafetyVerified`, `BR-LST-08`). |
 | Verified landlord | Chủ trọ đã xác minh | Landlord account approved by Admin (`IsVerified = true`). |
 | Campus | Cơ sở / Trường | Reference point for distance and travel time. |
 | Saved search | Tìm kiếm đã lưu | Named set of filters and/or polygon area; may have alerts. |
 | Alert | Thông báo tin mới | Push + inbox notification for a new matching listing. |
-| Safety Score | Điểm an ninh | 0–5 score from verified safety features of the listing. |
+| Safety Score | Điểm an ninh | 0–5 score from the listing's 5 landlord-declared safety criteria (`BR-LST-08`); explicitly labelled as verified or self-declared ("Not verified" / "Chưa xác minh"). |
 | House rules | Nội quy | Quiet hours, guests, cooking, parking, other rules; versioned. |
-| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlords, listings, reports. |
+| Moderation queue | Hàng chờ kiểm duyệt | Admin work list: landlord verification and account management (Users, `UC-40`/`UC-45`) and listing/user reports (Reports, `UC-42`, US18). |
 | Conversation | Cuộc trò chuyện | Chat thread between one student and one landlord about one listing. |
 
 ## 7. Business Rules Catalog
@@ -105,10 +105,12 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-AUTH-01 | Email is trimmed and lower-cased; it must be unique. Duplicate → `409 Conflict`. |
 | BR-AUTH-02 | Public registration allows only `Student` and `Landlord`. Self-registering as `Admin` → `403`. Admin accounts are seeded by configuration. |
 | BR-AUTH-03 | `Landlord` registration requires a Vietnamese phone `^(0|\+84)[0-9]{9}$`. New landlords are `IsVerified = false`; they can sign in and edit their profile but cannot upload photos or create listings until approved; publishing requires `VerifiedLandlordPolicy` (Admin, or Landlord with `is_verified = true`). |
-| BR-AUTH-04 | ICTU SSO = **Google OIDC**. The server accepts an id_token only if the signature/audience/issuer are valid, `email_verified = true`, the e-mail ends with `@ictu.edu.vn` **and** the `hd` (hosted domain) claim equals `ictu.edu.vn`. It provisions/links a `Student` with `IsVerified = true`; the student code is the e-mail local part upper-cased (e.g. `DTC235210045@ictu.edu.vn` → `DTC235210045`) when not supplied. |
+| BR-AUTH-04 | **Unified Google Sign-In (`POST /api/auth/google`, T13.6):** any Google account with a cryptographically valid Google OIDC `id_token` (Google JWKS signature, `aud`, `iss`, `exp`) and `email_verified = true` may sign in. Existing `Student` or `Landlord` accounts matching `SsoSubjectId` or `NormalizedEmail` are linked (preserving existing `Role` and `IsVerified`; a pending `Landlord` is never auto-verified) and signed in (`200`). Existing `Admin` accounts and `role = Admin` requests are strictly blocked (`403 FORBIDDEN_ROLE`). New users complete a stateless 2-step flow: Step 1 returns `requiresRegistration = true` with verified Google identity (when `hd = ictu.edu.vn` and email ends with `@ictu.edu.vn`, `isIctuEmail = true` and `suggestedStudentCode` is derived from the email local part upper-cased); Step 2 supplies `role` (`Student` or `Landlord`), optional `fullName`/`studentCode`, and required Vietnamese phone for `Landlord` (`BR-AUTH-03`) to provision with `AuthProvider = Google` (`201`). |
 | BR-AUTH-05 | Password 8–128 chars with ≥ 1 upper, ≥ 1 lower, ≥ 1 digit; PBKDF2-HMAC-SHA256, 100,000 iterations, 16-byte salt. 5 consecutive failures lock the account for 15 min. Error messages never reveal whether the e-mail exists. |
 | BR-AUTH-06 | Access token JWT (30 min) with claims `sub`, `email`, `role`, `is_verified`, `jti`. Refresh token (7 days) stored as SHA-256 hash, rotated on every refresh; reuse of a revoked token revokes all sessions of that user. |
 | BR-AUTH-07 | Protected actions require sign-in: the map screen (SCR-MAP-01; gated in the app, while `searchRoomsInArea` stays public because it returns the same cards as the public list), viewing landlord phone/Zalo, favourites, saved searches, reports, chat, publishing. Anonymous responses carry `landlordPhoneNumber = null`. |
+| BR-AUTH-08 | **Terms of Service & Privacy Policy acceptance (T13.7, T13.8):** public self-registration (`registerUser` and Google Step 2 `loginWithGoogle`) requires explicit acceptance (`acceptedTerms = true`) of the current Terms & Privacy version (`1.0`). Missing/false acceptance or mismatched/blank `termsVersion` returns `400 VALIDATION_FAILED`. The server records `TermsAcceptedAtUtc` (server UTC clock, never client-supplied) and `TermsVersion` on `Users` and exposes them (nullable for legacy/seeded accounts) in `UserProfileDto`. Existing Google users signing in at Step 1 are not blocked. |
+| BR-AUTH-09 | **Email verification via OTP with deferred account creation (T13.10, T13.11):** Local self-registration (`registerUser`) validates all inputs, checks `Users` for duplicate email (`409 EMAIL_TAKEN`), enforces a **60-second cooldown** per `NormalizedEmail` (`429 VERIFICATION_COOLDOWN`), sends a 6-digit crypto-random OTP via real SMTP (no runtime mock), and persists a temporary `PendingEmailRegistration` record storing only `PasswordHash` (PBKDF2) and `CodeHash` (SHA-256) — **no `Users` row or JWT is created before OTP confirmation**. OTP expires after **10 minutes** (600 s) and allows at most **5 wrong attempts** before revocation (`400 VERIFICATION_TOO_MANY_ATTEMPTS`). Issuing/resending a new OTP revokes prior unused pending records for the same email. Only upon successful `verifyEmail` does the server atomically create the `Users` row (`EmailVerifiedAtUtc` set, `Version = 1`, Landlord still `IsVerified = false` per `BR-AUTH-03`), mark the pending registration completed, and return `200 AuthTokensDto` (concurrent duplicate verification returns `409 EMAIL_TAKEN`). Real SMTP delivery failure returns `503 EMAIL_DELIVERY_FAILED` without revoking prior codes or consuming cooldown. |
 
 ### 7.2 Campus (`BR-CMP`)
 | ID | Rule |
@@ -116,6 +118,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-CMP-01 | Campuses are reference data seeded from [erd.md §4.1](erd.md#41-campuses-reference-seeded) (8 Thái Nguyên University campuses). Default campus is **ICTU** (`21.5851, 105.8066`). Adding a campus = adding one seed row; no code change. |
 | BR-CMP-02 | A signed-in user's selected campus is stored in the profile (`Users.SelectedCampusId`) and syncs across devices; a guest's selection is stored on the device only. |
 | BR-CMP-03 | Every distance, distance filter, distance sort and travel time is relative to the *selected* campus at request time; it is never stored on the listing. |
+| BR-CMP-04 | Running a saved search uses that search's campus for the current list and map without changing the user's selected campus; clearing filters or choosing a campus returns the search to the selected campus. |
 
 ### 7.2a Language (`BR-I18N`) — US15
 | ID | Rule |
@@ -125,18 +128,26 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-I18N-03 | Translated: all app text, validation and `errorCode` messages, enum/reference labels (room types, amenities, safety features, listing/report statuses), and number/date/price formats (§6 of ui-ux-spec). **Not** translated: user-written content (titles, descriptions, house rules, report notes, chat) and proper nouns (campus names, addresses, people). |
 | BR-I18N-04 | Server-generated text (push notifications and inbox `Notifications.Title/Body`) is rendered in the recipient's `PreferredLanguage` when it is created; existing inbox items are not re-translated after a language change. API `ProblemDetails.title/detail` stay English (for developers) — the client shows only its own text for `errorCode`. |
 
+### 7.2b Address catalog (`BR-ADDR`) — US08
+| ID | Rule |
+|---|---|
+| BR-ADDR-01 | Vietnam 2-level administrative catalog effective 2025-07-01 (QĐ 19/2025/QĐ-TTg, NQ 202/2025/QH15, NQ 1683/NQ-UBTVQH15): Province (2-digit GSO code) → Ward (5-digit GSO code) → optional Hamlet/Street (system slug tied to WardId, Kind Hamlet\|Street). Read-only reference data, idempotently seeded with CatalogVersion. |
+| BR-ADDR-02 | The catalog holds all 34 provinces; only `AddressProvinces.IsListingSupported = true` (currently only "19" Thái Nguyên) may be used by create/update listing, else `400 UNSUPPORTED_LISTING_PROVINCE`. Thái Nguyên pin bounding box BR-LST-01 stays independently required. |
+| BR-ADDR-03 | Zero-trust ID validation: if any of ProvinceId/WardId/HamletId is supplied, ProvinceId+WardId are mandatory; records must exist and be active; `Ward.ProvinceId` must equal `ProvinceId`; `Hamlet.WardId` must equal `WardId`; else `400 INVALID_ADDRESS_SELECTION`. Client-sent display names are ignored; server fills canonical names from the catalog (the legacy District label stores the province name, since the 2-level catalog has no district level). |
+| BR-ADDR-04 | Transitional compatibility: when all three catalog ids are absent, the legacy AddressLine/Ward/District mode stays valid until T08.9; legacy rooms with NULL catalog ids remain readable; backfill maps only verified 1-1 pairs and never overwrites legacy Ward/District; a legacy edit that keeps Ward/District unchanged preserves the backfilled catalog ids (a changed Ward/District clears them). |
+
 ### 7.3 Listings (`BR-LST`)
 | ID | Rule |
 |---|---|
-| BR-LST-01 | Required on create: title (10–100 chars), address line (≤ 200), ward, district (default "TP. Thái Nguyên"), pin location (lat/lng inside Thái Nguyên province bounding box), monthly rent (100,000–50,000,000 ₫), deposit (0–3× rent), area (5–200 m²), room type, ≥ 3 standard photos. (US08 AC1) |
+| BR-LST-01 | Required on create: title (10–100 chars), address line (≤ 200), ward, district (default "TP. Thái Nguyên"), pin location (lat/lng inside Thái Nguyên province bounding box), monthly rent (100,000–50,000,000 ₫), deposit (0–3× rent), area (5–200 m²), room type, ≥ 3 standard photos. (US08 AC1) Address may additionally be catalog-validated per BR-ADDR-02/03 while the legacy fields remain required in legacy mode (BR-ADDR-04). |
 | BR-LST-02 | Optional: description (≤ 2,000), max occupants (1–10), furnishing (`Unfurnished`, `Basic`, `Full`), available-from date, amenities (catalog codes), safety features (catalog codes), house rules. |
 | BR-LST-03 | Utilities: electricity price ₫/kWh (0–10,000), water price with unit (`PerCubicMeter`, `PerPerson`, `Included`), internet fee ₫/month (0 = included), parking fee ₫/month, other fees note (≤ 200). Displayed as a monthly cost breakdown with an **estimated monthly total** = rent + 100 kWh × electricity price + water (4 m³ × price, or 1 × per-person price, or 0 if included) + internet + parking; labelled "est." (estimate). |
-| BR-LST-04 | **State machine** (direct status assignment is forbidden):<br>`PendingReview → Available` (Admin approve) · `PendingReview → Rejected` (Admin reject, reason required) · `Rejected → PendingReview` (landlord edits & resubmits) · `Available ⇄ Rented` (landlord) · `Available/Rented → Unpublished` (landlord) · `Unpublished → Available` (landlord republish — every Unpublished listing was verified before) · `Available/Rented/Unpublished → Suspended` (Admin, from report) · `Suspended → PendingReview` (landlord edits & resubmits). Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |
-| BR-LST-04a | Public visibility of the detail page: `Available`, `Rented`, `Unpublished` are viewable by anyone (the last two with an "unavailable" banner, US02 AC3). `PendingReview`, `Rejected`, `Suspended` return 404 to everyone except the owner and Admin (a suspended listing may be a scam — never expose its contact). Favourites keep showing such rooms as "Ngừng hiển thị" without opening them. |
-| BR-LST-05 | Edits to an `Available`/`Rented` listing apply immediately. *Material* edits (address, pin, room type, adding photos) set `NeedsReReview = true` → appears in Admin queue; listing stays visible. Edits to `PendingReview`/`Rejected` listings keep/return status `PendingReview`. |
-| BR-LST-06 | A listing is **Verified** when `VerifiedAtUtc` is set (first Admin approval). Public feed/search shows only `Status = Available` (which implies verified) **and** landlord `IsVerified = true`. (US01 AC4) |
-| BR-LST-07 | Only the owning landlord can edit/unpublish/mark rented (anti-IDOR, GUARDRAILS 1.5.6); Admin can approve/reject/suspend. Every mutation uses optimistic concurrency (`Version`, HTTP `If-Match`). |
-| BR-LST-08 | **Safety Score** = number of verified safety criteria met, 0–5: (1) CCTV, (2) secure entrance (gate/smart or fingerprint lock), (3) fire safety (extinguisher **and** emergency exit), (4) owner or guard on site, (5) well-lit access path. Landlord declares; at approval the Admin confirms a subset (`confirmedSafetyFeatures` → `RoomSafetyFeatures.IsConfirmed`) and the room gets `IsSafetyVerified = true`. Verified score = confirmed features; before verification the declared count is shown as "Not verified". |
+| BR-LST-04 | **State machine** (direct status assignment forbidden): Verified landlords publish directly to `Available`. Transitions: `CreateListing → Available`; `Available ⇄ Rented`; `Available`/`Rented → Unpublished`; `Unpublished → Available`; Admin `Available`/`Rented`/`Unpublished → Suspended` via report resolution (`UC-42`). `Suspended` does not allow a landlord `Resubmit` or self-restore; Admin-only restoration is deferred to US20. Legacy `PendingReview`/`Rejected` records are backfilled to `Unpublished` by `T08.11`, not auto-published. Diagram: [ADR-011](adr/adr-011-listing-moderation-state-machine.md). |
+| BR-LST-04a | Public visibility of the detail page: `Available`/`Rented`/`Unpublished` are viewable by anyone (the last two with an "unavailable" banner, US02 AC3); `Suspended` and any not-yet-migrated legacy `PendingReview`/`Rejected` return 404 to everyone except the owner and Admin (a hidden listing may be a scam — never expose its contact). Favourites show hidden rooms as "Ngừng hiển thị" without opening them. |
+| BR-LST-05 | Edits to an `Available`/`Rented`/`Unpublished` listing apply immediately after full validation (`BR-LST-01..03`, `BR-MED-01..04`); there is no pre-publish re-review queue. `NeedsReReview` is deprecated: the column/DTO field is kept for compatibility and always `false`, and `T08.11` stops setting it `true`. Post-publish content issues are handled through user reports (`US12`, `UC-42`). |
+| BR-LST-06 | `Users.IsVerified = true` is the landlord trust gate; `Room.PublishedAtUtc` is assigned on the first publication and immutable afterwards; `Room.VerifiedAtUtc` is recorded at that first publication under a verified landlord; `Room.VerifiedByUserId = null` for direct publish (no per-listing Admin approval). `CreateListing`, `UpdateListing`, `Republish` and `MarkAvailable` must re-read the DB and require `Users.IsVerified = true`, `IsLockedByAdmin = 0` and not temporarily locked out (`LockoutEndUtc`/`IsLockedOut`), so a stale 30-minute JWT cannot publish, edit live content or re-activate a room; denial is `403`. Public feed/search shows only rooms with `r.Status = 'Available'`, `u.IsVerified = 1`, `u.IsLockedByAdmin = 0`, `r.VerifiedAtUtc IS NOT NULL`. (US01 AC4) |
+| BR-LST-07 | Only the owning landlord can edit/unpublish/republish/mark rented/mark available (anti-IDOR, GUARDRAILS 1.5.6); Admin resolves reports and suspends violating listings (`UC-42`). `CreateListing` creates a new row (no `If-Match`, Version 1), while every later mutation requires strong `If-Match` (`Version`, optimistic concurrency). |
+| BR-LST-08 | **Safety Score** = number of landlord-declared safety criteria met, 0–5: (1) CCTV, (2) secure entrance (gate/smart or fingerprint lock), (3) fire safety (extinguisher **and** emergency exit), (4) owner or guard on site, (5) well-lit access path. `IsSafetyVerified` is separate from the listing `IsVerified` badge. Landlord declares all criteria; direct publish sets `IsSafetyVerified = false` and every landlord-declared criterion `IsConfirmed = false`, and the UI labels them "Not verified" / "Chưa xác minh". Read compatibility is kept for existing rows that already have `IsSafetyVerified = true`. Standalone Admin safety confirmation is Deferred/Post-MVP. |
 | BR-LST-09 | `LastUpdatedAtUtc` changes on any landlord-visible content edit; shown on detail (US02 AC2). |
 | BR-LST-10 | **Similar rooms** for an unavailable listing: `Available`, rent within ±20%, within 2 km of the original pin, same room type preferred, ordered by distance to the original, max 5. If fewer than 2 found, relax room type. (US02 AC3) |
 | BR-LST-11 | A landlord may have at most 50 non-archived listings (abuse guard). |
@@ -186,8 +197,8 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | ID | Rule |
 |---|---|
 | BR-ALR-01 | Alerts can be toggled per saved search (US07 AC1); states: `Off`, `Active`, `Paused` (US07 AC3). Deleting the saved search deletes its alert. |
-| BR-ALR-02 | Trigger: a listing transitions to `Available` for the **first time** (approval). Republish/mark-available does not trigger. |
-| BR-ALR-03 | Matching runs immediately on the approval event and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
+| BR-ALR-02 | Trigger: a listing becomes `Available` for the **first time** — `CreateListing` by a verified landlord, or the first `Republish` of a migrated legacy room whose `PublishedAtUtc` is still null (`PublishedAtUtc`/`VerifiedAtUtc` are assigned then; `ListingPublished` fires once). `MarkAvailable` and any later `Republish` of an already-published room do not trigger. |
+| BR-ALR-03 | Matching runs immediately on the `ListingPublished` event (first publication) and a safety sweep runs every 5 minutes → delivery ≤ 15 min (US07 AC2). |
 | BR-ALR-04 | Max 3 push alerts per saved search per calendar day (Asia/Ho_Chi_Minh) (US07 AC4). Matches beyond the cap go to the inbox only. |
 | BR-ALR-05 | A listing is alerted at most once per saved search (idempotency key `(SavedSearchId, RoomId)`). |
 | BR-ALR-06 | Push requires the user's device token; if none, inbox only. Invalid tokens reported by FCM are deleted. |
@@ -206,6 +217,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-CPR-01 | Compare tray holds max 3 rooms, stored on device; adding a 4th asks to replace one (US10 AC1). |
 | BR-CPR-02 | Rows: rent, deposit, area, distance, room type, amenities (✓/✗ per amenity), Safety Score, estimated monthly cost (US10 AC2). Best value per numeric row is highlighted. |
 | BR-CPR-03 | Share produces a PNG of the table with app name and date via the OS share sheet (US10 AC3). |
+| BR-CPR-04 | **Value-based comparison metrics (US10, T10.3):** Each compared room exposes `valueMetrics`: (1) `rentPerM2Vnd = round(monthlyRentVnd / areaM2)` (integer VND/m²/month, `MidpointRounding.AwayFromZero`, `null` if area ≤ 0); (2) `estimatedMonthlyCostPerM2Vnd = round(estimatedMonthlyTotalVnd / areaM2)` (integer VND/m²/month, labelled estimate per `BR-LST-03`); (3) `estimatedMoveInCostVnd = monthlyRentVnd + depositVnd` (first month's rent + deposit, labelled upfront estimate excluding unpriced contract/moving fees); and (4) `monthlyCostBreakdown` derived from the single `BR-LST-03` formula, preserving `null` for undeclared utility fees vs `0` for free/`Included` utilities, `isUtilityPricingComplete` (`true` iff electricity, water [`Included` or priced], internet, and parking are all declared), and `hasOtherFeesNote` (`otherFeesNote` non-empty). For Best Value highlighting (`BR-CPR-02`), lower wins on all three value metrics among `Available` rooms (`>= 2` eligible candidates; all-tie highlights none; partial tie highlights all tied winners), and on `estimatedMonthlyCostPerM2Vnd` only `Available` rooms with `isUtilityPricingComplete = true` are eligible to win. |
 
 ### 7.10 House rules (`BR-HR`)
 | ID | Rule |
@@ -217,11 +229,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 ### 7.11 Reports & moderation (`BR-RPT`)
 | ID | Rule |
 |---|---|
-| BR-RPT-01 | Reasons (whitelist): `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`. Note optional (≤ 500), **required** for `Other` (US12 AC2). |
-| BR-RPT-02 | Signed-in users only; one `Open` report per (user, listing); max 10 reports per user per day. |
-| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3). |
-| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing, or notify landlord to fix). Resolution note required. |
-| BR-RPT-05 | 3 distinct open reports with reason `Scam` auto-flag the listing as high priority in the queue (not auto-suspend). |
+| BR-RPT-01 | Reasons (whitelist): Listing reports accept `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`; User reports accept `Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other` (US12 AC2, US18 AC1). Note optional (≤ 500), **required** for `Other`. |
+| BR-RPT-02 | Signed-in users only; at most one `Open` report per `(user, listing)` or `(user, targetUser)` (`409 ALREADY_REPORTED`); shared max 10 reports per user per Vietnam calendar day (`UTC+7`) across both listing and user reports (`429 RATE_LIMITED`). |
+| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3, US18 AC1). |
+| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing for Listing reports, or notify landlord to fix). Resolution note required (1–500 chars). |
+| BR-RPT-05 | 3 distinct open reports with reason `Scam` against the same listing or the same user auto-flag those open reports as high priority in the queue (not auto-suspend / not auto-lock). |
+| BR-RPT-06 | User reporting (US18 AC1–AC2): any signed-in user may report an existing `Student` or `Landlord` (`404 NOT_FOUND` if missing). Self-reporting (`targetUserId == reporterUserId`) and reporting `Admin` accounts are rejected (`400 VALIDATION_FAILED`). |
+| BR-RPT-07 | My Reports history (US18 AC3): `GET /api/me/reports` returns only reports submitted by the authenticated user (anti-IDOR), newest first (`CreatedAtUtc DESC, Id DESC`), with optional `status` and `targetType` filters, target summary (`Room.Title` or `User.FullName`), and Admin `resolutionNote` when resolved (`null` while `Open`). |
+| BR-RPT-08 | Admin user-report resolution & reporter notification (US18 AC4, UC-42): resolving a User report supports `ActionTaken` with optional `lockUser = true` (locks the target user via `User.LockByAdmin` and revokes refresh tokens atomically in the same transaction; idempotent if already admin-locked; cross-flags `suspendListing` on User report, `lockUser` on Listing report, or either flag on `Dismissed` → `400 VALIDATION_FAILED`). On every resolution (Listing or User), the reporter receives a localized `ReportResolved` in-app + push notification (`BR-I18N-04`) with `targetType = Report` and `targetId = reportId`; for `ActionTaken && !lockUser` on a User report, the reported user receives a localized warning notification (`ReportResolved`, `targetType = null`). |
 
 ### 7.12 Contact & chat (`BR-CNT`, `BR-CHT`)
 | ID | Rule |
@@ -242,6 +257,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-AUD-01 | All mutating HTTP requests and security events are audited; audit failure never breaks the business operation; no secrets/passwords in `DetailsJson`. |
 | BR-AUD-02 | Only Admin can query audit logs. |
 
+### 7.14 Admin landlord verification & user management (`BR-ADM`) — US19
+| ID | Rule |
+|---|---|
+| BR-ADM-01 | Only accounts with `Role = Landlord` and `LandlordVerificationStatus = Pending` can be approved or rejected by Admin. Approving sets `LandlordVerificationStatus = Approved`, `IsVerified = true`, clears `LandlordRejectionReason`, and notifies the landlord (`LandlordApproved`). Rejecting requires a trimmed reason (1–500 chars), sets `LandlordVerificationStatus = Rejected`, `IsVerified = false`, records `LandlordRejectionReason`, and notifies the landlord (`LandlordRejected`) in their `PreferredLanguage` (`BR-I18N-04`). Non-landlord target → `400 VALIDATION_FAILED`; already approved/rejected → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-02 | Admin can manually lock any non-Admin user account with a required trimmed reason (1–500 chars). Locking sets `IsLockedByAdmin = true`, records `AdminLockReason` and `AdminLockedAtUtc`, and immediately revokes all active refresh tokens of that user. Locked users are blocked from password login, Google login, and token refresh (`403 ACCOUNT_LOCKED`). Self-lock (`adminUserId == targetUserId`) and locking any `Admin` account are forbidden (`403 FORBIDDEN_ROLE`); locking an already admin-locked account → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-03 | Admin can unlock any currently locked account (admin-locked or temporarily auto-locked under `BR-AUTH-05`). Unlocking clears `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc`, `FailedLoginCount = 0`, and `LockoutEndUtc = null`. Unlocking an account that is not locked → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-04 | All Admin landlord verification and user lock/unlock endpoints require `AdminPolicy`. Every state-mutating endpoint requires a strong `If-Match: "<version>"` header (`428 IF_MATCH_REQUIRED` if missing, `412 ETAG_MISMATCH` if weak/malformed/stale, `409 CONCURRENCY_CONFLICT` on concurrent DB write — ADR-012), returns the updated `ETag` header, and persists a resilient post-commit entry to `AuditLogs` (`LANDLORD_APPROVED`, `LANDLORD_REJECTED`, `USER_LOCKED`, `USER_UNLOCKED`) without secrets (`BR-AUD-01`). |
+
 ## 8. Risks (from Project Plan, with MVP-specific mitigations)
 
 | Risk | Mitigation in product/design |
@@ -250,7 +273,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | Academic workload | Contract-first specs (this doc set) enable parallel work; feature PRs ≤ 1 task. |
 | Cloud cost | SQLite single datastore ([ADR-002](adr/adr-002-sqlite-single-datastore.md)); free tiers only. |
 | Map/geolocation API limits | Mapsui with OpenStreetMap tiles (no key or billing), tile usage policy followed, no paid geocoding (pin-drop), routing cache ([ADR-006](adr/adr-006-maps-and-spatial-search.md), [ADR-007](adr/adr-007-routing-and-travel-time.md)). |
-| Fake listings & privacy | Two-level verification, Safety Score verification, reports, EXIF stripping, phone gating, minimal data. |
+| Fake listings & privacy | Mandatory landlord account verification (`BR-AUTH-03`), post-publish report moderation with high-priority scam flagging (`BR-RPT-04..05`), transparent "Not verified" labelling on self-declared safety features (`BR-LST-08`), EXIF stripping, phone gating, minimal data. |
 | Older, non-technical landlords (persona P3) do not read English | Vietnamese UI with in-app switch (US15, BR-I18N-01..04); short labels, icons with text, landlord wizard with examples; Admin can help landlords publish during the pilot. |
 | ICTU Google Workspace may block unknown third-party OAuth apps | Test early with one real `DTC…@ictu.edu.vn` account; only if it shows *Access blocked*, ask ICTU IT to trust the team's client ID; email/password sign-in stays the fallback (ADR-005). |
 | Free public map and routing services change or have no guarantee (OpenStreetMap tiles, openrouteservice) | Tile address in one client setting so the provider can change (ADR-006); straight-line fallback for routing; every server-side external service sits behind a port with a Development mock (§10). |
@@ -273,10 +296,11 @@ Decided 2026-11-12. This is a course project: the app is demonstrated by the tea
 
 | Service | Used for (story) | Account / setup | Cost | Key stored in | Fallback |
 |---|---|---|---|---|---|
-| **Google Cloud: OAuth client** | ICTU sign-in with Google (US13, BR-AUTH-04) | One team Cloud project; consent screen *External*, scopes `openid email profile`; one Android client per developer debug-keystore SHA-1; custom URI scheme enabled ([ADR-005](adr/adr-005-authentication-and-session.md)) | Free, no card | user-secrets / env | e-mail + password sign-in; `MockIctuSsoVerifierAdapter` (Development) |
+| **Google Cloud: OAuth client** | Unified Google Sign-In for all Student/Landlord users incl. `@ictu.edu.vn` (US13, BR-AUTH-04) | One team Cloud project; consent screen *External*, scopes `openid email profile`; one Android client per developer debug-keystore SHA-1; custom URI scheme enabled ([ADR-005](adr/adr-005-authentication-and-session.md)) | Free, no card | user-secrets / env / git-ignored local config | e-mail + password sign-in; `MockGoogleIdTokenVerifierAdapter` (Development) |
 | **OpenStreetMap tile server** | Map display, pins, polygon, pin-drop (US05, US08) | None; follow the tile usage policy ([ADR-006](adr/adr-006-maps-and-spatial-search.md)) | Free, no account, no key | — (tile address in a client setting) | change the tile address to another provider; cached tiles offline |
 | **OpenRouteService** | Travel time by motorbike/walk/bus (US09); in-app directions (US05) | Free sign-up at account.heigit.org; host `api.heigit.org/openrouteservice` ([ADR-007](adr/adr-007-routing-and-travel-time.md)) | Free daily quota, no card | user-secrets / env / git-ignored `appsettings.Development.local.json` | straight-line distance (`isFallback`), `MockTravelTimeAdapter` |
 | **Firebase Cloud Messaging** | Push for saved-search alerts and chat (US07, US14) | One Firebase project (Spark plan); `google-services.json` and the server service-account JSON stay out of git ([ADR-010](adr/adr-010-push-notifications-and-alerts.md)) | Free, no card | local file / env | in-app Notifications inbox; `MockPushNotificationAdapter` |
+| **SMTP Mail (e.g. Gmail App Password)** | Email verification OTP for Local registration (US13, BR-AUTH-09, T13.10) | Any SMTP account (e.g. Gmail with 2FA + 16-char App Password, `smtp.gmail.com:587` STARTTLS); no runtime mock adapter | Free | user-secrets / env / git-ignored `appsettings.Development.local.json` | fail-fast outside Development; `503 EMAIL_DELIVERY_FAILED` if unconfigured or unreachable |
 | **Microsoft Dev Tunnels** | HTTPS URL so physical team phones reach the API on the demo laptop | Sign in to Visual Studio or the `devtunnel` CLI with a Microsoft/GitHub account | Free | — | emulator only (`10.0.2.2`) |
 | **GitHub + GitHub Actions** | Repo, PRs, CI | existing | Free | — | — |
 

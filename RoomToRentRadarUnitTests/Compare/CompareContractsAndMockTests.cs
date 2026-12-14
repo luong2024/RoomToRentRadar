@@ -105,9 +105,97 @@ public class CompareContractsAndMockTests
             Assert.That(deserialized.Rooms[1].CoverThumbUrl, Is.Null);
             Assert.That(deserialized.Rooms[1].Status, Is.EqualTo(ListingStatus.Rented));
             Assert.That(deserialized.Rooms[1].IsSafetyVerified, Is.False);
+            Assert.That(deserialized.Rooms[0].ValueMetrics, Is.Null);
+            Assert.That(deserialized.Rooms[1].ValueMetrics, Is.Null);
             Assert.That(secondRoom.GetProperty("status").GetString(), Is.EqualTo("Rented"));
             Assert.That(secondRoom.GetProperty("roomType").GetString(), Is.EqualTo("BoardingRoom"));
             Assert.That(secondRoom.GetProperty("amenities")[0].GetString(), Is.EqualTo("Wifi"));
+        });
+    }
+
+    [Test]
+    public void ComparisonDto_WithValueMetrics_JsonRoundTrip_PreservesNestedBreakdownCamelCaseAndNulls()
+    {
+        // BR-CPR-04 additive contract: nested valueMetrics/monthlyCostBreakdown survive camelCase JSON with
+        // string enums, null estimates (undeclared/unusable) and Included water preserved as 0.
+        // Room A: unusable area sentinel -> per-m² metrics null; water undeclared -> estimatedWaterVnd null.
+        var unusableAreaMetrics = new CompareRoomValueMetricsDto(
+            RentPerM2Vnd: null,
+            EstimatedMonthlyCostPerM2Vnd: null,
+            EstimatedMoveInCostVnd: 4_000_000,
+            MonthlyCostBreakdown: new MonthlyCostBreakdownDto(
+                MonthlyRentVnd: 2_000_000,
+                ElectricityPriceVndPerKwh: 3_500,
+                AssumedElectricityKwh: 100,
+                EstimatedElectricityVnd: 350_000,
+                WaterPriceVnd: null,
+                WaterPriceUnit: WaterPriceUnit.PerCubicMeter,
+                AssumedWaterCubicMeters: 4,
+                EstimatedWaterVnd: null,
+                InternetFeeVnd: 100_000,
+                ParkingFeeVnd: 50_000,
+                OtherFeesNote: null,
+                HasOtherFeesNote: false,
+                IsUtilityPricingComplete: false,
+                EstimatedMonthlyTotalVnd: 2_500_000));
+        // Room B: Included water is declared but free -> estimatedWaterVnd 0 and a trimmed other-fees note.
+        var includedWaterMetrics = new CompareRoomValueMetricsDto(
+            RentPerM2Vnd: 80_000,
+            EstimatedMonthlyCostPerM2Vnd: 108_667,
+            EstimatedMoveInCostVnd: 2_400_000,
+            MonthlyCostBreakdown: new MonthlyCostBreakdownDto(
+                MonthlyRentVnd: 1_200_000,
+                ElectricityPriceVndPerKwh: 3_500,
+                AssumedElectricityKwh: 100,
+                EstimatedElectricityVnd: 350_000,
+                WaterPriceVnd: 100_000,
+                WaterPriceUnit: WaterPriceUnit.Included,
+                AssumedWaterCubicMeters: 4,
+                EstimatedWaterVnd: 0,
+                InternetFeeVnd: 80_000,
+                ParkingFeeVnd: 0,
+                OtherFeesNote: "Phí rác 20k",
+                HasOtherFeesNote: true,
+                IsUtilityPricingComplete: true,
+                EstimatedMonthlyTotalVnd: 1_630_000));
+
+        var original = new ComparisonDto("ICTU",
+        [
+            new CompareRoomDto(
+                "cmp-a", "Undeclared Water Room", null, ListingStatus.Available,
+                2_000_000, 2_000_000, 22, RoomType.BoardingRoom, 0.8, [Amenity.Wifi], 3, true, 2_500_000,
+                unusableAreaMetrics),
+            new CompareRoomDto(
+                "cmp-b", "Included Water Room", "http://localhost/media/rooms/cmp-b/cover-t.jpg", ListingStatus.Rented,
+                1_200_000, 1_200_000, 15, RoomType.MiniApartment, 1.2, [Amenity.Wifi, Amenity.AirConditioner], 2, false, 1_630_000,
+                includedWaterMetrics)
+        ]);
+
+        var json = JsonSerializer.Serialize(original, ApiResponseReader.JsonOptions);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Contain("\"valueMetrics\""));
+            Assert.That(json, Does.Contain("\"rentPerM2Vnd\""));
+            Assert.That(json, Does.Contain("\"monthlyCostBreakdown\""));
+            Assert.That(json, Does.Contain("\"isUtilityPricingComplete\""));
+            Assert.That(json, Does.Contain("\"hasOtherFeesNote\""));
+            Assert.That(json, Does.Contain("\"waterPriceUnit\":\"Included\""));
+            Assert.That(json, Does.Contain("\"rentPerM2Vnd\":null"));
+            Assert.That(json, Does.Contain("\"estimatedWaterVnd\":null"));
+        });
+
+        var deserialized = JsonSerializer.Deserialize<ComparisonDto>(json, ApiResponseReader.JsonOptions);
+
+        Assert.That(deserialized, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(deserialized!.CampusId, Is.EqualTo(original.CampusId));
+            Assert.That(deserialized.Rooms, Has.Count.EqualTo(2));
+            Assert.That(deserialized.Rooms[0].Id, Is.EqualTo("cmp-a"));
+            Assert.That(deserialized.Rooms[1].Id, Is.EqualTo("cmp-b"));
+            Assert.That(deserialized.Rooms[0].ValueMetrics, Is.EqualTo(original.Rooms[0].ValueMetrics));
+            Assert.That(deserialized.Rooms[1].ValueMetrics, Is.EqualTo(original.Rooms[1].ValueMetrics));
         });
     }
 
@@ -182,6 +270,16 @@ public class CompareContractsAndMockTests
             var expectedSafetyScore = sample.IsSafetyVerified ? 3 : 1;
             var expectedAmenities = ExpectedMockAmenities(sample.Furnishing);
 
+            // BR-CPR-04 golden values, pre-computed from the single BR-LST-03 formula.
+            var (goldenRentPerM2, goldenCostPerM2, goldenMoveIn, goldenEstimatedWater, goldenTotal, goldenComplete, goldenHasNote) =
+                dto.Id switch
+                {
+                    "seed-thao-nguyen" => (80_000L, 112_000L, 2_400_000L, (long?)50_000L, 1_680_000L, true, true),
+                    "seed-z115" => (83_333L, 114_444L, 3_000_000L, (long?)60_000L, 2_060_000L, true, true),
+                    "seed-thinh-dan" => (100_000L, 114_286L, 7_000_000L, (long?)0L, 4_000_000L, true, false),
+                    _ => throw new AssertionException($"No golden value metrics for '{dto.Id}'.")
+                };
+
             Assert.Multiple(() =>
             {
                 Assert.That(dto.Title, Is.EqualTo(sample.Title));
@@ -194,6 +292,15 @@ public class CompareContractsAndMockTests
                 Assert.That(dto.SafetyScore, Is.EqualTo(expectedSafetyScore));
                 Assert.That(dto.IsSafetyVerified, Is.EqualTo(sample.IsSafetyVerified));
                 Assert.That(dto.Amenities, Is.EqualTo(expectedAmenities));
+                Assert.That(dto.ValueMetrics, Is.Not.Null);
+                Assert.That(dto.ValueMetrics!.RentPerM2Vnd, Is.EqualTo(goldenRentPerM2));
+                Assert.That(dto.ValueMetrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(goldenCostPerM2));
+                Assert.That(dto.ValueMetrics.EstimatedMoveInCostVnd, Is.EqualTo(goldenMoveIn));
+                Assert.That(dto.ValueMetrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(goldenEstimatedWater));
+                Assert.That(dto.ValueMetrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(goldenTotal));
+                Assert.That(dto.ValueMetrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(dto.EstimatedMonthlyTotalVnd));
+                Assert.That(dto.ValueMetrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.EqualTo(goldenComplete));
+                Assert.That(dto.ValueMetrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.EqualTo(goldenHasNote));
             });
         }
 
@@ -325,6 +432,19 @@ public class CompareContractsAndMockTests
             Assert.That(realIctu.Rooms.Select(r => r.DistanceKm), Is.EqualTo(mockIctu.Rooms.Select(r => r.DistanceKm)));
             Assert.That(realIctu.Rooms.Select(r => r.EstimatedMonthlyTotalVnd), Is.EqualTo(mockIctu.Rooms.Select(r => r.EstimatedMonthlyTotalVnd)));
             Assert.That(realTnue.Rooms.Select(r => r.DistanceKm), Is.EqualTo(mockTnue.Rooms.Select(r => r.DistanceKm)));
+            // BR-CPR-04: the full additive value-metrics block must be identical on mock and real API too.
+            Assert.That(realIctu.Rooms.Select(r => r.ValueMetrics), Is.EqualTo(mockIctu.Rooms.Select(r => r.ValueMetrics)));
+            Assert.That(realTnue.Rooms.Select(r => r.ValueMetrics), Is.EqualTo(mockTnue.Rooms.Select(r => r.ValueMetrics)));
+        });
+
+        // BR-CPR-04 parity for the Rented demo row: the live API seeds seed-da-thue (RoomSeedData), the mock mirrors it.
+        var rentedIds = new[] { "seed-z115", "seed-da-thue" };
+        var mockRented = await _mockGateway.CompareRoomsAsync(rentedIds);
+        var realRented = await httpGateway.CompareRoomsAsync(rentedIds);
+        Assert.Multiple(() =>
+        {
+            Assert.That(realRented.Rooms.Select(r => r.Status), Is.EqualTo(mockRented.Rooms.Select(r => r.Status)));
+            Assert.That(realRented.Rooms.Select(r => r.ValueMetrics), Is.EqualTo(mockRented.Rooms.Select(r => r.ValueMetrics)));
         });
 
         // Error contract parity on 0/1/4/duplicate ids, unknown campus, and missing room.

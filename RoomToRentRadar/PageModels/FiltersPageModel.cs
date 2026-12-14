@@ -438,7 +438,7 @@ public partial class FiltersPageModel : BasePageModel, IDisposable
     [RelayCommand]
     private async Task ClearAsync()
     {
-        var cleared = _criteriaStore.Current.ClearFiltersPreservingCampus();
+        var cleared = _criteriaStore.CreateClearedCriteria();
         _campusId = cleared.CampusId;
         _campusDisplayName = cleared.CampusDisplayName;
         _minRentVnd = null;

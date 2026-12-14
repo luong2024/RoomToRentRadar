@@ -11,23 +11,23 @@ namespace RoomToRentRadarUnitTests.Infrastructure;
 public class InfrastructureSecurityAndConfigTests
 {
     [Test]
-    public void AddInfrastructure_DefaultCall_RegistersRealIctuSsoVerifierAdapter()
+    public void AddInfrastructure_DefaultCall_RegistersRealGoogleIdTokenVerifierAdapter()
     {
         var services = new ServiceCollection();
         services.AddInfrastructure();
 
-        var descriptor = services.Single(d => d.ServiceType == typeof(IIctuSsoVerifierPort));
-        Assert.That(descriptor.ImplementationType, Is.EqualTo(typeof(IctuSsoVerifierAdapter)));
+        var descriptor = services.Single(d => d.ServiceType == typeof(IGoogleIdTokenVerifierPort));
+        Assert.That(descriptor.ImplementationType, Is.EqualTo(typeof(GoogleIdTokenVerifierAdapter)));
     }
 
     [Test]
-    public void AddInfrastructure_ExplicitMockTrue_RegistersMockIctuSsoVerifierAdapter()
+    public void AddInfrastructure_ExplicitMockTrue_RegistersMockGoogleIdTokenVerifierAdapter()
     {
         var services = new ServiceCollection();
-        services.AddInfrastructure(useMockSsoVerifier: true);
+        services.AddInfrastructure(useMockGoogleAuth: true);
 
-        var descriptor = services.Single(d => d.ServiceType == typeof(IIctuSsoVerifierPort));
-        Assert.That(descriptor.ImplementationType, Is.EqualTo(typeof(MockIctuSsoVerifierAdapter)));
+        var descriptor = services.Single(d => d.ServiceType == typeof(IGoogleIdTokenVerifierPort));
+        Assert.That(descriptor.ImplementationType, Is.EqualTo(typeof(MockGoogleIdTokenVerifierAdapter)));
     }
 
     [Test]
@@ -52,4 +52,3 @@ public class InfrastructureSecurityAndConfigTests
         Assert.That(port, Is.TypeOf<MockTravelTimeAdapter>());
     }
 }
-

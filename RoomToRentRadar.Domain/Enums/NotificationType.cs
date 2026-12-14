@@ -9,5 +9,6 @@ public enum NotificationType
     ListingSuspended = 4,
     LandlordApproved = 5,
     ReportResolved = 6,
-    NewMessage = 7
+    NewMessage = 7,
+    LandlordRejected = 8
 }

@@ -9,6 +9,7 @@ using Mapsui.Rendering;
 using Mapsui.Rendering.Skia;
 using Mapsui.Rendering.Skia.SkiaStyles;
 using Mapsui.Styles;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Services.Maps.Core;
 using SkiaSharp;
 
@@ -130,7 +131,8 @@ public sealed partial class RoomMap
             Label = cluster.Count == 1
                 ? cluster.Pins[0].Label
                 : cluster.Count.ToString(CultureInfo.CurrentCulture),
-            Kind = cluster.IsSelected ? PinKind.Selected : cluster.Count == 1 ? PinKind.Room : PinKind.Group
+            Kind = cluster.IsSelected ? PinKind.Selected : cluster.Count == 1 ? PinKind.Room : PinKind.Group,
+            RatingTier = cluster.Count == 1 ? cluster.Pins[0].RatingTier : RatingTier.Unrated
         });
         return feature;
     }
@@ -148,6 +150,8 @@ public sealed partial class RoomMap
         public required string Label { get; init; }
 
         public required PinKind Kind { get; init; }
+
+        public RatingTier RatingTier { get; init; } = RatingTier.Unrated;
     }
 
     private sealed class RoomPinRenderer : ISkiaStyleRenderer
@@ -156,8 +160,8 @@ public sealed partial class RoomMap
         private const float GroupRadius = 18;
 
         private readonly ConcurrentDictionary<(string Label, PinKind Kind), SKPath> _bodies = new();
+        private readonly ConcurrentDictionary<RatingTier, PinLook> _roomLooks = new();
         private readonly Lazy<SKTypeface> _typeface = new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold));
-        private readonly Lazy<PinLook> _room;
         private readonly Lazy<PinLook> _selected;
         private readonly Lazy<PinLook> _group;
         private readonly Lazy<PinLook> _dropped;
@@ -166,8 +170,6 @@ public sealed partial class RoomMap
         public RoomPinRenderer()
         {
             // Created on first draw, when the app's colour tokens are loaded.
-            _room = new(() => new PinLook(
-                Font(13), 30, 10, Paint("White", "#FFFFFF"), Line("Slate300", "#CBD5E1", 1), Paint("Slate800", "#1E293B")));
             _selected = new(() => new PinLook(
                 Font(15), 34, 12, Paint("Navy700", "#163A5F"), Line("Teal400", "#5CE1D6", 2), Paint("White", "#FFFFFF")));
             _group = new(() => new PinLook(
@@ -175,6 +177,19 @@ public sealed partial class RoomMap
             _dropped = new(() => new PinLook(
                 Font(13), 32, 11, Paint("Teal500", "#4CB5AE"), Line("Navy700", "#163A5F", 2), Paint("Navy700", "#163A5F")));
         }
+
+        private PinLook GetRoomLook(RatingTier tier) => _roomLooks.GetOrAdd(tier, t =>
+        {
+            var s = PinSentimentStyleMapper.GetStyle(t);
+            var outlineWidth = t == RatingTier.Unrated ? 1f : 1.5f;
+            return new PinLook(
+                Font(13),
+                30,
+                10,
+                Paint(s.FillToken, s.FillFallbackHex),
+                Line(s.OutlineToken, s.OutlineFallbackHex, outlineWidth),
+                Paint(s.TextToken, s.TextFallbackHex));
+        });
 
         public bool Draw(SKCanvas canvas, Viewport viewport, ILayer layer, IFeature feature, IStyle style,
             RenderService renderService, long iteration)
@@ -189,7 +204,7 @@ public sealed partial class RoomMap
                 PinKind.Selected => _selected.Value,
                 PinKind.Dropped => _dropped.Value,
                 PinKind.Group => _group.Value,
-                _ => _room.Value
+                _ => GetRoomLook(pin.RatingTier)
             };
             var body = _bodies.GetOrAdd((pin.Label, pin.Kind), key => Body(key.Label, key.Kind, look));
             var (x, y) = viewport.WorldToScreenXY(point.Point.X, point.Point.Y);

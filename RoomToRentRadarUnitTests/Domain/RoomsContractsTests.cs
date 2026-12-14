@@ -72,7 +72,8 @@ public class RoomsContractsTests
         {
             "Id", "Title", "MonthlyRentVnd", "AreaM2", "RoomType", "DistanceKm",
             "IsVerified", "Status", "CoverThumbUrl", "Latitude", "Longitude",
-            "PublishedAtUtc", "IsFavourite", "Furnishing"
+            "PublishedAtUtc", "IsFavourite", "Furnishing",
+            "AverageRating", "ReviewCount", "RatingTier"
         };
 
         var actual = typeof(RoomCardDto).GetProperties().Select(p => p.Name).ToList();

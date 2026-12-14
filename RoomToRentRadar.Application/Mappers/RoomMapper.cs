@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -67,7 +68,14 @@ public static class RoomMapper
         var address = new AddressDto(
             AddressLine: room.AddressLine,
             Ward: room.Ward,
-            District: string.IsNullOrWhiteSpace(room.District) ? "TP. Thái Nguyên" : room.District);
+            District: string.IsNullOrWhiteSpace(room.District) ? "TP. Thái Nguyên" : room.District,
+            ProvinceId: room.ProvinceId,
+            ProvinceName: room.ProvinceName,
+            WardId: room.WardId,
+            WardName: room.WardName,
+            HamletId: room.HamletId,
+            HamletName: room.HamletName,
+            StreetName: room.StreetName);
 
         var location = new GeoPointDto(
             Latitude: room.Latitude,
@@ -125,6 +133,8 @@ public static class RoomMapper
         var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
             candidate.Latitude, candidate.Longitude, campus.Latitude, campus.Longitude);
 
+        var ratingTier = RoomRatingSummary.ClassifyTier(candidate.AverageRating, candidate.ReviewCount);
+
         return new RoomCardDto(
             Id: candidate.Id,
             Title: candidate.Title,
@@ -139,7 +149,10 @@ public static class RoomMapper
             Longitude: candidate.Longitude,
             PublishedAtUtc: candidate.PublishedAtUtc,
             IsFavourite: false,
-            Furnishing: candidate.Furnishing);
+            Furnishing: candidate.Furnishing,
+            AverageRating: candidate.AverageRating,
+            ReviewCount: candidate.ReviewCount,
+            RatingTier: ratingTier);
     }
 
     public static CompareRoomDto ToCompareRoomDto(
@@ -153,18 +166,22 @@ public static class RoomMapper
         var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
             room.Latitude, room.Longitude, campus.Latitude, campus.Longitude);
 
-        // BR-LST-03: estimated monthly total = rent + 100 kWh electricity + water + internet + parking.
+        // BR-CPR-04: value metrics and the BR-LST-03 estimated monthly total come from the single
+        // domain formula (MonthlyCostCalculator.CalculateBreakdown via RoomValueMetricsCalculator).
         var waterUnit = Enum.TryParse<WaterPriceUnit>(room.WaterPriceUnit?.Trim(), true, out var parsedUnit)
             ? parsedUnit
             : WaterPriceUnit.PerCubicMeter;
 
-        var totalEstimate = MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+        var metrics = RoomValueMetricsCalculator.Calculate(
             room.MonthlyRentVnd,
+            room.DepositVnd,
+            room.AreaM2,
             room.ElectricityPriceVndPerKwh,
             room.WaterPriceVnd,
             waterUnit,
             room.InternetFeeVnd,
-            room.ParkingFeeVnd);
+            room.ParkingFeeVnd,
+            room.OtherFeesNote);
 
         return new CompareRoomDto(
             Id: room.Id,
@@ -179,6 +196,36 @@ public static class RoomMapper
             Amenities: room.Amenities.ToList(),
             SafetyScore: room.SafetyScore,
             IsSafetyVerified: room.IsSafetyVerified,
-            EstimatedMonthlyTotalVnd: totalEstimate);
+            EstimatedMonthlyTotalVnd: metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd,
+            ValueMetrics: ToCompareRoomValueMetricsDto(metrics));
+    }
+
+    /// <summary>
+    /// BR-CPR-04: maps the domain <see cref="RoomValueMetrics"/> block to the additive
+    /// <see cref="CompareRoomValueMetricsDto"/> response contract, field by field.
+    /// </summary>
+    private static CompareRoomValueMetricsDto ToCompareRoomValueMetricsDto(RoomValueMetrics metrics)
+    {
+        var breakdown = metrics.MonthlyCostBreakdown;
+
+        return new CompareRoomValueMetricsDto(
+            RentPerM2Vnd: metrics.RentPerM2Vnd,
+            EstimatedMonthlyCostPerM2Vnd: metrics.EstimatedMonthlyCostPerM2Vnd,
+            EstimatedMoveInCostVnd: metrics.EstimatedMoveInCostVnd,
+            MonthlyCostBreakdown: new MonthlyCostBreakdownDto(
+                MonthlyRentVnd: breakdown.MonthlyRentVnd,
+                ElectricityPriceVndPerKwh: breakdown.ElectricityPriceVndPerKwh,
+                AssumedElectricityKwh: breakdown.AssumedElectricityKwh,
+                EstimatedElectricityVnd: breakdown.EstimatedElectricityVnd,
+                WaterPriceVnd: breakdown.WaterPriceVnd,
+                WaterPriceUnit: breakdown.WaterPriceUnit,
+                AssumedWaterCubicMeters: breakdown.AssumedWaterCubicMeters,
+                EstimatedWaterVnd: breakdown.EstimatedWaterVnd,
+                InternetFeeVnd: breakdown.InternetFeeVnd,
+                ParkingFeeVnd: breakdown.ParkingFeeVnd,
+                OtherFeesNote: breakdown.OtherFeesNote,
+                HasOtherFeesNote: breakdown.HasOtherFeesNote,
+                IsUtilityPricingComplete: breakdown.IsUtilityPricingComplete,
+                EstimatedMonthlyTotalVnd: breakdown.EstimatedMonthlyTotalVnd));
     }
 }

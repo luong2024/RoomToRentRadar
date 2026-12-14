@@ -7,7 +7,7 @@ namespace RoomToRentRadar.Client.Adapters.Http;
 /// <summary>
 /// Attaches the session Bearer token and, on 401, refreshes once through the shared
 /// <see cref="TokenRefreshCoordinator"/> then replays the request with the new token.
-/// Only the anonymous auth endpoints (login, register, refresh, sso/ictu, google — exact path,
+/// Only the anonymous auth endpoints (login, register, refresh, google — exact path,
 /// case-insensitive, query string ignored) and requests with a caller-set Authorization header
 /// bypass it. Every other path, including authenticated /api/auth/* endpoints such as
 /// /api/auth/me, /api/auth/revoke and /api/auth/admin/landlords/{userId}/approve, gets the token
@@ -22,7 +22,6 @@ public sealed class AuthTokenHandler : DelegatingHandler
         "/api/auth/login",
         "/api/auth/register",
         "/api/auth/refresh",
-        "/api/auth/sso/ictu",
         "/api/auth/google"
     };
 

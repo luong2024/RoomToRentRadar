@@ -24,6 +24,7 @@ tags:
   - name: Auth
   - name: Profile
   - name: Campuses
+  - name: Addresses
   - name: Rooms
   - name: Favourites
   - name: SavedSearches
@@ -65,7 +66,7 @@ paths:
     post:
       tags: [Auth]
       operationId: registerUser
-      summary: Register a Student or Landlord (US13 AC1, BR-AUTH-01..03, BR-AUTH-05)
+      summary: Register a Student or Landlord and send email verification OTP (US13 AC1, BR-AUTH-01..03, BR-AUTH-05, BR-AUTH-08, BR-AUTH-09)
       requestBody:
         required: true
         content:
@@ -73,14 +74,61 @@ paths:
             schema: { $ref: '#/components/schemas/RegisterUserRequest' }
       responses:
         '201':
-          description: Registered and signed in
+          description: Pending registration created and OTP verification email sent (no Users row or JWT created yet)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+              schema: { $ref: '#/components/schemas/RegisterResultDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: SMTP email delivery failed (`EMAIL_DELIVERY_FAILED`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Verify 6-digit email OTP, create the Users account, and issue auth tokens (US13, BR-AUTH-09, T13.10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
+      responses:
+        '200':
+          description: Email verified and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendEmailVerification
+      summary: Resend 6-digit email verification OTP with 60 s cooldown (US13, BR-AUTH-09, T13.10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendEmailVerificationRequest' }
+      responses:
+        '200':
+          description: Verification OTP resent (or accepted without disclosing account existence)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResendVerificationResultDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: SMTP email delivery failed (`EMAIL_DELIVERY_FAILED`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
   /api/auth/login:
     post:
       tags: [Auth]
@@ -101,24 +149,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/auth/sso/ictu:
+  /api/auth/google:
     post:
       tags: [Auth]
-      operationId: loginWithIctuSso
-      summary: Sign in with an ICTU OIDC id_token (BR-AUTH-04)
+      operationId: loginWithGoogle
+      summary: Unified Google Sign-In for all Student/Landlord users incl. @ictu.edu.vn (BR-AUTH-04, T13.6)
+      description: |
+        Step 1 (without `role`): verifies the Google id_token against Google JWKS (`email_verified = true`).
+        Existing Student/Landlord accounts receive `200` with `requiresRegistration = false` and `tokens`.
+        New users receive `200` with `requiresRegistration = true` and `pendingRegistration` (auto-suggesting `suggestedStudentCode` for `@ictu.edu.vn` Workspace accounts).
+        Step 2 (with `role` = Student | Landlord, plus required Vietnamese `phoneNumber` for Landlord): creates the account with `AuthProvider = Google` and returns `201` with `tokens`.
+        Existing Admin accounts and `role = Admin` are blocked with `403 FORBIDDEN_ROLE`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/IctuSsoLoginRequest' }
+            schema: { $ref: '#/components/schemas/GoogleLoginRequest' }
       responses:
         '200':
-          description: Signed in
+          description: Existing user signed in, or new user requires role/profile completion
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+              schema: { $ref: '#/components/schemas/GoogleLoginResultDto' }
+        '201':
+          description: New Google user registered and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoogleLoginResultDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -137,6 +198,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthTokensDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/auth/revoke:
     post:
       tags: [Auth]
@@ -168,7 +230,8 @@ paths:
     patch:
       tags: [Admin]
       operationId: approveLandlord
-      summary: Approve a landlord account (BR-AUTH-03, UC-40) — existing path kept for compatibility
+      deprecated: true
+      summary: Approve a landlord account (BR-AUTH-03, UC-40) — legacy compatibility path; prefer POST /api/admin/landlords/{userId}/approve with If-Match
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -186,6 +249,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------- Profile
   /api/me/profile:
@@ -224,6 +288,84 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/CampusDto' }
+
+  # ---------------------------------------------------------------- Addresses
+  /api/addresses/provinces:
+    get:
+      tags: [Addresses]
+      operationId: listAddressProvinces
+      summary: Address province catalog (BR-ADDR-01..02)
+      security: [ {} ]
+      parameters:
+        - { name: onlyListingSupported, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Provinces ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressProvinceDto' }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/addresses/wards:
+    get:
+      tags: [Addresses]
+      operationId: listAddressWards
+      summary: Address wards of a province (BR-ADDR-01..03)
+      security: [ {} ]
+      parameters:
+        - { name: provinceId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Wards ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressWardDto' }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/addresses/hamlets:
+    get:
+      tags: [Addresses]
+      operationId: listAddressHamlets
+      summary: Address hamlets/streets of a ward (BR-ADDR-01..03)
+      security: [ {} ]
+      parameters:
+        - { name: wardId, in: query, required: true, schema: { type: string } }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/AddressSubdivisionKind' } }
+      responses:
+        '200':
+          description: Hamlets/streets ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressHamletDto' }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/addresses/catalog-version:
+    get:
+      tags: [Addresses]
+      operationId: getAddressCatalogVersion
+      summary: Address catalog version manifest (BR-ADDR-01)
+      security: [ {} ]
+      responses:
+        '200':
+          description: Catalog version
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AddressCatalogVersionDto' }
+        '304': { description: Not modified }
 
   # ---------------------------------------------------------------- Rooms (public)
   /api/rooms:
@@ -412,6 +554,56 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/users/{userId}/reports:
+    post:
+      tags: [Profile]
+      operationId: reportUser
+      summary: Report a student or landlord account (US18 AC1–AC2; BR-RPT-01..03, BR-RPT-06)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReportRequest' }
+      responses:
+        '201':
+          description: User report queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportCreatedDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/me/reports:
+    get:
+      tags: [Profile]
+      operationId: listMyReports
+      summary: Paginated history of reports submitted by the current user (US18 AC3; BR-RPT-07)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ReportStatus' }
+        - name: targetType
+          in: query
+          schema: { $ref: '#/components/schemas/ReportTargetType' }
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Page of caller's submitted reports ordered newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedMyReports' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/rooms/{roomId}/conversations:
     post:
       tags: [Chat]
@@ -803,7 +995,7 @@ paths:
     post:
       tags: [Landlord]
       operationId: createListing
-      summary: Create listing → PendingReview (US08 AC1–AC2; BR-LST-01..03)
+      summary: Create and publish listing → Available (US08 AC1–AC2; BR-LST-01..04, BR-LST-06)
       security: [ { bearerAuth: [] } ]
       x-policy: VerifiedLandlordPolicy
       requestBody:
@@ -813,7 +1005,7 @@ paths:
             schema: { $ref: '#/components/schemas/UpsertListingRequest' }
       responses:
         '201':
-          description: Created with status PendingReview
+          description: Created and published immediately with status Available
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
             Location: { schema: { type: string } }
@@ -922,7 +1114,8 @@ paths:
     post:
       tags: [Landlord]
       operationId: resubmitListing
-      summary: Rejected/Suspended → PendingReview (BR-LST-04)
+      deprecated: true
+      summary: '[Deprecated — UC-41 retired] Rejected/Suspended → PendingReview (always returns 409)'
       security: [ { bearerAuth: [] } ]
       x-policy: VerifiedLandlordPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -974,7 +1167,7 @@ paths:
     get:
       tags: [Admin]
       operationId: listPendingLandlords
-      summary: Landlords waiting for approval (UC-40)
+      summary: Landlords waiting for approval (UC-40, BR-ADM-01)
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -986,13 +1179,191 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedPendingLandlords' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/landlords/{userId}/approve:
+    post:
+      tags: [Admin]
+      operationId: approveLandlordAdmin
+      summary: Pending → Approved; sets IsVerified=true, writes audit log and notifies landlord (UC-40, BR-ADM-01, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Approved landlord details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/landlords/{userId}/reject:
+    post:
+      tags: [Admin]
+      operationId: rejectLandlord
+      summary: Pending → Rejected with required reason; writes audit log and notifies landlord (UC-40, BR-ADM-01, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: Rejected landlord details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: List and filter user accounts for Admin management (UC-45, BR-ADM-02..04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive substring match against fullName, email, or phoneNumber
+          schema: { type: string, maxLength: 100 }
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/UserRole' }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Active, Locked, PendingLandlord, RejectedLandlord]
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedAdminUsers' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/users/{userId}:
+    get:
+      tags: [Admin]
+      operationId: getAdminUser
+      summary: Get user account details for Admin management (UC-45)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: User account details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/users/{userId}/lock:
+    post:
+      tags: [Admin]
+      operationId: lockUser
+      summary: Lock a non-Admin user account with required reason and revoke active refresh tokens (UC-45, BR-ADM-02, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: Locked user details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/users/{userId}/unlock:
+    post:
+      tags: [Admin]
+      operationId: unlockUser
+      summary: Unlock a locked user account and reset auto-lockout counters (UC-45, BR-ADM-03, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Unlocked user details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
   /api/admin/rooms:
     get:
       tags: [Admin]
       operationId: listModerationRooms
-      summary: Moderation queues (UC-41)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Moderation queues (UC-41)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1016,6 +1387,7 @@ paths:
     get:
       tags: [Admin]
       operationId: getModerationRoom
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1035,7 +1407,8 @@ paths:
     post:
       tags: [Admin]
       operationId: approveListing
-      summary: PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1049,6 +1422,7 @@ paths:
     post:
       tags: [Admin]
       operationId: rejectListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1062,6 +1436,7 @@ paths:
     post:
       tags: [Admin]
       operationId: suspendListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1075,7 +1450,8 @@ paths:
     post:
       tags: [Admin]
       operationId: acknowledgeListingChanges
-      summary: Clear NeedsReReview (BR-LST-05)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Clear NeedsReReview (BR-LST-05)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1091,6 +1467,9 @@ paths:
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/ReportStatus' }
+        - name: targetType
+          in: query
+          schema: { $ref: '#/components/schemas/ReportTargetType' }
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1154,6 +1533,122 @@ paths:
               schema: { $ref: '#/components/schemas/PagedAuditLogs' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/rooms/{roomId}/reviews:
+    get:
+      tags: [Rooms]
+      operationId: listRoomReviews
+      summary: Rating summary and paginated reviews newest-first (US16 AC2)
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/PageNumber'
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: Rating summary and paginated reviews
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomReviewsPageDto' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Rooms]
+      operationId: createRoomReview
+      summary: Submit a student rating and optional review for a room (US16 AC1, AC4)
+      x-policy: StudentPolicy
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRoomReviewRequest' }
+      responses:
+        '201':
+          description: Created review
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomReviewDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/rooms/{roomId}/reviews/{reviewId}:
+    put:
+      tags: [Rooms]
+      operationId: updateRoomReview
+      summary: Update the authenticated student's own room review (US16 AC1)
+      x-policy: StudentPolicy
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: reviewId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateRoomReviewRequest' }
+      responses:
+        '200':
+          description: Updated review
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomReviewDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+    delete:
+      tags: [Rooms]
+      operationId: deleteRoomReview
+      summary: Delete the authenticated student's own room review (US16 AC1)
+      x-policy: StudentPolicy
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: reviewId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Review deleted
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -1271,7 +1766,7 @@ components:
         errorCode:
           type: string
           description: Stable machine code mapped to localized text by the client (en-US / vi-VN, US15, ui-ux-spec §6)
-          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR]
+          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, INVALID_VERIFICATION_CODE, VERIFICATION_CODE_EXPIRED, VERIFICATION_TOO_MANY_ATTEMPTS, VERIFICATION_COOLDOWN, EMAIL_DELIVERY_FAILED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, INVALID_ADDRESS_SELECTION, UNSUPPORTED_LISTING_PROVINCE, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR]
         errors:
           type: object
           description: Field-level validation messages. Keys are camelCase JSON field paths (for example minRentVnd or address.street).
@@ -1298,7 +1793,7 @@ components:
     # ------------------------------------------------ enums
     UserRole: { type: string, enum: [Student, Landlord, Admin] }
     PublicRole: { type: string, enum: [Student, Landlord], description: BR-AUTH-02 }
-    AuthProvider: { type: string, enum: [Local, IctuSso] }
+    AuthProvider: { type: string, enum: [Local, Google] }
     RoomType: { type: string, enum: [BoardingRoom, MiniApartment, WholeHouse, Dormitory] }
     ListingStatus: { type: string, enum: [PendingReview, Rejected, Available, Rented, Unpublished, Suspended] }
     Furnishing: { type: string, enum: [Unfurnished, Basic, Full] }
@@ -1316,17 +1811,19 @@ components:
     AlertState: { type: string, enum: ['Off', Active, Paused] }
     GuestPolicy: { type: string, enum: [Allowed, DaytimeOnly, NotAllowed] }
     CookingPolicy: { type: string, enum: [Allowed, SharedKitchenOnly, NotAllowed] }
-    ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other] }
+    ReportTargetType: { type: string, enum: [Listing, User] }
+    ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other, Harassment, Spam, FakeProfile] }
     ReportStatus: { type: string, enum: [Open, Dismissed, ActionTaken] }
+    LandlordVerificationStatus: { type: string, enum: [Pending, Approved, Rejected] }
     NotificationType:
       type: string
-      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage]
+      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage, LandlordRejected]
     DevicePlatform: { type: string, enum: [Android, iOS] }
 
     # ------------------------------------------------ auth (existing records in RoomToRentRadar.Ports)
     RegisterUserRequest:
       type: object
-      required: [email, password, fullName, role]
+      required: [email, password, fullName, role, acceptedTerms, termsVersion]
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 8, maxLength: 128, description: '≥1 upper, ≥1 lower, ≥1 digit (BR-AUTH-05)' }
@@ -1334,18 +1831,77 @@ components:
         role: { $ref: '#/components/schemas/PublicRole' }
         phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required for Landlord }
         studentCode: { type: [string, 'null'], maxLength: 20 }
+        acceptedTerms: { type: boolean, description: 'Must be true to register (BR-AUTH-08)' }
+        termsVersion: { type: string, minLength: 1, maxLength: 20, description: 'Must match current Terms & Privacy version 1.0 (BR-AUTH-08)' }
     LoginRequest:
       type: object
       required: [email, password]
       properties:
         email: { type: string, format: email }
         password: { type: string }
-    IctuSsoLoginRequest:
+    VerifyEmailRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: '^[0-9]{6}$', description: '6-digit email verification OTP (BR-AUTH-09)' }
+    ResendEmailVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    RegisterResultDto:
+      type: object
+      required: [email, requiresEmailVerification, expiresInSeconds, resendCooldownSeconds]
+      properties:
+        email: { type: string, format: email }
+        requiresEmailVerification: { type: boolean }
+        expiresInSeconds: { type: integer }
+        resendCooldownSeconds: { type: integer }
+    ResendVerificationResultDto:
+      type: object
+      required: [email, expiresInSeconds, resendCooldownSeconds]
+      properties:
+        email: { type: string, format: email }
+        expiresInSeconds: { type: integer }
+        resendCooldownSeconds: { type: integer }
+    GoogleLoginRequest:
       type: object
       required: [idToken]
       properties:
         idToken: { type: string }
+        role:
+          oneOf:
+            - { $ref: '#/components/schemas/PublicRole' }
+            - { type: 'null' }
+          description: Omit on step 1; required (`Student` or `Landlord`) when completing sign-up for a new Google user
+        fullName: { type: [string, 'null'], minLength: 1, maxLength: 100 }
+        phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required when role is Landlord (BR-AUTH-03) }
+        studentCode: { type: [string, 'null'], maxLength: 20 }
         deviceInfo: { type: [string, 'null'] }
+        acceptedTerms: { type: boolean, default: false, description: 'Omit on step 1; must be true on step 2 when registering a new Google user (BR-AUTH-08)' }
+        termsVersion: { type: [string, 'null'], maxLength: 20, description: 'Omit on step 1; must match current Terms & Privacy version 1.0 on step 2 (BR-AUTH-08)' }
+    GooglePendingRegistrationDto:
+      type: object
+      required: [email, fullName, isIctuEmail]
+      properties:
+        email: { type: string, format: email }
+        fullName: { type: string }
+        isIctuEmail: { type: boolean }
+        suggestedStudentCode: { type: [string, 'null'] }
+    GoogleLoginResultDto:
+      type: object
+      required: [requiresRegistration]
+      properties:
+        requiresRegistration: { type: boolean }
+        tokens:
+          oneOf:
+            - { $ref: '#/components/schemas/AuthTokensDto' }
+            - { type: 'null' }
+        pendingRegistration:
+          oneOf:
+            - { $ref: '#/components/schemas/GooglePendingRegistrationDto' }
+            - { type: 'null' }
     RefreshTokenRequest:
       type: object
       required: [refreshToken]
@@ -1371,6 +1927,8 @@ components:
         createdAtUtc: { type: string, format: date-time }
         selectedCampusId: { type: string, description: 'Campus id as returned by listCampuses; defaults to ICTU (BR-CMP-02)' }
         preferredLanguage: { $ref: '#/components/schemas/AppLanguage', description: 'UI language en or vi; defaults to en (US15, BR-I18N-02)' }
+        termsAcceptedAtUtc: { type: [string, 'null'], format: date-time, description: 'UTC timestamp when the user accepted Terms & Privacy (BR-AUTH-08); null for legacy/seeded users' }
+        termsVersion: { type: [string, 'null'], description: 'Version of Terms & Privacy accepted by the user (BR-AUTH-08); null for legacy/seeded users' }
     AuthTokensDto:
       type: object
       required: [accessToken, refreshToken, accessTokenExpiresAtUtc, refreshTokenExpiresAtUtc, user]
@@ -1425,6 +1983,9 @@ components:
         publishedAtUtc: { type: [string, 'null'], format: date-time }
         isFavourite: { type: boolean, description: false for anonymous callers }
         furnishing: { oneOf: [ { $ref: '#/components/schemas/Furnishing' }, { type: 'null' } ] }
+        averageRating: { type: [number, 'null'], format: double }
+        reviewCount: { type: integer, minimum: 0 }
+        ratingTier: { $ref: '#/components/schemas/RatingTier' }
     PagedRoomCards:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -1471,11 +2032,82 @@ components:
         truncated: { type: boolean, description: true when more than 200 matched }
     AddressDto:
       type: object
-      required: [addressLine, ward, district]
+      description: >-
+        Legacy mode (no catalog ids supplied): ward and district are required display labels.
+        Catalog mode (provinceId/wardId/hamletId supplied): the server ignores client display names,
+        fills ward/provinceName/wardName/hamletName from the catalog and stores the province name in
+        district (the two-level catalog has no district level).
+      required: [addressLine]
       properties:
         addressLine: { type: string, maxLength: 200 }
-        ward: { type: string, maxLength: 100 }
-        district: { type: string, maxLength: 100, default: TP. Thái Nguyên }
+        ward:
+          type: string
+          maxLength: 100
+          default: ''
+          description: Required in legacy mode; replaced by the canonical ward name in catalog mode.
+        district:
+          type: string
+          maxLength: 100
+          default: TP. Thái Nguyên
+          description: Required in legacy mode; ignored in catalog mode (the server stores the province name).
+        provinceId: { type: [string, 'null'] }
+        provinceName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
+        wardId: { type: [string, 'null'] }
+        wardName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
+        hamletId: { type: [string, 'null'] }
+        hamletName:
+          type: [string, 'null']
+          readOnly: true
+          description: Server-canonical catalog name; client values are ignored.
+        streetName: { type: [string, 'null'], maxLength: 100 }
+    AddressProvinceDto:
+      type: object
+      required: [provinceId, name, shortName, unitType, isActive, isListingSupported, sortOrder]
+      properties:
+        provinceId: { type: string, description: 2-digit GSO code }
+        name: { type: string }
+        shortName: { type: string }
+        unitType: { type: string, enum: [Province, CentrallyGovernedCity] }
+        isActive: { type: boolean }
+        isListingSupported: { type: boolean }
+        sortOrder: { type: integer }
+    AddressWardDto:
+      type: object
+      required: [wardId, provinceId, name, unitType, isActive, sortOrder]
+      properties:
+        wardId: { type: string, description: 5-digit GSO code }
+        provinceId: { type: string }
+        name: { type: string }
+        unitType: { type: string, enum: [Ward, Commune, SpecialZone] }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+    AddressHamletDto:
+      type: object
+      required: [hamletId, wardId, name, kind, isActive, sortOrder]
+      properties:
+        hamletId: { type: string }
+        wardId: { type: string }
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/AddressSubdivisionKind' }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+    AddressCatalogVersionDto:
+      type: object
+      required: [version, effectiveDate, source, provinceCount, wardCount, hamletCount]
+      properties:
+        version: { type: string }
+        effectiveDate: { type: string, format: date }
+        source: { type: string }
+        provinceCount: { type: integer }
+        wardCount: { type: integer }
+        hamletCount: { type: integer }
+    AddressSubdivisionKind: { type: string, enum: [Hamlet, Street] }
     UtilitiesDto:
       type: object
       properties:
@@ -1639,7 +2271,7 @@ components:
           items: { $ref: '#/components/schemas/DirectionStepDto' }
     CompareRoomDto:
       type: object
-      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd]
+      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd, valueMetrics]
       properties:
         id: { type: string }
         title: { type: string }
@@ -1656,6 +2288,41 @@ components:
         safetyScore: { type: integer, minimum: 0, maximum: 5 }
         isSafetyVerified: { type: boolean }
         estimatedMonthlyTotalVnd: { type: integer }
+        valueMetrics: { $ref: '#/components/schemas/CompareRoomValueMetricsDto' }
+    CompareRoomValueMetricsDto:
+      type: object
+      required: [rentPerM2Vnd, estimatedMonthlyCostPerM2Vnd, estimatedMoveInCostVnd, monthlyCostBreakdown]
+      properties:
+        rentPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(monthlyRentVnd / areaM2) in integer VND per m² per month; null when area ≤ 0 (BR-CPR-04)'
+        estimatedMonthlyCostPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(estimatedMonthlyTotalVnd / areaM2) in integer VND per m² per month, an estimate per BR-LST-03 (BR-CPR-04)'
+        estimatedMoveInCostVnd:
+          type: [integer, 'null']
+          description: 'monthlyRentVnd + depositVnd, upfront estimate excluding unpriced contract and moving fees (BR-CPR-04)'
+        monthlyCostBreakdown: { $ref: '#/components/schemas/MonthlyCostBreakdownDto' }
+    MonthlyCostBreakdownDto:
+      type: object
+      required: [monthlyRentVnd, assumedElectricityKwh, waterPriceUnit, assumedWaterCubicMeters, hasOtherFeesNote, isUtilityPricingComplete, estimatedMonthlyTotalVnd]
+      properties:
+        monthlyRentVnd: { type: integer }
+        electricityPriceVndPerKwh: { type: [integer, 'null'] }
+        assumedElectricityKwh: { type: integer }
+        estimatedElectricityVnd: { type: [integer, 'null'] }
+        waterPriceVnd: { type: [integer, 'null'] }
+        waterPriceUnit: { $ref: '#/components/schemas/WaterPriceUnit' }
+        assumedWaterCubicMeters: { type: integer }
+        estimatedWaterVnd:
+          type: [integer, 'null']
+          description: 'null when the water fee is undeclared, 0 when water is free or Included (BR-LST-03)'
+        internetFeeVnd: { type: [integer, 'null'] }
+        parkingFeeVnd: { type: [integer, 'null'] }
+        otherFeesNote: { type: [string, 'null'], maxLength: 200 }
+        hasOtherFeesNote: { type: boolean }
+        isUtilityPricingComplete: { type: boolean, description: 'true iff electricity, water (Included or priced), internet and parking are all declared (BR-CPR-04)' }
+        estimatedMonthlyTotalVnd: { type: integer, description: 'Single BR-LST-03 estimate formula: rent + 100 kWh electricity + water + internet + parking; undeclared fees are excluded (BR-CPR-04)' }
     ComparisonDto:
       type: object
       required: [campusId, rooms]
@@ -1683,11 +2350,11 @@ components:
         createdAtUtc: { type: string, format: date-time }
     ReportDto:
       type: object
-      required: [id, roomId, roomTitle, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc]
+      required: [id, targetType, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc]
       properties:
         id: { type: string }
-        roomId: { type: string }
-        roomTitle: { type: string }
+        roomId: { type: [string, 'null'] }
+        roomTitle: { type: [string, 'null'] }
         roomStatus: { $ref: '#/components/schemas/ListingStatus' }
         reporterId: { type: string }
         reporterName: { type: string }
@@ -1698,6 +2365,10 @@ components:
         createdAtUtc: { type: string, format: date-time }
         resolvedAtUtc: { type: [string, 'null'], format: date-time }
         resolutionNote: { type: [string, 'null'] }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetUserId: { type: [string, 'null'] }
+        targetUserName: { type: [string, 'null'] }
+        targetUserRole: { $ref: '#/components/schemas/UserRole' }
     PagedReports:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -1707,6 +2378,29 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/ReportDto' }
+    MyReportDto:
+      type: object
+      required: [id, targetType, targetId, targetSummary, reason, status, createdAtUtc]
+      properties:
+        id: { type: string }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetId: { type: string }
+        targetSummary: { type: string }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        note: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ReportStatus' }
+        createdAtUtc: { type: string, format: date-time }
+        resolvedAtUtc: { type: [string, 'null'], format: date-time }
+        resolutionNote: { type: [string, 'null'] }
+    PagedMyReports:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/MyReportDto' }
     ResolveReportRequest:
       type: object
       required: [resolution, note]
@@ -1715,7 +2409,8 @@ components:
           type: string
           enum: [Dismissed, ActionTaken]
         note: { type: string, minLength: 1, maxLength: 500 }
-        suspendListing: { type: boolean, default: false, description: Only with ActionTaken }
+        suspendListing: { type: boolean, default: false, description: Only with ActionTaken on Listing reports }
+        lockUser: { type: boolean, default: false, description: Only with ActionTaken on User reports (BR-RPT-08) }
 
     # ------------------------------------------------ favourites
     FavouriteDto:
@@ -1781,7 +2476,7 @@ components:
         body: { type: string }
         targetType:
           type: [string, 'null']
-          enum: [Room, Conversation, SavedSearch, null]
+          enum: [Room, Conversation, SavedSearch, Report, null]
         targetId: { type: [string, 'null'] }
         isRead: { type: boolean }
         createdAtUtc: { type: string, format: date-time }
@@ -1970,13 +2665,14 @@ components:
     # ------------------------------------------------ admin
     PendingLandlordDto:
       type: object
-      required: [id, fullName, email, phoneNumber, createdAtUtc]
+      required: [id, fullName, email, phoneNumber, createdAtUtc, version]
       properties:
         id: { type: string }
         fullName: { type: string }
         email: { type: string }
         phoneNumber: { type: string }
         createdAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
     PagedPendingLandlords:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -1986,6 +2682,60 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/PendingLandlordDto' }
+    AdminUserSummaryDto:
+      type: object
+      required: [id, email, fullName, role, isVerified, isLocked, isLockedByAdmin, createdAtUtc, version]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        phoneNumber: { type: [string, 'null'] }
+        isVerified: { type: boolean }
+        landlordVerificationStatus:
+          oneOf:
+            - $ref: '#/components/schemas/LandlordVerificationStatus'
+            - type: 'null'
+        isLocked: { type: boolean }
+        isLockedByAdmin: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
+    PagedAdminUsers:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AdminUserSummaryDto' }
+    AdminUserDetailDto:
+      type: object
+      required: [id, email, fullName, role, authProvider, isVerified, isLocked, isLockedByAdmin, failedLoginCount, preferredLanguage, createdAtUtc, updatedAtUtc, version]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        authProvider: { $ref: '#/components/schemas/AuthProvider' }
+        phoneNumber: { type: [string, 'null'] }
+        studentCode: { type: [string, 'null'] }
+        isVerified: { type: boolean }
+        landlordVerificationStatus:
+          oneOf:
+            - $ref: '#/components/schemas/LandlordVerificationStatus'
+            - type: 'null'
+        landlordRejectionReason: { type: [string, 'null'] }
+        isLocked: { type: boolean }
+        isLockedByAdmin: { type: boolean }
+        adminLockReason: { type: [string, 'null'] }
+        adminLockedAtUtc: { type: [string, 'null'], format: date-time }
+        lockoutEndUtc: { type: [string, 'null'], format: date-time }
+        failedLoginCount: { type: integer }
+        preferredLanguage: { type: string, enum: [en, vi] }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
     ModerationRoomSummaryDto:
       type: object
       required: [id, title, status, needsReReview, landlordId, landlordName, openReportCount, createdAtUtc, lastUpdatedAtUtc]
@@ -2067,3 +2817,62 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/AuditLogDto' }
+    RatingTier:
+      type: string
+      enum: [Unrated, Low, Medium, High]
+    CreateRoomReviewRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, 'null'], maxLength: 500 }
+    UpdateRoomReviewRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, 'null'], maxLength: 500 }
+    RoomReviewDto:
+      type: object
+      required: [id, roomId, studentId, studentName, rating, createdAtUtc, updatedAtUtc, concurrencyToken]
+      properties:
+        id: { type: string }
+        roomId: { type: string }
+        studentId: { type: string }
+        studentName: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, 'null'] }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+        concurrencyToken: { type: string }
+    StarBreakdownDto:
+      type: object
+      required: [fiveStars, fourStars, threeStars, twoStars, oneStar]
+      properties:
+        fiveStars: { type: integer, minimum: 0 }
+        fourStars: { type: integer, minimum: 0 }
+        threeStars: { type: integer, minimum: 0 }
+        twoStars: { type: integer, minimum: 0 }
+        oneStar: { type: integer, minimum: 0 }
+    RoomRatingSummaryDto:
+      type: object
+      required: [totalReviews, breakdown, tier]
+      properties:
+        averageRating: { type: [number, 'null'], format: double }
+        totalReviews: { type: integer, minimum: 0 }
+        breakdown: { $ref: '#/components/schemas/StarBreakdownDto' }
+        tier: { $ref: '#/components/schemas/RatingTier' }
+    RoomReviewsPageDto:
+      type: object
+      required: [summary, reviews]
+      properties:
+        summary: { $ref: '#/components/schemas/RoomRatingSummaryDto' }
+        reviews:
+          allOf:
+            - $ref: '#/components/schemas/PageMeta'
+            - type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items: { $ref: '#/components/schemas/RoomReviewDto' }

@@ -113,6 +113,20 @@ public class LocalizedStringsTests
         Assert.That(LocalizedStrings.Instance["RoomDetail_ContactDisabled"], Is.EqualTo("Tính năng liên hệ bị tắt đối với phòng đã hết"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_SimilarRoomsNearby"], Is.EqualTo("Phòng tương tự gần đây"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_SignInToContact"], Is.EqualTo("Đăng nhập để liên hệ"));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionCallDescription"], Is.EqualTo("Call landlord"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionZaloDescription"], Is.EqualTo("Contact landlord on Zalo"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionMessageDescription"], Is.EqualTo("Send in-app message to landlord"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_SignInToContactDescription"], Is.EqualTo("Sign in to contact landlord"));
+        Assert.That(LocalizedStrings.Instance["Notification_ChannelName"], Is.EqualTo("RoomToRentRadar Notifications"));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionCallDescription"], Is.EqualTo("Gọi cho chủ trọ"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionZaloDescription"], Is.EqualTo("Liên hệ chủ trọ qua Zalo"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_ActionMessageDescription"], Is.EqualTo("Nhắn tin trong ứng dụng cho chủ trọ"));
+        Assert.That(LocalizedStrings.Instance["RoomDetail_SignInToContactDescription"], Is.EqualTo("Đăng nhập để liên hệ chủ trọ"));
+        Assert.That(LocalizedStrings.Instance["Notification_ChannelName"], Is.EqualTo("Thông báo RoomToRentRadar"));
     }
 
     [Test]
@@ -150,5 +164,23 @@ public class LocalizedStringsTests
             .ToHashSet();
 
         Assert.That(enKeys, Is.EquivalentTo(viKeys), "English and Vietnamese resource keys must match 1:1.");
+    }
+
+    [TestCase("en-US")]
+    [TestCase("vi-VN")]
+    public void T1_GenericEmptyAndExploreHintStrings_DoNotContainIctu(string culture)
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo(culture));
+
+        var emptyMessage = LocalizedStrings.Instance["State_Empty_Message"];
+        var exploreHint = LocalizedStrings.Instance["Nav_Hint_Explore"];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(emptyMessage, Is.Not.Empty);
+            Assert.That(exploreHint, Is.Not.Empty);
+            Assert.That(emptyMessage, Does.Not.Contain("ICTU").IgnoreCase);
+            Assert.That(exploreHint, Does.Not.Contain("ICTU").IgnoreCase);
+        });
     }
 }

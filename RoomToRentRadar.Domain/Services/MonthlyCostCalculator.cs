@@ -1,10 +1,12 @@
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Domain.Services;
 
 /// <summary>
-/// Pure domain calculation for estimated monthly room cost (BR-LST-03):
-/// monthly rent + 100 kWh electricity + water (4 m³, 1 × per person, or 0 if included) + internet + parking.
+/// Single pure-domain source of the BR-LST-03 estimated monthly room cost
+/// (monthly rent + 100 kWh electricity + water (4 m³, 1 × per person, or 0 if included) + internet + parking).
+/// It also returns the component breakdown consumed by the BR-CPR-04 value-based comparison metrics.
 /// </summary>
 public static class MonthlyCostCalculator
 {
@@ -18,34 +20,80 @@ public static class MonthlyCostCalculator
         WaterPriceUnit waterPriceUnit,
         long? internetFeeVnd,
         long? parkingFeeVnd)
+        => CalculateBreakdown(
+                monthlyRentVnd,
+                electricityPriceVndPerKwh,
+                waterPriceVnd,
+                waterPriceUnit,
+                internetFeeVnd,
+                parkingFeeVnd,
+                otherFeesNote: null)
+            .EstimatedMonthlyTotalVnd;
+
+    /// <summary>
+    /// Decomposes the BR-LST-03 estimate per component for the BR-CPR-04 value metrics:
+    /// <c>null</c> means the fee is undeclared, <c>0</c> means it is free or <c>Included</c>.
+    /// </summary>
+    public static MonthlyCostBreakdown CalculateBreakdown(
+        long monthlyRentVnd,
+        long? electricityPriceVndPerKwh,
+        long? waterPriceVnd,
+        WaterPriceUnit waterPriceUnit,
+        long? internetFeeVnd,
+        long? parkingFeeVnd,
+        string? otherFeesNote)
     {
-        var total = monthlyRentVnd;
+        var note = string.IsNullOrWhiteSpace(otherFeesNote) ? null : otherFeesNote.Trim();
 
-        if (electricityPriceVndPerKwh.HasValue)
+        long? estimatedElectricity = electricityPriceVndPerKwh.HasValue
+            ? AssumedMonthlyElectricityKwh * electricityPriceVndPerKwh.Value
+            : null;
+
+        long? estimatedWater;
+        if (waterPriceUnit == WaterPriceUnit.Included)
         {
-            total += AssumedMonthlyElectricityKwh * electricityPriceVndPerKwh.Value;
+            // Included water is declared but free: 0 even when no price is given (BR-CPR-04).
+            estimatedWater = 0L;
+        }
+        else if (waterPriceVnd.HasValue)
+        {
+            // PerCubicMeter and any undefined unit keep the historical per-m³ branch (BR-LST-03).
+            estimatedWater = waterPriceUnit == WaterPriceUnit.PerPerson
+                ? waterPriceVnd.Value
+                : AssumedMonthlyWaterCubicMeters * waterPriceVnd.Value;
+        }
+        else
+        {
+            estimatedWater = null;
         }
 
-        if (waterPriceVnd.HasValue)
-        {
-            total += waterPriceUnit switch
-            {
-                WaterPriceUnit.PerPerson => waterPriceVnd.Value,
-                WaterPriceUnit.Included => 0L,
-                _ => AssumedMonthlyWaterCubicMeters * waterPriceVnd.Value
-            };
-        }
+        var isUtilityPricingComplete =
+            estimatedElectricity.HasValue &&
+            estimatedWater.HasValue &&
+            internetFeeVnd.HasValue &&
+            parkingFeeVnd.HasValue;
 
-        if (internetFeeVnd.HasValue)
-        {
-            total += internetFeeVnd.Value;
-        }
+        var total = checked(
+            monthlyRentVnd +
+            (estimatedElectricity ?? 0L) +
+            (estimatedWater ?? 0L) +
+            (internetFeeVnd ?? 0L) +
+            (parkingFeeVnd ?? 0L));
 
-        if (parkingFeeVnd.HasValue)
-        {
-            total += parkingFeeVnd.Value;
-        }
-
-        return total;
+        return new MonthlyCostBreakdown(
+            monthlyRentVnd,
+            electricityPriceVndPerKwh,
+            AssumedMonthlyElectricityKwh,
+            estimatedElectricity,
+            waterPriceVnd,
+            waterPriceUnit,
+            AssumedMonthlyWaterCubicMeters,
+            estimatedWater,
+            internetFeeVnd,
+            parkingFeeVnd,
+            note,
+            note is not null,
+            isUtilityPricingComplete,
+            total);
     }
 }

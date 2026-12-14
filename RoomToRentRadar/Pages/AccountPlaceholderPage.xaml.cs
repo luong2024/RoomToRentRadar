@@ -17,4 +17,15 @@ public partial class AccountPlaceholderPage : ContentPage
         base.OnAppearing();
         await _viewModel.InitializeAsync();
     }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_viewModel.IsLanguageSheetOpen)
+        {
+            _viewModel.CloseLanguageSheetCommand.Execute(null);
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
+    }
 }

@@ -16,7 +16,10 @@ using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
+using RoomToRentRadar.Ports.Contracts.Responses.Reviews;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Compare.Core;
@@ -38,6 +41,8 @@ namespace RoomToRentRadar.PageModels;
 public partial class RoomDetailPageModel : ObservableObject, IDisposable
 {
     private const int RelativeDateLimitDays = 7;
+    private const int ReviewsPageSize = 10;
+    private const int MaxReviewCommentLength = 500;
 
     private readonly IRoomDetailGateway _roomDetailGateway;
     private readonly IRoomTravelTimesGateway _roomTravelTimesGateway;
@@ -50,15 +55,23 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ICompareTrayService? _compareTrayService;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
     private readonly ICachedRoomReader? _cachedRoomReader;
+    private readonly IRoomReviewGateway? _roomReviewGateway;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private Exception? _lastRefreshException;
+    private UserProfileDto? _cachedUserProfile;
     private bool _disposed;
     private bool _isNavigatingToReport;
 
     private readonly List<AmenityDisplayItem> _allAmenities = [];
+    private readonly List<RoomReviewDto> _loadedReviewDtos = [];
     private string _effectiveCampusId = "ICTU";
     private TravelTimesDto? _lastTravelTimes;
+    private RoomReviewsPageDto? _lastReviewsPage;
+    private int _reviewsPageNumber = 1;
+    private int _reviewsTotalCount;
+    private string? _editingReviewId;
+    private string? _editingReviewConcurrencyToken;
 
     #region Query & Navigation Properties
 
@@ -110,6 +123,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsAvailable { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
     public partial bool IsUnavailable { get; set; } = false;
 
 #if DEBUG
@@ -125,6 +139,16 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsSignedIn { get; set; } = false;
 
     public bool IsGuest => !IsSignedIn;
+
+    [ObservableProperty]
+    public partial bool CanStartChat { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
+    public partial bool CanReportLandlord { get; set; } = false;
+
+    /// <summary>US18 AC1: shows the fallback Report Landlord action beside Report Listing when LandlordBlockControl is hidden.</summary>
+    public bool ShowUnavailableReportLandlord => IsUnavailable && CanReportLandlord;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FavouriteIconGlyph))]
@@ -371,6 +395,88 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     #endregion
 
+    #region Reviews (US16 T16.2)
+
+    [ObservableProperty]
+    public partial bool IsReviewsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsReviewsLoadingMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasReviewsLoadError { get; set; }
+
+    [ObservableProperty]
+    public partial string ReviewsLoadErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial RoomRatingSummaryDisplay? RatingSummary { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasReviews { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNoReviews { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasMoreReviews { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowSignInToReview { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanWriteReview { get; set; }
+
+    public ObservableCollection<RoomReviewItemModel> Reviews { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsReviewSheetOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewSheetTitle))]
+    [NotifyPropertyChangedFor(nameof(ReviewSubmitButtonText))]
+    public partial bool IsEditingReview { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSubmittingReview { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStar1Selected))]
+    [NotifyPropertyChangedFor(nameof(IsStar2Selected))]
+    [NotifyPropertyChangedFor(nameof(IsStar3Selected))]
+    [NotifyPropertyChangedFor(nameof(IsStar4Selected))]
+    [NotifyPropertyChangedFor(nameof(IsStar5Selected))]
+    public partial int SelectedReviewRating { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewCommentCounterText))]
+    public partial string ReviewCommentInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasReviewFormError { get; set; }
+
+    [ObservableProperty]
+    public partial string ReviewFormErrorMessage { get; set; } = string.Empty;
+
+    public bool IsStar1Selected => SelectedReviewRating >= 1;
+    public bool IsStar2Selected => SelectedReviewRating >= 2;
+    public bool IsStar3Selected => SelectedReviewRating >= 3;
+    public bool IsStar4Selected => SelectedReviewRating >= 4;
+    public bool IsStar5Selected => SelectedReviewRating >= 5;
+
+    public string ReviewSheetTitle =>
+        AppResources.GetString(IsEditingReview ? "RoomDetail_Reviews_EditorTitleEdit" : "RoomDetail_Reviews_EditorTitleNew");
+
+    public string ReviewSubmitButtonText =>
+        AppResources.GetString(IsEditingReview ? "RoomDetail_Reviews_UpdateButton" : "RoomDetail_Reviews_SubmitButton");
+
+    public string ReviewCommentCounterText => string.Format(
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppResources.GetString("RoomDetail_Reviews_CharCounter"),
+        ReviewCommentInput?.Trim().Length ?? 0);
+
+    #endregion
+
     public RoomDetailPageModel(
         IRoomDetailGateway roomDetailGateway,
         IRoomTravelTimesGateway roomTravelTimesGateway,
@@ -383,7 +489,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         ILogger<RoomDetailPageModel>? logger = null,
         IFavouriteCoordinator? favouriteCoordinator = null,
         ICompareTrayService? compareTrayService = null,
-        ICachedRoomReader? cachedRoomReader = null)
+        ICachedRoomReader? cachedRoomReader = null,
+        IRoomReviewGateway? roomReviewGateway = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
@@ -397,6 +504,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _favouriteCoordinator = favouriteCoordinator;
         _compareTrayService = compareTrayService;
         _cachedRoomReader = cachedRoomReader;
+        _roomReviewGateway = roomReviewGateway;
         if (_favouriteCoordinator is not null)
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
@@ -425,6 +533,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private async Task LoadRoomAsync(bool showSkeleton, bool showPullSpinner)
     {
         IsHouseRulesSheetOpen = false;
+        IsReviewSheetOpen = false;
         _favouriteCoordinator?.ClearPendingSignInRoom();
         if (_compareTrayService is not null)
         {
@@ -432,10 +541,16 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
         if (string.IsNullOrWhiteSpace(RoomId))
         {
+            ResetReviewsState();
             IsLoading = false;
             IsBusy = false;
             IsNotFound = true;
             return;
+        }
+
+        if (Room is null || !string.Equals(Room.Id, RoomId.Trim(), StringComparison.Ordinal))
+        {
+            ResetReviewsState();
         }
 
         var showingSpinner = false;
@@ -452,6 +567,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
             // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
+            _cachedUserProfile = IsSignedIn ? await _sessionStore.GetCachedUserProfileAsync() : null;
+            UpdateCanStartChat(Room);
             _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
             CampusName = _effectiveCampusId.ToUpperInvariant();
 
@@ -490,6 +607,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             if (hadDisplayedRoom && AreDetailsEquivalent(previousRoom!, detail))
             {
                 Room = detail;
+                UpdateCanStartChat(detail);
                 IsFavourite = _favouriteCoordinator?.IsFavourite(detail.Id) ?? detail.IsFavourite;
             }
             else
@@ -508,16 +626,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 }
             }
 
-            // Load similar rooms (if unavailable) and travel times estimates (US09) concurrently
+            // Load similar rooms (if unavailable), travel times (US09), and reviews (US16) concurrently
             if (IsUnavailable)
             {
                 await Task.WhenAll(
                     LoadSimilarRoomsAsync(_effectiveCampusId),
-                    LoadTravelTimesAsync(_effectiveCampusId));
+                    LoadTravelTimesAsync(_effectiveCampusId),
+                    LoadReviewsPageOneAsync(detail.Id));
             }
             else
             {
-                await LoadTravelTimesAsync(_effectiveCampusId);
+                await Task.WhenAll(
+                    LoadTravelTimesAsync(_effectiveCampusId),
+                    LoadReviewsPageOneAsync(detail.Id));
             }
         }
         catch (ApiException apiEx) when (apiEx.StatusCode == HttpStatusCode.NotFound || apiEx.ErrorCode == ProblemCodes.RoomNotFound)
@@ -580,6 +701,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private void PopulateRoomDetails(RoomDetailDto detail, bool trackFavourite = true)
     {
+        UpdateCanStartChat(detail);
         Title = detail.Title;
         Description = detail.Description?.Trim() ?? string.Empty;
         if (_favouriteCoordinator is not null)
@@ -1099,7 +1221,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Room == null)
+        if (Room == null || !CanStartChat)
         {
             return;
         }
@@ -1130,6 +1252,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public async Task ConfirmChatAsync()
     {
         AcknowledgeAndCloseHouseRulesSheet();
+        if (!CanStartChat)
+        {
+            return;
+        }
+
         await ExecuteMessageLandlordAsync();
     }
 
@@ -1185,7 +1312,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task ExecuteMessageLandlordAsync()
     {
-        if (Room == null)
+        if (Room == null || !CanStartChat)
         {
             return;
         }
@@ -1230,6 +1357,45 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    public async Task ReportLandlordAsync()
+    {
+        if (_isNavigatingToReport || !CanReportLandlord || Room?.Landlord is null)
+        {
+            return;
+        }
+
+        var landlordId = Room.Landlord.Id?.Trim();
+        if (string.IsNullOrWhiteSpace(landlordId))
+        {
+            _logger?.LogWarning("Cannot navigate to report user page because landlord id is missing.");
+            return;
+        }
+
+        var route = $"{AppRoutes.UserReport}?targetType=User&userId={Uri.EscapeDataString(landlordId)}";
+        var landlordName = Room.Landlord.DisplayName?.Trim();
+        if (!string.IsNullOrWhiteSpace(landlordName))
+        {
+            route += $"&targetName={Uri.EscapeDataString(landlordName)}";
+        }
+
+        route += $"&targetRole={Uri.EscapeDataString(nameof(UserRole.Landlord))}";
+
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to navigate to report user page for landlord {LandlordId}", landlordId);
+        }
+        finally
+        {
+            _isNavigatingToReport = false;
+        }
+    }
+
+    [RelayCommand]
     public Task PreviewUnavailableDemoAsync() => SelectSimilarRoomAsync("seed-da-thue");
 
     [RelayCommand]
@@ -1266,6 +1432,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             PopulateRoomDetails(Room, trackFavourite: false);
             ApplyTravelTimes(_lastTravelTimes);
+            if (_lastReviewsPage is not null)
+            {
+                RebuildReviewsPresentation(_lastReviewsPage.Summary);
+            }
+
             if (IsHouseRulesSheetOpen && Room.HouseRules != null)
             {
                 HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
@@ -1273,6 +1444,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                     Room.HouseRules,
                     CultureInfo.CurrentCulture);
             }
+        }
+
+        OnPropertyChanged(nameof(ReviewSheetTitle));
+        OnPropertyChanged(nameof(ReviewSubmitButtonText));
+        OnPropertyChanged(nameof(ReviewCommentCounterText));
+
+        if (IsNotFound)
+        {
+            ErrorMessage = AppResources.GetString("RoomDetail_NotFoundMessage");
         }
 
         if (_lastRefreshException is not null)
@@ -1335,6 +1515,454 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IsInCompare = !string.IsNullOrWhiteSpace(id) && _compareTrayService.Contains(id);
         OnPropertyChanged(nameof(CompareButtonDescription));
     }
+
+    private void UpdateCanStartChat(RoomDetailDto? room)
+    {
+        if (!IsSignedIn || _cachedUserProfile is null)
+        {
+            CanStartChat = true;
+            UpdateCanReportLandlord(room);
+            UpdateReviewPermissions(room);
+            return;
+        }
+
+        var isStudent = string.Equals(_cachedUserProfile.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase);
+        var isOwnListing = room is not null && string.Equals(_cachedUserProfile.Id, room.Landlord.Id, StringComparison.Ordinal);
+        CanStartChat = isStudent && !isOwnListing;
+        UpdateCanReportLandlord(room);
+        UpdateReviewPermissions(room);
+    }
+
+    private void UpdateCanReportLandlord(RoomDetailDto? room)
+    {
+        var landlordId = room?.Landlord?.Id;
+        if (string.IsNullOrWhiteSpace(landlordId))
+        {
+            CanReportLandlord = false;
+            return;
+        }
+
+        // BR-RPT-06 / US18 AC2: hide Report Landlord for the listing's own landlord; guests still see it (BR-AUTH-07).
+        var isOwnListing = IsSignedIn
+            && _cachedUserProfile is not null
+            && string.Equals(_cachedUserProfile.Id, landlordId, StringComparison.Ordinal);
+        CanReportLandlord = !isOwnListing;
+    }
+
+    #region Review Operations (US16 T16.2)
+
+    [RelayCommand]
+    public Task RetryLoadReviewsAsync() =>
+        Room is null ? Task.CompletedTask : LoadReviewsPageOneAsync(Room.Id);
+
+    [RelayCommand]
+    public async Task LoadMoreReviewsAsync()
+    {
+        if (_roomReviewGateway is null || Room is null || IsReviewsLoading || IsReviewsLoadingMore || !HasMoreReviews)
+        {
+            return;
+        }
+
+        IsReviewsLoadingMore = true;
+        try
+        {
+            var nextPage = _reviewsPageNumber + 1;
+            var page = await _roomReviewGateway.ListReviewsAsync(Room.Id, nextPage, ReviewsPageSize);
+            _reviewsPageNumber = nextPage;
+            _lastReviewsPage = page;
+            _reviewsTotalCount = page.Reviews.TotalCount;
+
+            foreach (var dto in page.Reviews.Items)
+            {
+                if (_loadedReviewDtos.All(existing => !string.Equals(existing.Id, dto.Id, StringComparison.Ordinal)))
+                {
+                    _loadedReviewDtos.Add(dto);
+                }
+            }
+
+            RebuildReviewsPresentation(page.Summary);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to load more reviews for room {RoomId}", Room.Id);
+            await _deviceActions.DisplayToastAsync(MapReviewErrorMessage(ex));
+        }
+        finally
+        {
+            IsReviewsLoadingMore = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task SignInToReviewAsync()
+    {
+        if (Room is null)
+        {
+            return;
+        }
+
+        var returnRoute = string.IsNullOrWhiteSpace(CampusId)
+            ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}"
+            : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}&campusId={Uri.EscapeDataString(CampusId)}";
+        await _navigation.RequireSignInAsync(returnRoute);
+    }
+
+    [RelayCommand]
+    public void OpenCreateReviewSheet()
+    {
+        if (!CanWriteReview)
+        {
+            return;
+        }
+
+        _editingReviewId = null;
+        _editingReviewConcurrencyToken = null;
+        IsEditingReview = false;
+        SelectedReviewRating = 0;
+        ReviewCommentInput = string.Empty;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+        IsReviewSheetOpen = true;
+    }
+
+    [RelayCommand]
+    public void OpenEditReviewSheet(RoomReviewItemModel? item)
+    {
+        if (item is null || !item.IsOwnReview)
+        {
+            return;
+        }
+
+        _editingReviewId = item.Id;
+        _editingReviewConcurrencyToken = item.ConcurrencyToken;
+        IsEditingReview = true;
+        SelectedReviewRating = item.Rating;
+        ReviewCommentInput = item.Comment ?? string.Empty;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+        IsReviewSheetOpen = true;
+    }
+
+    [RelayCommand]
+    public void CloseReviewSheet()
+    {
+        IsReviewSheetOpen = false;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    public void SelectReviewStar(object? parameter)
+    {
+        var parsed = parameter switch
+        {
+            int i => i,
+            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) => v,
+            _ => 0
+        };
+
+        if (parsed is < 1 or > 5)
+        {
+            return;
+        }
+
+        SelectedReviewRating = parsed;
+        if (HasReviewFormError && string.Equals(ReviewFormErrorMessage, AppResources.GetString("RoomDetail_Reviews_ValidationRating"), StringComparison.Ordinal))
+        {
+            HasReviewFormError = false;
+            ReviewFormErrorMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public async Task SubmitReviewAsync()
+    {
+        if (IsSubmittingReview || _roomReviewGateway is null || Room is null)
+        {
+            return;
+        }
+
+        if (SelectedReviewRating is < 1 or > 5)
+        {
+            HasReviewFormError = true;
+            ReviewFormErrorMessage = AppResources.GetString("RoomDetail_Reviews_ValidationRating");
+            return;
+        }
+
+        var trimmedComment = string.IsNullOrWhiteSpace(ReviewCommentInput) ? null : ReviewCommentInput.Trim();
+        if (trimmedComment is { Length: > MaxReviewCommentLength })
+        {
+            HasReviewFormError = true;
+            ReviewFormErrorMessage = AppResources.GetString("RoomDetail_Reviews_ValidationCommentLength");
+            return;
+        }
+
+        IsSubmittingReview = true;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+
+        try
+        {
+            if (IsEditingReview)
+            {
+                if (string.IsNullOrWhiteSpace(_editingReviewId) || string.IsNullOrWhiteSpace(_editingReviewConcurrencyToken))
+                {
+                    HasReviewFormError = true;
+                    ReviewFormErrorMessage = AppResources.GetString("RoomDetail_Reviews_ErrorGeneric");
+                    return;
+                }
+
+                await _roomReviewGateway.UpdateReviewAsync(
+                    Room.Id,
+                    _editingReviewId,
+                    _editingReviewConcurrencyToken,
+                    new UpdateRoomReviewRequest(SelectedReviewRating, trimmedComment));
+            }
+            else
+            {
+                await _roomReviewGateway.CreateReviewAsync(
+                    Room.Id,
+                    new CreateRoomReviewRequest(SelectedReviewRating, trimmedComment));
+            }
+
+            IsReviewSheetOpen = false;
+            await LoadReviewsPageOneAsync(Room.Id);
+        }
+        catch (ApiException apiEx) when (apiEx.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.PreconditionRequired)
+        {
+            var wasEditing = IsEditingReview;
+            var editingId = _editingReviewId;
+            await LoadReviewsPageOneAsync(Room.Id);
+
+            if (wasEditing)
+            {
+                var refreshed = _loadedReviewDtos.FirstOrDefault(r => string.Equals(r.Id, editingId, StringComparison.Ordinal));
+                if (refreshed is not null)
+                {
+                    _editingReviewConcurrencyToken = refreshed.ConcurrencyToken;
+                    HasReviewFormError = true;
+                    ReviewFormErrorMessage = MapReviewErrorMessage(apiEx, isEditing: true);
+                }
+                else
+                {
+                    IsReviewSheetOpen = false;
+                    await _deviceActions.DisplayToastAsync(MapReviewErrorMessage(apiEx, isEditing: true));
+                }
+            }
+            else
+            {
+                HasReviewFormError = true;
+                ReviewFormErrorMessage = MapReviewErrorMessage(apiEx, isEditing: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to submit review for room {RoomId}", Room.Id);
+            HasReviewFormError = true;
+            ReviewFormErrorMessage = MapReviewErrorMessage(ex, IsEditingReview);
+        }
+        finally
+        {
+            IsSubmittingReview = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteReviewAsync(RoomReviewItemModel? item)
+    {
+        if (item is null || !item.IsOwnReview || _roomReviewGateway is null || Room is null || IsSubmittingReview)
+        {
+            return;
+        }
+
+        var confirmed = await _deviceActions.DisplayAlertAsync(
+            AppResources.GetString("RoomDetail_Reviews_DeleteConfirmTitle"),
+            AppResources.GetString("RoomDetail_Reviews_DeleteConfirmMessage"),
+            AppResources.GetString("RoomDetail_Reviews_DeleteButton"),
+            AppResources.GetString("RoomDetail_Reviews_CancelButton"));
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsSubmittingReview = true;
+        try
+        {
+            await _roomReviewGateway.DeleteReviewAsync(Room.Id, item.Id);
+            await LoadReviewsPageOneAsync(Room.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to delete review {ReviewId} for room {RoomId}", item.Id, Room.Id);
+            await _deviceActions.DisplayToastAsync(MapReviewErrorMessage(ex));
+        }
+        finally
+        {
+            IsSubmittingReview = false;
+        }
+    }
+
+    private async Task LoadReviewsPageOneAsync(string roomId)
+    {
+        if (_roomReviewGateway is null || string.IsNullOrWhiteSpace(roomId))
+        {
+            return;
+        }
+
+        IsReviewsLoading = true;
+        HasReviewsLoadError = false;
+        ReviewsLoadErrorMessage = string.Empty;
+        HasNoReviews = false;
+
+        try
+        {
+            var page = await _roomReviewGateway.ListReviewsAsync(roomId, 1, ReviewsPageSize);
+            _reviewsPageNumber = 1;
+            _lastReviewsPage = page;
+            _reviewsTotalCount = page.Reviews.TotalCount;
+            _loadedReviewDtos.Clear();
+            _loadedReviewDtos.AddRange(page.Reviews.Items);
+
+            RebuildReviewsPresentation(page.Summary);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to load reviews for room {RoomId}", roomId);
+            HasReviewsLoadError = true;
+            ReviewsLoadErrorMessage = AppResources.GetString("RoomDetail_Reviews_LoadError");
+            HasNoReviews = false;
+        }
+        finally
+        {
+            IsReviewsLoading = false;
+        }
+    }
+
+    private void RebuildReviewsPresentation(RoomRatingSummaryDto summary)
+    {
+        var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var total = summary.TotalReviews;
+
+        var rows = new List<StarBreakdownRowModel>(5)
+        {
+            BuildBreakdownRow(5, summary.Breakdown.FiveStars, total, culture),
+            BuildBreakdownRow(4, summary.Breakdown.FourStars, total, culture),
+            BuildBreakdownRow(3, summary.Breakdown.ThreeStars, total, culture),
+            BuildBreakdownRow(2, summary.Breakdown.TwoStars, total, culture),
+            BuildBreakdownRow(1, summary.Breakdown.OneStar, total, culture)
+        };
+
+        var totalText = total == 1
+            ? AppResources.GetString("RoomDetail_Reviews_SingleCount")
+            : string.Format(culture, AppResources.GetString("RoomDetail_Reviews_Count"), total);
+
+        var avgText = summary.AverageRating is { } avg && total > 0
+            ? avg.ToString("0.0", culture)
+            : "0.0";
+
+        RatingSummary = new RoomRatingSummaryDisplay(
+            summary.AverageRating,
+            total,
+            avgText,
+            totalText,
+            rows);
+
+        HasReviews = total > 0;
+        HasNoReviews = total == 0;
+        HasMoreReviews = _loadedReviewDtos.Count < _reviewsTotalCount;
+
+        Reviews.Clear();
+        var currentUserId = _cachedUserProfile?.Id;
+        foreach (var dto in _loadedReviewDtos)
+        {
+            var isOwn = IsSignedIn
+                && !string.IsNullOrWhiteSpace(currentUserId)
+                && string.Equals(dto.StudentId, currentUserId, StringComparison.Ordinal);
+
+            Reviews.Add(new RoomReviewItemModel(
+                dto.Id,
+                dto.StudentId,
+                dto.StudentName,
+                dto.Rating,
+                dto.Comment,
+                dto.UpdatedAtUtc.ToLocalTime().ToString("d", culture),
+                dto.ConcurrencyToken,
+                isOwn));
+        }
+
+        UpdateReviewPermissions(Room);
+    }
+
+    private static StarBreakdownRowModel BuildBreakdownRow(int stars, int count, int total, CultureInfo culture)
+    {
+        var ratio = total > 0 ? Math.Clamp((double)count / total, 0.0, 1.0) : 0.0;
+        return new StarBreakdownRowModel(
+            stars,
+            count,
+            ratio,
+            stars.ToString(culture),
+            count.ToString(culture));
+    }
+
+    private void UpdateReviewPermissions(RoomDetailDto? room)
+    {
+        if (room is null)
+        {
+            ShowSignInToReview = false;
+            CanWriteReview = false;
+            return;
+        }
+
+        if (!IsSignedIn || _cachedUserProfile is null)
+        {
+            ShowSignInToReview = true;
+            CanWriteReview = false;
+            return;
+        }
+
+        ShowSignInToReview = false;
+        var isStudent = string.Equals(_cachedUserProfile.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase);
+        var isOwnListing = string.Equals(_cachedUserProfile.Id, room.Landlord.Id, StringComparison.Ordinal);
+        var hasOwnReview = _loadedReviewDtos.Any(r => string.Equals(r.StudentId, _cachedUserProfile.Id, StringComparison.Ordinal));
+        CanWriteReview = isStudent && !isOwnListing && !hasOwnReview;
+    }
+
+    private void ResetReviewsState()
+    {
+        _reviewsPageNumber = 1;
+        _reviewsTotalCount = 0;
+        _lastReviewsPage = null;
+        _loadedReviewDtos.Clear();
+        _editingReviewId = null;
+        _editingReviewConcurrencyToken = null;
+        Reviews.Clear();
+        RatingSummary = null;
+        HasReviews = false;
+        HasNoReviews = false;
+        HasMoreReviews = false;
+        HasReviewsLoadError = false;
+        ReviewsLoadErrorMessage = string.Empty;
+        IsReviewsLoading = false;
+        IsReviewsLoadingMore = false;
+        IsReviewSheetOpen = false;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+    }
+
+    private static string MapReviewErrorMessage(Exception ex, bool isEditing = false) => ex switch
+    {
+        ApiException { IsNetworkError: true } => AppResources.GetString("RoomDetail_Reviews_ErrorNetwork"),
+        ApiException { StatusCode: HttpStatusCode.Unauthorized } => AppResources.GetString("RoomDetail_Reviews_ErrorUnauthorized"),
+        ApiException { StatusCode: HttpStatusCode.Forbidden } => AppResources.GetString("RoomDetail_Reviews_ErrorSelfRating"),
+        ApiException { StatusCode: HttpStatusCode.Conflict } => AppResources.GetString(
+            isEditing ? "RoomDetail_Reviews_ErrorConflict" : "RoomDetail_Reviews_ErrorDuplicate"),
+        ApiException { StatusCode: HttpStatusCode.PreconditionFailed or HttpStatusCode.PreconditionRequired } =>
+            AppResources.GetString("RoomDetail_Reviews_ErrorConflict"),
+        _ => AppResources.GetString("RoomDetail_Reviews_ErrorGeneric")
+    };
+
+    #endregion
 
     #endregion
 }

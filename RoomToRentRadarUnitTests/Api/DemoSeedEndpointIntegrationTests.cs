@@ -107,5 +107,8 @@ public class DemoSeedEndpointIntegrationTests
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
             webHost.UseSetting("Push:FirebaseCredentialsPath", "test-firebase-credentials.json");
+            webHost.UseSetting("Mail:Username", "test@example.com");
+            webHost.UseSetting("Mail:Password", "test-app-password");
+            webHost.UseSetting("Mail:FromAddress", "test@example.com");
         });
 }

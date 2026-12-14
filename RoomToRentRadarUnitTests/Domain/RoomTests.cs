@@ -2,6 +2,7 @@ using System.Reflection;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadarUnitTests.Domain;
 
@@ -14,7 +15,9 @@ public class RoomTests
 {
     private static readonly DateTime FixedNow = new(2026, 11, 12, 8, 0, 0, DateTimeKind.Utc);
 
-    private static Room CreateValidRoom(DateTime? utcNow = null) => Room.Create(
+    private static Room CreateValidRoom(
+        DateTime? utcNow = null,
+        IEnumerable<SafetyFeature>? safetyFeatures = null) => Room.Create(
         landlordId: "landlord-1",
         title: "Phòng trọ Sinh viên Z115",
         roomType: RoomType.BoardingRoom,
@@ -27,7 +30,34 @@ public class RoomTests
         latitude: 21.5875,
         longitude: 105.8080,
         description: "Phòng sạch sẽ, gần trường ICTU",
-        utcNow: utcNow ?? FixedNow);
+        utcNow: utcNow ?? FixedNow,
+        safetyFeatures: safetyFeatures);
+
+    private static Room CreateLegacyRoom(
+        ListingStatus status,
+        string? statusReason = null,
+        DateTime? verifiedAtUtc = null,
+        DateTime? publishedAtUtc = null) => Room.Reconstitute(
+        id: Guid.NewGuid().ToString("N"),
+        landlordId: "landlord-1",
+        title: "Phòng trọ Sinh viên Z115",
+        roomType: RoomType.BoardingRoom,
+        monthlyRentVnd: 1_500_000L,
+        depositVnd: 1_500_000L,
+        areaM2: 18.0,
+        addressLine: "Z115",
+        ward: "Tân Thịnh",
+        district: "TP. Thái Nguyên",
+        latitude: 21.5875,
+        longitude: 105.8080,
+        status: status,
+        createdAtUtc: FixedNow,
+        lastUpdatedAtUtc: FixedNow,
+        version: 1,
+        description: "Phòng sạch sẽ, gần trường ICTU",
+        statusReason: statusReason,
+        verifiedAtUtc: verifiedAtUtc,
+        publishedAtUtc: publishedAtUtc);
 
     private static Room CreateRoomInStatus(ListingStatus status)
     {
@@ -35,23 +65,18 @@ public class RoomTests
         switch (status)
         {
             case ListingStatus.PendingReview:
-                return room;
+                return CreateLegacyRoom(ListingStatus.PendingReview);
             case ListingStatus.Available:
-                room.Approve(FixedNow);
                 return room;
             case ListingStatus.Rejected:
-                room.Reject("Thiếu ảnh thực tế");
-                return room;
+                return CreateLegacyRoom(ListingStatus.Rejected, "Thiếu ảnh thực tế");
             case ListingStatus.Rented:
-                room.Approve(FixedNow);
                 room.MarkRented();
                 return room;
             case ListingStatus.Unpublished:
-                room.Approve(FixedNow);
                 room.Unpublish();
                 return room;
             case ListingStatus.Suspended:
-                room.Approve(FixedNow);
                 room.Suspend("Bị báo cáo lừa đảo");
                 return room;
             default:
@@ -85,7 +110,7 @@ public class RoomTests
         var room = CreateValidRoom();
         var tokenBefore = room.ConcurrencyToken;
 
-        room.Approve(FixedNow);
+        room.MarkRented();
 
         Assert.Multiple(() =>
         {
@@ -99,24 +124,27 @@ public class RoomTests
     // ----------------------------------------------------------------- Create
 
     [Test]
-    public void Create_WithValidData_StartsPendingReviewAndUnverified()
+    public void Create_WithValidData_PublishesAvailableAndVerified()
     {
-        var room = CreateValidRoom();
+        var room = CreateValidRoom(safetyFeatures: new[] { SafetyFeature.Cctv, SafetyFeature.FireSafety });
 
         Assert.Multiple(() =>
         {
             Assert.That(room.Id, Has.Length.EqualTo(32)); // Guid "N"
-            Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview)); // BR-LST-04
-            Assert.That(room.VerifiedAtUtc, Is.Null);                          // BR-LST-06
-            Assert.That(room.PublishedAtUtc, Is.Null);
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available)); // BR-LST-04 direct publish
+            Assert.That(room.PublishedAtUtc, Is.EqualTo(FixedNow));        // BR-LST-06
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(room.VerifiedByUserId, Is.Null);                   // the landlord published, not an Admin
+            Assert.That(room.IsSafetyVerified, Is.False);                  // BR-LST-08
+            Assert.That(room.SafetyFeatures.All(f => !f.IsConfirmed), Is.True);
             Assert.That(room.NeedsReReview, Is.False);
-            Assert.That(room.IsSafetyVerified, Is.False);
             Assert.That(room.StatusReason, Is.Null);
             Assert.That(room.Version, Is.EqualTo(1));
             Assert.That(room.ConcurrencyToken, Is.EqualTo("1")); // ERD §1: token = Version.ToString()
             Assert.That(room.CreatedAtUtc, Is.EqualTo(FixedNow));
             Assert.That(room.CreatedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
             Assert.That(room.LastUpdatedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(room.LastUpdatedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
             Assert.That(room.MonthlyRentVnd, Is.EqualTo(1_500_000L));
             Assert.That(room.AreaM2, Is.EqualTo(18.0));
             Assert.That(room.RoomType, Is.EqualTo(RoomType.BoardingRoom));
@@ -256,6 +284,106 @@ public class RoomTests
         Assert.That(room.Title, Is.EqualTo("Phòng trọ Sinh viên Z115"));
     }
 
+    // ----------------------------------------------------------------- catalog address (BR-ADDR-03/04)
+
+    [Test]
+    public void Create_WithCatalogIds_StoresTrimmedIdentifiersAndCanonicalNames()
+    {
+        var room = Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            provinceId: " 19 ",
+            provinceName: " Tỉnh Thái Nguyên ",
+            wardId: " 05455 ",
+            wardName: " Phường Quyết Thắng ",
+            hamletId: " 05455-STR-Z115 ",
+            hamletName: " Đường Z115 ",
+            streetName: " Z115 ");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(room.WardId, Is.EqualTo("05455"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(room.HamletId, Is.EqualTo("05455-STR-Z115"));
+            Assert.That(room.HamletName, Is.EqualTo("Đường Z115"));
+            Assert.That(room.StreetName, Is.EqualTo("Z115"));
+        });
+    }
+
+    [Test]
+    public void Create_WithOnlyProvinceId_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            provinceId: "19"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithOnlyWardId_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            wardId: "05455"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithHamletIdButNoWard_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            hamletId: "05455-STR-Z115"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithStreetNameTooLong_ThrowsInvalidAddress()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            streetName: new string('a', Room.StreetNameMaxLength + 1)));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS"));
+    }
+
+    [Test]
+    public void Create_WithWhitespaceStreetName_ThrowsInvalidAddress()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            streetName: "   "));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS"));
+    }
+
+    [Test]
+    public void Create_WithLegacyOnly_UsesNullCatalogIds()
+    {
+        var room = CreateValidRoom();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.ProvinceName, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.WardName, Is.Null);
+            Assert.That(room.HamletId, Is.Null);
+            Assert.That(room.HamletName, Is.Null);
+            Assert.That(room.StreetName, Is.Null);
+        });
+    }
+
     [Test]
     public void Create_WithLocalNow_StoresTimestampsInUtc()
     {
@@ -275,7 +403,7 @@ public class RoomTests
     public void Approve_WithLocalTimestamp_StoresUtc()
     {
         var localVerifiedAt = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Local);
-        var room = CreateValidRoom();
+        var room = CreateLegacyRoom(ListingStatus.PendingReview);
 
         room.Approve(localVerifiedAt);
 
@@ -374,6 +502,23 @@ public class RoomTests
     }
 
     [Test]
+    public void Reconstitute_LegacyRoomWithoutCatalogIds_Loads()
+    {
+        var room = Room.Reconstitute(
+            "room-1", "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom,
+            1_500_000L, 0L, 18.0, "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            ListingStatus.Available, FixedNow, FixedNow, version: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.HamletId, Is.Null);
+            Assert.That(room.StreetName, Is.Null);
+        });
+    }
+
+    [Test]
     public void Reconstitute_WithInvalidData_StillValidatesInvariants()
     {
         Assert.Multiple(() =>
@@ -398,7 +543,7 @@ public class RoomTests
     [Test]
     public void Approve_FromPendingReview_MovesToAvailableAndSetsVerifiedAt()
     {
-        var room = CreateValidRoom();
+        var room = CreateRoomInStatus(ListingStatus.PendingReview);
 
         room.Approve(FixedNow);
 
@@ -414,18 +559,20 @@ public class RoomTests
     }
 
     [Test]
-    public void Approve_AfterRejectionAndResubmit_DoesNotOverwriteFirstPublishedAt()
+    public void Approve_OnLegacyPendingReview_DoesNotOverwriteFirstPublishedAt()
     {
         var firstApproval = FixedNow;
         var secondApproval = FixedNow.AddDays(3);
-        var room = CreateValidRoom();
-        room.Approve(firstApproval);
-        room.Suspend("Bị báo cáo");
-        room.Resubmit();
+        var room = CreateLegacyRoom(
+            ListingStatus.PendingReview,
+            verifiedAtUtc: firstApproval,
+            publishedAtUtc: firstApproval);
+
         room.Approve(secondApproval);
 
         Assert.Multiple(() =>
         {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(room.PublishedAtUtc, Is.EqualTo(firstApproval));
             Assert.That(room.VerifiedAtUtc, Is.EqualTo(firstApproval));
         });
@@ -434,7 +581,7 @@ public class RoomTests
     [Test]
     public void Reject_FromPendingReview_SetsStatusReason()
     {
-        var room = CreateValidRoom();
+        var room = CreateRoomInStatus(ListingStatus.PendingReview);
 
         room.Reject("Thiếu ảnh thực tế");
 
@@ -450,37 +597,35 @@ public class RoomTests
     [Test]
     public void Reject_WithBlankReason_ThrowsDomainValidationException()
     {
-        var room = CreateValidRoom();
+        var room = CreateRoomInStatus(ListingStatus.PendingReview);
 
         Assert.Throws<DomainValidationException>(() => room.Reject("  "));
         Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview));
     }
 
     [Test]
-    public void Resubmit_FromRejected_ReturnsToPendingReviewAndClearsReason()
+    public void Resubmit_FromRejected_ThrowsInvalidStateTransition()
     {
         var room = CreateRoomInStatus(ListingStatus.Rejected);
 
-        room.Resubmit();
-
+        Assert.Throws<InvalidStateTransitionException>(() => room.Resubmit());
         Assert.Multiple(() =>
         {
-            Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(room.StatusReason, Is.Null);
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Rejected));
+            Assert.That(room.StatusReason, Is.EqualTo("Thiếu ảnh thực tế"));
         });
     }
 
     [Test]
-    public void Resubmit_FromSuspended_ReturnsToPendingReviewAndClearsReason()
+    public void Resubmit_FromSuspended_ThrowsInvalidStateTransition()
     {
         var room = CreateRoomInStatus(ListingStatus.Suspended);
 
-        room.Resubmit();
-
+        Assert.Throws<InvalidStateTransitionException>(() => room.Resubmit());
         Assert.Multiple(() =>
         {
-            Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(room.StatusReason, Is.Null);
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(room.StatusReason, Is.EqualTo("Bị báo cáo lừa đảo"));
         });
     }
 
@@ -506,6 +651,54 @@ public class RoomTests
 
         room.Republish();
         Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
+    }
+
+    [Test]
+    public void Republish_OnLegacyRoomWithoutPublishedAt_SetsFirstPublicationTimestamps()
+    {
+        var room = CreateLegacyRoom(ListingStatus.Unpublished);
+        var republishedAt = FixedNow.AddDays(2);
+
+        room.Republish(republishedAt);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(room.PublishedAtUtc, Is.EqualTo(republishedAt),
+                "BR-LST-06: the first republish of a migrated legacy room assigns PublishedAtUtc.");
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(republishedAt));
+            Assert.That(room.Version, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void Republish_OnAlreadyPublishedRoom_KeepsFirstPublicationTimestamps()
+    {
+        var firstPublishedAt = FixedNow.AddDays(-5);
+        var room = CreateLegacyRoom(
+            ListingStatus.Unpublished,
+            verifiedAtUtc: firstPublishedAt,
+            publishedAtUtc: firstPublishedAt);
+
+        room.Republish(FixedNow.AddDays(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(room.PublishedAtUtc, Is.EqualTo(firstPublishedAt));
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(firstPublishedAt));
+        });
+    }
+
+    [Test]
+    public void Republish_ClearsLegacyStatusReason()
+    {
+        var room = CreateLegacyRoom(ListingStatus.Unpublished, statusReason: "Ảnh mờ, thiếu thông tin.");
+
+        room.Republish(FixedNow);
+
+        Assert.That(room.StatusReason, Is.Null,
+            "A legacy rejection reason must not follow the listing to Available.");
     }
 
     [Test]
@@ -536,21 +729,17 @@ public class RoomTests
     [Test]
     public void HappyPathTransitions_BumpVersionAndRotateConcurrencyToken()
     {
-        var room = CreateValidRoom();
+        var room = CreateValidRoom(); // direct publish already at Available
         var seenTokens = new HashSet<string> { room.ConcurrencyToken };
         var version = room.Version;
 
         var transitions = new (string Name, Action<Room> Apply)[]
         {
-            ("Approve", r => r.Approve(FixedNow)),
             ("MarkRented", r => r.MarkRented()),
             ("MarkAvailable", r => r.MarkAvailable()),
             ("Unpublish", r => r.Unpublish()),
             ("Republish", r => r.Republish()),
             ("Suspend", r => r.Suspend("Vi phạm")),
-            ("Resubmit", r => r.Resubmit()),
-            ("ApproveAgain", r => r.Approve(FixedNow.AddDays(1))),
-            ("UnpublishAgain", r => r.Unpublish()),
         };
 
         foreach (var (name, apply) in transitions)
@@ -645,11 +834,25 @@ public class RoomTests
     }
 
     [Test]
-    public void Resubmit_FromNonRejectedOrSuspended_IsRejected()
+    public void Resubmit_FromAvailable_IsRejected()
     {
         var room = CreateRoomInStatus(ListingStatus.Available);
 
         Assert.Throws<InvalidStateTransitionException>(() => room.Resubmit());
+    }
+
+    [TestCase(ListingStatus.PendingReview)]
+    [TestCase(ListingStatus.Rejected)]
+    [TestCase(ListingStatus.Available)]
+    [TestCase(ListingStatus.Rented)]
+    [TestCase(ListingStatus.Unpublished)]
+    [TestCase(ListingStatus.Suspended)]
+    public void Resubmit_FromAnyStatus_Throws(ListingStatus status)
+    {
+        var room = CreateRoomInStatus(status);
+
+        Assert.Throws<InvalidStateTransitionException>(() => room.Resubmit());
+        Assert.That(room.Status, Is.EqualTo(status), "Resubmit is retired and must not change state");
     }
 
     private static void Apply(Room room, string operation)

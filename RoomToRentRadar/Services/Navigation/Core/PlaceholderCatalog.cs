@@ -20,7 +20,7 @@ public static class PlaceholderCatalog
             [AppRoutes.RoomGallery] = Entry(AppRoutes.RoomGallery, "SCR-ROOM-02", "T03.1"),
             [AppRoutes.SearchFilters] = Entry(AppRoutes.SearchFilters, "SCR-SRCH-01", "T04.1"),
             [AppRoutes.Compare] = Entry(AppRoutes.Compare, "SCR-CMP-01", "T10.1"),
-            [AppRoutes.ChatConversation] = Entry(AppRoutes.ChatConversation, "SCR-CHAT-02", "T14.1"),
+            [AppRoutes.ChatConversation] = Entry(AppRoutes.ChatConversation, "SCR-CHAT-02", "T14.3"),
             [AppRoutes.SavedSearches] = Entry(AppRoutes.SavedSearches, "SCR-SAVED-01", "T07.1"),
             [AppRoutes.Notifications] = Entry(AppRoutes.Notifications, "SCR-NOTI-01", "T07.2"),
             [AppRoutes.AccountCampus] = Entry(AppRoutes.AccountCampus, "SCR-ACC-02", "T01.1"),

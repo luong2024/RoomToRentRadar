@@ -5,6 +5,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
@@ -19,8 +20,8 @@ public partial class RegisterPageModel : ObservableObject
     private static readonly Regex PhoneRegex = new(@"^(0|\+84)[0-9]{9}$", RegexOptions.Compiled);
 
     private readonly IAuthGateway _authGateway;
-    private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
+    private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
 
     [ObservableProperty]
     public partial string Role { get; set; } = "Student";
@@ -47,6 +48,10 @@ public partial class RegisterPageModel : ObservableObject
     public partial string PhoneNumber { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPasswordMinLength))]
+    [NotifyPropertyChangedFor(nameof(HasPasswordUpper))]
+    [NotifyPropertyChangedFor(nameof(HasPasswordLower))]
+    [NotifyPropertyChangedFor(nameof(HasPasswordDigit))]
     public partial string Password { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -54,6 +59,18 @@ public partial class RegisterPageModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsAgreedToTerms { get; set; } = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTermsError))]
+    public partial string TermsError { get; set; } = string.Empty;
+
+    public bool HasTermsError => !string.IsNullOrWhiteSpace(TermsError);
+
+    // SCR-AUTH-02 / BR-AUTH-05: live password rule indicators
+    public bool HasPasswordMinLength => Password.Length is >= 8 and <= 128;
+    public bool HasPasswordUpper => Password.Any(char.IsUpper);
+    public bool HasPasswordLower => Password.Any(char.IsLower);
+    public bool HasPasswordDigit => Password.Any(char.IsDigit);
 
     [ObservableProperty]
     public partial string FullNameError { get; set; } = string.Empty;
@@ -82,21 +99,89 @@ public partial class RegisterPageModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; } = false;
 
+    // Localized UI labels (US15 / T13.8 / T13.9)
+    public string TitleText => AppResources.GetString("Auth_Register_Title");
+    public string RoleLabelText => AppResources.GetString("Auth_Register_RoleLabel");
+    public string SwitchRoleText => AppResources.GetString("Auth_Register_SwitchRole");
+    public string FullNameLabelText => AppResources.GetString("Auth_Register_FullNameLabel");
+    public string FullNamePlaceholderText => AppResources.GetString("Auth_Register_FullNamePlaceholder");
+    public string EmailLabelText => AppResources.GetString("Auth_EmailLabel");
+    public string EmailPlaceholderText => AppResources.GetString("Auth_Register_EmailPlaceholder");
+    public string StudentCodeLabelText => AppResources.GetString("Auth_GoogleComplete_StudentCodeLabel");
+    public string StudentCodePlaceholderText => AppResources.GetString("Auth_GoogleComplete_StudentCodePlaceholder");
+    public string PhoneLabelText => AppResources.GetString("Auth_GoogleComplete_PhoneLabel");
+    public string PhonePlaceholderText => AppResources.GetString("Auth_GoogleComplete_PhonePlaceholder");
+    public string LandlordHintText => AppResources.GetString("Auth_GoogleComplete_LandlordHint");
+    public string PasswordLabelText => AppResources.GetString("Auth_PasswordLabel");
+    public string PasswordPlaceholderText => AppResources.GetString("Auth_Register_PasswordPlaceholder");
+    public string PasswordRuleLengthText => AppResources.GetString("Auth_PasswordRule_Length");
+    public string PasswordRuleUpperText => AppResources.GetString("Auth_PasswordRule_Upper");
+    public string PasswordRuleLowerText => AppResources.GetString("Auth_PasswordRule_Lower");
+    public string PasswordRuleDigitText => AppResources.GetString("Auth_PasswordRule_Digit");
+    public string ConfirmPasswordLabelText => AppResources.GetString("Auth_Register_ConfirmPasswordLabel");
+    public string ConfirmPasswordPlaceholderText => AppResources.GetString("Auth_Register_ConfirmPasswordPlaceholder");
+    public string TermsPrefixText => AppResources.GetString("Auth_TermsPrefix");
+    public string TermsLinkText => AppResources.GetString("Auth_TermsLink");
+    public string TermsCheckboxAccessibilityText => AppResources.GetString("Auth_TermsCheckboxAccessibility");
+    public string SubmitText => AppResources.GetString("Auth_Register_Title");
+    public string AlreadyHaveAccountText => AppResources.GetString("Auth_Register_AlreadyHaveAccount");
+    public string SignInLinkText => AppResources.GetString("Auth_Register_SignInLink");
+
     public RegisterPageModel(
         IAuthGateway authGateway,
-        ISessionStore sessionStore,
-        INavigationService navigation)
+        INavigationService navigation,
+        ITermsAcceptanceCoordinator? termsCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
-        _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _termsCoordinator = termsCoordinator;
+
         UpdateRoleState();
-        _ = new WeakLocalizationSubscription<RegisterPageModel>(this, static vm => vm.UpdateRoleState());
+        _ = new WeakLocalizationSubscription<RegisterPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
 
     partial void OnRoleChanged(string value)
     {
         UpdateRoleState();
+    }
+
+    partial void OnIsAgreedToTermsChanged(bool value)
+    {
+        if (value && HasTermsError)
+        {
+            TermsError = string.Empty;
+        }
+    }
+
+    private void OnLocalizationChanged()
+    {
+        UpdateRoleState();
+        OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(RoleLabelText));
+        OnPropertyChanged(nameof(SwitchRoleText));
+        OnPropertyChanged(nameof(FullNameLabelText));
+        OnPropertyChanged(nameof(FullNamePlaceholderText));
+        OnPropertyChanged(nameof(EmailLabelText));
+        OnPropertyChanged(nameof(EmailPlaceholderText));
+        OnPropertyChanged(nameof(StudentCodeLabelText));
+        OnPropertyChanged(nameof(StudentCodePlaceholderText));
+        OnPropertyChanged(nameof(PhoneLabelText));
+        OnPropertyChanged(nameof(PhonePlaceholderText));
+        OnPropertyChanged(nameof(LandlordHintText));
+        OnPropertyChanged(nameof(PasswordLabelText));
+        OnPropertyChanged(nameof(PasswordPlaceholderText));
+        OnPropertyChanged(nameof(PasswordRuleLengthText));
+        OnPropertyChanged(nameof(PasswordRuleUpperText));
+        OnPropertyChanged(nameof(PasswordRuleLowerText));
+        OnPropertyChanged(nameof(PasswordRuleDigitText));
+        OnPropertyChanged(nameof(ConfirmPasswordLabelText));
+        OnPropertyChanged(nameof(ConfirmPasswordPlaceholderText));
+        OnPropertyChanged(nameof(TermsPrefixText));
+        OnPropertyChanged(nameof(TermsLinkText));
+        OnPropertyChanged(nameof(TermsCheckboxAccessibilityText));
+        OnPropertyChanged(nameof(SubmitText));
+        OnPropertyChanged(nameof(AlreadyHaveAccountText));
+        OnPropertyChanged(nameof(SignInLinkText));
     }
 
     private void UpdateRoleState()
@@ -113,6 +198,13 @@ public partial class RegisterPageModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task OpenTermsAsync()
+    {
+        _termsCoordinator?.PrepareForSignup(() => IsAgreedToTerms = true);
+        await _navigation.GoToAsync(AppRoutes.TermsAndPrivacy);
+    }
+
+    [RelayCommand]
     private async Task RegisterAsync()
     {
         if (IsBusy) return;
@@ -123,12 +215,13 @@ public partial class RegisterPageModel : ObservableObject
         PhoneNumberError = string.Empty;
         PasswordError = string.Empty;
         ConfirmPasswordError = string.Empty;
+        TermsError = string.Empty;
         GeneralError = string.Empty;
         HasGeneralError = false;
 
         bool isValid = true;
 
-        if (string.IsNullOrWhiteSpace(FullName) || FullName.Trim().Length < 2)
+        if (string.IsNullOrWhiteSpace(FullName) || FullName.Trim().Length > 100)
         {
             FullNameError = AppResources.GetString("Auth_FullNameMinLength");
             isValid = false;
@@ -187,10 +280,10 @@ public partial class RegisterPageModel : ObservableObject
             isValid = false;
         }
 
+        // BR-AUTH-08 (T13.8): block signup inline under checkbox until Terms & Privacy are accepted.
         if (!IsAgreedToTerms)
         {
-            GeneralError = AppResources.GetString("Auth_TermsRequired");
-            HasGeneralError = true;
+            TermsError = AppResources.GetString("Auth_TermsRequired");
             isValid = false;
         }
 
@@ -208,30 +301,20 @@ public partial class RegisterPageModel : ObservableObject
                 FullName: FullName.Trim(),
                 Role: IsStudent ? "Student" : "Landlord",
                 PhoneNumber: normalizedPhone,
-                StudentCode: normalizedStudentCode
+                StudentCode: normalizedStudentCode,
+                AcceptedTerms: true,
+                TermsVersion: TermsAcceptanceCoordinator.CurrentTermsVersion
             );
 
             var response = await _authGateway.RegisterAsync(request);
 
-            if (response != null && !string.IsNullOrEmpty(response.AccessToken))
+            if (response != null && response.RequiresEmailVerification)
             {
-                var saved = await _sessionStore.SaveSessionAsync(response);
-                if (!saved)
-                {
-                    GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
-                    HasGeneralError = true;
-                    return;
-                }
-
-                try
-                {
-                    await _navigation.CompleteSignInAsync();
-                }
-                catch (Exception)
-                {
-                    GeneralError = AppResources.GetString("Auth_NavigationFailed");
-                    HasGeneralError = true;
-                }
+                var targetEmail = Uri.EscapeDataString(string.IsNullOrWhiteSpace(response.Email) ? Email.Trim() : response.Email);
+                var cooldown = response.ResendCooldownSeconds > 0
+                    ? response.ResendCooldownSeconds
+                    : VerifyEmailPageModel.DefaultResendCooldownSeconds;
+                await _navigation.GoToAsync($"{AppRoutes.VerifyEmail}?email={targetEmail}&cooldown={cooldown}");
             }
             else
             {

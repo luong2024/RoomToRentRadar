@@ -14,11 +14,30 @@ internal static class ModerationAuditWriter
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(25);
 
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         IAuditLogRepository auditLogRepository,
         string action,
         string adminUserId,
         string roomId,
+        DateTime utcNow,
+        string detailsJson,
+        CancellationToken ct = default) =>
+        WriteEntityAsync(
+            auditLogRepository,
+            action,
+            adminUserId,
+            entityType: "Room",
+            entityId: roomId,
+            utcNow,
+            detailsJson,
+            ct);
+
+    public static async Task WriteEntityAsync(
+        IAuditLogRepository auditLogRepository,
+        string action,
+        string adminUserId,
+        string entityType,
+        string entityId,
         DateTime utcNow,
         string detailsJson,
         CancellationToken ct = default)
@@ -29,8 +48,8 @@ internal static class ModerationAuditWriter
             userEmail: null,
             role: "Admin",
             action: action,
-            entityType: "Room",
-            entityId: roomId,
+            entityType: entityType,
+            entityId: entityId,
             detailsJson: detailsJson,
             timestampUtc: utcNow);
 
@@ -54,7 +73,7 @@ internal static class ModerationAuditWriter
         catch (Exception ex)
         {
             Trace.TraceWarning(
-                "Moderation audit '{0}' for room '{1}' failed: {2}", action, roomId, ex.GetType().Name);
+                "Moderation audit '{0}' for {1} '{2}' failed: {3}", action, entityType, entityId, ex.GetType().Name);
         }
     }
 }

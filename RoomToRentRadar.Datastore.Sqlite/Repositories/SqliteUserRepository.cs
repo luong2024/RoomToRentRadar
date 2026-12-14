@@ -1,15 +1,18 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Context;
+using RoomToRentRadar.Datastore.Sqlite.Transactions;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-public sealed class SqliteUserRepository : IUserRepository
+public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupRepository, IAdminUserQueryRepository
 {
     private readonly SqliteDbContext _dbContext;
 
@@ -39,6 +42,25 @@ public sealed class SqliteUserRepository : IUserRepository
         try
         {
             return await ReadUserByPredicateAsync(conn, "WHERE NormalizedEmail = @email", ("@email", normalized), ct);
+        }
+        finally
+        {
+            ReleaseConnection(conn);
+        }
+    }
+
+    public async Task<User?> GetBySsoSubjectIdAsync(string ssoSubjectId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ssoSubjectId))
+        {
+            return null;
+        }
+
+        var trimmed = ssoSubjectId.Trim();
+        var conn = _dbContext.CreateOpenConnection();
+        try
+        {
+            return await ReadUserByPredicateAsync(conn, "WHERE SsoSubjectId = @ssoSubjectId", ("@ssoSubjectId", trimmed), ct);
         }
         finally
         {
@@ -90,40 +112,67 @@ public sealed class SqliteUserRepository : IUserRepository
 
     public async Task AddAsync(User user, CancellationToken ct = default)
     {
+        var ambient = SqliteAmbientTransaction.Current;
+        if (ambient is not null)
+        {
+            await InsertUserCoreAsync(ambient.Connection, ambient.Transaction, user, ct);
+            return;
+        }
+
         var conn = _dbContext.CreateOpenConnection();
         try
         {
             await using var tx = conn.BeginTransaction();
             try
             {
-                await using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO Users (
-                        Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
-                        SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
-                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
-                    ) VALUES (
-                        @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
-                        @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
-                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage, @version
-                    );
-                    """;
-                BindUserParameters(cmd, user);
-                await cmd.ExecuteNonQueryAsync(ct);
-
-                await ReplaceRefreshTokensAsync(conn, tx, user, ct);
+                await InsertUserCoreAsync(conn, tx, user, ct);
                 await tx.CommitAsync(ct);
             }
-            catch (SqliteException ex) when (IsDuplicateEmailViolation(ex))
+            catch (DuplicateEmailException)
             {
                 await tx.RollbackAsync(ct);
-                throw new DuplicateEmailException(user.Email.Value);
+                throw;
             }
         }
         finally
         {
             ReleaseConnection(conn);
+        }
+    }
+
+    private static async Task InsertUserCoreAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        User user,
+        CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO Users (
+                    Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
+                    SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
+                    LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
+                    TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
+                    IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc, Version
+                ) VALUES (
+                    @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
+                    @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
+                    @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
+                    @termsAcceptedAtUtc, @termsVersion, @landlordVerificationStatus, @landlordRejectionReason,
+                    @isLockedByAdmin, @adminLockReason, @adminLockedAtUtc, @emailVerifiedAtUtc, @version
+                );
+                """;
+            BindUserParameters(cmd, user);
+            await cmd.ExecuteNonQueryAsync(ct);
+
+            await ReplaceRefreshTokensAsync(conn, tx, user, ct);
+        }
+        catch (SqliteException ex) when (IsDuplicateEmailViolation(ex))
+        {
+            throw new DuplicateEmailException(user.Email.Value);
         }
     }
 
@@ -135,52 +184,238 @@ public sealed class SqliteUserRepository : IUserRepository
 
     public async Task UpdateAsync(User user, CancellationToken ct = default)
     {
+        var ambient = SqliteAmbientTransaction.Current;
+        if (ambient is not null)
+        {
+            await UpdateUserCoreAsync(ambient.Connection, ambient.Transaction, user, ct);
+            user.MarkPersisted();
+            return;
+        }
+
         var conn = _dbContext.CreateOpenConnection();
         try
         {
             await using var tx = conn.BeginTransaction();
-            await using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            // GUARDRAILS 1.5.2: optimistic concurrency on Version; the SQL bumps it, the aggregate does not.
-            cmd.CommandText = """
-                UPDATE Users SET
-                    Email = @email,
-                    NormalizedEmail = @normalizedEmail,
-                    FullName = @fullName,
-                    PasswordHash = @passwordHash,
-                    Role = @role,
-                    AuthProvider = @authProvider,
-                    SsoSubjectId = @ssoSubjectId,
-                    PhoneNumber = @phoneNumber,
-                    StudentCode = @studentCode,
-                    IsVerified = @isVerified,
-                    FailedLoginCount = @failedLoginCount,
-                    LockoutEndUtc = @lockoutEndUtc,
-                    SelectedCampusId = @selectedCampusId,
-                    PreferredLanguage = @preferredLanguage,
-                    Version = @expectedVersion + 1,
-                    UpdatedAtUtc = @updatedAtUtc
-                WHERE Id = @id AND Version = @expectedVersion;
-                """;
-            BindUserParameters(cmd, user);
-            cmd.Parameters.AddWithValue("@expectedVersion", user.Version);
-
-            var rowsAffected = await cmd.ExecuteNonQueryAsync(ct);
-            if (rowsAffected == 0)
+            try
+            {
+                await UpdateUserCoreAsync(conn, tx, user, ct);
+                await tx.CommitAsync(ct);
+                user.MarkPersisted();
+            }
+            catch
             {
                 await tx.RollbackAsync(ct);
-                throw new ConcurrencyConflictException($"Optimistic concurrency conflict occurred updating user '{user.Id}'.");
+                throw;
             }
-
-            await ReplaceRefreshTokensAsync(conn, tx, user, ct);
-            await tx.CommitAsync(ct);
-            user.MarkPersisted();
         }
         finally
         {
             ReleaseConnection(conn);
         }
     }
+
+    private static async Task UpdateUserCoreAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        User user,
+        CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        // GUARDRAILS 1.5.2: optimistic concurrency on Version; the SQL bumps it, the aggregate does not.
+        cmd.CommandText = """
+            UPDATE Users SET
+                Email = @email,
+                NormalizedEmail = @normalizedEmail,
+                FullName = @fullName,
+                PasswordHash = @passwordHash,
+                Role = @role,
+                AuthProvider = @authProvider,
+                SsoSubjectId = @ssoSubjectId,
+                PhoneNumber = @phoneNumber,
+                StudentCode = @studentCode,
+                IsVerified = @isVerified,
+                FailedLoginCount = @failedLoginCount,
+                LockoutEndUtc = @lockoutEndUtc,
+                SelectedCampusId = @selectedCampusId,
+                PreferredLanguage = @preferredLanguage,
+                TermsAcceptedAtUtc = @termsAcceptedAtUtc,
+                TermsVersion = @termsVersion,
+                LandlordVerificationStatus = @landlordVerificationStatus,
+                LandlordRejectionReason = @landlordRejectionReason,
+                IsLockedByAdmin = @isLockedByAdmin,
+                AdminLockReason = @adminLockReason,
+                AdminLockedAtUtc = @adminLockedAtUtc,
+                EmailVerifiedAtUtc = @emailVerifiedAtUtc,
+                Version = @expectedVersion + 1,
+                UpdatedAtUtc = @updatedAtUtc
+            WHERE Id = @id AND Version = @expectedVersion;
+            """;
+        BindUserParameters(cmd, user);
+        cmd.Parameters.AddWithValue("@expectedVersion", user.Version);
+
+        var rowsAffected = await cmd.ExecuteNonQueryAsync(ct);
+        if (rowsAffected == 0)
+        {
+            throw new ConcurrencyConflictException($"Optimistic concurrency conflict occurred updating user '{user.Id}'.");
+        }
+
+        await ReplaceRefreshTokensAsync(conn, tx, user, ct);
+    }
+
+    public async Task<PagedResult<User>> ListPendingLandlordsAsync(
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var conn = _dbContext.CreateOpenConnection();
+        try
+        {
+            const string whereClause = "WHERE Role = 'Landlord' AND (LandlordVerificationStatus = 'Pending' OR (LandlordVerificationStatus IS NULL AND IsVerified = 0))";
+
+            int totalCount;
+            await using (var countCmd = conn.CreateCommand())
+            {
+                countCmd.CommandText = $"SELECT COUNT(1) FROM Users {whereClause};";
+                totalCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+            }
+
+            var items = new List<User>();
+            if (totalCount > 0)
+            {
+                await using var listCmd = conn.CreateCommand();
+                listCmd.CommandText = $"""
+                    SELECT {UserSelectColumns}
+                    FROM Users
+                    {whereClause}
+                    ORDER BY CreatedAtUtc ASC, Id ASC
+                    LIMIT @limit OFFSET @offset;
+                    """;
+                listCmd.Parameters.AddWithValue("@limit", pageSize);
+                listCmd.Parameters.AddWithValue("@offset", (pageNumber - 1) * pageSize);
+
+                await using var reader = await listCmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    items.Add(MapUserWithoutTokens(reader));
+                }
+            }
+
+            return new PagedResult<User>(items, totalCount, pageNumber, pageSize);
+        }
+        finally
+        {
+            ReleaseConnection(conn);
+        }
+    }
+
+    public async Task<PagedResult<User>> ListUsersAsync(
+        string? search,
+        UserRole? role,
+        string? status,
+        DateTime utcNow,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var conn = _dbContext.CreateOpenConnection();
+        try
+        {
+            var predicates = new List<string>();
+            var parameters = new List<(string Name, object Value)>();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var escaped = EscapeLikePattern(search.Trim().ToLowerInvariant());
+                predicates.Add("(LOWER(FullName) LIKE @search ESCAPE '\\' OR NormalizedEmail LIKE @search ESCAPE '\\' OR LOWER(COALESCE(PhoneNumber, '')) LIKE @search ESCAPE '\\')");
+                parameters.Add(("@search", $"%{escaped}%"));
+            }
+
+            if (role.HasValue)
+            {
+                predicates.Add("Role = @role");
+                parameters.Add(("@role", role.Value.ToString()));
+            }
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                var nowIso = utcNow.ToString("O", CultureInfo.InvariantCulture);
+                switch (status)
+                {
+                    case "Locked":
+                        predicates.Add("(IsLockedByAdmin = 1 OR (LockoutEndUtc IS NOT NULL AND LockoutEndUtc > @nowUtc))");
+                        parameters.Add(("@nowUtc", nowIso));
+                        break;
+                    case "Active":
+                        predicates.Add("(IsLockedByAdmin = 0 AND (LockoutEndUtc IS NULL OR LockoutEndUtc <= @nowUtc))");
+                        parameters.Add(("@nowUtc", nowIso));
+                        break;
+                    case "PendingLandlord":
+                        predicates.Add("(Role = 'Landlord' AND (LandlordVerificationStatus = 'Pending' OR (LandlordVerificationStatus IS NULL AND IsVerified = 0)))");
+                        break;
+                    case "RejectedLandlord":
+                        predicates.Add("(Role = 'Landlord' AND LandlordVerificationStatus = 'Rejected')");
+                        break;
+                }
+            }
+
+            var whereClause = predicates.Count == 0
+                ? string.Empty
+                : "WHERE " + string.Join(" AND ", predicates);
+
+            int totalCount;
+            await using (var countCmd = conn.CreateCommand())
+            {
+                countCmd.CommandText = $"SELECT COUNT(1) FROM Users {whereClause};";
+                foreach (var (name, value) in parameters)
+                {
+                    countCmd.Parameters.AddWithValue(name, value);
+                }
+
+                totalCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+            }
+
+            var items = new List<User>();
+            if (totalCount > 0)
+            {
+                await using var listCmd = conn.CreateCommand();
+                listCmd.CommandText = $"""
+                    SELECT {UserSelectColumns}
+                    FROM Users
+                    {whereClause}
+                    ORDER BY CreatedAtUtc DESC, Id ASC
+                    LIMIT @limit OFFSET @offset;
+                    """;
+                foreach (var (name, value) in parameters)
+                {
+                    listCmd.Parameters.AddWithValue(name, value);
+                }
+
+                listCmd.Parameters.AddWithValue("@limit", pageSize);
+                listCmd.Parameters.AddWithValue("@offset", (pageNumber - 1) * pageSize);
+
+                await using var reader = await listCmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    items.Add(MapUserWithoutTokens(reader));
+                }
+            }
+
+            return new PagedResult<User>(items, totalCount, pageNumber, pageSize);
+        }
+        finally
+        {
+            ReleaseConnection(conn);
+        }
+    }
+
+    private const string UserSelectColumns = """
+        Id, Email, FullName, PasswordHash, Role, AuthProvider, SsoSubjectId,
+        PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
+        CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version,
+        TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
+        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc
+        """;
 
     private static async Task<User?> ReadUserByPredicateAsync(
         SqliteConnection conn,
@@ -190,9 +425,7 @@ public sealed class SqliteUserRepository : IUserRepository
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
-            SELECT Id, Email, FullName, PasswordHash, Role, AuthProvider, SsoSubjectId,
-                   PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
-                   CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+            SELECT {UserSelectColumns}
             FROM Users
             {whereClause}
             LIMIT 1;
@@ -205,12 +438,48 @@ public sealed class SqliteUserRepository : IUserRepository
             return null;
         }
 
+        var userWithoutTokens = MapUserWithoutTokens(reader);
+        await reader.CloseAsync();
+
+        var tokens = await ReadRefreshTokensAsync(conn, userWithoutTokens.Id, ct);
+
+        return User.Reconstitute(
+            id: userWithoutTokens.Id,
+            email: userWithoutTokens.Email.Value,
+            fullName: userWithoutTokens.FullName,
+            passwordHash: userWithoutTokens.PasswordHash,
+            role: userWithoutTokens.Role,
+            authProvider: userWithoutTokens.AuthProvider,
+            ssoSubjectId: userWithoutTokens.SsoSubjectId,
+            phoneNumber: userWithoutTokens.PhoneNumber,
+            studentCode: userWithoutTokens.StudentCode,
+            isVerified: userWithoutTokens.IsVerified,
+            failedLoginCount: userWithoutTokens.FailedLoginCount,
+            lockoutEndUtc: userWithoutTokens.LockoutEndUtc,
+            createdAtUtc: userWithoutTokens.CreatedAtUtc,
+            updatedAtUtc: userWithoutTokens.UpdatedAtUtc,
+            refreshTokens: tokens,
+            selectedCampusId: userWithoutTokens.SelectedCampusId,
+            preferredLanguage: userWithoutTokens.PreferredLanguage,
+            version: userWithoutTokens.Version,
+            termsAcceptedAtUtc: userWithoutTokens.TermsAcceptedAtUtc,
+            termsVersion: userWithoutTokens.TermsVersion,
+            landlordVerificationStatus: userWithoutTokens.LandlordVerificationStatus,
+            landlordRejectionReason: userWithoutTokens.LandlordRejectionReason,
+            isLockedByAdmin: userWithoutTokens.IsLockedByAdmin,
+            adminLockReason: userWithoutTokens.AdminLockReason,
+            adminLockedAtUtc: userWithoutTokens.AdminLockedAtUtc,
+            emailVerifiedAtUtc: userWithoutTokens.EmailVerifiedAtUtc);
+    }
+
+    private static User MapUserWithoutTokens(SqliteDataReader reader)
+    {
         var id = reader.GetString(0);
         var email = reader.GetString(1);
         var fullName = reader.GetString(2);
         var passwordHash = reader.IsDBNull(3) ? null : reader.GetString(3);
         var role = Enum.Parse<UserRole>(reader.GetString(4), ignoreCase: true);
-        var authProvider = Enum.Parse<AuthProvider>(reader.GetString(5), ignoreCase: true);
+        var authProvider = ParseAuthProvider(reader.GetString(5));
         var ssoSubjectId = reader.IsDBNull(6) ? null : reader.GetString(6);
         var phoneNumber = reader.IsDBNull(7) ? null : reader.GetString(7);
         var studentCode = reader.IsDBNull(8) ? null : reader.GetString(8);
@@ -222,9 +491,22 @@ public sealed class SqliteUserRepository : IUserRepository
         var selectedCampusId = reader.GetString(14);
         var preferredLanguage = reader.GetString(15);
         var version = reader.GetInt32(16);
-        await reader.CloseAsync();
-
-        var tokens = await ReadRefreshTokensAsync(conn, id, ct);
+        var termsAcceptedAtUtc = reader.IsDBNull(17) ? (DateTime?)null : ParseUtc(reader.GetString(17));
+        var termsVersion = reader.IsDBNull(18) ? null : reader.GetString(18);
+        var landlordVerificationStatus = reader.IsDBNull(19)
+            ? (LandlordVerificationStatus?)null
+            : Enum.Parse<LandlordVerificationStatus>(reader.GetString(19), ignoreCase: true);
+        // Legacy SQL paths may flip Users.IsVerified = 1 without updating LandlordVerificationStatus;
+        // reconcile on read so approved landlords remain consistent with BR-AUTH-03 / BR-ADM-01.
+        if (role == UserRole.Landlord && isVerified && landlordVerificationStatus != LandlordVerificationStatus.Approved)
+        {
+            landlordVerificationStatus = LandlordVerificationStatus.Approved;
+        }
+        var landlordRejectionReason = reader.IsDBNull(20) ? null : reader.GetString(20);
+        var isLockedByAdmin = reader.GetInt64(21) != 0;
+        var adminLockReason = reader.IsDBNull(22) ? null : reader.GetString(22);
+        var adminLockedAtUtc = reader.IsDBNull(23) ? (DateTime?)null : ParseUtc(reader.GetString(23));
+        var emailVerifiedAtUtc = reader.IsDBNull(24) ? (DateTime?)null : ParseUtc(reader.GetString(24));
 
         return User.Reconstitute(
             id: id,
@@ -241,10 +523,34 @@ public sealed class SqliteUserRepository : IUserRepository
             lockoutEndUtc: lockoutEndUtc,
             createdAtUtc: createdAtUtc,
             updatedAtUtc: updatedAtUtc,
-            refreshTokens: tokens,
+            refreshTokens: null,
             selectedCampusId: selectedCampusId,
             preferredLanguage: preferredLanguage,
-            version: version);
+            version: version,
+            termsAcceptedAtUtc: termsAcceptedAtUtc,
+            termsVersion: termsVersion,
+            landlordVerificationStatus: landlordVerificationStatus,
+            landlordRejectionReason: landlordRejectionReason,
+            isLockedByAdmin: isLockedByAdmin,
+            adminLockReason: adminLockReason,
+            adminLockedAtUtc: adminLockedAtUtc,
+            emailVerifiedAtUtc: emailVerifiedAtUtc);
+    }
+
+    private static string EscapeLikePattern(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch is '\\' or '%' or '_')
+            {
+                sb.Append('\\');
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     private static async Task<List<RefreshTokenSession>> ReadRefreshTokensAsync(
@@ -336,8 +642,30 @@ public sealed class SqliteUserRepository : IUserRepository
         cmd.Parameters.AddWithValue("@updatedAtUtc", user.UpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@selectedCampusId", user.SelectedCampusId);
         cmd.Parameters.AddWithValue("@preferredLanguage", user.PreferredLanguage);
+        cmd.Parameters.AddWithValue("@termsAcceptedAtUtc", user.TermsAcceptedAtUtc.HasValue
+            ? user.TermsAcceptedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@termsVersion", (object?)user.TermsVersion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@landlordVerificationStatus", user.LandlordVerificationStatus.HasValue
+            ? user.LandlordVerificationStatus.Value.ToString()
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@landlordRejectionReason", (object?)user.LandlordRejectionReason ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@isLockedByAdmin", user.IsLockedByAdmin ? 1 : 0);
+        cmd.Parameters.AddWithValue("@adminLockReason", (object?)user.AdminLockReason ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@adminLockedAtUtc", user.AdminLockedAtUtc.HasValue
+            ? user.AdminLockedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@emailVerifiedAtUtc", user.EmailVerifiedAtUtc.HasValue
+            ? user.EmailVerifiedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
         cmd.Parameters.AddWithValue("@version", user.Version);
     }
+
+    // T13.6: map retired legacy 'IctuSso' DB rows to unified AuthProvider.Google on read.
+    private static AuthProvider ParseAuthProvider(string raw) =>
+        string.Equals(raw, "IctuSso", StringComparison.OrdinalIgnoreCase)
+            ? AuthProvider.Google
+            : Enum.Parse<AuthProvider>(raw, ignoreCase: true);
 
     private static DateTime ParseUtc(string iso8601) =>
         DateTime.Parse(iso8601, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

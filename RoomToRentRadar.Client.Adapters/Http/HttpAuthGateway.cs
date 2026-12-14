@@ -27,18 +27,34 @@ public sealed class HttpAuthGateway : IAuthGateway
         return await HandleResponseAsync<AuthTokensDto>(response, ct);
     }
 
-    public async Task<AuthTokensDto> RegisterAsync(RegisterUserRequest request, CancellationToken ct = default)
+    public async Task<RegisterResultDto> RegisterAsync(RegisterUserRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var response = await _httpClient.PostAsJsonAsync("/api/auth/register", request, JsonOptions, ct);
+        return await HandleResponseAsync<RegisterResultDto>(response, ct);
+    }
+
+    public async Task<AuthTokensDto> VerifyEmailAsync(VerifyEmailRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var response = await _httpClient.PostAsJsonAsync("/api/auth/verify-email", request, JsonOptions, ct);
         return await HandleResponseAsync<AuthTokensDto>(response, ct);
     }
 
-    public async Task<AuthTokensDto> LoginWithIctuSsoAsync(IctuSsoLoginRequest request, CancellationToken ct = default)
+    public async Task<ResendVerificationResultDto> ResendEmailVerificationAsync(
+        ResendEmailVerificationRequest request,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var response = await _httpClient.PostAsJsonAsync("/api/auth/sso/ictu", request, JsonOptions, ct);
-        return await HandleResponseAsync<AuthTokensDto>(response, ct);
+        var response = await _httpClient.PostAsJsonAsync("/api/auth/resend-verification", request, JsonOptions, ct);
+        return await HandleResponseAsync<ResendVerificationResultDto>(response, ct);
+    }
+
+    public async Task<GoogleLoginResultDto> LoginWithGoogleAsync(GoogleLoginRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var response = await _httpClient.PostAsJsonAsync("/api/auth/google", request, JsonOptions, ct);
+        return await HandleResponseAsync<GoogleLoginResultDto>(response, ct);
     }
 
     public async Task<AuthTokensDto> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken ct = default)

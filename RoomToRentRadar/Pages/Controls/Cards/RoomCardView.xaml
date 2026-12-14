@@ -8,7 +8,8 @@
 
     <!-- Layout follows the approved design export (RoomCard.dc.html).
          Padding is set on every Border here: the app-wide Border style adds 15. -->
-    <Border StrokeShape="RoundRectangle 14"
+    <Border AutomationId="RoomCard"
+            StrokeShape="RoundRectangle 14"
             StrokeThickness="1"
             Padding="0"
             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -35,17 +36,46 @@
                     </Image.Source>
                 </Image>
 
+                <!-- Average rating badge (US16 AC2), bottom-left of cover image -->
+                <Border Grid.Row="0"
+                        IsVisible="{Binding Room.HasRating}"
+                        Margin="12,0,0,12"
+                        Padding="8,4,9,4"
+                        HorizontalOptions="Start"
+                        VerticalOptions="End"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 999"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <HorizontalStackLayout Spacing="4"
+                                           VerticalOptions="Center">
+                        <Label Text="{x:Static fonts:FluentUI.star_12_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="12"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                        <Label Text="{Binding Room.RatingBadgeText}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               FontAttributes="Bold"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </HorizontalStackLayout>
+                </Border>
+
                 <VerticalStackLayout Grid.Row="1"
                                      Padding="16,12,16,14"
                                      Spacing="4"
                                      SemanticProperties.Description="{Binding Room.AccessibilityText}">
                     <Label Text="{Binding Room.PriceText}"
+                           AutomationId="RoomCardPrice"
                            FontFamily="{StaticResource FontFamilySemibold}"
                            FontSize="18"
                            FontAttributes="Bold"
                            AutomationProperties.IsInAccessibleTree="False"
                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                     <Label Text="{Binding Room.Title}"
+                           AutomationId="RoomCardTitle"
                            FontFamily="{StaticResource FontFamilySemibold}"
                            FontSize="15"
                            MaxLines="2"
@@ -70,6 +100,7 @@
                                TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
                         <Label Grid.Column="1"
                                Text="{Binding Room.DistanceText}"
+                               AutomationId="RoomCardDistance"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                FontSize="13"
                                VerticalOptions="Center"

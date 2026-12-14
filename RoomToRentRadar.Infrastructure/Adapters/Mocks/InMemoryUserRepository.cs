@@ -6,7 +6,7 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Infrastructure.Adapters.Mocks;
 
-public sealed class InMemoryUserRepository : IUserRepository
+public sealed class InMemoryUserRepository : IUserRepository, ISsoUserLookupRepository
 {
     private readonly ConcurrentDictionary<string, User> _usersById = new(StringComparer.Ordinal);
     private readonly object _writeLock = new();
@@ -23,6 +23,21 @@ public sealed class InMemoryUserRepository : IUserRepository
         var target = normalizedEmail.Trim().ToLowerInvariant();
         var user = _usersById.Values.FirstOrDefault(u =>
             string.Equals(u.Email.Value, target, StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult(user == null ? null : Clone(user));
+    }
+
+    public Task<User?> GetBySsoSubjectIdAsync(string ssoSubjectId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(ssoSubjectId))
+        {
+            return Task.FromResult<User?>(null);
+        }
+
+        var trimmed = ssoSubjectId.Trim();
+        var user = _usersById.Values.FirstOrDefault(u =>
+            string.Equals(u.SsoSubjectId, trimmed, StringComparison.Ordinal));
 
         return Task.FromResult(user == null ? null : Clone(user));
     }

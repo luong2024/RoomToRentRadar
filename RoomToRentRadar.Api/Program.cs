@@ -22,6 +22,7 @@ using RoomToRentRadar.Application;
 using RoomToRentRadar.Datastore.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Configurations;
 using RoomToRentRadar.Infrastructure;
+using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
@@ -111,10 +112,17 @@ if (string.IsNullOrWhiteSpace(jwtSettings.SigningKey))
     jwtSettings.SigningKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 }
 
-var useMockSso = builder.Configuration.GetValue("IctuSso:UseMockVerifier", defaultValue: false);
-if (useMockSso && !builder.Environment.IsDevelopment())
+var googleAuthSettings = builder.Configuration.GetSection(GoogleAuthSettings.SectionName).Get<GoogleAuthSettings>()
+    ?? new GoogleAuthSettings();
+var useMockGoogleAuth = builder.Configuration.GetValue("GoogleAuth:UseMockVerifier", defaultValue: false);
+if (useMockGoogleAuth && !builder.Environment.IsDevelopment())
 {
-    throw new InvalidOperationException("CRITICAL: Mock SSO verifier is strictly prohibited outside the Development environment.");
+    throw new InvalidOperationException("CRITICAL: Mock Google auth verifier is strictly prohibited outside the Development environment.");
+}
+
+if (!useMockGoogleAuth && !googleAuthSettings.AllowedClientIds.Any(id => !string.IsNullOrWhiteSpace(id)))
+{
+    Console.WriteLine("WARNING: GoogleAuth:AllowedClientIds is empty; Google Sign-In tokens will be rejected (fail-closed) until configured.");
 }
 
 var mediaSettings = builder.Configuration.GetSection(MediaSettings.SectionName).Get<MediaSettings>()
@@ -171,14 +179,29 @@ if (!useMockPush && string.IsNullOrWhiteSpace(pushSettings.FirebaseCredentialsPa
     Console.WriteLine("DEVELOPMENT WARNING: No Push:FirebaseCredentialsPath configured; FCM pushes will fail unless Push:UseMock is enabled.");
 }
 
+var mailSettings = builder.Configuration.GetSection(MailSettings.SectionName).Get<MailSettings>()
+    ?? new MailSettings();
+if (!mailSettings.IsConfigured)
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "CRITICAL: Mail SMTP settings (Mail:SmtpHost, Mail:SmtpPort, Mail:Username, Mail:Password, Mail:FromAddress) must be configured in Production/Staging environments.");
+    }
+
+    Console.WriteLine("DEVELOPMENT WARNING: Mail SMTP settings are incomplete; email verification sends will fail with 503 EMAIL_DELIVERY_FAILED until configured in appsettings.Development.local.json.");
+}
+
 builder.Services.AddInfrastructure(
     jwtSettings,
-    useMockSsoVerifier: useMockSso,
     mediaSettings: mediaSettings,
     useMockRouting: useMockRouting,
     routingSettings: routingSettings,
     useMockPush: useMockPush,
-    pushSettings: pushSettings);
+    pushSettings: pushSettings,
+    useMockGoogleAuth: useMockGoogleAuth,
+    googleAuthSettings: googleAuthSettings,
+    mailSettings: mailSettings);
 
 // ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();
@@ -271,6 +294,17 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    // NFR-05 / BR-AUTH-09 (T13.10): 15 email OTP register/verify/resend requests per minute per client IP -> 429 RATE_LIMITED.
+    options.AddPolicy("auth-otp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

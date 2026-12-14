@@ -25,6 +25,7 @@ public static partial class DependencyInjection
         AddGateway<IReportGateway, HttpReportGateway, MockReportGateway>(services, options);
         AddApiHttpClient<IAdminGateway, HttpAdminGateway>(services, options);
         AddApiHttpClient<IProfileGateway, HttpProfileGateway>(services, options);
+        AddApiHttpClient<IRoomReviewGateway, HttpRoomReviewGateway>(services, options);
     }
 
     private static void AddGateway<TService, THttp, TMock>(IServiceCollection services, ApiOptions options)

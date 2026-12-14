@@ -172,5 +172,12 @@ public sealed class InMemoryRoomRepository : IRoomRepository
         amenities: source.Amenities,
         safetyFeatures: source.SafetyFeatures,
         currentHouseRules: source.CurrentHouseRules,
-        houseRuleHistory: source.HouseRuleHistory);
+        houseRuleHistory: source.HouseRuleHistory,
+        provinceId: source.ProvinceId,
+        provinceName: source.ProvinceName,
+        wardId: source.WardId,
+        wardName: source.WardName,
+        hamletId: source.HamletId,
+        hamletName: source.HamletName,
+        streetName: source.StreetName);
 }

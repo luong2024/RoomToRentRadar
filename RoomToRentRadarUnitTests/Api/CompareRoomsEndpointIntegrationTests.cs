@@ -66,6 +66,29 @@ public class CompareRoomsEndpointIntegrationTests
             Assert.That(rooms[0].GetProperty("status").GetString(), Is.EqualTo(nameof(ListingStatus.Rented)));
             Assert.That(rooms[1].GetProperty("id").GetString(), Is.EqualTo("cmp-1"));
             Assert.That(rooms[1].GetProperty("status").GetString(), Is.EqualTo(nameof(ListingStatus.Available)));
+
+            // BR-CPR-04: cmp-2 = rent 1,700,000 / deposit 1,700,000 / area 19 m², seed utilities fully priced.
+            var cmp2Metrics = rooms[0].GetProperty("valueMetrics");
+            var cmp2Breakdown = cmp2Metrics.GetProperty("monthlyCostBreakdown");
+            Assert.That(cmp2Metrics.GetProperty("rentPerM2Vnd").GetInt64(), Is.EqualTo(89_474));
+            Assert.That(cmp2Metrics.GetProperty("estimatedMonthlyCostPerM2Vnd").GetInt64(), Is.EqualTo(118_947));
+            Assert.That(cmp2Metrics.GetProperty("estimatedMoveInCostVnd").GetInt64(), Is.EqualTo(3_400_000));
+            Assert.That(cmp2Breakdown.GetProperty("estimatedMonthlyTotalVnd").GetInt64(), Is.EqualTo(2_260_000));
+            Assert.That(rooms[0].GetProperty("estimatedMonthlyTotalVnd").GetInt64(), Is.EqualTo(2_260_000));
+            Assert.That(cmp2Breakdown.GetProperty("isUtilityPricingComplete").GetBoolean(), Is.True);
+            Assert.That(cmp2Breakdown.GetProperty("hasOtherFeesNote").GetBoolean(), Is.False);
+            Assert.That(cmp2Breakdown.GetProperty("assumedElectricityKwh").GetInt64(), Is.EqualTo(100));
+            Assert.That(cmp2Breakdown.GetProperty("assumedWaterCubicMeters").GetInt64(), Is.EqualTo(4));
+            Assert.That(cmp2Breakdown.GetProperty("waterPriceUnit").GetString(), Is.EqualTo("PerCubicMeter"));
+
+            // BR-CPR-04: cmp-1 = rent 2,200,000 / deposit 2,200,000 / area 22 m², same seed utilities.
+            var cmp1Metrics = rooms[1].GetProperty("valueMetrics");
+            var cmp1Breakdown = cmp1Metrics.GetProperty("monthlyCostBreakdown");
+            Assert.That(cmp1Metrics.GetProperty("rentPerM2Vnd").GetInt64(), Is.EqualTo(100_000));
+            Assert.That(cmp1Metrics.GetProperty("estimatedMonthlyCostPerM2Vnd").GetInt64(), Is.EqualTo(125_455));
+            Assert.That(cmp1Metrics.GetProperty("estimatedMoveInCostVnd").GetInt64(), Is.EqualTo(4_400_000));
+            Assert.That(cmp1Breakdown.GetProperty("estimatedMonthlyTotalVnd").GetInt64(), Is.EqualTo(2_760_000));
+            Assert.That(rooms[1].GetProperty("estimatedMonthlyTotalVnd").GetInt64(), Is.EqualTo(2_760_000));
         });
     }
 

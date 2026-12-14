@@ -6,7 +6,9 @@ using NUnit.Framework;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -15,7 +17,6 @@ namespace RoomToRentRadarUnitTests.PageModels;
 public class RegisterPageModelTests
 {
     private IAuthGateway _authGateway = null!;
-    private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
 
     [SetUp]
@@ -23,7 +24,6 @@ public class RegisterPageModelTests
     {
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
         _authGateway = Substitute.For<IAuthGateway>();
-        _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
     }
 
@@ -36,7 +36,7 @@ public class RegisterPageModelTests
     [Test]
     public void SwitchRole_AndCultureChange_UpdatesLocalizedRoleDisplayName()
     {
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation);
+        var sut = new RegisterPageModel(_authGateway, _navigation);
 
         Assert.That(sut.RoleDisplayName, Is.EqualTo("Student"));
         sut.SwitchRoleCommand.Execute(null);
@@ -53,7 +53,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Email taken", HttpStatusCode.Conflict, "EMAIL_TAKEN"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -77,7 +77,7 @@ public class RegisterPageModelTests
     {
         WeakReference CreateWeakModel()
         {
-            var model = new RegisterPageModel(_authGateway, _sessionStore, _navigation);
+            var model = new RegisterPageModel(_authGateway, _navigation);
             return new WeakReference(model);
         }
 
@@ -98,7 +98,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Forbidden role", HttpStatusCode.Forbidden, "FORBIDDEN_ROLE"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -123,7 +123,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Boom", HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -138,6 +138,100 @@ public class RegisterPageModelTests
         {
             Assert.That(sut.HasGeneralError, Is.True);
             Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Error_Unexpected", new CultureInfo("en-US"))));
+        });
+    }
+
+    [Test]
+    public async Task RegisterAsync_WithoutTermsAccepted_BlocksSignupWithInlineTermsError()
+    {
+        var sut = new RegisterPageModel(_authGateway, _navigation)
+        {
+            FullName = "Nguyen Van An",
+            Email = "student@ictu.edu.vn",
+            Password = "Password123",
+            ConfirmPassword = "Password123",
+            IsAgreedToTerms = false
+        };
+
+        await sut.RegisterCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasTermsError, Is.True);
+            Assert.That(sut.TermsError, Is.Not.Empty);
+            Assert.That(sut.HasGeneralError, Is.False);
+        });
+        await _authGateway.DidNotReceiveWithAnyArgs().RegisterAsync(default!);
+
+        sut.IsAgreedToTerms = true;
+        Assert.That(sut.HasTermsError, Is.False);
+    }
+
+    [Test]
+    public async Task OpenTermsCommand_PreparesCoordinatorNavigatesAndAcceptsCheckbox()
+    {
+        var coordinator = new TermsAcceptanceCoordinator();
+        var sut = new RegisterPageModel(_authGateway, _navigation, coordinator);
+
+        await sut.OpenTermsCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToAsync(AppRoutes.TermsAndPrivacy);
+        Assert.That(coordinator.Mode, Is.EqualTo(TermsDisplayMode.AcceptForSignup));
+
+        coordinator.Accept();
+        Assert.That(sut.IsAgreedToTerms, Is.True);
+    }
+
+    [Test]
+    public async Task RegisterAsync_ValidWithTermsAccepted_NavigatesToVerifyEmailScreen()
+    {
+        var registerResult = new RegisterResultDto(
+            Email: "student@ictu.edu.vn",
+            RequiresEmailVerification: true,
+            ExpiresInSeconds: 600,
+            ResendCooldownSeconds: 60);
+
+        _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>()).Returns(registerResult);
+
+        var sut = new RegisterPageModel(_authGateway, _navigation)
+        {
+            FullName = "Nguyen Van An",
+            Email = "student@ictu.edu.vn",
+            Password = "Password123",
+            ConfirmPassword = "Password123",
+            IsAgreedToTerms = true
+        };
+
+        await sut.RegisterCommand.ExecuteAsync(null);
+
+        await _authGateway.Received(1).RegisterAsync(
+            Arg.Is<RegisterUserRequest>(r =>
+                r.AcceptedTerms
+                && r.TermsVersion == TermsAcceptanceCoordinator.CurrentTermsVersion),
+            Arg.Any<CancellationToken>());
+        await _navigation.Received(1).GoToAsync(
+            $"{AppRoutes.VerifyEmail}?email={Uri.EscapeDataString("student@ictu.edu.vn")}&cooldown=60");
+    }
+
+    [Test]
+    public void PasswordRules_LiveChecklistFlagsUpdateWithPassword()
+    {
+        var sut = new RegisterPageModel(_authGateway, _navigation);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasPasswordMinLength, Is.False);
+            Assert.That(sut.HasPasswordUpper, Is.False);
+            Assert.That(sut.HasPasswordLower, Is.False);
+            Assert.That(sut.HasPasswordDigit, Is.False);
+        });
+
+        sut.Password = "Strong12";
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasPasswordMinLength, Is.True);
+            Assert.That(sut.HasPasswordUpper, Is.True);
+            Assert.That(sut.HasPasswordLower, Is.True);
+            Assert.That(sut.HasPasswordDigit, Is.True);
         });
     }
 }

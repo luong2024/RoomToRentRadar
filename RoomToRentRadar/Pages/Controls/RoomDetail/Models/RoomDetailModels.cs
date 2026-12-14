@@ -82,3 +82,47 @@ public sealed record HouseRulesSheetModel(
     public bool HasQuietHours => !string.IsNullOrWhiteSpace(QuietHoursValue);
     public bool HasCurfew => !string.IsNullOrWhiteSpace(CurfewValue);
 }
+
+/// <summary>
+/// Single star-tier row (5★ down to 1★) in the rating breakdown chart (US16 AC2).
+/// </summary>
+public sealed record StarBreakdownRowModel(
+    int Stars,
+    int Count,
+    double Ratio,
+    string StarLabel,
+    string CountText);
+
+/// <summary>
+/// Aggregated rating summary for the Room Detail reviews section (US16 AC2).
+/// </summary>
+public sealed record RoomRatingSummaryDisplay(
+    double? AverageRating,
+    int TotalReviews,
+    string AverageText,
+    string TotalReviewsText,
+    IReadOnlyList<StarBreakdownRowModel> StarRows)
+{
+    public bool HasReviews => TotalReviews > 0 && AverageRating is > 0;
+}
+
+/// <summary>
+/// Display item for a single student review row on Room Detail (US16 AC1, AC2).
+/// </summary>
+public sealed record RoomReviewItemModel(
+    string Id,
+    string StudentId,
+    string StudentName,
+    int Rating,
+    string? Comment,
+    string DateText,
+    string ConcurrencyToken,
+    bool IsOwnReview)
+{
+    public bool HasComment => !string.IsNullOrWhiteSpace(Comment);
+    public bool IsStar1Filled => Rating >= 1;
+    public bool IsStar2Filled => Rating >= 2;
+    public bool IsStar3Filled => Rating >= 3;
+    public bool IsStar4Filled => Rating >= 4;
+    public bool IsStar5Filled => Rating >= 5;
+}

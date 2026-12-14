@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Datastore.Sqlite.Context;
+using RoomToRentRadarUnitTests.Api;
 
 namespace RoomToRentRadarUnitTests.TestInfrastructure;
 
@@ -47,7 +48,7 @@ public sealed class TestApiFactory : IDisposable
             webHost.UseSetting("Jwt:SigningKey", Options.JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", Options.JwtIssuer);
             webHost.UseSetting("Jwt:Audience", Options.JwtAudience);
-            webHost.UseSetting("IctuSso:UseMockVerifier", BoolSetting(Options.UseMockSso));
+            webHost.UseSetting("GoogleAuth:UseMockVerifier", BoolSetting(Options.UseMockSso));
             webHost.UseSetting("Push:UseMock", BoolSetting(Options.UseMockPush));
             webHost.UseSetting("Routing:UseMock", BoolSetting(Options.UseMockRouting));
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", Options.OpenRouteServiceApiKey);
@@ -66,11 +67,18 @@ public sealed class TestApiFactory : IDisposable
                 }
             }
 
+            webHost.ConfigureServices(services =>
+            {
+                TestEmailSenderCapture.Register(services, EmailCapture);
+            });
+
             Options.ConfigureWebHost?.Invoke(webHost);
         });
 
         Client = _factory.CreateClient();
     }
+
+    public TestEmailSenderCapture EmailCapture { get; } = new();
 
     public TestApiHostOptions Options { get; }
 

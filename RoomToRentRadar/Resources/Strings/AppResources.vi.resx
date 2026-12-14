@@ -70,7 +70,7 @@
     <value>Tài khoản</value>
   </data>
   <data name="Nav_Hint_Explore" xml:space="preserve">
-    <value>Xem danh sách phòng trọ sinh viên gần ICTU</value>
+    <value>Xem danh sách phòng trọ sinh viên gần trường</value>
   </data>
   <data name="Nav_Hint_Map" xml:space="preserve">
     <value>Xem phòng trọ trên bản đồ tương tác gần trường</value>
@@ -128,6 +128,9 @@
   <data name="Account_Item_Notifications" xml:space="preserve">
     <value>Thông báo</value>
   </data>
+  <data name="Account_Item_MyReports" xml:space="preserve">
+    <value>Báo cáo của tôi</value>
+  </data>
   <data name="Account_Item_Help" xml:space="preserve">
     <value>Trợ giúp, điều khoản &amp; quyền riêng tư</value>
   </data>
@@ -140,11 +143,26 @@
   <data name="Account_Footer_Copyright" xml:space="preserve">
     <value>RoomToRentRadar 1.0 · Nhóm 2, ICTU</value>
   </data>
-  <data name="Account_Language_PromptTitle" xml:space="preserve">
-    <value>Chọn ngôn ngữ / Select Language</value>
+  <data name="Language_Sheet_Title" xml:space="preserve">
+    <value>Language / Ngôn ngữ</value>
   </data>
-  <data name="Account_Language_PromptCancel" xml:space="preserve">
-    <value>Hủy</value>
+  <data name="Language_Sheet_Subtitle" xml:space="preserve">
+    <value>Áp dụng ngay cho mọi màn hình. Mô tả phòng và tin nhắn giữ nguyên như người viết.</value>
+  </data>
+  <data name="Language_Option_English" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Language_Option_Vietnamese" xml:space="preserve">
+    <value>Tiếng Việt</value>
+  </data>
+  <data name="Language_Option_Selected_A11y" xml:space="preserve">
+    <value>{0}, đang chọn</value>
+  </data>
+  <data name="Language_Option_NotSelected_A11y" xml:space="preserve">
+    <value>{0}, chưa chọn</value>
+  </data>
+  <data name="Language_Sheet_Close_A11y" xml:space="preserve">
+    <value>Đóng bảng chọn ngôn ngữ</value>
   </data>
 
   <!-- Role Badges -->
@@ -642,6 +660,18 @@
   <data name="RoomDetail_ActionMessage" xml:space="preserve">
     <value>Nhắn tin</value>
   </data>
+  <data name="RoomDetail_ActionCallDescription" xml:space="preserve">
+    <value>Gọi cho chủ trọ</value>
+  </data>
+  <data name="RoomDetail_ActionZaloDescription" xml:space="preserve">
+    <value>Liên hệ chủ trọ qua Zalo</value>
+  </data>
+  <data name="RoomDetail_ActionMessageDescription" xml:space="preserve">
+    <value>Nhắn tin trong ứng dụng cho chủ trọ</value>
+  </data>
+  <data name="RoomDetail_SignInToContactDescription" xml:space="preserve">
+    <value>Đăng nhập để liên hệ chủ trọ</value>
+  </data>
   <data name="RoomDetail_ContactDisabled" xml:space="preserve">
     <value>Tính năng liên hệ bị tắt đối với phòng đã hết</value>
   </data>
@@ -772,6 +802,72 @@
   <data name="Error_ACCOUNT_LOCKED" xml:space="preserve">
     <value>Tài khoản tạm thời bị khoá, vui lòng thử lại sau {time}.</value>
   </data>
+  <data name="Error_INVALID_VERIFICATION_CODE" xml:space="preserve">
+    <value>Mã xác thực không đúng.</value>
+  </data>
+  <data name="Error_VERIFICATION_CODE_EXPIRED" xml:space="preserve">
+    <value>Mã xác thực đã hết hạn. Vui lòng yêu cầu mã mới.</value>
+  </data>
+  <data name="Error_VERIFICATION_TOO_MANY_ATTEMPTS" xml:space="preserve">
+    <value>Bạn đã nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới.</value>
+  </data>
+  <data name="Error_VERIFICATION_COOLDOWN" xml:space="preserve">
+    <value>Vui lòng chờ trước khi gửi lại mã xác thực.</value>
+  </data>
+  <data name="Error_EMAIL_DELIVERY_FAILED" xml:space="preserve">
+    <value>Không thể gửi email xác thực. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Title" xml:space="preserve">
+    <value>Xác thực email</value>
+  </data>
+  <data name="Auth_VerifyEmail_Headline" xml:space="preserve">
+    <value>Nhập mã xác thực</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleFormat" xml:space="preserve">
+    <value>Chúng tôi đã gửi mã xác thực 6 chữ số tới {0}. Vui lòng kiểm tra hộp thư đến hoặc thư rác.</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleShort" xml:space="preserve">
+    <value>Chúng tôi đã gửi mã 6 chữ số tới</value>
+  </data>
+  <data name="Auth_VerifyEmail_CheckSpamHint" xml:space="preserve">
+    <value>Kiểm tra hộp thư đến hoặc thư rác. Mã có hiệu lực trong 10 phút.</value>
+  </data>
+  <data name="Auth_VerifyEmail_DidntReceiveCode" xml:space="preserve">
+    <value>Chưa nhận được mã?</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeLabel" xml:space="preserve">
+    <value>Mã xác thực (6 chữ số)</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodePlaceholder" xml:space="preserve">
+    <value>Nhập 6 chữ số</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeRequired" xml:space="preserve">
+    <value>Vui lòng nhập mã xác thực 6 chữ số.</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeInvalid" xml:space="preserve">
+    <value>Mã xác thực phải gồm đúng 6 chữ số.</value>
+  </data>
+  <data name="Auth_VerifyEmail_VerifyButton" xml:space="preserve">
+    <value>Xác thực email</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendButton" xml:space="preserve">
+    <value>Gửi lại mã</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendCountdownFormat" xml:space="preserve">
+    <value>Gửi lại mã sau {0}s</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendSuccess" xml:space="preserve">
+    <value>Mã xác thực mới đã được gửi tới email của bạn.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Failed" xml:space="preserve">
+    <value>Không thể xác thực email. Vui lòng kiểm tra lại mã và thử lại.</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendFailed" xml:space="preserve">
+    <value>Không thể gửi lại mã xác thực. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_VerifyEmail_BackToLogin" xml:space="preserve">
+    <value>Quay lại đăng nhập</value>
+  </data>
   <data name="Error_EMAIL_TAKEN" xml:space="preserve">
     <value>Email này đã được sử dụng.</value>
   </data>
@@ -817,7 +913,7 @@
     <value>Không tìm thấy phòng</value>
   </data>
   <data name="State_Empty_Message" xml:space="preserve">
-    <value>Hãy thử điều chỉnh bộ lọc hoặc mở rộng bán kính tìm kiếm quanh ICTU.</value>
+    <value>Hãy thử điều chỉnh bộ lọc hoặc mở rộng bán kính tìm kiếm.</value>
   </data>
   <data name="State_Empty_Action" xml:space="preserve">
     <value>Đặt lại bộ lọc</value>
@@ -1839,6 +1935,72 @@
   <data name="Report_Confirmation_Done" xml:space="preserve">
     <value>Xong</value>
   </data>
+  <data name="Report_Confirmation_ViewMyReports" xml:space="preserve">
+    <value>Xem báo cáo của tôi</value>
+  </data>
+  <data name="MyReports_Title" xml:space="preserve">
+    <value>Báo cáo của tôi</value>
+  </data>
+  <data name="MyReports_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="MyReports_FilterLabel_Status" xml:space="preserve">
+    <value>Trạng thái</value>
+  </data>
+  <data name="MyReports_FilterLabel_Type" xml:space="preserve">
+    <value>Loại</value>
+  </data>
+  <data name="MyReports_Filter_All" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="MyReports_Filter_AllTypes" xml:space="preserve">
+    <value>Tất cả loại</value>
+  </data>
+  <data name="MyReports_Status_Open" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="MyReports_Status_ActionTaken" xml:space="preserve">
+    <value>Đã xử lý</value>
+  </data>
+  <data name="MyReports_Status_Dismissed" xml:space="preserve">
+    <value>Đã từ chối</value>
+  </data>
+  <data name="MyReports_TargetType_Listing" xml:space="preserve">
+    <value>Tin đăng</value>
+  </data>
+  <data name="MyReports_TargetType_User" xml:space="preserve">
+    <value>Người dùng</value>
+  </data>
+  <data name="MyReports_SubmittedOnFormat" xml:space="preserve">
+    <value>Đã gửi {0}</value>
+  </data>
+  <data name="MyReports_ResolvedOnFormat" xml:space="preserve">
+    <value>Đã xử lý {0}</value>
+  </data>
+  <data name="MyReports_YourNote_Heading" xml:space="preserve">
+    <value>Ghi chú của bạn</value>
+  </data>
+  <data name="MyReports_AdminResponse_Heading" xml:space="preserve">
+    <value>Phản hồi từ Quản trị viên</value>
+  </data>
+  <data name="MyReports_ViewListing" xml:space="preserve">
+    <value>Xem tin đăng</value>
+  </data>
+  <data name="MyReports_Empty_Title" xml:space="preserve">
+    <value>Chưa có báo cáo nào</value>
+  </data>
+  <data name="MyReports_Empty_Message" xml:space="preserve">
+    <value>Các báo cáo bạn gửi về tin đăng đáng ngờ hoặc người dùng vi phạm sẽ hiển thị tại đây cùng trạng thái xử lý.</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Title" xml:space="preserve">
+    <value>Không có báo cáo phù hợp</value>
+  </data>
+  <data name="MyReports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Không tìm thấy báo cáo nào khớp với bộ lọc trạng thái hoặc loại đã chọn.</value>
+  </data>
+  <data name="MyReports_ClearFilters" xml:space="preserve">
+    <value>Xoá bộ lọc</value>
+  </data>
   <data name="Report_Guest_Title" xml:space="preserve">
     <value>Đăng nhập để báo cáo tin đăng</value>
   </data>
@@ -1856,6 +2018,59 @@
   </data>
   <data name="Report_Back" xml:space="preserve">
     <value>Quay lại</value>
+  </data>
+
+  <!-- Report User (US18 / T18.2) -->
+  <data name="RoomDetail_ReportLandlord" xml:space="preserve">
+    <value>Báo cáo chủ trọ</value>
+  </data>
+  <data name="Chat_ReportUser_Description" xml:space="preserve">
+    <value>Báo cáo người dùng</value>
+  </data>
+  <data name="ReportReason_Harassment" xml:space="preserve">
+    <value>Quấy rối hoặc hành vi xúc phạm</value>
+  </data>
+  <data name="ReportReason_Spam" xml:space="preserve">
+    <value>Spam hoặc tin nhắn rác</value>
+  </data>
+  <data name="ReportReason_FakeProfile" xml:space="preserve">
+    <value>Tài khoản giả mạo hoặc sai lệch</value>
+  </data>
+  <data name="ReportUser_Title" xml:space="preserve">
+    <value>Báo cáo người dùng này</value>
+  </data>
+  <data name="ReportUser_NotePlaceholder" xml:space="preserve">
+    <value>Thêm chi tiết để đội ngũ kiểm duyệt dễ xem xét tài khoản này...</value>
+  </data>
+  <data name="ReportUser_Guest_Title" xml:space="preserve">
+    <value>Đăng nhập để báo cáo người dùng</value>
+  </data>
+  <data name="ReportUser_Guest_Message" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản của bạn để đội ngũ kiểm duyệt xử lý báo cáo và hạn chế spam.</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Title" xml:space="preserve">
+    <value>Không tìm thấy người dùng</value>
+  </data>
+  <data name="ReportUser_InvalidTarget_Message" xml:space="preserve">
+    <value>Không xác định được người dùng cần báo cáo. Vui lòng quay lại và thử lại.</value>
+  </data>
+  <data name="ReportUser_SelfReport_Title" xml:space="preserve">
+    <value>Không thể tự báo cáo</value>
+  </data>
+  <data name="ReportUser_SelfReport_Message" xml:space="preserve">
+    <value>Bạn không thể gửi báo cáo đối với tài khoản của chính mình.</value>
+  </data>
+  <data name="ReportUser_Error_AlreadyReported" xml:space="preserve">
+    <value>Bạn đã báo cáo người dùng này.</value>
+  </data>
+  <data name="ReportUser_Error_NotFound" xml:space="preserve">
+    <value>Không tìm thấy tài khoản người dùng này.</value>
+  </data>
+  <data name="ReportUser_TargetCard_Accessibility" xml:space="preserve">
+    <value>Đang báo cáo {0}, {1}</value>
+  </data>
+  <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
+    <value>Đang báo cáo {0}</value>
   </data>
 
   <!-- Favourites (US06 / T06.2) -->
@@ -1926,6 +2141,9 @@
   </data>
   <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
     <value>Quyền thông báo bị từ chối. Cảnh báo vẫn được lưu vào hộp thư trong ứng dụng.</value>
+  </data>
+  <data name="Notification_ChannelName" xml:space="preserve">
+    <value>Thông báo RoomToRentRadar</value>
   </data>
 
   <!-- Room Comparison (US10 / T10.1) -->
@@ -2656,5 +2874,859 @@
   </data>
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
+  </data>
+  <!-- My listings SCR-LL-01 (T08.6 / US08) -->
+  <data name="MyListings_Title" xml:space="preserve">
+    <value>Tin đăng của tôi</value>
+  </data>
+  <data name="MyListings_PostListing" xml:space="preserve">
+    <value>+ Đăng tin</value>
+  </data>
+  <data name="MyListings_PostListingDescription" xml:space="preserve">
+    <value>Đăng tin phòng mới</value>
+  </data>
+  <data name="MyListings_Filter_All" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="MyListings_Status_Available" xml:space="preserve">
+    <value>Đang hiển thị</value>
+  </data>
+  <data name="MyListings_Status_PendingReview" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="MyListings_Status_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="MyListings_Status_Rejected" xml:space="preserve">
+    <value>Bị từ chối</value>
+  </data>
+  <data name="MyListings_Status_Unpublished" xml:space="preserve">
+    <value>Đã gỡ đăng</value>
+  </data>
+  <data name="MyListings_Status_Suspended" xml:space="preserve">
+    <value>Tạm đình chỉ</value>
+  </data>
+  <data name="MyListings_NeedsReReview" xml:space="preserve">
+    <value>Đang kiểm tra thay đổi</value>
+  </data>
+  <data name="MyListings_UpdatedFormat" xml:space="preserve">
+    <value>Cập nhật {0}</value>
+  </data>
+  <data name="MyListings_StatusReasonFormat" xml:space="preserve">
+    <value>Lý do: {0}</value>
+  </data>
+  <data name="MyListings_ChipFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="MyListings_Card_DescriptionFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="MyListings_EmptyAll_Title" xml:space="preserve">
+    <value>Chưa có tin đăng</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageVerified" xml:space="preserve">
+    <value>Đăng phòng đầu tiên để bắt đầu nhận tin nhắn từ sinh viên.</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageUnverified" xml:space="preserve">
+    <value>Bạn chưa có tin đăng nào. Hãy hoàn tất thông tin liên hệ trong khi tài khoản chờ xác minh.</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Title" xml:space="preserve">
+    <value>Không có tin đăng ở trạng thái này</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Message" xml:space="preserve">
+    <value>Hãy chọn trạng thái khác hoặc xem tất cả tin đăng.</value>
+  </data>
+  <data name="MyListings_ShowAll" xml:space="preserve">
+    <value>Xem tất cả tin đăng</value>
+  </data>
+  <data name="MyListings_Pending_Title" xml:space="preserve">
+    <value>Tài khoản của bạn đang chờ xác minh</value>
+  </data>
+  <data name="MyListings_Pending_Message" xml:space="preserve">
+    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và gửi duyệt lại sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
+  </data>
+  <data name="MyListings_CheckContactDetails" xml:space="preserve">
+    <value>Kiểm tra thông tin liên hệ</value>
+  </data>
+  <data name="MyListings_CachedProfileNotice" xml:space="preserve">
+    <value>Ngoại tuyến: đang dùng thông tin tài khoản đã lưu. Trạng thái xác minh có thể chưa được cập nhật.</value>
+  </data>
+  <data name="MyListings_ProfileError_Message" xml:space="preserve">
+    <value>Không thể tải tài khoản của bạn. Vui lòng kiểm tra kết nối và thử lại.</value>
+  </data>
+  <data name="MyListings_Guest_Title" xml:space="preserve">
+    <value>Đăng nhập để quản lý tin đăng</value>
+  </data>
+  <data name="MyListings_Guest_Message" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản chủ trọ để xem và quản lý phòng của bạn.</value>
+  </data>
+  <data name="MyListings_Forbidden_Title" xml:space="preserve">
+    <value>Cần tài khoản chủ trọ</value>
+  </data>
+  <data name="MyListings_Forbidden_Message" xml:space="preserve">
+    <value>Mục Tin đăng của tôi chỉ dành cho tài khoản chủ trọ.</value>
+  </data>
+  <data name="MyListings_Action_MarkRented" xml:space="preserve">
+    <value>Đánh dấu đã thuê</value>
+  </data>
+  <data name="MyListings_Action_MarkAvailable" xml:space="preserve">
+    <value>Đánh dấu còn trống</value>
+  </data>
+  <data name="MyListings_Action_Unpublish" xml:space="preserve">
+    <value>Gỡ đăng</value>
+  </data>
+  <data name="MyListings_Action_Republish" xml:space="preserve">
+    <value>Đăng lại</value>
+  </data>
+  <data name="MyListings_Action_Resubmit" xml:space="preserve">
+    <value>Gửi duyệt lại</value>
+  </data>
+  <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
+    <value>Cần tài khoản đã xác minh</value>
+  </data>
+  <data name="MyListings_FilterDescription" xml:space="preserve">
+    <value>Lọc tin đăng theo trạng thái</value>
+  </data>
+  <data name="MyListings_Confirm" xml:space="preserve">
+    <value>Xác nhận</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Title" xml:space="preserve">
+    <value>Đánh dấu đã thuê?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Message" xml:space="preserve">
+    <value>Phòng này sẽ không còn hiển thị là còn trống với sinh viên.</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Title" xml:space="preserve">
+    <value>Đánh dấu còn trống?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Message" xml:space="preserve">
+    <value>Sinh viên sẽ thấy phòng này còn trống trở lại.</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Title" xml:space="preserve">
+    <value>Gỡ đăng tin này?</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Message" xml:space="preserve">
+    <value>Tin đăng sẽ bị gỡ khỏi danh sách công khai cho đến khi bạn đăng lại.</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Title" xml:space="preserve">
+    <value>Đăng lại tin này?</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
+    <value>Tin đăng sẽ hiển thị lại với sinh viên.</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
+    <value>Gửi duyệt lại?</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
+    <value>Tin đăng của bạn sẽ được gửi lại vào hàng đợi kiểm duyệt.</value>
+  </data>
+  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
+    <value>Lý do từ người kiểm duyệt: {0}</value>
+  </data>
+  <data name="HouseRulesEditor_Title" xml:space="preserve">
+    <value>Nội quy phòng</value>
+  </data>
+  <data name="HouseRulesEditor_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="HouseRulesEditor_Subtitle" xml:space="preserve">
+    <value>Mỗi lần lưu sẽ tạo một phiên bản mới để người thuê luôn xem được nội quy mới nhất.</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Toggle" xml:space="preserve">
+    <value>Quy định giờ yên tĩnh</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Start" xml:space="preserve">
+    <value>Từ</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_End" xml:space="preserve">
+    <value>Đến</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Toggle" xml:space="preserve">
+    <value>Giờ giới nghiêm</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Time" xml:space="preserve">
+    <value>Đóng cổng lúc</value>
+  </data>
+  <data name="HouseRulesEditor_GuestPolicy_Title" xml:space="preserve">
+    <value>Quy định khách đến</value>
+  </data>
+  <data name="HouseRulesEditor_GuestNote_Placeholder" xml:space="preserve">
+    <value>Ghi chú thêm (tối đa 200 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_CookingPolicy_Title" xml:space="preserve">
+    <value>Nấu ăn</value>
+  </data>
+  <data name="HouseRulesEditor_Parking_Available" xml:space="preserve">
+    <value>Có chỗ để xe</value>
+  </data>
+  <data name="HouseRulesEditor_ParkingRules_Placeholder" xml:space="preserve">
+    <value>Quy định gửi xe (tối đa 300 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_Pets_Allowed" xml:space="preserve">
+    <value>Cho phép nuôi thú cưng</value>
+  </data>
+  <data name="HouseRulesEditor_Smoking_Allowed" xml:space="preserve">
+    <value>Cho phép hút thuốc</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Title" xml:space="preserve">
+    <value>Quy định khác</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Placeholder" xml:space="preserve">
+    <value>Các quy định bổ sung khác (tối đa 1.000 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_Save" xml:space="preserve">
+    <value>Lưu phiên bản mới</value>
+  </data>
+  <data name="HouseRulesEditor_SaveSuccessFormat" xml:space="preserve">
+    <value>Đã lưu phiên bản v{0}.</value>
+  </data>
+  <data name="HouseRulesEditor_History_Title" xml:space="preserve">
+    <value>Lịch sử phiên bản</value>
+  </data>
+  <data name="HouseRulesEditor_History_Empty" xml:space="preserve">
+    <value>Chưa có phiên bản nào. Lưu lần đầu sẽ tạo phiên bản v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Title" xml:space="preserve">
+    <value>Chưa có nội quy</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Message" xml:space="preserve">
+    <value>Thiết lập nội quy cho phòng này và lưu để tạo phiên bản v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestPolicyInvalid" xml:space="preserve">
+    <value>Vui lòng chọn quy định khách hợp lệ.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_CookingPolicyInvalid" xml:space="preserve">
+    <value>Vui lòng chọn quy định nấu ăn hợp lệ.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestNoteTooLong" xml:space="preserve">
+    <value>Ghi chú khách đến tối đa 200 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_ParkingRulesTooLong" xml:space="preserve">
+    <value>Quy định gửi xe tối đa 300 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_OtherRulesTooLong" xml:space="preserve">
+    <value>Quy định khác tối đa 1.000 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
+    <value>Vui lòng chọn giờ hợp lệ.</value>
+  </data>
+  <data name="Error_INVALID_TIME_FORMAT" xml:space="preserve">
+    <value>Giờ phải đúng định dạng HH:mm.</value>
+  </data>
+  <data name="Error_GUEST_POLICY_NOTE_TOO_LONG" xml:space="preserve">
+    <value>Ghi chú khách đến tối đa 200 ký tự.</value>
+  </data>
+  <data name="Error_PARKING_RULES_TOO_LONG" xml:space="preserve">
+    <value>Quy định gửi xe tối đa 300 ký tự.</value>
+  </data>
+  <data name="Error_OTHER_RULES_TOO_LONG" xml:space="preserve">
+    <value>Quy định khác tối đa 1.000 ký tự.</value>
+  </data>
+  <data name="Auth_ContinueWithGoogle" xml:space="preserve">
+    <value>Tiếp tục với Google</value>
+  </data>
+  <data name="Auth_OrSignInWithEmail" xml:space="preserve">
+    <value>hoặc đăng nhập bằng email</value>
+  </data>
+  <data name="Auth_GoogleNotConfigured" xml:space="preserve">
+    <value>Đăng nhập Google chưa được cấu hình trên thiết bị này. Vui lòng đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleSignInFailed" xml:space="preserve">
+    <value>Đăng nhập Google không thành công. Vui lòng thử lại hoặc đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleAdminBlocked" xml:space="preserve">
+    <value>Tài khoản quản trị viên chỉ được đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Title" xml:space="preserve">
+    <value>Hoàn tất đăng ký</value>
+  </data>
+  <data name="Auth_GoogleComplete_Subtitle" xml:space="preserve">
+    <value>Xác nhận thông tin và chọn vai trò của bạn trên RoomToRentRadar.</value>
+  </data>
+  <data name="Auth_GoogleComplete_VerifiedEmailLabel" xml:space="preserve">
+    <value>Tài khoản Google đã xác minh</value>
+  </data>
+  <data name="Auth_GoogleComplete_RoleLabel" xml:space="preserve">
+    <value>Vai trò của bạn *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNameLabel" xml:space="preserve">
+    <value>Họ và tên *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNamePlaceholder" xml:space="preserve">
+    <value>Nhập họ và tên của bạn</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodeLabel" xml:space="preserve">
+    <value>Mã sinh viên (Không bắt buộc)</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodePlaceholder" xml:space="preserve">
+    <value>VD: DTC235210045</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhoneLabel" xml:space="preserve">
+    <value>Số điện thoại *</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhonePlaceholder" xml:space="preserve">
+    <value>0912345678 hoặc +84912345678</value>
+  </data>
+  <data name="Auth_GoogleComplete_LandlordHint" xml:space="preserve">
+    <value>Tài khoản chủ trọ sẽ được quản trị viên xác minh (thường trong vòng 24 giờ) trước khi đăng tin.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Submit" xml:space="preserve">
+    <value>Hoàn tất đăng ký</value>
+  </data>
+  <data name="Auth_GoogleComplete_Cancel" xml:space="preserve">
+    <value>Quay lại đăng nhập</value>
+  </data>
+  <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập Google đã hết hạn. Vui lòng đăng nhập lại với Google.</value>
+  </data>
+  <data name="Auth_ShowPassword" xml:space="preserve">
+    <value>Hiện mật khẩu</value>
+  </data>
+  <data name="Auth_HidePassword" xml:space="preserve">
+    <value>Ẩn mật khẩu</value>
+  </data>
+
+  <!-- T13.8 Terms of Service & Privacy Policy (SCR-AUTH-03) -->
+  <data name="Common_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Terms_Title" xml:space="preserve">
+    <value>Điều khoản &amp; Bảo mật</value>
+  </data>
+  <data name="Terms_VersionBadge" xml:space="preserve">
+    <value>Phiên bản {0}</value>
+  </data>
+  <data name="Terms_EffectiveDate" xml:space="preserve">
+    <value>Hiệu lực từ tháng 12/2026 · RoomToRentRadar (Nhóm 2 ICTU)</value>
+  </data>
+  <data name="Terms_Intro" xml:space="preserve">
+    <value>Khi tạo tài khoản trên RoomToRentRadar, bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật dưới đây.</value>
+  </data>
+  <data name="Terms_Tos_Heading" xml:space="preserve">
+    <value>1. Điều khoản sử dụng</value>
+  </data>
+  <data name="Terms_Tos_Body" xml:space="preserve">
+    <value>• Vai trò tài khoản: Sinh viên có thể tìm phòng, lưu yêu thích, vẽ vùng trên bản đồ, so sánh phòng, báo cáo tin và nhắn tin với chủ trọ. Chủ trọ cần được quản trị viên xác minh trước khi đăng tin.&#10;• Tính trung thực của tin đăng: Chủ trọ chịu trách nhiệm cung cấp chính xác giá thuê, tiền cọc, chi phí điện nước, hình ảnh, vị trí và nội quy. Tin sai sự thật có thể bị từ chối hoặc tạm khóa.&#10;• Hành vi bị cấm: Không spam, quấy rối, thu thập dữ liệu trái phép hoặc mạo danh người khác. Quản trị viên có quyền khóa tài khoản hoặc tin đăng vi phạm.</value>
+  </data>
+  <data name="Terms_Privacy_Heading" xml:space="preserve">
+    <value>2. Chính sách bảo mật</value>
+  </data>
+  <data name="Terms_Privacy_Body" xml:space="preserve">
+    <value>• Dữ liệu tối thiểu: Chúng tôi chỉ lưu thông tin cần thiết để vận hành dịch vụ (email, họ tên, vai trò, mã sinh viên tùy chọn, số điện thoại chủ trọ, trường đã chọn, ngôn ngữ và lịch sử chấp thuận điều khoản). Ứng dụng không thu thập CCCD và không lưu lịch sử vị trí GPS.&#10;• Bảo vệ số điện thoại: Số điện thoại chủ trọ chỉ hiển thị cho người dùng đã đăng nhập. Tin nhắn chỉ hiển thị giữa hai bên tham gia (và quản trị viên khi xử lý báo cáo).&#10;• Bảo mật: Mật khẩu được băm bằng PBKDF2-HMAC-SHA256. Token đăng nhập được lưu an toàn trên thiết bị và bị thu hồi khi bạn đăng xuất.</value>
+  </data>
+  <data name="Terms_Contact_Heading" xml:space="preserve">
+    <value>3. Hỗ trợ &amp; Cập nhật</value>
+  </data>
+  <data name="Terms_Contact_Body" xml:space="preserve">
+    <value>RoomToRentRadar do Nhóm 2 (ICTU) phát triển phục vụ sinh viên tìm phòng trọ tại Thái Nguyên. Khi điều khoản thay đổi ở phiên bản mới, bạn sẽ được thông báo trước khi tiếp tục sử dụng.</value>
+  </data>
+  <data name="Terms_AcceptAndContinue" xml:space="preserve">
+    <value>Đồng ý &amp; Tiếp tục</value>
+  </data>
+  <data name="Auth_TermsPrefix" xml:space="preserve">
+    <value>Tôi đồng ý với </value>
+  </data>
+  <data name="Auth_TermsLink" xml:space="preserve">
+    <value>Điều khoản sử dụng &amp; Chính sách bảo mật</value>
+  </data>
+  <data name="Auth_TermsCheckboxAccessibility" xml:space="preserve">
+    <value>Đồng ý với Điều khoản sử dụng và Chính sách bảo mật</value>
+  </data>
+
+  <!-- T13.9 Auth UI Localization (SCR-AUTH-01, SCR-AUTH-02, RoleSelection) -->
+  <data name="Auth_Tagline" xml:space="preserve">
+    <value>Tìm phòng trọ đã xác minh gần ICTU và các trường Đại học Thái Nguyên</value>
+  </data>
+  <data name="Auth_SignIn_Title" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Auth_EmailLabel" xml:space="preserve">
+    <value>Địa chỉ email *</value>
+  </data>
+  <data name="Auth_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn hoặc email cá nhân</value>
+  </data>
+  <data name="Auth_PasswordLabel" xml:space="preserve">
+    <value>Mật khẩu *</value>
+  </data>
+  <data name="Auth_PasswordPlaceholder" xml:space="preserve">
+    <value>Nhập mật khẩu của bạn</value>
+  </data>
+  <data name="Auth_Register_Title" xml:space="preserve">
+    <value>Tạo tài khoản</value>
+  </data>
+  <data name="Auth_Register_RoleLabel" xml:space="preserve">
+    <value>Vai trò:</value>
+  </data>
+  <data name="Auth_Register_SwitchRole" xml:space="preserve">
+    <value>Đổi vai trò</value>
+  </data>
+  <data name="Auth_Register_FullNameLabel" xml:space="preserve">
+    <value>Họ và tên *</value>
+  </data>
+  <data name="Auth_Register_FullNamePlaceholder" xml:space="preserve">
+    <value>Nguyễn Văn A</value>
+  </data>
+  <data name="Auth_Register_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn</value>
+  </data>
+  <data name="Auth_Register_PasswordPlaceholder" xml:space="preserve">
+    <value>8–128 ký tự (chữ hoa, chữ thường, số)</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordLabel" xml:space="preserve">
+    <value>Xác nhận mật khẩu *</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordPlaceholder" xml:space="preserve">
+    <value>Nhập lại mật khẩu</value>
+  </data>
+  <data name="Auth_Register_AlreadyHaveAccount" xml:space="preserve">
+    <value>Đã có tài khoản?</value>
+  </data>
+  <data name="Auth_Register_SignInLink" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Auth_PasswordRule_Length" xml:space="preserve">
+    <value>Từ 8–128 ký tự</value>
+  </data>
+  <data name="Auth_PasswordRule_Upper" xml:space="preserve">
+    <value>Ít nhất 1 chữ in hoa</value>
+  </data>
+  <data name="Auth_PasswordRule_Lower" xml:space="preserve">
+    <value>Ít nhất 1 chữ in thường</value>
+  </data>
+  <data name="Auth_PasswordRule_Digit" xml:space="preserve">
+    <value>Ít nhất 1 chữ số</value>
+  </data>
+  <data name="Auth_RoleSelect_Header" xml:space="preserve">
+    <value>Chọn vai trò</value>
+  </data>
+  <data name="Auth_RoleSelect_Title" xml:space="preserve">
+    <value>Bạn muốn tham gia với vai trò nào?</value>
+  </data>
+  <data name="Auth_RoleSelect_Subtitle" xml:space="preserve">
+    <value>Chọn vai trò phù hợp để cá nhân hóa trải nghiệm tìm kiếm của bạn.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentBadge" xml:space="preserve">
+    <value>Miễn phí 100%</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentTitle" xml:space="preserve">
+    <value>Sinh viên / Người thuê</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentDesc" xml:space="preserve">
+    <value>Dành cho sinh viên ICTU và người thuê tìm phòng trọ đã xác minh gần trường.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat1" xml:space="preserve">
+    <value>Tìm phòng trọ đã xác minh gần cơ sở ICTU</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat2" xml:space="preserve">
+    <value>Xem phòng trực quan với ảnh 360°</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat3" xml:space="preserve">
+    <value>So sánh trực tiếp tối đa 3 phòng</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat4" xml:space="preserve">
+    <value>Đăng nhập nhanh bằng tài khoản Google</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordBadge" xml:space="preserve">
+    <value>Đăng tin nhanh</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordTitle" xml:space="preserve">
+    <value>Chủ trọ / Chủ nhà</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordDesc" xml:space="preserve">
+    <value>Dành cho chủ trọ muốn kết nối trực tiếp với sinh viên ICTU.</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat1" xml:space="preserve">
+    <value>Đăng tin cho thuê kèm hình ảnh 360°</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat2" xml:space="preserve">
+    <value>Quản lý trạng thái phòng trống dễ dàng</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat3" xml:space="preserve">
+    <value>Kết nối trực tiếp với sinh viên đã xác thực</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat4" xml:space="preserve">
+    <value>Nhãn 'Đã xác minh' tăng độ uy tín tin đăng</value>
+  </data>
+  <data name="Auth_RoleSelect_Continue" xml:space="preserve">
+    <value>Tiếp tục với vai trò đã chọn</value>
+  </data>
+  <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
+    <value>Đã có tài khoản? Đăng nhập</value>
+  </data>
+  <data name="AdminMod_Title" xml:space="preserve">
+    <value>Kiểm duyệt</value>
+  </data>
+  <data name="AdminMod_AdminBadge" xml:space="preserve">
+    <value>Quản trị</value>
+  </data>
+  <data name="AdminMod_LandlordCallHint" xml:space="preserve">
+    <value>Gọi xác minh từng chủ trọ sở hữu phòng, sau đó duyệt.</value>
+  </data>
+  <data name="AdminMod_RegisteredJustNow" xml:space="preserve">
+    <value>Đăng ký vừa xong</value>
+  </data>
+  <data name="AdminMod_RegisteredHoursAgo" xml:space="preserve">
+    <value>Đăng ký {0} giờ trước</value>
+  </data>
+  <data name="AdminMod_RegisteredDaysAgo" xml:space="preserve">
+    <value>Đăng ký {0} ngày trước</value>
+  </data>
+  <data name="AdminMod_Refresh_Description" xml:space="preserve">
+    <value>Tải lại danh sách</value>
+  </data>
+  <data name="AdminMod_Tab_Landlords" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminMod_Tab_LandlordsCount" xml:space="preserve">
+    <value>Chủ trọ ({0})</value>
+  </data>
+  <data name="AdminMod_Tab_Users" xml:space="preserve">
+    <value>Người dùng</value>
+  </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Báo cáo</value>
+  </data>
+  <data name="AdminMod_Tab_ReportsCount" xml:space="preserve">
+    <value>Báo cáo ({0})</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyTitle" xml:space="preserve">
+    <value>Không có báo cáo mở</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
+    <value>Tất cả tin đăng bị báo cáo đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Report_HighPriority" xml:space="preserve">
+    <value>Ưu tiên cao</value>
+  </data>
+  <data name="AdminMod_Report_ReportedBy" xml:space="preserve">
+    <value>Báo cáo bởi {0} · {1}</value>
+  </data>
+  <data name="AdminMod_Page_Previous" xml:space="preserve">
+    <value>Trước</value>
+  </data>
+  <data name="AdminMod_Page_Next" xml:space="preserve">
+    <value>Sau</value>
+  </data>
+  <data name="AdminMod_Page_Indicator" xml:space="preserve">
+    <value>Trang {0} / {1}</value>
+  </data>
+  <data name="AdminMod_Users_TotalCount" xml:space="preserve">
+    <value>{0} người dùng</value>
+  </data>
+  <data name="AdminMod_Reports_TotalCount" xml:space="preserve">
+    <value>{0} báo cáo</value>
+  </data>
+  <data name="AdminMod_Filter_RoleLabel" xml:space="preserve">
+    <value>Vai trò</value>
+  </data>
+  <data name="AdminMod_Filter_StatusLabel" xml:space="preserve">
+    <value>Trạng thái</value>
+  </data>
+  <data name="AdminMod_Filter_Reset" xml:space="preserve">
+    <value>Đặt lại</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyTitle" xml:space="preserve">
+    <value>Không có chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyMessage" xml:space="preserve">
+    <value>Tất cả yêu cầu đăng ký chủ trọ đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Users_EmptyTitle" xml:space="preserve">
+    <value>Không tìm thấy người dùng</value>
+  </data>
+  <data name="AdminMod_Users_EmptyMessage" xml:space="preserve">
+    <value>Thử từ khóa khác hoặc xóa bộ lọc hiện tại.</value>
+  </data>
+  <data name="AdminMod_RegisteredOn" xml:space="preserve">
+    <value>Đăng ký {0}</value>
+  </data>
+  <data name="AdminMod_CallLandlord_Description" xml:space="preserve">
+    <value>Gọi cho chủ trọ</value>
+  </data>
+  <data name="AdminMod_Approve" xml:space="preserve">
+    <value>Phê duyệt</value>
+  </data>
+  <data name="AdminMod_Reject" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="AdminMod_Reject_Title" xml:space="preserve">
+    <value>Từ chối đăng ký chủ trọ</value>
+  </data>
+  <data name="AdminMod_Reject_Placeholder" xml:space="preserve">
+    <value>Nhập lý do từ chối (1–500 ký tự)...</value>
+  </data>
+  <data name="AdminMod_Reject_Confirm" xml:space="preserve">
+    <value>Xác nhận từ chối</value>
+  </data>
+  <data name="AdminMod_Cancel" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="AdminMod_Reason_Required" xml:space="preserve">
+    <value>Vui lòng nhập lý do trước khi tiếp tục.</value>
+  </data>
+  <data name="AdminMod_Reason_TooLong" xml:space="preserve">
+    <value>Lý do không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="AdminMod_ApprovedSuccess" xml:space="preserve">
+    <value>Đã phê duyệt chủ trọ {0}.</value>
+  </data>
+  <data name="AdminMod_RejectedSuccess" xml:space="preserve">
+    <value>Đã từ chối chủ trọ {0}.</value>
+  </data>
+  <data name="AdminMod_SearchPlaceholder" xml:space="preserve">
+    <value>Tìm tên, email hoặc số điện thoại...</value>
+  </data>
+  <data name="AdminMod_SearchButton_Description" xml:space="preserve">
+    <value>Tìm kiếm người dùng</value>
+  </data>
+  <data name="AdminMod_ClearSearch_Description" xml:space="preserve">
+    <value>Xóa tìm kiếm</value>
+  </data>
+  <data name="AdminMod_Filter_All" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Admin" xml:space="preserve">
+    <value>Quản trị</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Active" xml:space="preserve">
+    <value>Hoạt động</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Locked" xml:space="preserve">
+    <value>Đang khóa</value>
+  </data>
+  <data name="AdminMod_Filter_Status_PendingLandlord" xml:space="preserve">
+    <value>Chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Filter_Status_RejectedLandlord" xml:space="preserve">
+    <value>Chủ trọ bị từ chối</value>
+  </data>
+  <data name="AdminMod_LoadMore" xml:space="preserve">
+    <value>Tải thêm</value>
+  </data>
+  <data name="AdminMod_Status_Verified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="AdminMod_Status_Pending" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Status_Rejected" xml:space="preserve">
+    <value>Bị từ chối</value>
+  </data>
+  <data name="AdminMod_Status_Locked" xml:space="preserve">
+    <value>Đã khóa</value>
+  </data>
+  <data name="AdminMod_Status_Active" xml:space="preserve">
+    <value>Hoạt động</value>
+  </data>
+  <data name="AdminUser_Title" xml:space="preserve">
+    <value>Tài khoản người dùng</value>
+  </data>
+  <data name="AdminUser_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminUser_Section_Account" xml:space="preserve">
+    <value>Thông tin tài khoản</value>
+  </data>
+  <data name="AdminUser_Section_Verification" xml:space="preserve">
+    <value>Xác minh chủ trọ</value>
+  </data>
+  <data name="AdminUser_Section_Security" xml:space="preserve">
+    <value>Khóa &amp; bảo mật tài khoản</value>
+  </data>
+  <data name="AdminUser_Label_Email" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="AdminUser_Label_Phone" xml:space="preserve">
+    <value>Số điện thoại</value>
+  </data>
+  <data name="AdminUser_Label_Role" xml:space="preserve">
+    <value>Vai trò</value>
+  </data>
+  <data name="AdminUser_Label_AuthProvider" xml:space="preserve">
+    <value>Phương thức đăng nhập</value>
+  </data>
+  <data name="AdminUser_Label_StudentCode" xml:space="preserve">
+    <value>Mã sinh viên</value>
+  </data>
+  <data name="AdminUser_Label_CreatedAt" xml:space="preserve">
+    <value>Ngày tạo</value>
+  </data>
+  <data name="AdminUser_Label_RejectionReason" xml:space="preserve">
+    <value>Lý do từ chối</value>
+  </data>
+  <data name="AdminUser_Label_LockReason" xml:space="preserve">
+    <value>Lý do khóa</value>
+  </data>
+  <data name="AdminUser_Label_AutoLockout" xml:space="preserve">
+    <value>Tạm khóa tự động đến {0}</value>
+  </data>
+  <data name="AdminUser_Lock_Placeholder" xml:space="preserve">
+    <value>Nhập lý do khóa tài khoản (1–500 ký tự)...</value>
+  </data>
+  <data name="AdminUser_Lock_Button" xml:space="preserve">
+    <value>Khóa tài khoản</value>
+  </data>
+  <data name="AdminUser_Unlock_Button" xml:space="preserve">
+    <value>Mở khóa tài khoản</value>
+  </data>
+  <data name="AdminUser_Lock_ProtectedNotice" xml:space="preserve">
+    <value>Không thể khóa tài khoản Quản trị từ màn hình kiểm duyệt.</value>
+  </data>
+  <data name="AdminUser_LockedSuccess" xml:space="preserve">
+    <value>Đã khóa tài khoản và thu hồi toàn bộ phiên đăng nhập.</value>
+  </data>
+  <data name="AdminUser_UnlockedSuccess" xml:space="preserve">
+    <value>Đã mở khóa tài khoản thành công.</value>
+  </data>
+  <data name="AdminUser_EmptyTitle" xml:space="preserve">
+    <value>Không tìm thấy tài khoản</value>
+  </data>
+  <data name="AdminUser_EmptyMessage" xml:space="preserve">
+    <value>Không thể tải thông tin tài khoản này.</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Local" xml:space="preserve">
+    <value>Email &amp; mật khẩu</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
+  <data name="Card_RatingAccessibility" xml:space="preserve">
+    <value>{0} trên 5 sao từ {1} đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_Title" xml:space="preserve">
+    <value>Đánh giá &amp; nhận xét</value>
+  </data>
+  <data name="RoomDetail_Reviews_Count" xml:space="preserve">
+    <value>{0} đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SingleCount" xml:space="preserve">
+    <value>1 đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsTitle" xml:space="preserve">
+    <value>Chưa có đánh giá nào</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsSubtitle" xml:space="preserve">
+    <value>Hãy là sinh viên đầu tiên chia sẻ trải nghiệm về phòng trọ này.</value>
+  </data>
+  <data name="RoomDetail_Reviews_WriteButton" xml:space="preserve">
+    <value>Viết đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SignInToReview" xml:space="preserve">
+    <value>Đăng nhập để viết đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadMore" xml:space="preserve">
+    <value>Xem thêm đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_YourReviewBadge" xml:space="preserve">
+    <value>Đánh giá của bạn</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditButton" xml:space="preserve">
+    <value>Sửa</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteButton" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleNew" xml:space="preserve">
+    <value>Đánh giá phòng trọ</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleEdit" xml:space="preserve">
+    <value>Chỉnh sửa đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStarsLabel" xml:space="preserve">
+    <value>Chọn số sao (1–5 sao)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentLabel" xml:space="preserve">
+    <value>Nhận xét (không bắt buộc)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentPlaceholder" xml:space="preserve">
+    <value>Chia sẻ về độ sạch sẽ, chủ nhà, độ ồn hoặc chi phí điện nước...</value>
+  </data>
+  <data name="RoomDetail_Reviews_CharCounter" xml:space="preserve">
+    <value>{0}/500</value>
+  </data>
+  <data name="RoomDetail_Reviews_SubmitButton" xml:space="preserve">
+    <value>Gửi đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_UpdateButton" xml:space="preserve">
+    <value>Lưu thay đổi</value>
+  </data>
+  <data name="RoomDetail_Reviews_CancelButton" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmTitle" xml:space="preserve">
+    <value>Xoá đánh giá?</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmMessage" xml:space="preserve">
+    <value>Đánh giá và nhận xét của bạn sẽ bị xoá vĩnh viễn.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationRating" xml:space="preserve">
+    <value>Vui lòng chọn từ 1 đến 5 sao.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationCommentLength" xml:space="preserve">
+    <value>Nội dung nhận xét tối đa 500 ký tự.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorSelfRating" xml:space="preserve">
+    <value>Chủ nhà không thể tự đánh giá phòng của mình.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorDuplicate" xml:space="preserve">
+    <value>Bạn đã đánh giá phòng này rồi. Hãy chỉnh sửa đánh giá hiện có.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorConflict" xml:space="preserve">
+    <value>Đánh giá đã thay đổi ở nơi khác. Đã tải lại phiên bản mới nhất.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorUnauthorized" xml:space="preserve">
+    <value>Vui lòng đăng nhập bằng tài khoản sinh viên để đánh giá.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorNetwork" xml:space="preserve">
+    <value>Không có kết nối mạng. Vui lòng thử lại khi trực tuyến.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorGeneric" xml:space="preserve">
+    <value>Không thể xử lý đánh giá lúc này. Vui lòng thử lại.</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadError" xml:space="preserve">
+    <value>Không thể tải danh sách đánh giá lúc này.</value>
+  </data>
+  <data name="RoomDetail_Reviews_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar1" xml:space="preserve">
+    <value>Chọn 1 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar2" xml:space="preserve">
+    <value>Chọn 2 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar3" xml:space="preserve">
+    <value>Chọn 3 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar4" xml:space="preserve">
+    <value>Chọn 4 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
+    <value>Chọn 5 sao</value>
+  </data>
+  <data name="Map_Legend_Title" xml:space="preserve">
+    <value>Đánh giá</value>
+  </data>
+  <data name="Map_Legend_ToggleDescription" xml:space="preserve">
+    <value>Hiện hoặc ẩn chú giải đánh giá</value>
+  </data>
+  <data name="Map_Legend_High" xml:space="preserve">
+    <value>4.0+ Tốt</value>
+  </data>
+  <data name="Map_Legend_Medium" xml:space="preserve">
+    <value>2.5–3.9 Trung bình</value>
+  </data>
+  <data name="Map_Legend_Low" xml:space="preserve">
+    <value>&lt; 2.5 Thấp</value>
+  </data>
+  <data name="Map_Legend_Unrated" xml:space="preserve">
+    <value>Chưa đánh giá</value>
   </data>
 </root>

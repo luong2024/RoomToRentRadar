@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Resources;
 using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Localization;
 
@@ -98,6 +99,99 @@ internal static class NotificationTextLocalizer
         return (
             titleTemplate,
             string.Format(culture, bodyTemplate, roomTitle, reason));
+    }
+
+    public static (string Title, string Body) FormatLandlordApproved(string? preferredLanguage)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var title = ResourceManager.GetString("LandlordApproved_Title", culture)
+            ?? "Landlord account verified";
+        var body = ResourceManager.GetString("LandlordApproved_Body", culture)
+            ?? "Your landlord account has been verified. You can now publish room listings.";
+
+        return (title, body);
+    }
+
+    public static (string Title, string Body) FormatLandlordRejected(
+        string? preferredLanguage,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var title = ResourceManager.GetString("LandlordRejected_Title", culture)
+            ?? "Landlord registration rejected";
+        var bodyTemplate = ResourceManager.GetString("LandlordRejected_Body", culture)
+            ?? "Your landlord registration was rejected. Reason: {0}";
+
+        return (title, string.Format(culture, bodyTemplate, reason));
+    }
+
+    public static (string Title, string Body) FormatReportResolvedForReporter(
+        string? preferredLanguage,
+        string targetSummary,
+        ReportResolution resolution,
+        ReportTargetType targetType = ReportTargetType.Listing)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_Reporter_Title", culture)
+            ?? "Report reviewed";
+
+        var (bodyKey, fallbackBody) = (targetType, resolution) switch
+        {
+            (ReportTargetType.User, ReportResolution.ActionTaken) => (
+                "ReportResolved_Reporter_User_ActionTaken_Body",
+                "Your report against \"{0}\" has been reviewed and action was taken."),
+            (ReportTargetType.User, _) => (
+                "ReportResolved_Reporter_User_Dismissed_Body",
+                "Your report against \"{0}\" has been reviewed and dismissed."),
+            (_, ReportResolution.ActionTaken) => (
+                "ReportResolved_Reporter_ActionTaken_Body",
+                "Your report for \"{0}\" has been reviewed and action was taken."),
+            _ => (
+                "ReportResolved_Reporter_Dismissed_Body",
+                "Your report for \"{0}\" has been reviewed and dismissed.")
+        };
+
+        var bodyTemplate = ResourceManager.GetString(bodyKey, culture) ?? fallbackBody;
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, targetSummary));
+    }
+
+    public static (string Title, string Body) FormatReportWarningForReportedUser(
+        string? preferredLanguage,
+        string note)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_UserWarning_Title", culture)
+            ?? "Account moderation notice";
+        var bodyTemplate = ResourceManager.GetString("ReportResolved_UserWarning_Body", culture)
+            ?? "A report regarding your account was upheld. Note: {0}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, note));
+    }
+
+    public static (string Title, string Body) FormatReportActionForLandlord(
+        string? preferredLanguage,
+        string roomTitle,
+        string note)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_LandlordFix_Title", culture)
+            ?? "Action required on your listing";
+        var bodyTemplate = ResourceManager.GetString("ReportResolved_LandlordFix_Body", culture)
+            ?? "A report on \"{0}\" was upheld. Please review and update your listing. Note: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, note));
     }
 
     private static CultureInfo ResolveCulture(string? preferredLanguage) =>

@@ -5,6 +5,6 @@ namespace RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 
 public interface IRegisterUserUseCase
 {
-    Task<AuthTokensDto> ExecuteAsync(RegisterUserRequest request, CancellationToken ct = default);
+    Task<RegisterResultDto> ExecuteAsync(RegisterUserRequest request, CancellationToken ct = default);
 }
 

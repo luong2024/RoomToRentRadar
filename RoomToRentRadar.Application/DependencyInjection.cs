@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Application.UseCases.Alerts;
+using RoomToRentRadar.Application.UseCases.Addresses;
 using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
@@ -11,9 +12,12 @@ using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
+using RoomToRentRadar.Application.UseCases.Reports;
+using RoomToRentRadar.Application.UseCases.Reviews;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
+using RoomToRentRadar.Ports.Inbound.UseCases.Addresses;
 using RoomToRentRadar.Ports.Inbound.UseCases.Admin;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
@@ -24,6 +28,8 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
+using RoomToRentRadar.Ports.Inbound.UseCases.Reports;
+using RoomToRentRadar.Ports.Inbound.UseCases.Reviews;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
 using RoomToRentRadar.Ports.Inbound.UseCases.SavedSearches;
 
@@ -34,8 +40,10 @@ public static class DependencyInjection
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
+        services.AddScoped<IVerifyEmailUseCase, VerifyEmailUseCase>();
+        services.AddScoped<IResendEmailVerificationUseCase, ResendEmailVerificationUseCase>();
         services.AddScoped<ILoginUserUseCase, LoginUserUseCase>();
-        services.AddScoped<ILoginWithIctuSsoUseCase, LoginWithIctuSsoUseCase>();
+        services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
         services.AddScoped<IRefreshTokenUseCase, RefreshTokenUseCase>();
         services.AddScoped<IRevokeTokenUseCase, RevokeTokenUseCase>();
         services.AddScoped<IGetCurrentUserProfileUseCase, GetCurrentUserProfileUseCase>();
@@ -63,6 +71,12 @@ public static class DependencyInjection
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
         services.AddScoped<IRepublishListingUseCase, RepublishListingUseCase>();
         services.AddScoped<IResubmitListingUseCase, ResubmitListingUseCase>();
+
+        // US08 / T08.8 — address catalog reads (BR-ADDR-01..03).
+        services.AddScoped<IListAddressProvincesUseCase, ListAddressProvincesUseCase>();
+        services.AddScoped<IListAddressWardsUseCase, ListAddressWardsUseCase>();
+        services.AddScoped<IListAddressHamletsUseCase, ListAddressHamletsUseCase>();
+        services.AddScoped<IGetAddressCatalogVersionUseCase, GetAddressCatalogVersionUseCase>();
 
         // US11 / T11.1 — versioned house rules (UC-34, BR-HR-01..02).
         services.AddScoped<IUpdateHouseRulesUseCase, UpdateHouseRulesUseCase>();
@@ -111,6 +125,28 @@ public static class DependencyInjection
         services.AddScoped<IRejectListingUseCase, RejectListingUseCase>();
         services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
         services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
+
+        // US16 / T16.1 — student room ratings and reviews.
+        services.AddScoped<ICreateRoomReviewUseCase, CreateRoomReviewUseCase>();
+        services.AddScoped<IUpdateRoomReviewUseCase, UpdateRoomReviewUseCase>();
+        services.AddScoped<IDeleteRoomReviewUseCase, DeleteRoomReviewUseCase>();
+        services.AddScoped<IListRoomReviewsUseCase, ListRoomReviewsUseCase>();
+
+        // US19 / T19.1 — Admin landlord verification & user account management (UC-40, UC-45, BR-ADM-01..04).
+        services.AddScoped<IListPendingLandlordsUseCase, ListPendingLandlordsUseCase>();
+        services.AddScoped<IApproveLandlordAdminUseCase, ApproveLandlordAdminUseCase>();
+        services.AddScoped<IRejectLandlordUseCase, RejectLandlordUseCase>();
+        services.AddScoped<IListAdminUsersUseCase, ListAdminUsersUseCase>();
+        services.AddScoped<IGetAdminUserUseCase, GetAdminUserUseCase>();
+        services.AddScoped<ILockUserUseCase, LockUserUseCase>();
+        services.AddScoped<IUnlockUserUseCase, UnlockUserUseCase>();
+
+        // US12 / T12.1 + US18 / T18.1 — listing & user reports, My Reports history, and admin moderation queue (UC-15, UC-19, UC-26, UC-42, BR-RPT-01..08).
+        services.AddScoped<IReportRoomUseCase, ReportRoomUseCase>();
+        services.AddScoped<IReportUserUseCase, ReportUserUseCase>();
+        services.AddScoped<IListMyReportsUseCase, ListMyReportsUseCase>();
+        services.AddScoped<IListReportsUseCase, ListReportsUseCase>();
+        services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
 
         return services;
     }

@@ -20,6 +20,8 @@ public static class UserMapper
             IsVerified: user.IsVerified,
             CreatedAtUtc: user.CreatedAtUtc,
             SelectedCampusId: user.SelectedCampusId,
-            PreferredLanguage: user.PreferredLanguage);
+            PreferredLanguage: user.PreferredLanguage,
+            TermsAcceptedAtUtc: user.TermsAcceptedAtUtc,
+            TermsVersion: user.TermsVersion);
     }
 }

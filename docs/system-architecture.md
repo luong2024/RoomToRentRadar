@@ -191,6 +191,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 |---|---|---|
 | `IUserRepository`, `IAuditLogRepository` | `Sqlite*`, `InMemory*` (tests) | exist |
 | `ICampusRepository` | `SqliteCampusRepository` | read-only reference data |
+| `IAddressCatalogRepository` | `SqliteAddressCatalogRepository` | read-only address catalog (BR-ADDR-01..03) |
 | `IRoomRepository` (write: Get/Add/Update by id+owner) | `SqliteRoomRepository` | aggregate persistence incl. amenities/safety/house rules |
 | `IRoomSearchReadModel` (read: candidates, pins, similar, compare) | `SqliteRoomSearchReadModel` | read/write segregation (ISP) |
 | `IRoomPhotoRepository`, `IPhotoStoragePort`, `IImageProcessorPort` | Sqlite / LocalDisk / Skia | ADR-008 |
@@ -202,7 +203,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IDeviceRegistrationRepository`, `INotificationRepository`, `IPushNotificationPort` | Sqlite / FCM, Mock | ADR-010 |
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
 | `IClock` | `SystemClock` | testable time (replace `DateTime.UtcNow` in new code) |
-| `IPasswordHasherPort`, `IJwtTokenServicePort`, `IIctuSsoVerifierPort`, `ISecurityAuditLoggerPort` | exist | ADR-005 |
+| `IPasswordHasherPort`, `IJwtTokenServicePort`, `IGoogleIdTokenVerifierPort`, `ISecurityAuditLoggerPort` | exist | ADR-005 |
 
 ### 6.4 Background jobs (`BackgroundService`)
 | Job | Schedule | Work |
@@ -260,7 +261,7 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
-| `IctuSso:*`, `IctuSso:UseMockVerifier` | ADR-005 | `false` |
+| `GoogleAuth:*`, `GoogleAuth:UseMockVerifier`, `GoogleAuth:AllowedClientIds` | ADR-005 | `false` / `[]` |
 | `Admin:SeedAccounts` | seeded admin accounts `[{Id?, Email, FullName, Password}]` | empty |
 | `DemoData:Accounts` | dev-only demo accounts `[{Id, Email, FullName, Role, IsVerified, PhoneNumber?, StudentCode?, Password}]` (ignored outside Dev) | empty |
 | `DemoData:SeedPhotos` | dev-only: attach the photos in `RoomToRentRadar.Api/SeedMedia/` to demo rooms and serve them under `/media/seed/rooms/` (ignored outside Dev) | `false` (`true` in `appsettings.Development.json`) |

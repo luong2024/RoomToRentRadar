@@ -31,29 +31,66 @@ public class RoomListingLifecycleAndEditTests
         description: "Phòng sạch sẽ, gần trường ICTU",
         utcNow: utcNow ?? FixedNow);
 
+    private static Room CreateLegacyRoom(ListingStatus status, string? statusReason = null) => Room.Reconstitute(
+        id: Guid.NewGuid().ToString("N"),
+        landlordId: "landlord-1",
+        title: "Phòng trọ Sinh viên Z115",
+        roomType: RoomType.BoardingRoom,
+        monthlyRentVnd: 1_500_000L,
+        depositVnd: 1_500_000L,
+        areaM2: 18.0,
+        addressLine: "Z115",
+        ward: "Tân Thịnh",
+        district: "TP. Thái Nguyên",
+        latitude: 21.5875,
+        longitude: 105.8080,
+        status: status,
+        createdAtUtc: FixedNow,
+        lastUpdatedAtUtc: FixedNow,
+        version: 1,
+        description: "Phòng sạch sẽ, gần trường ICTU",
+        statusReason: statusReason);
+
+    private static Room CreateCatalogRoom() => Room.Create(
+        landlordId: "landlord-1",
+        title: "Phòng trọ Sinh viên Z115",
+        roomType: RoomType.BoardingRoom,
+        monthlyRentVnd: 1_500_000L,
+        depositVnd: 1_500_000L,
+        areaM2: 18.0,
+        addressLine: "Z115",
+        ward: "Tân Thịnh",
+        district: "TP. Thái Nguyên",
+        latitude: 21.5875,
+        longitude: 105.8080,
+        description: "Phòng sạch sẽ, gần trường ICTU",
+        provinceId: "19",
+        provinceName: "Tỉnh Thái Nguyên",
+        wardId: "05455",
+        wardName: "Phường Quyết Thắng",
+        hamletId: "05455-STR-Z115",
+        hamletName: "Đường Z115",
+        streetName: "Z115",
+        utcNow: FixedNow);
+
     private static Room CreateRoomInStatus(ListingStatus status)
     {
         var room = CreateValidRoom();
         switch (status)
         {
             case ListingStatus.PendingReview:
-                return room;
+                return CreateLegacyRoom(ListingStatus.PendingReview);
             case ListingStatus.Available:
-                room.Approve(FixedNow);
                 return room;
             case ListingStatus.Rejected:
-                room.Reject("Thiếu ảnh thực tế");
-                return room;
+                return CreateLegacyRoom(ListingStatus.Rejected, "Thiếu ảnh thực tế");
             case ListingStatus.Rented:
-                room.Approve(FixedNow);
                 room.MarkRented();
                 return room;
             case ListingStatus.Unpublished:
-                room.Approve(FixedNow);
                 room.Unpublish();
                 return room;
             case ListingStatus.Suspended:
-                room.Approve(FixedNow);
                 room.Suspend("Bị báo cáo lừa đảo");
                 return room;
             default:
@@ -85,7 +122,13 @@ public class RoomListingLifecycleAndEditTests
         room.OtherFeesNote,
         room.Amenities,
         room.SafetyFeatures.Select(entry => entry.Feature).ToArray(),
-        HasAddedNewPhotos: false);
+        ProvinceId: room.ProvinceId,
+        ProvinceName: room.ProvinceName,
+        WardId: room.WardId,
+        WardName: room.WardName,
+        HamletId: room.HamletId,
+        HamletName: room.HamletName,
+        StreetName: room.StreetName);
 
     // ----------------------------------------------------------------- BR-LST-01 bounding box
 
@@ -384,6 +427,56 @@ public class RoomListingLifecycleAndEditTests
     }
 
     [Test]
+    public void UpdateDetails_TrimmedCatalogFieldsOnAvailable_AreNormalized()
+    {
+        // T08.8: catalog fields are stored trimmed so " 19 " becomes "19".
+        var room = CreateCatalogRoom();
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = " 19 ",
+            ProvinceName = " Tỉnh Thái Nguyên ",
+            WardId = " 05455 ",
+            WardName = " Phường Quyết Thắng ",
+            HamletId = " 05455-STR-Z115 ",
+            HamletName = " Đường Z115 ",
+            StreetName = " Z115 "
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.WardId, Is.EqualTo("05455"));
+            Assert.That(room.StreetName, Is.EqualTo("Z115"));
+            Assert.That(room.NeedsReReview, Is.False);
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_BlankCatalogFieldsOnLegacyRoom_AreTreatedAsNull()
+    {
+        // T08.8: "" and whitespace-only catalog ids are stored as null on a legacy room.
+        var room = CreateRoomInStatus(ListingStatus.Available);
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = " ",
+            ProvinceName = "",
+            WardId = "",
+            WardName = " ",
+            HamletId = "",
+            HamletName = ""
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.NeedsReReview, Is.False);
+        });
+    }
+
+    [Test]
     public void UpdateDetails_OnPendingReview_KeepsStatusAndClearsNeedsReReview()
     {
         var room = Room.Reconstitute(
@@ -402,10 +495,10 @@ public class RoomListingLifecycleAndEditTests
 
     // ----------------------------------------------------------------- UpdateDetails: material changes
 
-    [TestCase(ListingStatus.Available, TestName = "UpdateDetails_AddressChangeOnAvailable_SetsNeedsReReview")]
-    [TestCase(ListingStatus.Rented, TestName = "UpdateDetails_AddressChangeOnRented_SetsNeedsReReview")]
-    [TestCase(ListingStatus.Unpublished, TestName = "UpdateDetails_AddressChangeOnUnpublished_SetsNeedsReReview")]
-    public void UpdateDetails_MaterialAddressChange_OnLiveStatus_SetsNeedsReReview(ListingStatus status)
+    [TestCase(ListingStatus.Available, TestName = "UpdateDetails_AddressChangeOnAvailable_KeepsStatusAndNoReReview")]
+    [TestCase(ListingStatus.Rented, TestName = "UpdateDetails_AddressChangeOnRented_KeepsStatusAndNoReReview")]
+    [TestCase(ListingStatus.Unpublished, TestName = "UpdateDetails_AddressChangeOnUnpublished_KeepsStatusAndNoReReview")]
+    public void UpdateDetails_MaterialAddressChange_OnLiveStatus_KeepsStatusAndDoesNotNeedReReview(ListingStatus status)
     {
         var room = CreateRoomInStatus(status);
 
@@ -414,22 +507,22 @@ public class RoomListingLifecycleAndEditTests
         Assert.Multiple(() =>
         {
             Assert.That(room.Status, Is.EqualTo(status)); // BR-LST-05: listing stays visible
-            Assert.That(room.NeedsReReview, Is.True);
+            Assert.That(room.NeedsReReview, Is.False, "BR-LST-05/D3: edits never open a re-review queue");
         });
     }
 
     [Test]
-    public void UpdateDetails_PinChange_SetsNeedsReReview()
+    public void UpdateDetails_PinChange_DoesNotSetNeedsReReview()
     {
         var room = CreateRoomInStatus(ListingStatus.Available);
 
         room.UpdateDetails(DetailsFrom(room) with { Latitude = 21.5900, Longitude = 105.8100 });
 
-        Assert.That(room.NeedsReReview, Is.True);
+        Assert.That(room.NeedsReReview, Is.False);
     }
 
     [Test]
-    public void UpdateDetails_RoomTypeChange_SetsNeedsReReview()
+    public void UpdateDetails_RoomTypeChange_DoesNotSetNeedsReReview()
     {
         var room = CreateRoomInStatus(ListingStatus.Available);
 
@@ -438,36 +531,53 @@ public class RoomListingLifecycleAndEditTests
         Assert.Multiple(() =>
         {
             Assert.That(room.RoomType, Is.EqualTo(RoomType.MiniApartment));
-            Assert.That(room.NeedsReReview, Is.True);
+            Assert.That(room.NeedsReReview, Is.False);
         });
     }
 
     [Test]
-    public void UpdateDetails_AddingNewPhotos_SetsNeedsReReview()
+    public void UpdateDetails_ChangingCatalogIds_UpdatesRoomProperties()
     {
-        var room = CreateRoomInStatus(ListingStatus.Available);
+        var room = CreateCatalogRoom();
 
-        room.UpdateDetails(DetailsFrom(room) with { HasAddedNewPhotos = true });
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = "19",
+            ProvinceName = "Tỉnh Thái Nguyên",
+            WardId = "05458",
+            WardName = "Phường Tích Lương",
+            HamletId = "05458-HAM-TanThinh",
+            HamletName = "Tổ dân phố Tân Thịnh",
+            StreetName = "Đường Z115"
+        });
 
-        Assert.That(room.NeedsReReview, Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(room.WardId, Is.EqualTo("05458"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Tích Lương"));
+            Assert.That(room.HamletId, Is.EqualTo("05458-HAM-TanThinh"));
+            Assert.That(room.HamletName, Is.EqualTo("Tổ dân phố Tân Thịnh"));
+            Assert.That(room.StreetName, Is.EqualTo("Đường Z115"));
+        });
     }
 
     [Test]
-    public void UpdateDetails_ReorderingOrRemovingPhotos_DoesNotSetNeedsReReview()
+    public void UpdateDetails_EditsNeverSetNeedsReReview()
     {
         var room = CreateRoomInStatus(ListingStatus.Available);
 
-        room.UpdateDetails(DetailsFrom(room) with { HasAddedNewPhotos = false });
+        room.UpdateDetails(DetailsFrom(room));
 
         Assert.That(room.NeedsReReview, Is.False);
     }
 
     [Test]
-    public void UpdateDetails_AddingSafetyFeature_SetsNeedsReReviewAndKeepsExistingConfirmation()
+    public void UpdateDetails_AddingSafetyFeature_DoesNotSetNeedsReReviewAndKeepsExistingConfirmation()
     {
         var room = CreateValidRoom();
         room.SetChildren(null, new[] { new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: true) });
-        room.Approve(FixedNow);
 
         room.UpdateDetails(DetailsFrom(room) with
         {
@@ -476,7 +586,7 @@ public class RoomListingLifecycleAndEditTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(room.NeedsReReview, Is.True);
+            Assert.That(room.NeedsReReview, Is.False);
             Assert.That(room.SafetyFeatures, Is.EqualTo(new[]
             {
                 new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: true),
@@ -490,7 +600,6 @@ public class RoomListingLifecycleAndEditTests
     {
         var room = CreateValidRoom();
         room.SetChildren(null, new[] { new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: true) });
-        room.Approve(FixedNow);
 
         room.UpdateDetails(DetailsFrom(room));
 
@@ -522,14 +631,14 @@ public class RoomListingLifecycleAndEditTests
             {
                 new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: false)
             }));
-            Assert.That(room.NeedsReReview, Is.True, "A brand-new safety feature is material.");
+            Assert.That(room.NeedsReReview, Is.False);
         });
     }
 
     // ----------------------------------------------------------------- UpdateDetails: status branches
 
     [Test]
-    public void UpdateDetails_OnRejected_ReturnsToPendingReviewAndClearsReason()
+    public void UpdateDetails_OnRejected_KeepsRejectedStatusAndReason()
     {
         var room = CreateRoomInStatus(ListingStatus.Rejected);
 
@@ -537,8 +646,8 @@ public class RoomListingLifecycleAndEditTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(room.StatusReason, Is.Null);
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Rejected));
+            Assert.That(room.StatusReason, Is.EqualTo("Thiếu ảnh thực tế"));
             Assert.That(room.NeedsReReview, Is.False);
         });
     }

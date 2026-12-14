@@ -106,7 +106,10 @@ internal static class AppTestData
         IReadOnlyList<Amenity>? amenities = null,
         IReadOnlyList<RoomSafetyFeatureEntry>? safetyFeatures = null,
         HouseRuleVersion? houseRules = null,
-        string? statusReason = null) =>
+        string? statusReason = null,
+        bool needsReReview = false,
+        DateTime? publishedAtUtc = null,
+        DateTime? verifiedAtUtc = null) =>
         Room.Reconstitute(
             id: id,
             landlordId: landlordId,
@@ -125,6 +128,9 @@ internal static class AppTestData
             lastUpdatedAtUtc: lastUpdatedAtUtc ?? Now,
             version: version,
             statusReason: statusReason,
+            needsReReview: needsReReview,
+            publishedAtUtc: publishedAtUtc,
+            verifiedAtUtc: verifiedAtUtc,
             amenities: amenities,
             safetyFeatures: safetyFeatures,
             currentHouseRules: houseRules);

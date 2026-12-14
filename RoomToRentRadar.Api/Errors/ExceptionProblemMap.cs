@@ -43,6 +43,22 @@ public static class ExceptionProblemMap
             AccountLockedException =>
                 new(StatusCodes.Status403Forbidden, "Account Locked", ProblemCodes.AccountLocked),
 
+            // R6a..R6e (BR-AUTH-09 / T13.10 Rev 2): OTP validation, cooldown, and real SMTP delivery errors.
+            InvalidVerificationCodeException =>
+                new(StatusCodes.Status400BadRequest, "Invalid Verification Code", ProblemCodes.InvalidVerificationCode),
+
+            VerificationCodeExpiredException =>
+                new(StatusCodes.Status400BadRequest, "Verification Code Expired", ProblemCodes.VerificationCodeExpired),
+
+            VerificationTooManyAttemptsException =>
+                new(StatusCodes.Status400BadRequest, "Too Many Verification Attempts", ProblemCodes.VerificationTooManyAttempts),
+
+            VerificationCooldownException =>
+                new(StatusCodes.Status429TooManyRequests, "Too Many Requests", ProblemCodes.VerificationCooldown),
+
+            EmailDeliveryException =>
+                new(StatusCodes.Status503ServiceUnavailable, "Email Delivery Failed", ProblemCodes.EmailDeliveryFailed),
+
             // R7
             ForbiddenRoleException =>
                 new(StatusCodes.Status403Forbidden, "Access Forbidden", ProblemCodes.ForbiddenRole),
@@ -90,6 +106,14 @@ public static class ExceptionProblemMap
             // R19: BR-MED-02 magic bytes are not JPEG/PNG.
             UnsupportedMediaTypeException =>
                 new(StatusCodes.Status415UnsupportedMediaType, "Unsupported Media Type", ProblemCodes.UnsupportedMediaType),
+
+            // R20: BR-RPT-03 duplicate open report by same user for same room.
+            AlreadyReportedException =>
+                new(StatusCodes.Status409Conflict, "Conflict", ProblemCodes.AlreadyReported),
+
+            // R21: BR-RPT-02 daily report quota exceeded.
+            RateLimitExceededException =>
+                new(StatusCodes.Status429TooManyRequests, "Too Many Requests", ProblemCodes.RateLimited),
 
             _ => null
         };

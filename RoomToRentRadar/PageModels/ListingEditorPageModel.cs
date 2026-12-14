@@ -1778,7 +1778,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     {
         try
         {
-            var page = await _listingGateway.ListMyListingsAsync(ListingStatus.PendingReview, 1, 20);
+            var page = await _listingGateway.ListMyListingsAsync(ListingStatus.Available, 1, 20);
             return page.Items.FirstOrDefault(item =>
                 string.Equals(item.Title, Form.TitleText.Trim(), StringComparison.Ordinal) &&
                 item.CreatedAtUtc >= attemptStartedAtUtc);

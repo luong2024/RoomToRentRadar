@@ -47,7 +47,7 @@
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             WidthRequest="48"
                             HeightRequest="48"
-                            SemanticProperties.Description="Call landlord">
+                            SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ActionCallDescription}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding CallLandlordCommand}" />
                         </Border.GestureRecognizers>
@@ -72,7 +72,7 @@
                             WidthRequest="56"
                             HeightRequest="48"
                             Padding="0"
-                            SemanticProperties.Description="Contact landlord on Zalo">
+                            SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ActionZaloDescription}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding OpenZaloCommand}" />
                         </Border.GestureRecognizers>
@@ -86,12 +86,13 @@
                     </Border>
 
                     <!-- In-App Message Button (Touch Target 110x48) -->
-                    <Border StrokeShape="RoundRectangle 8"
+                    <Border IsVisible="{Binding CanStartChat}"
+                            StrokeShape="RoundRectangle 8"
                             StrokeThickness="0"
                             BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                             HeightRequest="48"
                             Padding="16,0"
-                            SemanticProperties.Description="Send in-app message to landlord">
+                            SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ActionMessageDescription}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding MessageLandlordCommand}" />
                         </Border.GestureRecognizers>
@@ -126,7 +127,7 @@
                         BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                         HeightRequest="48"
                         Padding="16,0"
-                        SemanticProperties.Description="Sign in to contact landlord">
+                        SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_SignInToContactDescription}">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding PromptSignInCommand}" />
                     </Border.GestureRecognizers>

@@ -15,6 +15,31 @@ namespace RoomToRentRadar
         private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
         private readonly INotificationBadgeService? _notificationBadgeService;
         private readonly IPendingOperationReplayer? _pendingOperationReplayer;
+        private static readonly object PendingDeepLinkLock = new();
+        private static string? _pendingDeepLinkRoute;
+
+        public static void SetPendingDeepLink(string? route)
+        {
+            if (string.IsNullOrWhiteSpace(route))
+            {
+                return;
+            }
+
+            lock (PendingDeepLinkLock)
+            {
+                _pendingDeepLinkRoute = route.Trim();
+            }
+        }
+
+        private static string? TakePendingDeepLink()
+        {
+            lock (PendingDeepLinkLock)
+            {
+                var route = _pendingDeepLinkRoute;
+                _pendingDeepLinkRoute = null;
+                return route;
+            }
+        }
 
         public AppShell(
             ISessionStore? sessionStore = null,
@@ -37,7 +62,10 @@ namespace RoomToRentRadar
 
             // Register modal/push routes
             Routing.RegisterRoute(AppRoutes.Register, typeof(Pages.RegisterPage));
+            Routing.RegisterRoute(AppRoutes.VerifyEmail, typeof(Pages.VerifyEmailPage));
             Routing.RegisterRoute(AppRoutes.RoleSelection, typeof(Pages.RoleSelectionPage));
+            Routing.RegisterRoute(AppRoutes.GoogleCompleteRegistration, typeof(Pages.CompleteGoogleRegistrationPage));
+            Routing.RegisterRoute(AppRoutes.TermsAndPrivacy, typeof(Pages.TermsAndPrivacyPage));
 
             // Register the 12 shared placeholder detail routes (T00.15 P4).
             AppRoutes.RegisterAll();
@@ -61,11 +89,18 @@ namespace RoomToRentRadar
             // Register real RoomGalleryPage (US03 / T03.2)
             Routing.RegisterRoute(AppRoutes.RoomGallery, typeof(Pages.RoomGalleryPage));
 
-            // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
+            // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04; US18 / T18.2 user mode)
             Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
+            Routing.RegisterRoute(AppRoutes.UserReport, typeof(Pages.ReportListingPage));
+
+            // Register real MyReportsPage (US18 / T18.3, SCR-ACC-04)
+            Routing.RegisterRoute(AppRoutes.MyReports, typeof(Pages.MyReportsPage));
 
             // Register real AdminReportDetailPage (US12 / T12.3, SCR-ADM-03)
             Routing.RegisterRoute(AppRoutes.AdminReport, typeof(Pages.AdminReportDetailPage));
+
+            // Register real AdminUserDetailPage (US19 / T19.2, UC-45)
+            Routing.RegisterRoute(AppRoutes.AdminUser, typeof(Pages.AdminUserDetailPage));
 
             // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
@@ -75,6 +110,9 @@ namespace RoomToRentRadar
 
             // Register real ListingEditorPage (US08 / T08.1, SCR-LL-02)
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
+
+            // Register real HouseRulesEditorPage (US11 / T11.2, SCR-LL-03)
+            Routing.RegisterRoute(AppRoutes.HouseRulesEditor, typeof(Pages.HouseRulesEditorPage));
 
             if (_appSession != null)
             {
@@ -144,6 +182,13 @@ namespace RoomToRentRadar
                     {
                         await GoToAsync("//" + AppRoutes.Explore);
                     }
+                }
+
+                var pendingDeepLink = TakePendingDeepLink();
+                var resolvedDeepLink = PushDeepLinkMapper.ResolvePendingRouteForSession(pendingDeepLink, hasValid);
+                if (!string.IsNullOrWhiteSpace(resolvedDeepLink))
+                {
+                    await GoToAsync(resolvedDeepLink);
                 }
             }
             catch

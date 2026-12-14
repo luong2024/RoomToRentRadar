@@ -356,7 +356,6 @@ public class AuthTokenHandlerTests
 
     [TestCase("/api/auth/login")]
     [TestCase("/api/auth/register")]
-    [TestCase("/api/auth/sso/ictu")]
     [TestCase("/api/auth/google")]
     [TestCase("/api/auth/refresh")]
     [TestCase("/API/AUTH/LOGIN")]
@@ -376,7 +375,6 @@ public class AuthTokenHandlerTests
     [TestCase("/api/auth/login?returnUrl=explore")]
     [TestCase("/api/auth/register?source=mobile")]
     [TestCase("/api/auth/refresh?retry=1")]
-    [TestCase("/api/auth/sso/ictu?code=abc")]
     [TestCase("/api/auth/google?code=abc")]
     public async Task Send_AnonymousAuthPathWithQueryString_StillBypassesBearerAndRefresh(string path)
     {

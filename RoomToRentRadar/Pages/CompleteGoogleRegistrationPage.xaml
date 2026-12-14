@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:inputs="clr-namespace:RoomToRentRadar.Pages.Controls.Inputs"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.CompleteGoogleRegistrationPage"
+             x:DataType="vm:CompleteGoogleRegistrationPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <Grid RowDefinitions="Auto, *">
+        <common:PageHeaderBar Grid.Row="0"
+                              Title="{Binding TitleText}"
+                              CanGoBack="True"
+                              BackCommand="{Binding CancelCommand}" />
+
+        <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
+            <VerticalStackLayout Spacing="20" MaximumWidthRequest="480" HorizontalOptions="Center">
+
+                <Label Text="{Binding SubtitleText}"
+                       Style="{StaticResource TextBodyMedium}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       Margin="0,4,0,0" />
+
+                <!-- Verified Google Email Summary -->
+                <Border StrokeShape="RoundRectangle 12"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                        Padding="14,12">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="12" VerticalOptions="Center">
+                        <Image Grid.Column="0" WidthRequest="24" HeightRequest="24" VerticalOptions="Center">
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.checkmark_circle_24_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Color="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                                 Size="24" />
+                            </Image.Source>
+                        </Image>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                            <Label Text="{Binding VerifiedEmailLabelText}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Label Text="{Binding Email}"
+                                   Style="{StaticResource TextBodyMedium}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- Form Card -->
+                <Border StrokeShape="RoundRectangle 16"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                        Padding="24"
+                        Shadow="{StaticResource Elevation2Shadow}">
+
+                    <VerticalStackLayout Spacing="16">
+
+                        <!-- General Error Banner -->
+                        <Border StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                                Padding="12,10"
+                                IsVisible="{Binding HasGeneralError}">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <Image Grid.Column="0" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" Margin="0,2,0,0">
+                                    <Image.Source>
+                                        <FontImageSource Glyph="{x:Static fonts:FluentUI.warning_20_regular}"
+                                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                                         Size="16" />
+                                    </Image.Source>
+                                </Image>
+                                <Label Grid.Column="1"
+                                       Text="{Binding GeneralError}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       VerticalTextAlignment="Center"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Role Selector (Student / Landlord) -->
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{Binding RoleLabelText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="{StaticResource FontSizeCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <Grid ColumnDefinitions="*, *" ColumnSpacing="12">
+                                <Border Grid.Column="0"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="1.5"
+                                        MinimumHeightRequest="52"
+                                        Padding="12,10"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                        SemanticProperties.Description="{Binding StudentRoleText}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding SelectStudentCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStudent}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <HorizontalStackLayout Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
+                                        <Image WidthRequest="20" HeightRequest="20" VerticalOptions="Center">
+                                            <Image.Source>
+                                                <FontImageSource Glyph="{x:Static fonts:FluentUI.hat_graduation_24_regular}"
+                                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                 Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                                                 Size="20" />
+                                            </Image.Source>
+                                        </Image>
+                                        <Label Text="{Binding StudentRoleText}"
+                                               Style="{StaticResource TextBodyMedium}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               VerticalTextAlignment="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+
+                                <Border Grid.Column="1"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="1.5"
+                                        MinimumHeightRequest="52"
+                                        Padding="12,10"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                        SemanticProperties.Description="{Binding LandlordRoleText}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding SelectLandlordCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsLandlord}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <HorizontalStackLayout Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
+                                        <Image WidthRequest="20" HeightRequest="20" VerticalOptions="Center">
+                                            <Image.Source>
+                                                <FontImageSource Glyph="{x:Static fonts:FluentUI.building_home_24_regular}"
+                                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                 Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                                                 Size="20" />
+                                            </Image.Source>
+                                        </Image>
+                                        <Label Text="{Binding LandlordRoleText}"
+                                               Style="{StaticResource TextBodyMedium}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               VerticalTextAlignment="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Full Name -->
+                        <inputs:ValidatedEntry LabelText="{Binding FullNameLabelText}"
+                                               Placeholder="{Binding FullNamePlaceholderText}"
+                                               Text="{Binding FullName, Mode=TwoWay}"
+                                               ErrorMessage="{Binding FullNameError}"
+                                               ReturnType="Next" />
+
+                        <!-- Optional Student Code -->
+                        <inputs:ValidatedEntry LabelText="{Binding StudentCodeLabelText}"
+                                               Placeholder="{Binding StudentCodePlaceholderText}"
+                                               Text="{Binding StudentCode, Mode=TwoWay}"
+                                               ReturnType="Done"
+                                               IsVisible="{Binding IsStudent}" />
+
+                        <!-- Required Phone Number for Landlord (BR-AUTH-03) -->
+                        <inputs:ValidatedEntry LabelText="{Binding PhoneLabelText}"
+                                               Placeholder="{Binding PhonePlaceholderText}"
+                                               Text="{Binding PhoneNumber, Mode=TwoWay}"
+                                               ErrorMessage="{Binding PhoneNumberError}"
+                                               Keyboard="Telephone"
+                                               ReturnType="Done"
+                                               IsVisible="{Binding IsLandlord}" />
+
+                        <!-- Landlord Verification Notice -->
+                        <Border StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}"
+                                Padding="12,10"
+                                IsVisible="{Binding IsLandlord}">
+                            <Label Text="{Binding LandlordHintText}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}"
+                                   LineBreakMode="WordWrap" />
+                        </Border>
+
+                        <!-- Terms & Privacy Acceptance (BR-AUTH-08, T13.8) -->
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsAgreedToTerms, Mode=TwoWay}"
+                                          Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                          VerticalOptions="Center"
+                                          SemanticProperties.Description="{Binding TermsCheckboxAccessibilityText}" />
+                                <Label Grid.Column="1"
+                                       Style="{StaticResource TextCaption}"
+                                       LineBreakMode="WordWrap"
+                                       VerticalTextAlignment="Center"
+                                       MinimumHeightRequest="48">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding OpenTermsCommand}" />
+                                    </Label.GestureRecognizers>
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding TermsPrefixText}"
+                                                  TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Span Text="{Binding TermsLinkText}"
+                                                  TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                  TextDecorations="Underline"
+                                                  FontAttributes="Bold" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasTermsError}">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       VerticalTextAlignment="Start"
+                                       Margin="0,2,0,0" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding TermsError}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <common:RadaButton Text="{Binding SubmitText}"
+                                           Variant="Primary"
+                                           IsLoading="{Binding IsBusy}"
+                                           Command="{Binding CompleteRegistrationCommand}"
+                                           ButtonHeight="48"
+                                           HorizontalOptions="Fill"
+                                           Margin="0,4,0,0" />
+
+                        <Button Text="{Binding CancelText}"
+                                Style="{StaticResource GhostButton}"
+                                Command="{Binding CancelCommand}"
+                                HeightRequest="48"
+                                HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

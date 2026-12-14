@@ -56,10 +56,10 @@ public class UserProfileFormatterTests
     }
 
     [Test]
-    public void FormatRoleBadge_StudentIctuSso_ReturnsIctuSsoBadge()
+    public void FormatRoleBadge_LegacyCachedIctuSsoProvider_ReturnsUnifiedGoogleBadge()
     {
         var badge = UserProfileFormatter.FormatRoleBadge("Student", isVerified: true, authProvider: "IctuSso");
-        Assert.That(badge, Is.EqualTo("Student · signed in with ICTU"));
+        Assert.That(badge, Is.EqualTo("Student · signed in with Google"));
     }
 
     [Test]
@@ -82,7 +82,7 @@ public class UserProfileFormatterTests
     public void FormatRoleBadge_NullOrWhitespace_ReturnsDefaultStudentBadge(string? role)
     {
         var badge = UserProfileFormatter.FormatRoleBadge(role, isVerified: false);
-        Assert.That(badge, Is.EqualTo("Student · signed in with ICTU"));
+        Assert.That(badge, Is.EqualTo("Student · verified email"));
     }
 
     [Test]
@@ -100,10 +100,10 @@ public class UserProfileFormatterTests
     }
 
     [Test]
-    public void FormatRoleBadge_Vietnamese_StudentIctuSso_ReturnsVietnameseIctuBadge()
+    public void FormatRoleBadge_Vietnamese_LegacyCachedIctuSsoProvider_ReturnsVietnameseGoogleBadge()
     {
         var badge = UserProfileFormatter.FormatRoleBadge("Student", isVerified: true, authProvider: "IctuSso", language: "vi");
-        Assert.That(badge, Is.EqualTo("Sinh viên · đăng nhập qua ICTU"));
+        Assert.That(badge, Is.EqualTo("Sinh viên · đăng nhập bằng Google"));
     }
 
     [Test]
@@ -111,5 +111,18 @@ public class UserProfileFormatterTests
     {
         var badge = UserProfileFormatter.FormatRoleBadge("Admin", isVerified: true, language: "vi");
         Assert.That(badge, Is.EqualTo("Quản trị viên · ICTU Radar"));
+    }
+
+    [Test]
+    public void FormatRoleBadge_StudentGoogle_ReturnsGoogleBadgeInEnglishAndVietnamese()
+    {
+        var en = UserProfileFormatter.FormatRoleBadge("Student", isVerified: true, authProvider: "Google", language: "en-US");
+        var vi = UserProfileFormatter.FormatRoleBadge("Student", isVerified: true, authProvider: "Google", language: "vi-VN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(en, Is.EqualTo("Student · signed in with Google"));
+            Assert.That(vi, Is.EqualTo("Sinh viên · đăng nhập bằng Google"));
+        });
     }
 }

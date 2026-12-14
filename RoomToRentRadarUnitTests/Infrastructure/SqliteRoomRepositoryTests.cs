@@ -65,7 +65,8 @@ public class SqliteRoomRepositoryTests
             "MaxOccupants", "Furnishing", "AvailableFrom", "AddressLine", "Ward", "District", "Latitude", "Longitude",
             "ElectricityPriceVndPerKwh", "WaterPriceVnd", "WaterPriceUnit", "InternetFeeVnd", "ParkingFeeVnd",
             "OtherFeesNote", "Status", "StatusReason", "NeedsReReview", "IsSafetyVerified", "VerifiedAtUtc",
-            "VerifiedByUserId", "PublishedAtUtc", "LastUpdatedAtUtc", "CreatedAtUtc", "Version"
+            "VerifiedByUserId", "PublishedAtUtc", "LastUpdatedAtUtc", "CreatedAtUtc", "Version",
+            "ProvinceId", "WardId", "HamletId", "StreetName"
         }));
 
         Assert.That(columns, Is.Not.Contain("ConcurrencyToken"),
@@ -253,6 +254,73 @@ public class SqliteRoomRepositoryTests
             Assert.That(found.MonthlyRentVnd, Is.EqualTo(room.MonthlyRentVnd));
             Assert.That(found.Status, Is.EqualTo(ListingStatus.PendingReview));
             Assert.That(found.CreatedAtUtc, Is.EqualTo(room.CreatedAtUtc));
+        });
+    }
+
+    [Test]
+    public async Task AddAsync_ThenGetByIdAsync_RoundTripsCatalogAddressAndJoinsNames()
+    {
+        using var dbContext = new SqliteDbContext(InMemorySettings);
+        IRoomRepository repository = new SqliteRoomRepository(dbContext);
+        var room = CatalogRoom("room-catalog-address");
+
+        await repository.AddAsync(room);
+        var found = await repository.GetByIdAsync("room-catalog-address");
+
+        Assert.That(found, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(found!.ProvinceId, Is.EqualTo("19"));
+            Assert.That(found.WardId, Is.EqualTo("05455"));
+            Assert.That(found.HamletId, Is.EqualTo("05455-STR-Z115"));
+            Assert.That(found.StreetName, Is.EqualTo("Z115"));
+            Assert.That(found.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"),
+                "BR-ADDR-03: display names come from the joined catalog, not the caller.");
+            Assert.That(found.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(found.HamletName, Is.EqualTo("Đường Z115"));
+        });
+    }
+
+    [Test]
+    public async Task GetByIdAsync_LegacyRoomWithoutCatalogIds_LoadsNullNames()
+    {
+        using var dbContext = new SqliteDbContext(InMemorySettings);
+        IRoomRepository repository = new SqliteRoomRepository(dbContext);
+        var room = NewRoom("room-legacy-address");
+
+        await repository.AddAsync(room);
+        var found = await repository.GetByIdAsync("room-legacy-address");
+
+        Assert.That(found, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(found!.ProvinceId, Is.Null);
+            Assert.That(found.ProvinceName, Is.Null);
+            Assert.That(found.WardId, Is.Null);
+            Assert.That(found.WardName, Is.Null);
+            Assert.That(found.HamletId, Is.Null);
+            Assert.That(found.HamletName, Is.Null);
+            Assert.That(found.StreetName, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ListByLandlordAsync_CatalogRoom_IncludesJoinedNames()
+    {
+        using var dbContext = new SqliteDbContext(InMemorySettings);
+        IRoomRepository repository = new SqliteRoomRepository(dbContext);
+        await repository.AddAsync(CatalogRoom("room-list-catalog"));
+
+        var page = await repository.ListByLandlordAsync("landlord-catalog", status: null, pageNumber: 1, pageSize: 20);
+
+        Assert.That(page.Items, Has.Count.EqualTo(1));
+        var item = page.Items[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.Room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(item.Room.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(item.Room.HamletName, Is.EqualTo("Đường Z115"));
+            Assert.That(item.Room.StreetName, Is.EqualTo("Z115"));
         });
     }
 
@@ -609,4 +677,27 @@ public class SqliteRoomRepositoryTests
         createdAtUtc: new DateTime(2026, 11, 2, 9, 30, 0, DateTimeKind.Utc),
         lastUpdatedAtUtc: new DateTime(2026, 11, 2, 9, 30, 0, DateTimeKind.Utc),
         version: 1);
+
+    /// <summary>BR-ADDR-03: a room carrying catalog ids/street but no caller-supplied display names.</summary>
+    private static Room CatalogRoom(string id) => Room.Reconstitute(
+        id: id,
+        landlordId: "landlord-catalog",
+        title: "Phòng có địa chỉ catalog",
+        roomType: RoomType.BoardingRoom,
+        monthlyRentVnd: 2_200_000L,
+        depositVnd: 2_200_000L,
+        areaM2: 22.0,
+        addressLine: "Đường Z115",
+        ward: "Quyết Thắng",
+        district: "TP. Thái Nguyên",
+        latitude: 21.5875,
+        longitude: 105.8080,
+        status: ListingStatus.PendingReview,
+        createdAtUtc: new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc),
+        lastUpdatedAtUtc: new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc),
+        version: 1,
+        provinceId: "19",
+        wardId: "05455",
+        hamletId: "05455-STR-Z115",
+        streetName: "Z115");
 }

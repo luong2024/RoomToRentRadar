@@ -1,9 +1,14 @@
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Services.Maps.Core;
 
-/// <summary>A room on the map: where it is and the short price written on its pin.</summary>
-public sealed record MapPin(string RoomId, GeoPoint Position, string Label);
+/// <summary>A room on the map: where it is, the short price written on its pin, and its rating tier.</summary>
+public sealed record MapPin(
+    string RoomId,
+    GeoPoint Position,
+    string Label,
+    RatingTier RatingTier = RatingTier.Unrated);
 
 /// <summary>
 /// What the map draws in one spot: the price pin of one room, or a bubble counting rooms whose pins

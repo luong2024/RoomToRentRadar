@@ -9,7 +9,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 
 namespace RoomToRentRadar.Client.Adapters.Abstractions;
 
-/// <summary>Admin moderation (Admin tag of <c>docs/api/openapi.yaml</c>, UC-40..42, BR-LST-06, BR-RPT-04..05).</summary>
+/// <summary>Admin moderation and account management (Admin tag of <c>docs/api/openapi.yaml</c>, UC-40..42, UC-45, BR-ADM-01..04, BR-LST-06, BR-RPT-04..05).</summary>
 public interface IAdminGateway
 {
     [ApiOperation("listPendingLandlords")]
@@ -17,6 +17,30 @@ public interface IAdminGateway
 
     [ApiOperation("approveLandlord")]
     Task<UserProfileDto> ApproveLandlordAsync(string userId, CancellationToken ct = default);
+
+    [ApiOperation("approveLandlordAdmin")]
+    Task<AdminUserDetailDto> ApproveLandlordAdminAsync(string userId, long expectedVersion, CancellationToken ct = default);
+
+    [ApiOperation("rejectLandlord")]
+    Task<AdminUserDetailDto> RejectLandlordAsync(string userId, ReasonRequest request, long expectedVersion, CancellationToken ct = default);
+
+    [ApiOperation("listAdminUsers")]
+    Task<PagedResult<AdminUserSummaryDto>> ListAdminUsersAsync(
+        string? search = null,
+        string? role = null,
+        string? status = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default);
+
+    [ApiOperation("getAdminUser")]
+    Task<AdminUserDetailDto> GetAdminUserAsync(string userId, CancellationToken ct = default);
+
+    [ApiOperation("lockUser")]
+    Task<AdminUserDetailDto> LockUserAsync(string userId, ReasonRequest request, long expectedVersion, CancellationToken ct = default);
+
+    [ApiOperation("unlockUser")]
+    Task<AdminUserDetailDto> UnlockUserAsync(string userId, long expectedVersion, CancellationToken ct = default);
 
     [ApiOperation("listModerationRooms")]
     Task<PagedResult<ModerationRoomSummaryDto>> ListModerationRoomsAsync(ModerationQueue queue, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default);
@@ -37,7 +61,12 @@ public interface IAdminGateway
     Task<MyListingDetailDto> AcknowledgeListingChangesAsync(string roomId, long expectedVersion, CancellationToken ct = default);
 
     [ApiOperation("listReports")]
-    Task<PagedResult<ReportDto>> ListReportsAsync(ReportStatus? status = null, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<PagedResult<ReportDto>> ListReportsAsync(
+        ReportStatus? status = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        ReportTargetType? targetType = null,
+        CancellationToken ct = default);
 
     [ApiOperation("resolveReport")]
     Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default);

@@ -78,6 +78,11 @@
 		<PackageReference Include="Syncfusion.Maui.Toolkit" Version="1.0.10" />
 	</ItemGroup>
 
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="Plugin.Firebase.CloudMessaging" Version="4.0.1" />
+		<GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json')" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\RoomToRentRadar.Ports\RoomToRentRadar.Ports.csproj" />
 		<ProjectReference Include="..\RoomToRentRadar.Client.Adapters\RoomToRentRadar.Client.Adapters.csproj" />

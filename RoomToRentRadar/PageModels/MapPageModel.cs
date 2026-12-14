@@ -7,6 +7,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Favourites.Core;
@@ -95,6 +96,7 @@ public partial class MapPageModel : BasePageModel
     private int _watchEpoch;
     private string _campusId = ICampusSelectionService.DefaultCampusId;
     private GeoPoint _campusPosition = DefaultCampusPosition;
+    private IReadOnlyList<CampusDto>? _campuses;
     private long _cameraVersion;
     private MapViewport? _screen;
     private MapViewport? _searchedScreen;
@@ -168,7 +170,7 @@ public partial class MapPageModel : BasePageModel
     public partial MapCamera? Camera { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton), nameof(ShowClearInEmptyState), nameof(ShowAreaKept))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsShapingArea), nameof(ShowTabBar), nameof(ShowDrawStatus),
@@ -177,14 +179,14 @@ public partial class MapPageModel : BasePageModel
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool IsGuest { get; set; }
 
     /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowLocateButton))]
+    [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowLocateButton))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool ShowLocationPrompt { get; set; }
 
@@ -197,7 +199,7 @@ public partial class MapPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowLocateButton),
-        nameof(ShowDragHint))]
+        nameof(ShowDragHint), nameof(ShowMapLegend))]
     public partial bool ShowNoRoomsNearby { get; set; }
 
     [ObservableProperty]
@@ -287,6 +289,15 @@ public partial class MapPageModel : BasePageModel
     /// <summary>The campus chip, filters and quick radius row; shaping an area replaces them with its own bar.</summary>
     public bool ShowControls => !IsDirecting && !IsGuest && !ShowLocationPrompt && !IsShapingArea;
 
+    [ObservableProperty]
+    public partial bool IsLegendExpanded { get; set; }
+
+    /// <summary>Rating tier map legend (US16 AC3): shown over the map when browsing without open sheets.</summary>
+    public bool ShowMapLegend => ShowControls && IsNoPanel && !ShowNoRoomsNearby;
+
+    [RelayCommand]
+    private void ToggleLegend() => IsLegendExpanded = !IsLegendExpanded;
+
     public bool IsEditing => Mode == MapMode.Editing;
 
     /// <summary>The user is placing or dragging points: the banner and the room count are shown.</summary>
@@ -360,7 +371,7 @@ public partial class MapPageModel : BasePageModel
         IsGuest = false;
         if (_initialized)
         {
-            if (_campusSelection.SelectedCampus is null)
+            if (FindCampus(ResolveCampusId()) is null)
             {
                 await LoadCampusesAsync();
                 ApplyCampus(moveCamera: false);
@@ -567,13 +578,11 @@ public partial class MapPageModel : BasePageModel
 
         if (!string.IsNullOrWhiteSpace(pending.CampusId))
         {
-            var campus = _campusSelection.CachedCampuses?.FirstOrDefault(
-                c => string.Equals(c.Id, pending.CampusId, StringComparison.Ordinal));
+            var campus = FindCampus(pending.CampusId);
             _campusId = pending.CampusId;
-            if (campus is not null)
-            {
-                _campusPosition = new GeoPoint(campus.Latitude, campus.Longitude);
-            }
+            _campusPosition = campus is null
+                ? DefaultCampusPosition
+                : new GeoPoint(campus.Latitude, campus.Longitude);
 
             CampusName = !string.IsNullOrWhiteSpace(campus?.ShortName)
                 ? campus.ShortName
@@ -587,7 +596,7 @@ public partial class MapPageModel : BasePageModel
         Mode = MapMode.Area;
         Scene = Scene with
         {
-            Campus = new MapMarker(_campusPosition, CampusName),
+            Campus = FindCampus(_campusId) is null ? null : new MapMarker(_campusPosition, CampusName),
             AreaPoints = points,
             IsAreaClosed = true,
             ShowAreaPoints = false,
@@ -777,7 +786,11 @@ public partial class MapPageModel : BasePageModel
     {
         try
         {
-            await _campusSelection.GetCampusesAsync();
+            var loaded = await _campusSelection.GetCampusesAsync();
+            if (loaded is { Count: > 0 })
+            {
+                _campuses = loaded;
+            }
         }
         catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
         {
@@ -922,15 +935,38 @@ public partial class MapPageModel : BasePageModel
 
     // ------------------------------------------------------------------ campus view
 
+    // BR-CMP-04: the map follows the active search's campus, falling back to the selected campus.
+    private string ResolveCampusId() =>
+        !string.IsNullOrWhiteSpace(_criteria.Current.CampusId)
+            ? _criteria.Current.CampusId!
+            : !string.IsNullOrWhiteSpace(_campusSelection.SelectedCampusId)
+                ? _campusSelection.SelectedCampusId
+                : ICampusSelectionService.DefaultCampusId;
+
+    private CampusDto? FindCampus(string campusId) =>
+        _campusSelection.CachedCampuses?.FirstOrDefault(
+            c => string.Equals(c.Id, campusId, StringComparison.Ordinal))
+        ?? _campuses?.FirstOrDefault(
+            c => string.Equals(c.Id, campusId, StringComparison.Ordinal))
+        ?? (_campusSelection.SelectedCampus is { } selected &&
+            string.Equals(selected.Id, campusId, StringComparison.Ordinal)
+            ? selected
+            : null);
+
     private void ApplyCampus(bool moveCamera)
     {
-        var campus = _campusSelection.SelectedCampus;
-        _campusId = _campusSelection.SelectedCampusId ?? ICampusSelectionService.DefaultCampusId;
+        _campusId = ResolveCampusId();
+        var campus = FindCampus(_campusId);
         _campusPosition = campus is null
             ? DefaultCampusPosition
             : new GeoPoint(campus.Latitude, campus.Longitude);
-        CampusName = campus?.ShortName ?? _campusId;
-        Scene = Scene with { Campus = new MapMarker(_campusPosition, CampusName) };
+        CampusName = campus?.ShortName
+            ?? (!string.IsNullOrWhiteSpace(_criteria.Current.CampusDisplayName) &&
+                string.Equals(_criteria.Current.CampusId, _campusId, StringComparison.Ordinal)
+                    ? _criteria.Current.CampusDisplayName
+                    : _campusId);
+        // D5: do not plot a campus pin with mismatched fallback coordinates when coordinates are unknown.
+        Scene = Scene with { Campus = campus is null ? null : new MapMarker(_campusPosition, CampusName) };
         UpdateTexts();
 
         if (moveCamera)
@@ -1013,7 +1049,7 @@ public partial class MapPageModel : BasePageModel
         // A new campus reaches this page through the criteria too (CampusSearchBridge), so one search
         // covers both kinds of change.
         var campusChanged = !string.Equals(
-            _campusSelection.SelectedCampusId, _campusId, StringComparison.Ordinal);
+            ResolveCampusId(), _campusId, StringComparison.Ordinal);
         if (campusChanged)
         {
             // Its distance and travel times belong to the previous campus.

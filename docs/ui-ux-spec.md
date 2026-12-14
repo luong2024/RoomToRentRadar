@@ -56,12 +56,13 @@ flowchart LR
   ROOM --> GAL[SCR-ROOM-02 Gallery] --> PANO[SCR-ROOM-03 360°]
   ROOM --> REPORT[SCR-ROOM-04 Report sheet]
   ROOM --> CHAT[SCR-CHAT-02 Conversation]
+  CHAT --> REPORT
   ROOM --> CMP[SCR-CMP-01 Compare]
   ROOM -. protected action .-> AUTH[SCR-AUTH-01 Sign in] -. resume .-> ROOM
   SAVED[SCR-FAV-01 / SCR-SAVED-01] --> ROOM
   NOTI[SCR-NOTI-01 Notifications] --> ROOM
   LL[SCR-LL-01 My listings] --> EDIT[SCR-LL-02 Listing editor] --> RULES[SCR-LL-03 House rules]
-  ADM[SCR-ADM-01 Moderation] --> ADMROOM[SCR-ADM-02 Review listing]
+  ADM[SCR-ADM-01 Moderation] --> ADMUSER[Admin User Detail]
   ADM --> ADMREP[SCR-ADM-03 Report detail]
 ```
 
@@ -153,7 +154,7 @@ Fluent System Icons (bundled `FluentSystemIcons-Regular.ttf`). Icons accompany m
 |---|---|
 | `RoomCard` | 16:10 cover (thumb), verified badge overlay top-left, [heart] top-right (48 dp hit), **price "2.5M/mo"**, title (2 lines max), `25 m² · Boarding room · 1.2 km to ICTU`, *Compare* text button. Fixed height for scroll perf. |
 | `FilterChip` | removable chip `Under 3M [x]`; *Clear filters* text chip at end. |
-| `StatusBanner` | full-width under header: Warning colour for `Rented`/`Unpublished` (public) and `PendingReview`/`Rejected`/`Suspended` (owner/admin views), Verified colour for approvals. |
+| `StatusBanner` | full-width under header: Warning colour for `Rented`/`Unpublished` (public), `Suspended` (owner/admin views), a landlord account awaiting verification (owner), and offline; Verified colour for the verified-landlord badge. |
 | `StickyContactBar` | bottom of detail: price + *Call* · *Zalo* · primary *Message*. Guest: single primary *Sign in to contact*. |
 | `Skeleton` | grey blocks matching final layout; shimmer ≤ 1.2 s cycle. |
 | `EmptyState` | illustration-free: icon + title + 1-line hint + one action. |
@@ -174,10 +175,16 @@ Format: **Purpose · Primary action · Content · States/edge cases · API · St
 Retired 2026-11-12: there is no onboarding step; campus selection lives in SCR-ACC-02 (§2.3). The ID is not reused.
 
 ### SCR-AUTH-01 Sign in
-Primary: *Sign in*. Content: email, password (show/hide), *Sign in with ICTU email* (outlined), *Forgot password?* (post-MVP: hidden), link *Create account*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time. API: `loginUser`, `loginWithIctuSso`. US13.
+Primary: *Sign in*. Content: email, password (show/hide), *Continue with Google* (outlined, all Student/Landlord users; `WebAuthenticator` + PKCE), *Forgot password?* (post-MVP: hidden), link *Create account*, *Continue as guest*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time; cancelled Google prompt returns silently; new Google user navigates to Step 2 completion. Full EN/VI localization (US15). API: `loginUser`, `loginWithGoogle`. US13.
 
-### SCR-AUTH-02 Register
-Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, password rules shown live). Landlord success → banner "Your account is awaiting verification (usually within 24 h)". API: `registerUser`. US13.
+### SCR-AUTH-02 Register & Google Sign-Up Completion
+Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, live password rules checklist, landlord pending-verification notice, mandatory Terms & Privacy checkbox with link to SCR-AUTH-03 and inline error when unchecked). For new Google users (`requiresRegistration = true`), `CompleteGoogleRegistrationPage` shows the verified Google email, editable full name, role selector (*Student* / *Landlord*), optional student code (auto-suggested for `@ictu.edu.vn`), required phone for landlord, and mandatory Terms & Privacy checkbox with link to SCR-AUTH-03. Both flows block signup until Terms & Privacy (`v1.0`) are accepted (`BR-AUTH-08`). API: `registerUser`, `loginWithGoogle`. US13.
+
+### SCR-AUTH-03 Terms of Service & Privacy Policy
+Dedicated bilingual (EN/VI) page (`TermsAndPrivacyPage`, route `auth/terms-privacy`) showing the current version (`v1.0`), Terms of Service sections (roles, verified listings, acceptable use, moderation), and Privacy Policy sections (minimal personal data per NFR-06, phone visibility gating, session storage). Opened from SCR-AUTH-02 in **accept mode** (primary *Accept & Continue* button marks the signup checkbox and returns) or from SCR-ACC-01 (*Help, terms & privacy*) in **read-only mode**. US13, BR-AUTH-08.
+
+### SCR-AUTH-04 Verify Email (OTP)
+Primary: *Verify*. Dedicated bilingual (EN/VI) page (`VerifyEmailPage`, route `verify-email`) shown after Local registration (SCR-AUTH-02) to confirm the 6-digit OTP before the `Users` account is created. Content: target email address, 6-digit numeric OTP input (paste-friendly, inline validation), primary *Verify* button with loading state, *Resend code* button with live 60 s countdown, error banner (`errorCode` map) and resend confirmation banner. Full Light/Dark token compliance and `FluentUI` icons (0 emoji). API: `verifyEmail`, `resendEmailVerification`. US13, BR-AUTH-09 (T13.11).
 
 ### SCR-HOME-01 Explore (list)
 ```
@@ -253,7 +260,7 @@ Order (inverted pyramid, US11 AC2 rules before contact):
 7. **Safety**: Safety Score `4/5 · Verified` + checklist.
 8. **House rules** (quiet hours, guests, cooking, parking, other) — always expanded summary (US11).
 9. Location: static map + address; **Getting to ICTU**: [motorbike] 8 mins · [bus] ~19 mins (est.) · [walk] 25 mins; fallback text (US09).
-10. Landlord block: name, *Verified*, member since.
+10. Landlord block: name, *Verified*, member since, and *Report landlord* action (hidden for the listing's own landlord; also shown beside *Report this listing* when unavailable — US18 AC1–AC2).
 11. If unavailable: **Similar rooms** carousel (US02 AC3).
 12. `StickyContactBar` (disabled when unavailable).
 States: header renders from card data instantly; sections skeleton; 404 → "Listing does not exist". First contact tap → house-rules summary sheet (BR-HR-03). API: `getRoomDetail`, `getSimilarRooms`, `getRoomTravelTimes`. US02, US03, US09, US11.
@@ -262,7 +269,7 @@ States: header renders from card data instantly; sections skeleton; 404 → "Lis
 Full-screen viewer that follows the app light/dark theme, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
 
 ### SCR-ROOM-04 Report sheet
-Reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*; confirmation state "Thank you…". US12.
+Dual-mode sheet for reporting a **listing** (`report?roomId=`, US12) or a **user** (`report-user?targetType=User&userId=`, US18). User mode displays a compact target summary card (initials, name, role when supplied), user-scoped reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*, confirmation state "Thank you…" with *View my reports* CTA (`my-reports?reportId=`) and *Done*, guest sign-in prompt with return route (BR-AUTH-07), and self-report guard (BR-RPT-06). API: `reportRoom`, `reportUser`. US12, US18.
 
 ### SCR-FAV-01 Saved › Rooms
 Segmented control *Rooms | Searches*. Cards show current price & availability (unavailable greyed with label). Swipe or [heart] to remove → snackbar *Removed from saved · Undo* (5 s). Empty: "Tap the heart icon to save rooms you like". API: `listMyFavourites`, `removeFavourite`. US06.
@@ -277,23 +284,24 @@ List grouped *Today / Earlier*; unread dot; tap deep-links; *Mark all as read*. 
 Horizontal table, sticky first column (row labels), up to 3 columns with cover + title; rows BR-CPR-02; best value cell highlighted (Verified colour + "Best Value"); *Remove* per column; primary *Share as image*. Empty (<2 rooms): "Add at least 2 rooms to compare". API: `compareRooms`. US10.
 
 ### SCR-CHAT-01 Conversations · SCR-CHAT-02 Conversation
-List: listing thumb, other party name, last message, time, unread badge. Conversation: pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14.
+List: listing thumb, other party name, last message, time, unread badge. Conversation: header with back, avatar, name/role, and a top-right flag button to report the other participant (hidden for self or Admin, opens SCR-ROOM-04 user mode — US18 AC1–AC2), pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14, US18.
 
-### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language
-Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus* and *Language* rows. API: `getCurrentUser`, `updateMyProfile`. US13.
+### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language · SCR-ACC-04 My Reports
+Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), *Personal details*, *Saved searches*, *Notifications*, *My reports* (signed-in only, opens `SCR-ACC-04`), *Help, terms & privacy* (opens SCR-AUTH-03 in read-only mode), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus*, *Language* and *Help, terms & privacy* rows. API: `getCurrentUser`, `updateMyProfile`. US13, US18.
 Language (SCR-ACC-03): bottom sheet titled "Language / Ngôn ngữ" (always bilingual so a user who picked the wrong language can find it), two radio rows each written in its own language — *English*, *Tiếng Việt* — current one checked; selecting applies immediately and closes the sheet. API: `updateMyProfile { preferredLanguage }` when signed in. US15, UC-25.
+My Reports (SCR-ACC-04, route `my-reports` / `my-reports?reportId=`): signed-in report history ordered newest first, with server-side status (*All · Open · Action taken · Dismissed*) and type (*All types · Listing · User*) filter chips, pull-to-refresh, infinite pagination, and distinct empty vs filtered-empty (*Clear filters*) states. Each inline card displays type pill, status pill, target summary, localized reason, submitted timestamp, reporter's note (when present), highlighted *Admin response* box with resolution note & resolved timestamp when resolved, and a *View listing* action on Listing reports; deep-links from `ReportResolved` notifications (`targetType = Report`) highlight the matching report card. API: `listMyReports`. US18 AC3–AC4, UC-26.
 
 ### SCR-LL-01 My listings (landlord)
-Header counts by status (chips filter); card with status badge, views placeholder (post-MVP), actions per state (BR-LST-04): *Edit*, *Mark rented*/*Mark available*, *Unpublish*/*Republish*, *Resubmit*; rejection/suspension reason visible. Unverified landlord: banner + disabled *Post listing*. Primary FAB-style *+ Post listing*. API: `listMyListings` + transitions. US08.
+Header counts/filter chips use the effective statuses: *Available*, *Rented*, *Unpublished*, *Suspended*. Card shows status badge, views placeholder (post-MVP), and actions per state (`BR-LST-04`): *Edit*, *Mark rented*/*Mark available*, *Unpublish*/*Republish*; no *Resubmit* action. The suspended reason (`StatusReason`) is visible on the card. Legacy `PendingReview`/`Rejected` rows become *Unpublished* after the T08.11 migration (not auto-published). Unverified landlord: banner + disabled *Post listing*. Primary FAB-style *+ Post listing*. API: `listMyListings` + transitions. US08.
 
 ### SCR-LL-02 Listing editor (wizard, 4 steps + review)
-Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (address fields + draggable pin, starts at campus) → **Amenities & safety** (chips, utilities) → **Review** → primary *Submit for review*. Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
+Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (address fields + draggable pin, starts at campus) → **Amenities & safety** (chips, utilities) → **Review** → primary *Publish listing* (Vietnamese: *Đăng tin*). Completion shows the listing is published publicly (not submitted for review). Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
 
 ### SCR-LL-03 House rules editor
 Time pickers (quiet hours, curfew), policy segmented controls, parking text, flags, other rules; *Save* creates a version; *History* list. API: `updateHouseRules`, `listHouseRulesVersions`. US11 AC3.
 
-### SCR-ADM-01 Moderation hub · SCR-ADM-02 Review listing · SCR-ADM-03 Report detail
-Hub segmented *Landlords (n) · Listings (n) · Changes (n) · Reports (n)*, oldest first, high-priority reports pinned. Review listing: all fields, photos, pin, safety checklist toggles to confirm, primary *Approve*, secondary *Reject* (reason required). Report detail: listing summary, all reports, *Dismiss* / *Take action* (+ suspend toggle, note). API: admin ops. US08, US12, US13.
+### SCR-ADM-01 Moderation hub · SCR-ADM-03 Report detail
+Hub segmented *Users · Reports (n)* (listing approval queues *Listings* / *Changes* and *SCR-ADM-02* are retired; verified landlords publish directly and moderation happens post-publish via *Reports*). **Users** merges pending-landlord verification (*UC-40*) and user account management (*UC-45*): search, role/status filters (including *Pending landlord*), inline *Call* / *Approve* / *Reject* (reason required) on pending landlords, and tap to open *Admin User Detail* (`admin/user`) for full inspection and *Lock* / *Unlock*. **Reports** (*UC-42*): open reports queue (`listReports?status=Open`), high-priority pinned first, tap → *SCR-ADM-03* (`admin/report`) showing listing summary, all reports, *Dismiss* / *Take action* (+ suspend toggle, note). API: admin ops. US12, US13, US19.
 
 ## 6. Content & formatting rules (en-US, vi-VN)
 
@@ -313,9 +321,9 @@ Formatting always uses the **current UI culture** (`CultureInfo.CurrentCulture`)
 | Localisation | every user-facing string exists in `Resources/Strings/AppResources.resx` (en-US, fallback) **and** `AppResources.vi.resx` (vi-VN), including the `errorCode` map and enum labels (`RoomType_BoardingRoom`, `Amenity_Wifi`…). XAML binds through a localization source that raises change notifications (not `x:Static`) so an in-app switch re-renders open pages (US15). Vietnamese text is ~20–30 % longer: labels must wrap, never truncate buttons | `{Binding [SignIn], Source={x:Static loc:LocalizedStrings.Instance}}` |
 | Proper nouns | campus names, addresses and people names stay in Vietnamese with diacritics | `Trường Đại học Công nghệ Thông tin và Truyền thông` |
 
-`errorCode` → message map (client `Resources/Strings`): `VALIDATION_FAILED` "Please check the values you entered." · `INVALID_SORT_OPTION` "That sort option is not supported." · `INVALID_PRICE_RANGE` "The price range is not valid." · `INVALID_AREA_RANGE` "The area range is not valid." · `INVALID_DISTANCE_RANGE` "The distance filter is not valid." · `CAMPUS_NOT_FOUND` "That campus could not be found." · `INVALID_STATE_TRANSITION` "This action is not allowed in the current state." · `INVALID_CREDENTIALS` "Invalid email or password." · `ACCOUNT_LOCKED` "Your account is temporarily locked, please try again in {time}." · `EMAIL_TAKEN` "This email address is already in use." · `LANDLORD_NOT_APPROVED` "Landlord account is pending approval." · `ROOM_NOT_FOUND` "Listing does not exist." · `LISTING_NOT_AVAILABLE` "Room is no longer available." · `ALREADY_REPORTED` "You have already reported this listing." · `LIMIT_EXCEEDED` "Limit reached." · `CONCURRENCY_CONFLICT`/`ETAG_MISMATCH` "Data has changed, please refresh." · `RATE_LIMITED` "Too many requests, please try again shortly." · network "No internet connection." · fallback "An unexpected error occurred, please try again.".
+`errorCode` → message map (client `Resources/Strings`): `VALIDATION_FAILED` "Please check the values you entered." · `INVALID_SORT_OPTION` "That sort option is not supported." · `INVALID_PRICE_RANGE` "The price range is not valid." · `INVALID_AREA_RANGE` "The area range is not valid." · `INVALID_DISTANCE_RANGE` "The distance filter is not valid." · `CAMPUS_NOT_FOUND` "That campus could not be found." · `INVALID_STATE_TRANSITION` "This action is not allowed in the current state." · `INVALID_CREDENTIALS` "Invalid email or password." · `ACCOUNT_LOCKED` "Your account is temporarily locked, please try again in {time}." · `INVALID_VERIFICATION_CODE` "The verification code is incorrect." · `VERIFICATION_CODE_EXPIRED` "The verification code has expired. Please request a new code." · `VERIFICATION_TOO_MANY_ATTEMPTS` "Too many incorrect attempts. Please request a new code." · `VERIFICATION_COOLDOWN` "Please wait before requesting another verification code." · `EMAIL_DELIVERY_FAILED` "Could not send the verification email. Please try again shortly." · `EMAIL_TAKEN` "This email address is already in use." · `LANDLORD_NOT_APPROVED` "Landlord account is pending approval." · `ROOM_NOT_FOUND` "Listing does not exist." · `LISTING_NOT_AVAILABLE` "Room is no longer available." · `ALREADY_REPORTED` "You have already reported this listing." · `LIMIT_EXCEEDED` "Limit reached." · `CONCURRENCY_CONFLICT`/`ETAG_MISMATCH` "Data has changed, please refresh." · `RATE_LIMITED` "Too many requests, please try again shortly." · network "No internet connection." · fallback "An unexpected error occurred, please try again.".
 
-Vietnamese (`AppResources.vi.resx`): `VALIDATION_FAILED` "Vui lòng kiểm tra lại các giá trị đã nhập." · `INVALID_SORT_OPTION` "Kiểu sắp xếp này không được hỗ trợ." · `INVALID_PRICE_RANGE` "Khoảng giá không hợp lệ." · `INVALID_AREA_RANGE` "Khoảng diện tích không hợp lệ." · `INVALID_DISTANCE_RANGE` "Bộ lọc khoảng cách không hợp lệ." · `CAMPUS_NOT_FOUND` "Không tìm thấy cơ sở này." · `INVALID_STATE_TRANSITION` "Thao tác này không hợp lệ ở trạng thái hiện tại." · `INVALID_CREDENTIALS` "Email hoặc mật khẩu không đúng." · `ACCOUNT_LOCKED` "Tài khoản tạm thời bị khoá, vui lòng thử lại sau {time}." · `EMAIL_TAKEN` "Email này đã được sử dụng." · `LANDLORD_NOT_APPROVED` "Tài khoản chủ trọ đang chờ duyệt." · `ROOM_NOT_FOUND` "Tin đăng không tồn tại." · `LISTING_NOT_AVAILABLE` "Phòng không còn trống." · `ALREADY_REPORTED` "Bạn đã báo cáo tin đăng này." · `LIMIT_EXCEEDED` "Đã đạt giới hạn." · `CONCURRENCY_CONFLICT`/`ETAG_MISMATCH` "Dữ liệu đã thay đổi, vui lòng tải lại." · `RATE_LIMITED` "Quá nhiều yêu cầu, vui lòng thử lại sau ít phút." · network "Không có kết nối mạng." · fallback "Đã có lỗi xảy ra, vui lòng thử lại.".
+Vietnamese (`AppResources.vi.resx`): `VALIDATION_FAILED` "Vui lòng kiểm tra lại các giá trị đã nhập." · `INVALID_SORT_OPTION` "Kiểu sắp xếp này không được hỗ trợ." · `INVALID_PRICE_RANGE` "Khoảng giá không hợp lệ." · `INVALID_AREA_RANGE` "Khoảng diện tích không hợp lệ." · `INVALID_DISTANCE_RANGE` "Bộ lọc khoảng cách không hợp lệ." · `CAMPUS_NOT_FOUND` "Không tìm thấy cơ sở này." · `INVALID_STATE_TRANSITION` "Thao tác này không hợp lệ ở trạng thái hiện tại." · `INVALID_CREDENTIALS` "Email hoặc mật khẩu không đúng." · `ACCOUNT_LOCKED` "Tài khoản tạm thời bị khoá, vui lòng thử lại sau {time}." · `INVALID_VERIFICATION_CODE` "Mã xác thực không đúng." · `VERIFICATION_CODE_EXPIRED` "Mã xác thực đã hết hạn. Vui lòng yêu cầu mã mới." · `VERIFICATION_TOO_MANY_ATTEMPTS` "Bạn đã nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới." · `VERIFICATION_COOLDOWN` "Vui lòng chờ trước khi gửi lại mã xác thực." · `EMAIL_DELIVERY_FAILED` "Không thể gửi email xác thực. Vui lòng thử lại sau." · `EMAIL_TAKEN` "Email này đã được sử dụng." · `LANDLORD_NOT_APPROVED` "Tài khoản chủ trọ đang chờ duyệt." · `ROOM_NOT_FOUND` "Tin đăng không tồn tại." · `LISTING_NOT_AVAILABLE` "Phòng không còn trống." · `ALREADY_REPORTED` "Bạn đã báo cáo tin đăng này." · `LIMIT_EXCEEDED` "Đã đạt giới hạn." · `CONCURRENCY_CONFLICT`/`ETAG_MISMATCH` "Dữ liệu đã thay đổi, vui lòng tải lại." · `RATE_LIMITED` "Quá nhiều yêu cầu, vui lòng thử lại sau ít phút." · network "Không có kết nối mạng." · fallback "Đã có lỗi xảy ra, vui lòng thử lại.".
 
 ## 7. Accessibility & interaction
 

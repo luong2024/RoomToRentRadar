@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -138,8 +139,58 @@ public sealed class SecurityAuditLoggerAdapter : ISecurityAuditLoggerPort
             action: "LANDLORD_APPROVED",
             entityType: "User",
             entityId: landlordUserId,
-            detailsJson: $"{{\"adminUserId\":\"{adminUserId}\",\"landlordUserId\":\"{landlordUserId}\"}}",
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, landlordUserId }),
             isSuccess: true));
+    }
+
+    public void LogEmailVerificationSent(string email, bool isResend)
+    {
+        var action = isResend ? "EMAIL_VERIFICATION_RESENT" : "EMAIL_VERIFICATION_SENT";
+        WriteEntry(action, $"email={email}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: null,
+            userEmail: email,
+            role: "Anonymous",
+            action: action,
+            entityType: "PendingEmailRegistration",
+            entityId: null,
+            detailsJson: JsonSerializer.Serialize(new { isResend }),
+            isSuccess: true));
+    }
+
+    public void LogEmailVerified(string userId, string email)
+    {
+        WriteEntry("EMAIL_VERIFIED", $"userId={userId} email={email}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: userId,
+            userEmail: email,
+            role: "User",
+            action: "EMAIL_VERIFIED",
+            entityType: "User",
+            entityId: userId,
+            detailsJson: "{}",
+            isSuccess: true));
+    }
+
+    public void LogEmailVerificationFailed(string email, string reason)
+    {
+        WriteEntry("EMAIL_VERIFICATION_FAILED", $"email={email} reason={reason}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: null,
+            userEmail: email,
+            role: "Anonymous",
+            action: "EMAIL_VERIFICATION_FAILED",
+            entityType: "User",
+            entityId: null,
+            detailsJson: JsonSerializer.Serialize(new { reason }),
+            isSuccess: false,
+            errorMessage: reason));
     }
 
     private void PersistLogSafe(AuditLogEntry entry)

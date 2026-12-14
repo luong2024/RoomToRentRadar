@@ -1,0 +1,26 @@
+{
+  "GoogleAuth": {
+    "UseMockVerifier": false,
+    "AllowedClientIds": [
+      "<YOUR_ANDROID_OAUTH_CLIENT_ID>.apps.googleusercontent.com"
+    ]
+  },
+  "Routing": {
+    "UseMock": false,
+    "OpenRouteServiceApiKey": "<OPTIONAL_OPENROUTESERVICE_API_KEY>"
+  },
+  "Push": {
+    "UseMock": true,
+    "FirebaseCredentialsPath": ""
+  },
+  "Mail": {
+    "SmtpHost": "smtp.gmail.com",
+    "SmtpPort": 587,
+    "EnableSsl": true,
+    "Username": "<YOUR_SMTP_EMAIL@gmail.com>",
+    "Password": "<YOUR_16_CHAR_APP_PASSWORD>",
+    "FromAddress": "<YOUR_SMTP_EMAIL@gmail.com>",
+    "FromName": "RoomToRentRadar",
+    "TimeoutSeconds": 15
+  }
+}
