@@ -805,15 +805,26 @@ public class ReportsEndpointIntegrationTests
     [Test]
     public async Task ResolveReport_MissingIfMatch428_OptionalDismissNote_AndConcurrentRace()
     {
-        SeedUser("race-ll", "Landlord", "en", "Race Landlord");
-        SeedUser("race-stu1", "Student", "en", "Race Student 1");
-        SeedUser("race-stu2", "Student", "en", "Race Student 2");
-        SeedUser("race-adm", "Admin", "en", "Race Admin");
-        SeedRoom("race-room", "race-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-2));
+        using var fileFactory = new TestApiFactory(new TestApiHostOptions
+        {
+            UseFileDatabase = true,
+            SeedDemoRooms = false,
+            SeedExtendedDemoData = false,
+            SeedDemoPhotos = false,
+            UseMockPush = true,
+            DisableMediaBackgroundJobs = true
+        });
 
-        using var stu1 = _factory.CreateAuthenticatedClient("race-stu1", "Student");
-        using var stu2 = _factory.CreateAuthenticatedClient("race-stu2", "Student");
-        using var admin = _factory.CreateAuthenticatedClient("race-adm", "Admin");
+        SeedUser("race-ll", "Landlord", "en", "Race Landlord", fileFactory);
+        SeedUser("race-stu1", "Student", "en", "Race Student 1", fileFactory);
+        SeedUser("race-stu2", "Student", "en", "Race Student 2", fileFactory);
+        SeedUser("race-adm", "Admin", "en", "Race Admin", fileFactory);
+        SeedRoom("race-room", "race-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-2), factory: fileFactory);
+
+        using var stu1 = fileFactory.CreateAuthenticatedClient("race-stu1", "Student");
+        using var stu2 = fileFactory.CreateAuthenticatedClient("race-stu2", "Student");
+        using var admin1 = fileFactory.CreateAuthenticatedClient("race-adm", "Admin");
+        using var admin2 = fileFactory.CreateAuthenticatedClient("race-adm", "Admin");
 
         var r1 = await (await stu1.PostAsJsonAsync(
             "/api/rooms/race-room/reports",
@@ -825,21 +836,21 @@ public class ReportsEndpointIntegrationTests
             .Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
 
         var noIfMatch = await PostResolveAsync(
-            admin,
+            admin1,
             r1!.Id,
             new ResolveReportRequest(ReportResolution.Dismissed, null, null),
             ifMatch: null);
         await AssertProblemAsync(noIfMatch, HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired);
 
         var weakIfMatch = await PostResolveAsync(
-            admin,
+            admin1,
             r1.Id,
             new ResolveReportRequest(ReportResolution.Dismissed, null, null),
             ifMatch: "W/\"1\"");
         await AssertProblemAsync(weakIfMatch, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
 
         var dismissNullNote = await PostResolveAsync(
-            admin,
+            admin1,
             r1.Id,
             new ResolveReportRequest(ReportResolution.Dismissed, null, null),
             ifMatch: "\"1\"");
@@ -854,12 +865,12 @@ public class ReportsEndpointIntegrationTests
         });
 
         var t1 = PostResolveAsync(
-            admin,
+            admin1,
             r2!.Id,
             new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warning from admin 1"),
             ifMatch: "\"1\"");
         var t2 = PostResolveAsync(
-            admin,
+            admin2,
             r2.Id,
             new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warning from admin 2"),
             ifMatch: "\"1\"");
@@ -872,7 +883,7 @@ public class ReportsEndpointIntegrationTests
             {
                 Assert.That(statuses.Count(s => s == HttpStatusCode.OK), Is.EqualTo(1));
                 Assert.That(statuses.Count(s => s is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict), Is.EqualTo(1));
-                Assert.That(CountAudit("REPORT_RESOLVED", r2.Id), Is.EqualTo(1));
+                Assert.That(CountAudit("REPORT_RESOLVED", r2.Id, fileFactory), Is.EqualTo(1));
             });
         }
         finally
@@ -886,11 +897,11 @@ public class ReportsEndpointIntegrationTests
 
     // ----------------------------------------------------------------- helpers
 
-    private void SeedUser(string id, string role, string preferredLanguage, string? fullName = null)
+    private void SeedUser(string id, string role, string preferredLanguage, string? fullName = null, TestApiFactory? factory = null)
     {
         var now = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         var email = $"{id}@example.com";
-        using var lease = _factory.OpenDatabaseConnection();
+        using var lease = (factory ?? _factory).OpenDatabaseConnection();
         using var cmd = lease.Connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Users (
@@ -919,11 +930,12 @@ public class ReportsEndpointIntegrationTests
         string landlordId,
         ListingStatus status,
         DateTime createdAtUtc,
-        bool needsReReview = false)
+        bool needsReReview = false,
+        TestApiFactory? factory = null)
     {
         var createdAt = createdAtUtc.ToString("O", CultureInfo.InvariantCulture);
         var isLive = status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished;
-        using var lease = _factory.OpenDatabaseConnection();
+        using var lease = (factory ?? _factory).OpenDatabaseConnection();
         using var cmd = lease.Connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Rooms (
@@ -1019,9 +1031,9 @@ public class ReportsEndpointIntegrationTests
         cmd.ExecuteNonQuery();
     }
 
-    private int CountAudit(string action, string entityId)
+    private int CountAudit(string action, string entityId, TestApiFactory? factory = null)
     {
-        using var lease = _factory.OpenDatabaseConnection();
+        using var lease = (factory ?? _factory).OpenDatabaseConnection();
         using var cmd = lease.Connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(1) FROM AuditLogs WHERE Action = @action AND EntityId = @entityId;";
         cmd.Parameters.AddWithValue("@action", action);
