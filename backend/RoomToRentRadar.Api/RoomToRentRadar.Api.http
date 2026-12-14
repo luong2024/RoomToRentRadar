@@ -367,3 +367,29 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### No token → 401 "Bạn cần đăng nhập để thực hiện thao tác này."
 GET {{baseUrl}}/api/favorites
+
+### US08 / T08.1 — lưu tìm kiếm và bật cảnh báo
+POST {{baseUrl}}/api/alerts
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Dưới 2 triệu", "maxPrice": 2000000 }
+
+### US08 — cảnh báo tin mới và số chưa đọc
+GET {{baseUrl}}/api/alerts/notifications
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### US08 — đánh dấu đã đọc
+POST {{baseUrl}}/api/alerts/notifications/read
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### US08 — tạm dừng cảnh báo
+PATCH {{baseUrl}}/api/alerts/1/toggle
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "isEnabled": false }
+
+### US08 — xoá cảnh báo
+DELETE {{baseUrl}}/api/alerts/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
