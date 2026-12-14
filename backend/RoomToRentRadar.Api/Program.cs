@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar;
+using RoomToRentRadar.Abstractions.Alerts;
 using RoomToRentRadar.Abstractions.Auth;
 using RoomToRentRadar.Abstractions.Favorites;
 using RoomToRentRadar.Abstractions.Rooms;
@@ -58,6 +59,9 @@ builder.Services.AddSingleton<IRoomListingRepository, RoomListingRepository>();
 
 // T07.1 (Quang): real SQLite favorites per account (overrides InMemoryFavoriteRepository).
 builder.Services.AddSingleton<IFavoriteRepository, FavoriteRepository>();
+
+// T08.1 (Thuy): real SQLite saved searches and new-listing alerts (overrides InMemorySavedSearchAlertRepository).
+builder.Services.AddSingleton<ISavedSearchAlertRepository, SavedSearchAlertRepository>();
 
 var app = builder.Build();
 
