@@ -1,4 +1,6 @@
 using CommunityToolkit.Maui;
+using RoomToRentRadar.Abstractions.HouseRules;
+using RoomToRentRadar.Data;
 
 namespace RoomToRentRadar.Features.Rooms
 {
@@ -27,7 +29,8 @@ namespace RoomToRentRadar.Features.Rooms
             services.AddTransientWithShellRoute<PhotoGallery360Page, PhotoGallery360PageModel>(Constants.Routes.RoomGallery360);
             // T05.2 (Nam): search + filter screen "room-filter" (US05), opened from the room list's filter bar.
             services.AddTransientWithShellRoute<RoomFilterModalPage, RoomFilterPageModel>(Constants.Routes.RoomFilter);
-            // T12.1 (Nam):   services.AddSingleton<IHouseRuleRepository, HouseRuleRepository>();
+            // T12.1 (Nam): SQLite HouseRuleRepository cho nội quy nhà trọ (US12).
+            services.AddSingleton<IHouseRuleRepository, HouseRuleRepository>();
             return services;
         }
     }
