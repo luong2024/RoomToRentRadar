@@ -38,6 +38,7 @@ public sealed class ListingService(IListingRepository repository) : IListingServ
                 .Select(p => p.Url)
                 .FirstOrDefault() ?? string.Empty,
             Status = listing.Status,
+            Has360 = listing.Photos.Any(photo => photo.Is360),
             IsVerified = listing.IsVerified
         };
 }

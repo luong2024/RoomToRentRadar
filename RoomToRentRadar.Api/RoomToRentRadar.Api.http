@@ -28,6 +28,12 @@ Accept: application/json
 X-User-Id: student-ictu-01
 
 ###
+# US13 / T13.2 — 2–4 phòng gợi ý theo hồ sơ giá/khoảng cách của các phòng đã lưu
+GET {{RoomToRentRadar.Api_HostAddress}}/api/v1/favourites/recommendations?limit=4
+Accept: application/json
+X-User-Id: student-ictu-01
+
+###
 POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/favourites/sync
 Content-Type: application/json
 X-User-Id: student-ictu-01
@@ -77,4 +83,23 @@ X-User-Id: usr-landlord-09
 
 {
   "status": "Rented"
+}
+
+### US14 / T14.1 — so sánh 2 phòng: điểm 3 trục /10 + tóm tắt AI (Ai:Enabled=false => tóm tắt theo luật)
+POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/compare/ai-summary
+Content-Type: application/json
+
+{
+  "roomAId": "room-2026-001",
+  "roomBId": "room-2026-005"
+}
+
+### US15 / T15.1 — chatbot tư vấn phòng (tối đa 500 ký tự, gợi ý tối đa 3 phòng công khai)
+POST {{RoomToRentRadar.Api_HostAddress}}/api/v1/support/chat
+Content-Type: application/json
+
+{
+  "message": "Phòng dưới 2 triệu gần trường",
+  "history": [],
+  "campusId": "ictu-main"
 }

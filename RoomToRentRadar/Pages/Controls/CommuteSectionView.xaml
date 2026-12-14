@@ -7,19 +7,16 @@
         BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark={StaticResource DarkSecondaryBackground}}"
         Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}"
         StrokeThickness="1"
-        StrokeShape="RoundRectangle 12"
-        Padding="16">
+        StrokeShape="RoundRectangle 5"
+        Padding="10">
 
-    <VerticalStackLayout Spacing="12">
+    <VerticalStackLayout Spacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <VerticalStackLayout Grid.Column="0" Spacing="2">
-                <Label Text="Thời gian di chuyển ước tính"
-                       FontSize="15"
+                <Label Text="Di chuyển tới ICTU"
+                       FontSize="13"
                        FontAttributes="Bold"
                        TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                <Label Text="Chọn cơ sở học để xem thời gian đi lại"
-                       FontSize="12"
-                       TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}" />
             </VerticalStackLayout>
 
             <ActivityIndicator Grid.Column="1"
@@ -34,7 +31,7 @@
                 BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1E293B}"
                 Stroke="#CBD5E1"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 8">
+                StrokeShape="RoundRectangle 5">
             <Picker AutomationId="CommuteCampusPicker"
                     Title="Chọn cơ sở trường"
                     ItemsSource="{Binding Campuses}"
@@ -45,55 +42,54 @@
         <!-- 3 phương tiện di chuyển chính (AC1) -->
         <VerticalStackLayout Spacing="8"
                              IsVisible="{Binding ShowTransportTimes}">
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                <Border Grid.Column="0"
-                        Padding="10"
-                        BackgroundColor="{AppThemeBinding Light=#EFF6FF, Dark=#1E293B}"
-                        Stroke="#BFDBFE"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 8">
-                    <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
-                        <Label Text="🏍️" FontSize="18" HorizontalTextAlignment="Center" />
-                        <Label AutomationId="MotorbikeTimeLabel"
-                               Text="{Binding MotorbikeText}"
-                               FontSize="12.5"
-                               FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light=#1E3A8A, Dark=#93C5FD}"
-                               HorizontalTextAlignment="Center" />
+            <VerticalStackLayout.Triggers>
+                <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding IsLoading}" Value="True">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+                <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding HasError}" Value="True">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </VerticalStackLayout.Triggers>
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                <Grid.Resources>
+                    <Style TargetType="Border" x:Key="TravelCard">
+                        <Setter Property="Padding" Value="4,7" />
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#1E293B}" />
+                        <Setter Property="Stroke" Value="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" />
+                        <Setter Property="StrokeShape" Value="RoundRectangle 4" />
+                    </Style>
+                    <Style TargetType="Label" x:Key="TravelLabel">
+                        <Setter Property="FontSize" Value="10" />
+                        <Setter Property="HorizontalTextAlignment" Value="Center" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}" />
+                    </Style>
+                    <Style TargetType="Label" x:Key="TravelValue" BasedOn="{StaticResource TravelLabel}">
+                        <Setter Property="FontFamily" Value="{OnPlatform Default=OpenSansSemibold, WinUI='Cascadia Mono', Android='monospace'}" />
+                        <Setter Property="FontAttributes" Value="Bold" />
+                        <Setter Property="FontSize" Value="11" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                    </Style>
+                </Grid.Resources>
+
+                <Border Style="{StaticResource TravelCard}">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Style="{StaticResource TravelLabel}" Text="Đi bộ" />
+                        <Label Style="{StaticResource TravelValue}" AutomationId="WalkTimeLabel"
+                               Text="{Binding WalkMinutes, StringFormat='~{0} phút'}" />
                     </VerticalStackLayout>
                 </Border>
-
-                <Border Grid.Column="1"
-                        Padding="10"
-                        BackgroundColor="{AppThemeBinding Light=#ECFDF5, Dark=#1E293B}"
-                        Stroke="#A7F3D0"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 8">
-                    <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
-                        <Label Text="🚌" FontSize="18" HorizontalTextAlignment="Center" />
-                        <Label AutomationId="BusTimeLabel"
-                               Text="{Binding BusText}"
-                               FontSize="12.5"
-                               FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light=#065F46, Dark=#6EE7B7}"
-                               HorizontalTextAlignment="Center" />
+                <Border Grid.Column="1" Style="{StaticResource TravelCard}">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Style="{StaticResource TravelLabel}" Text="Xe máy" />
+                        <Label Style="{StaticResource TravelValue}" AutomationId="MotorbikeTimeLabel"
+                               Text="{Binding MotorbikeMinutes, StringFormat='~{0} phút'}" />
                     </VerticalStackLayout>
                 </Border>
-
-                <Border Grid.Column="2"
-                        Padding="10"
-                        BackgroundColor="{AppThemeBinding Light=#FFFBEB, Dark=#1E293B}"
-                        Stroke="#FDE68A"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 8">
-                    <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
-                        <Label Text="🚶" FontSize="18" HorizontalTextAlignment="Center" />
-                        <Label AutomationId="WalkTimeLabel"
-                               Text="{Binding WalkText}"
-                               FontSize="12.5"
-                               FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light=#92400E, Dark=#FCD34D}"
-                               HorizontalTextAlignment="Center" />
+                <Border Grid.Column="2" Style="{StaticResource TravelCard}">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Style="{StaticResource TravelLabel}" Text="Xe buýt" />
+                        <Label Style="{StaticResource TravelValue}" AutomationId="BusTimeLabel"
+                               Text="{Binding BusMinutes, StringFormat='~{0} phút'}" />
                     </VerticalStackLayout>
                 </Border>
             </Grid>
@@ -108,7 +104,7 @@
                 BackgroundColor="#FEF3C7"
                 Stroke="#F59E0B"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 8"
+                StrokeShape="RoundRectangle 5"
                 Padding="12">
             <VerticalStackLayout Spacing="4">
                 <Label Text="Dịch vụ định tuyến tạm thời gián đoạn — đang dùng khoảng cách Haversine"

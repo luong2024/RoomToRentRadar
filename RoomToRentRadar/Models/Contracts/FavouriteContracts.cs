@@ -60,6 +60,9 @@ public sealed class FavouriteItemDto
     [JsonPropertyName("isVerified")]
     public bool IsVerified { get; set; }
 
+    [JsonPropertyName("has360")]
+    public bool Has360 { get; set; }
+
     [JsonPropertyName("savedAt")]
     public DateTimeOffset SavedAt { get; set; } = DateTimeOffset.UtcNow;
 }

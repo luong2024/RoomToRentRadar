@@ -50,6 +50,7 @@ internal static class FavouriteMapper
                 .FirstOrDefault() ?? string.Empty,
             Status = listing.Status,
             IsAvailable = string.Equals(listing.Status, ListingAvailabilityStatus.Available, StringComparison.OrdinalIgnoreCase),
+            Has360 = listing.Photos.Any(photo => photo.Is360),
             IsVerified = listing.IsVerified,
             SavedAt = record.SavedAt
         };

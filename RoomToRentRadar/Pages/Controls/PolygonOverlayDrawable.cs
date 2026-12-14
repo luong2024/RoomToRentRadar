@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Microsoft.Maui.Graphics;
 
 namespace RoomToRentRadar.Pages.Controls;
@@ -50,11 +50,11 @@ public sealed class PolygonOverlayDrawable : IDrawable
             path.LineTo(_points[i]);
         }
 
-        canvas.StrokeColor = Color.FromArgb("#1D4ED8");
+        canvas.StrokeColor = Color.FromArgb("#0284C7");
         canvas.StrokeSize = 4f;
         canvas.StrokeLineCap = LineCap.Round;
         canvas.StrokeLineJoin = LineJoin.Round;
-        canvas.FillColor = Color.FromRgba(29, 78, 216, 45);
+        canvas.FillColor = Color.FromRgba(2, 132, 199, 51);
 
         if (_points.Count >= 3)
         {

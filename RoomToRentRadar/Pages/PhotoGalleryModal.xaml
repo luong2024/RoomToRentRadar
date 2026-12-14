@@ -6,7 +6,7 @@
              x:Class="RoomToRentRadar.Pages.PhotoGalleryModal"
              x:DataType="pageModels:PhotoGalleryViewModel"
              Title="Bộ sưu tập ảnh phòng"
-             BackgroundColor="#0B1120">
+             BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
 
     <Grid RowDefinitions="Auto,*,Auto" Padding="14">
 
@@ -14,12 +14,12 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,4,0,10">
             <VerticalStackLayout Spacing="2">
                 <Label Text="{Binding CounterText}"
-                       FontSize="16"
+                       FontSize="14"
                        FontAttributes="Bold"
-                       TextColor="White" />
+                       TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                 <Label Text="{Binding CurrentCaption}"
-                       FontSize="12.5"
-                       TextColor="#CBD5E1"
+                       FontSize="11"
+                       TextColor="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}"
                        MaxLines="1"
                        LineBreakMode="TailTruncation" />
             </VerticalStackLayout>
@@ -30,7 +30,7 @@
                     Command="{Binding CloseGalleryCommand}"
                     BackgroundColor="#1E293B"
                     TextColor="White"
-                    CornerRadius="6"
+                    CornerRadius="5"
                     Padding="14,6" />
         </Grid>
 
@@ -55,7 +55,7 @@
                                 Padding="10,5"
                                 BackgroundColor="#CC1D4ED8"
                                 StrokeThickness="0"
-                                StrokeShape="RoundRectangle 14"
+                                StrokeShape="RoundRectangle 4"
                                 IsVisible="{Binding Is360}">
                             <Label Text="360° VR"
                                    FontSize="12"
@@ -94,14 +94,14 @@
         <!-- Nút mở trình xem 360° toàn màn hình (AC2) -->
         <Button Grid.Row="2"
                 AutomationId="Open360ViewerButton"
-                Text="Mở chế độ xem 360° tương tác"
+                Text="Xem 360°"
                 Command="{Binding Open360ViewerCommand}"
                 IsVisible="{Binding IsCurrentPhoto360}"
-                BackgroundColor="#2563EB"
+                BackgroundColor="#1D4ED8"
                 TextColor="White"
                 FontSize="14"
                 FontAttributes="Bold"
-                CornerRadius="8"
+                CornerRadius="5"
                 HeightRequest="46"
                 Margin="0,12,0,4" />
     </Grid>

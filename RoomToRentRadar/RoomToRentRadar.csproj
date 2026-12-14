@@ -80,4 +80,8 @@
 		<PackageReference Include="Syncfusion.Maui.Toolkit" Version="1.0.10" />
 	</ItemGroup>
 	
+	<ItemGroup Condition="'$(RadarApiBaseUrl)' != ''">
+		<AssemblyMetadata Include="RadarApiBaseUrl" Value="$(RadarApiBaseUrl)" />
+	</ItemGroup>
+
 </Project>
