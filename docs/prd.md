@@ -83,8 +83,9 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
+| E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
 
-> **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
+> **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 / US20 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
 
 ### 5.2 Out of scope for this release (Post-MVP backlog)
 
@@ -238,6 +239,15 @@ Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--format
 - AC4: Reporter receives an in-app/push notification when their report status changes.
 
 Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is rejected (`400 VALIDATION_FAILED`); Listing and User reports share the daily 10-report UTC+7 quota (`BR-RPT-02`); reporter notifications carry `targetType = Report` (`targetId = reportId`) for deep-linking to *My Reports*.
+
+### US20 — Unified Admin Moderation Center for Listing & User Reports
+*As an admin, I want to review and resolve listing and user reports in a unified moderation center, so that scam listings and bad actors are removed quickly under post-moderation.*
+- AC1: Admin views a filterable queue of reports by target type (`Listing` / `User`), reason, and status (`Open`, `Dismissed`, `ActionTaken`).
+- AC2: Report detail displays full context: reported listing/user info, reporter note, violation history count, and related chat snippet (if reported from chat).
+- AC3: Admin can Dismiss (with optional note) or take enforcement action (`SuspendListing`, `WarnUser`, or `LockUser`) with mandatory reason; concurrent resolution uses ETag/optimistic concurrency (`412`).
+- AC4: Resolving a report notifies both the reporter and (when action is taken) the affected user/landlord, and logs to `AuditLogs`.
+
+Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CHT-02`, `ADR-012`); target-scoped enforcement (`Listing` → `SuspendListing` or `WarnUser`; `User` → `WarnUser` or `LockUser`); `violationHistoryCount` counts prior `ActionTaken` reports across the subject account (user reports + landlord's listing reports, excluding the current report); `chatSnippet` is included only when a user report attaches a verified `conversationId` (`BR-CHT-02`).
 
 ## 7. Non-functional requirements
 
