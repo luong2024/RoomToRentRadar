@@ -97,8 +97,11 @@
                                     HasContent="{Binding HasContent}"
                                     ErrorMessage="{Binding ErrorMessage}"
                                     RetryCommand="{Binding RetryCommand}"
+                                    EmptyGlyph="{x:Static fonts:FluentUI.heart_24_regular}"
                                     EmptyTitle="{Binding EmptyTitle}"
-                                    EmptyMessage="{Binding EmptyMessage}">
+                                    EmptyMessage="{Binding EmptyMessage}"
+                                    EmptyActionText="{Binding EmptyActionText}"
+                                    EmptyActionCommand="{Binding ExploreCommand}">
                     <RefreshView IsRefreshing="{Binding IsRefreshing}"
                                  Command="{Binding RefreshListCommand}">
                         <CollectionView ItemsSource="{Binding Favourites}"
@@ -169,15 +172,15 @@
                                                     </Grid>
                                                 </Border>
 
-                                                <!-- Details: Current Price, Availability, Title, Meta, Distance -->
+                                                <!-- Details: Current Price, Availability (full opacity for WCAG AA), Title, Meta, Distance -->
                                                 <VerticalStackLayout Grid.Column="1"
-                                                                     Spacing="4"
-                                                                     Opacity="{Binding CardOpacity}"
+                                                                     Spacing="{StaticResource Space4}"
                                                                      SemanticProperties.Description="{Binding Card.AccessibilityText}">
-                                                    <HorizontalStackLayout Spacing="8">
+                                                    <HorizontalStackLayout Spacing="{StaticResource Space8}">
                                                         <Label Text="{Binding Card.PriceText}"
+                                                               Opacity="{Binding CardOpacity}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
-                                                               FontSize="17"
+                                                               FontSize="{StaticResource FontSizeH3}"
                                                                FontAttributes="Bold"
                                                                VerticalOptions="Center"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
@@ -190,28 +193,43 @@
                                                                 BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
                                                             <Label Text="{Binding AvailabilityBadgeText}"
                                                                    FontFamily="{StaticResource FontFamilySemibold}"
-                                                                   FontSize="11"
+                                                                   FontSize="{StaticResource FontSizeBadge}"
                                                                    TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
                                                         </Border>
                                                     </HorizontalStackLayout>
 
-                                                    <Label Text="{Binding Card.Title}"
-                                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                                           FontSize="14"
-                                                           MaxLines="2"
-                                                           LineBreakMode="TailTruncation"
-                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                    <VerticalStackLayout Spacing="{StaticResource Space4}"
+                                                                         Opacity="{Binding CardOpacity}">
+                                                        <Label Text="{Binding Card.Title}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="{StaticResource FontSizeBodyMedium}"
+                                                               MaxLines="2"
+                                                               LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
-                                                    <Label Text="{Binding Card.MetaText}"
-                                                           FontFamily="{StaticResource FontFamilyRegular}"
-                                                           FontSize="12"
-                                                           LineBreakMode="TailTruncation"
-                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                        <Label Text="{Binding Card.MetaText}"
+                                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                                               FontSize="{StaticResource FontSizeCaption}"
+                                                               LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
-                                                    <Label Text="{Binding Card.DistanceText}"
-                                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                                           FontSize="12"
-                                                           TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
+                                                        <Grid ColumnDefinitions="Auto, *"
+                                                              ColumnSpacing="{StaticResource Space4}">
+                                                            <Label Text="{x:Static fonts:FluentUI.location_16_regular}"
+                                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                                   VerticalOptions="Center"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
+                                                            <Label Grid.Column="1"
+                                                                   Text="{Binding Card.DistanceText}"
+                                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                                   VerticalOptions="Center"
+                                                                   LineBreakMode="TailTruncation"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
+                                                        </Grid>
+                                                    </VerticalStackLayout>
                                                 </VerticalStackLayout>
 
                                                 <!-- Actions Column: Remove Heart & Compare Toggle (each 48x48 dp) -->
@@ -315,6 +333,7 @@
                 </feedback:StateView>
 
                 <!-- Floating Compare tray (US10 / UC-13) -->
+                <!-- Navy in both themes, like the primary button: the allowed pair in ui-ux-spec §3.1.1 -->
                 <Border Grid.Row="1"
                         IsVisible="{Binding HasCompareSelection}"
                         Margin="16,0,16,12"
