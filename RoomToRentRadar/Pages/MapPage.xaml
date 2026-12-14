@@ -675,6 +675,7 @@
         <!-- UC-06 steps 5-6: the card of a tapped pin, its sheet and the list. The card keeps the map
              attribution visible below it; the sheet moves the attribution above itself (ADR-006). -->
         <panels:LazyView x:Name="PreviewPanel"
+                         AutomationId="MapPreviewCard"
                          Grid.Row="0"
                          VerticalOptions="End"
                          Margin="12,0,12,28"
