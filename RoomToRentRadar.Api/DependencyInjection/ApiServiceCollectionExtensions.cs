@@ -9,6 +9,7 @@ using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.Notifications;
 using RoomToRentRadar.Api.Services.Recommendations;
 using RoomToRentRadar.Api.Services.Reports;
+using RoomToRentRadar.Api.Services.Safety;
 using RoomToRentRadar.Api.Services.SavedSearches;
 using RoomToRentRadar.Api.Services.Support;
 
@@ -31,6 +32,7 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<ISavedSearchRepository, InMemorySavedSearchRepository>();
         services.AddSingleton<IHouseRulesHistoryRepository, InMemoryHouseRulesHistoryRepository>();
         services.AddSingleton<IListingReportRepository, InMemoryListingReportRepository>();
+        services.AddSingleton<ISafetyZoneRepository>(_ => new InMemorySafetyZoneRepository());
         return services;
     }
 
@@ -46,6 +48,7 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<IFavouriteRecommendationService, FavouriteRecommendationService>();
         services.AddScoped<IListingModerationService, ListingModerationService>();
         services.AddScoped<IListingReportService, ListingReportService>();
+        services.AddScoped<ISafetyZoneService, SafetyZoneService>();
         services.AddScoped<IHouseRulesService, HouseRulesService>();
         services.AddScoped<ISpatialSearchService, SpatialSearchService>();
         services.AddScoped<ISavedSearchService, SavedSearchService>();
