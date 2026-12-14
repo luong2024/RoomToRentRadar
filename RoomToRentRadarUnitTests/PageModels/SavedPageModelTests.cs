@@ -530,7 +530,27 @@ public class SavedPageModelTests
     {
         await _sut.ExploreCommand.ExecuteAsync(null);
 
-        await _navigation.Received(1).GoToAsync("//" + AppRoutes.Explore);
+        await _navigation.Received(1).GoToTabAsync(AppRoutes.Explore);
+    }
+
+    [Test]
+    public async Task FavouriteRoomItemModel_AccessibilityText_IncludesAvailabilityWhenUnavailable()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-avail", 2_500_000, ListingStatus.Available),
+                CreateFavourite("room-rented", 1_800_000, ListingStatus.Rented)
+            ], 2, 1, 20));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Favourites[0].AccessibilityText, Is.EqualTo(_sut.Favourites[0].Card.AccessibilityText));
+            Assert.That(_sut.Favourites[1].AccessibilityText, Does.StartWith("Rented."));
+            Assert.That(_sut.Favourites[1].AccessibilityText, Does.Contain(_sut.Favourites[1].Card.AccessibilityText));
+        });
     }
 
     private async Task<SavedPageModel> CreateOfflineSutAsync(string[] cachedRoomIds)

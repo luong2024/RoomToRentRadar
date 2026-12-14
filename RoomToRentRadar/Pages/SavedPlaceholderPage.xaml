@@ -175,8 +175,10 @@
                                                 <!-- Details: Current Price, Availability (full opacity for WCAG AA), Title, Meta, Distance -->
                                                 <VerticalStackLayout Grid.Column="1"
                                                                      Spacing="{StaticResource Space4}"
-                                                                     SemanticProperties.Description="{Binding Card.AccessibilityText}">
-                                                    <HorizontalStackLayout Spacing="{StaticResource Space8}">
+                                                                     SemanticProperties.Description="{Binding AccessibilityText}">
+                                                    <FlexLayout Wrap="Wrap"
+                                                                AlignItems="Center"
+                                                                JustifyContent="Start">
                                                         <Label Text="{Binding Card.PriceText}"
                                                                Opacity="{Binding CardOpacity}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
@@ -186,6 +188,7 @@
                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
                                                         <Border IsVisible="{Binding IsUnavailable}"
+                                                                Margin="8,2,0,2"
                                                                 Padding="8,2"
                                                                 StrokeThickness="0"
                                                                 StrokeShape="RoundRectangle 999"
@@ -196,7 +199,7 @@
                                                                    FontSize="{StaticResource FontSizeBadge}"
                                                                    TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
                                                         </Border>
-                                                    </HorizontalStackLayout>
+                                                    </FlexLayout>
 
                                                     <VerticalStackLayout Spacing="{StaticResource Space4}"
                                                                          Opacity="{Binding CardOpacity}">

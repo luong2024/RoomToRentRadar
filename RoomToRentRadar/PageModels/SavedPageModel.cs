@@ -341,7 +341,7 @@ public partial class SavedPageModel : BasePageModel
 
     [RelayCommand]
     private Task ExploreAsync() =>
-        _navigation.GoToAsync("//" + AppRoutes.Explore);
+        _navigation.GoToTabAsync(AppRoutes.Explore);
 
     [RelayCommand]
     private Task SignInAsync() =>
