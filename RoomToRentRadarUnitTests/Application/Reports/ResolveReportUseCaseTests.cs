@@ -535,8 +535,112 @@ public class ResolveReportUseCaseTests
         await _audit.DidNotReceive().InsertAsync(
             Arg.Is<AuditLogEntry>(e => e.Action == "USER_LOCKED"),
             Arg.Any<CancellationToken>());
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "student-1" &&
+                n.Type == NotificationType.ReportResolved &&
+                n.TargetType == NotificationTargetType.Report &&
+                n.TargetId == "rpt-u1"),
+            Arg.Any<CancellationToken>());
         await _notifications.DidNotReceive().AddAsync(
             Arg.Is<Notification>(n => n.UserId == "landlord-1"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReport_MissingTargetUser_ThrowsUserNotFoundException()
+    {
+        var userReport = ListingReport.CreateForUser("rpt-u-missing", "ghost-user", "student-1", ReportReason.Spam, null, Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u-missing", Arg.Any<CancellationToken>()).Returns(userReport);
+        _users.GetByIdAsync("ghost-user", Arg.Any<CancellationToken>()).Returns((User?)null);
+
+        Assert.ThrowsAsync<UserNotFoundException>(async () =>
+            await _useCase.ExecuteAsync(new ResolveReportCommand(
+                "admin-1",
+                "rpt-u-missing",
+                VersionOneIfMatch,
+                new ResolveReportRequest(ReportResolution.Dismissed, null, "User deleted"))));
+
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [TestCase("en", ReportResolution.Dismissed, "Report reviewed", "dismissed")]
+    [TestCase("vi", ReportResolution.Dismissed, "Báo cáo đã được xử lý", "bác bỏ")]
+    [TestCase("en", ReportResolution.ActionTaken, "Report reviewed", "action was taken")]
+    [TestCase("vi", ReportResolution.ActionTaken, "Báo cáo đã được xử lý", "biện pháp xử lý")]
+    public async Task ExecuteAsync_UserReport_DispatchesLocalizedPushAndPrunesInvalidDeviceTokens(
+        string reporterLanguage,
+        ReportResolution resolution,
+        string expectedTitleFragment,
+        string expectedBodyFragment)
+    {
+        _users.GetByIdAsync("student-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord(id: "student-1", preferredLanguage: reporterLanguage, role: UserRole.Student));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "vi", role: UserRole.Landlord));
+
+        var userReport = ListingReport.CreateForUser("rpt-push-1", "landlord-1", "student-1", ReportReason.Harassment, "Abusive messages", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-push-1", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        _devices.ListByUserIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(
+        [
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "valid-reporter-token", DevicePlatform.Android, Now.AddDays(-1)),
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "stale-reporter-token", DevicePlatform.Android, Now.AddDays(-2))
+        ]);
+        _devices.ListByUserIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(
+        [
+            DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "valid-target-token", DevicePlatform.Android, Now.AddDays(-1))
+        ]);
+
+        _push.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("stale-reporter-token")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(SuccessCount: 1, InvalidTokens: ["stale-reporter-token"], HasTransientFailure: false));
+        _push.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("valid-target-token")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(SuccessCount: 1, InvalidTokens: Array.Empty<string>(), HasTransientFailure: false));
+
+        var action = resolution == ReportResolution.ActionTaken ? ReportEnforcementAction.WarnUser : (ReportEnforcementAction?)null;
+        await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-push-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(resolution, action, "Moderation note text.")));
+
+        await _push.Received(1).SendAsync(
+            Arg.Is<IReadOnlyList<string>>(tokens => tokens.Count == 2 && tokens.Contains("valid-reporter-token") && tokens.Contains("stale-reporter-token")),
+            Arg.Is<PushMessage>(m =>
+                m.Type == NotificationType.ReportResolved &&
+                m.TargetType == NotificationTargetType.Report &&
+                m.TargetId == "rpt-push-1" &&
+                m.Title.Contains(expectedTitleFragment, StringComparison.Ordinal) &&
+                m.Body.Contains(expectedBodyFragment, StringComparison.OrdinalIgnoreCase)),
+            Arg.Any<CancellationToken>());
+
+        await _devices.Received(1).DeleteByPushTokensAsync(
+            Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.SequenceEqual(new[] { "stale-reporter-token" })),
+            Arg.Any<CancellationToken>());
+
+        if (resolution == ReportResolution.ActionTaken)
+        {
+            await _push.Received(1).SendAsync(
+                Arg.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "valid-target-token" })),
+                Arg.Is<PushMessage>(m =>
+                    m.Type == NotificationType.ReportResolved &&
+                    m.TargetType == null &&
+                    m.TargetId == null &&
+                    m.Body.Contains("Moderation note text.", StringComparison.Ordinal)),
+                Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            await _push.DidNotReceive().SendAsync(
+                Arg.Is<IReadOnlyList<string>>(tokens => tokens.Contains("valid-target-token")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>());
+        }
     }
 }

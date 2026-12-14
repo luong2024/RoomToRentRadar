@@ -219,4 +219,99 @@ public class ReportUserUseCaseTests
         });
         await _reports.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
+
+    [TestCase("landlord-1", "student-2", ReportReason.Harassment, "Abusive tenant messages")]
+    [TestCase("admin-1", "landlord-1", ReportReason.Other, "Repeated scam reports from offline calls")]
+    [TestCase("admin-1", "student-2", ReportReason.FakeProfile, null)]
+    public async Task ExecuteAsync_LandlordOrAdminActorAndOtherWithNote_PersistsOpenUserReport(
+        string reporterUserId,
+        string targetUserId,
+        ReportReason reason,
+        string? note)
+    {
+        ListingReport? persisted = null;
+        _reports.AddAsync(Arg.Do<ListingReport>(r => persisted = r), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var result = await _useCase.ExecuteAsync(new ReportUserCommand(
+            ReporterUserId: reporterUserId,
+            TargetUserId: targetUserId,
+            Request: new CreateReportRequest(reason, note)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(persisted, Is.Not.Null);
+            Assert.That(persisted!.ReporterUserId, Is.EqualTo(reporterUserId));
+            Assert.That(persisted.TargetUserId, Is.EqualTo(targetUserId));
+            Assert.That(persisted.Reason, Is.EqualTo(reason));
+            Assert.That(persisted.Note, Is.EqualTo(note));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_NullOrBlankCommandInputs_ThrowsValidationFailedBeforeTouchingRepositories()
+    {
+        Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await _useCase.ExecuteAsync(null!));
+
+        var blankReporter = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ReportUserCommand("   ", "landlord-1", new CreateReportRequest(ReportReason.Spam, null))));
+        var blankTarget = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ReportUserCommand("student-1", "   ", new CreateReportRequest(ReportReason.Spam, null))));
+        var nullRequest = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ReportUserCommand("student-1", "landlord-1", null!)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blankReporter!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(blankTarget!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(nullRequest!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        });
+        await _users.DidNotReceiveWithAnyArgs().GetByIdAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_QuotaWindowCheck_ForwardsExactVietnamCalendarDayBoundaryUtc()
+    {
+        var beforeMidnightVn = new DateTime(2026, 12, 8, 16, 59, 59, DateTimeKind.Utc);
+        _clock.UtcNow.Returns(beforeMidnightVn);
+
+        await _useCase.ExecuteAsync(new ReportUserCommand(
+            "student-1", "landlord-1", new CreateReportRequest(ReportReason.Spam, null)));
+
+        await _reports.Received(1).CountByReporterInWindowAsync(
+            "student-1",
+            new DateTime(2026, 12, 7, 17, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc),
+            Arg.Any<CancellationToken>());
+
+        var atMidnightVn = new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc);
+        _clock.UtcNow.Returns(atMidnightVn);
+
+        await _useCase.ExecuteAsync(new ReportUserCommand(
+            "student-1", "student-2", new CreateReportRequest(ReportReason.Harassment, null)));
+
+        await _reports.Received(1).CountByReporterInWindowAsync(
+            "student-1",
+            new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 9, 17, 0, 0, DateTimeKind.Utc),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_CancelledToken_PropagatesOperationCanceledException()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromCanceled<User?>(call.Arg<CancellationToken>()));
+
+        await Assert.ThatAsync(
+            () => _useCase.ExecuteAsync(
+                new ReportUserCommand("student-1", "landlord-1", new CreateReportRequest(ReportReason.Spam, null)),
+                cts.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
 }
