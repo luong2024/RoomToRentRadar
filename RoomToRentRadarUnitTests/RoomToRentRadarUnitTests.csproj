@@ -80,6 +80,10 @@
     <Compile Include="..\RoomToRentRadar\Models\RoomDetailUiModels.cs" Link="Linked\Models\RoomDetailUiModels.cs" />
     <Compile Include="..\RoomToRentRadar\Models\SearchFilterUiModels.cs" Link="Linked\Models\SearchFilterUiModels.cs" />
     <Compile Include="..\RoomToRentRadar\Utilities\ListingContentModerationGuard.cs" Link="Linked\Utilities\ListingContentModerationGuard.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\RoomComparisonScoreHelper.cs" Link="Linked\Utilities\RoomComparisonScoreHelper.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\ICompareAiService.cs" Link="Linked\Services\ICompareAiService.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\MockCompareAiService.cs" Link="Linked\Services\MockCompareAiService.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\Contracts\CompareAiContracts.cs" Link="Linked\Models\Contracts\CompareAiContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Models\Contracts\SupportCenterContracts.cs" Link="Linked\Models\Contracts\SupportCenterContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Services\ISupportCenterService.cs" Link="Linked\Services\ISupportCenterService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockSupportCenterService.cs" Link="Linked\Services\MockSupportCenterService.cs" />
