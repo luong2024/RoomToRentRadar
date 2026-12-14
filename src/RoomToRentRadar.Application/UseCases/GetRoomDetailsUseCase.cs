@@ -49,7 +49,8 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         }
 
         IReadOnlyList<RoomPhoto>? galleryPhotos = null;
-        if (room.IsDisplayable && _gallerySyncService is not null)
+        var isPubliclyVisible = room.IsDisplayable;
+        if (isPubliclyVisible && _gallerySyncService is not null)
         {
             galleryPhotos = await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken);
         }
@@ -59,12 +60,12 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
         if (structuredRules is not null)
         {
-            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId);
+            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId, maskUserIdentifiers: !isPubliclyVisible);
             dto.HouseRules = structuredRules.CurrentPolicy.ToSummaryLines().ToList();
         }
         else
         {
-            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
+            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room, maskUserIdentifiers: !isPubliclyVisible);
         }
 
         if (!dto.IsAvailable)

@@ -234,6 +234,8 @@ public class GetRoomDetailsUseCaseTests
             Assert.That(result.Latitude, Is.Null);
             Assert.That(result.Longitude, Is.Null);
             Assert.That(result.LandlordId, Is.Null);
+            Assert.That(result.StructuredHouseRules!.LandlordId, Is.Null);
+            Assert.That(result.StructuredHouseRules.UpdatedByUserId, Is.Null);
             Assert.That(result.LandlordPhone, Is.Empty);
             Assert.That(result.ContactInformation, Is.Null);
             Assert.That(result.ThumbnailUrl, Is.Null);
@@ -241,6 +243,54 @@ public class GetRoomDetailsUseCaseTests
             Assert.That(result.Images, Is.Empty);
             Assert.That(result.SimilarRooms, Has.Count.EqualTo(1));
             Assert.That(result.SimilarRooms[0].Id, Is.EqualTo("room-public-similar"));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WhenNonDisplayableRoomHasPersistedHouseRules_ShouldMaskNestedLandlordIdentifiers()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = "room-nonpublic-rules",
+            Title = "Phòng nháp có nội quy",
+            Price = 2200000m,
+            Area = 24,
+            Status = RoomStatus.Available,
+            IsVerified = false,
+            IsPublished = false,
+            LandlordId = landlordId
+        };
+        _roomRepository.Add(room);
+
+        var policy = HouseRulesPolicy.Create("22:00 - 06:00", "Không khách qua đêm", "Nấu bếp từ", "Miễn phí 1 xe", ["Giữ vệ sinh"]);
+        var (rules, revision) = RoomHouseRules.CreateInitial(
+            room.Id,
+            landlordId,
+            policy,
+            landlordId,
+            isAdmin: false,
+            changeNote: "Initial rules",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepository.SaveAsync(rules, revision);
+
+        var hiddenDto = await _useCase.ExecuteAsync(room.Id, isUserAuthenticated: true);
+
+        room.IsPublished = true;
+        var publicDto = await _useCase.ExecuteAsync(room.Id, isUserAuthenticated: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hiddenDto.IsAvailable, Is.False);
+            Assert.That(hiddenDto.LandlordId, Is.Null);
+            Assert.That(hiddenDto.StructuredHouseRules, Is.Not.Null);
+            Assert.That(hiddenDto.StructuredHouseRules!.LandlordId, Is.Null);
+            Assert.That(hiddenDto.StructuredHouseRules.UpdatedByUserId, Is.Null);
+
+            Assert.That(publicDto.IsAvailable, Is.True);
+            Assert.That(publicDto.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(publicDto.StructuredHouseRules!.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(publicDto.StructuredHouseRules.UpdatedByUserId, Is.EqualTo(landlordId));
         });
     }
 
@@ -293,13 +343,21 @@ public class GetRoomDetailsUseCaseTests
 
     private sealed class FakeHouseRulesRepository : IHouseRulesRepository
     {
-        public Task<RoomHouseRules?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<RoomHouseRules?>(null);
+        private readonly Dictionary<string, RoomHouseRules> _rulesByRoomId = new(StringComparer.Ordinal);
+
+        public Task<RoomHouseRules?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            _rulesByRoomId.TryGetValue(roomId, out var rules);
+            return Task.FromResult(rules);
+        }
 
         public Task<IReadOnlyList<HouseRulesRevision>> GetRevisionsByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<HouseRulesRevision>>([]);
 
-        public Task SaveAsync(RoomHouseRules houseRules, HouseRulesRevision newRevision, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task SaveAsync(RoomHouseRules houseRules, HouseRulesRevision newRevision, CancellationToken cancellationToken = default)
+        {
+            _rulesByRoomId[houseRules.RoomId] = houseRules;
+            return Task.CompletedTask;
+        }
     }
 }

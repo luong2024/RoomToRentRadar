@@ -246,6 +246,9 @@ public class RoomDetailsIntegrationTests
                 Assert.That(dto.Latitude, Is.Null);
                 Assert.That(dto.Longitude, Is.Null);
                 Assert.That(dto.LandlordId, Is.Null);
+                Assert.That(dto.StructuredHouseRules, Is.Not.Null);
+                Assert.That(dto.StructuredHouseRules!.LandlordId, Is.Null);
+                Assert.That(dto.StructuredHouseRules.UpdatedByUserId, Is.Null);
                 Assert.That(dto.LandlordPhone, Is.Empty);
                 Assert.That(dto.ContactInformation, Is.Null);
                 Assert.That(dto.ThumbnailUrl, Is.Null);
