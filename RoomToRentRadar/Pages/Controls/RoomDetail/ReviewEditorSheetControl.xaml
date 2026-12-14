@@ -55,6 +55,7 @@
                     <HorizontalStackLayout Spacing="6">
                         <Border WidthRequest="48"
                                 HeightRequest="48"
+                                Padding="0"
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -80,6 +81,7 @@
 
                         <Border WidthRequest="48"
                                 HeightRequest="48"
+                                Padding="0"
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -105,6 +107,7 @@
 
                         <Border WidthRequest="48"
                                 HeightRequest="48"
+                                Padding="0"
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -130,6 +133,7 @@
 
                         <Border WidthRequest="48"
                                 HeightRequest="48"
+                                Padding="0"
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
@@ -155,6 +159,7 @@
 
                         <Border WidthRequest="48"
                                 HeightRequest="48"
+                                Padding="0"
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
