@@ -52,15 +52,15 @@ public sealed partial class RoomMap
     private void DrawPins()
     {
         var scene = Scene ?? MapScene.Empty;
-        if (_drag is { Target: DragTarget.DroppedPin } && (!scene.CanDragDroppedPin || scene.DroppedPin is null))
+        if (_gestures.Target == DragTarget.DroppedPin && (!scene.CanDragDroppedPin || scene.DroppedPin is null))
         {
-            _drag = null;
+            DropHeld();
         }
 
         // The house pin follows the finger until the page answers with the new scene.
-        if (_drag is { Target: DragTarget.DroppedPin, Position: { } droppedAt } && scene.DroppedPin is { } moving)
+        if (_held is { Target: DragTarget.DroppedPin } held && scene.DroppedPin is { } moving)
         {
-            scene = scene with { DroppedPin = moving with { Position = droppedAt } };
+            scene = scene with { DroppedPin = moving with { Position = held.Position } };
         }
 
         _groupedMetersPerDip = MetersPerDip();

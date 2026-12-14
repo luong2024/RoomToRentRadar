@@ -157,6 +157,8 @@
     <Grid RowDefinitions="*, Auto">
         <controls:RoomMap x:Name="Map"
                           Grid.Row="0"
+                          InteractionMode="Interactive"
+                          AutomationId="ExploreMap"
                           Scene="{Binding Scene}"
                           Camera="{Binding Camera}"
                           TapCommand="{Binding TapMapCommand}"

@@ -10,9 +10,8 @@ using SkiaSharp.Views.Maui.Controls;
 
 namespace RoomToRentRadar.Pages.Controls;
 
-// UC-06 A5: a touch that starts on a point of the area moves that point; anywhere else it moves the map.
-// UC-30 step 3: the same gesture moves the dropped pin of the listing editor.
-// The map redraws what the finger holds and tells the page only where it was let go.
+// UC-06 A5 / UC-30 step 3. MapGestureStateMachine decides what a touch holds; this part turns map
+// events into screen points for it, redraws what the finger holds and tells the page where it was let go.
 public sealed partial class RoomMap
 {
     public static readonly BindableProperty PointMovedCommandProperty = BindableProperty.Create(
@@ -21,18 +20,10 @@ public sealed partial class RoomMap
     public static readonly BindableProperty DroppedPinMovedCommandProperty = BindableProperty.Create(
         nameof(DroppedPinMovedCommand), typeof(ICommand), typeof(RoomMap));
 
-    // A finger that moved less than this tapped the point.
-    private const double DragSlop = 8.0;
+    private readonly MapGestureStateMachine _gestures = new();
 
-    // The finger lifts where it last was; a lift further away than this is another finger.
-    private const double LiftReach = 48.0;
-
-    // A zoom change larger than this share means two fingers are on the map.
-    private const double PinchZoomShare = 0.001;
-
-    private PointDrag? _drag;
-    // The library still reports a short drag as a tap, which must not add or open anything.
-    private bool _swallowTap;
+    // What is drawn under the finger; null until it moved far enough to drag.
+    private HeldDrag? _held;
 
     /// <summary>Executed with a <see cref="MapPointMove"/> when a dragged point is let go.</summary>
     public ICommand? PointMovedCommand
@@ -85,138 +76,93 @@ public sealed partial class RoomMap
                 break;
         }
 
-        _drag = null;
+        DropHeld();
     }
 
     private void OnPointerPressed(object? sender, MapEventArgs e)
     {
         // A drag whose end was never reported ends here.
         CancelDrag();
-        _swallowTap = false;
 
-        if (Scene is not { } scene)
-        {
-            return;
-        }
-
-        // A touch that starts on the dropped pin drags the pin; the area points take no part.
-        if (scene.CanDragDroppedPin && scene.DroppedPin is { } pin)
-        {
-            var location = _control.Map.Navigator.Viewport.WorldToScreen(ToWorld(pin.Position));
-            if (Distance(location.X, location.Y, e.ScreenPosition) <= TapRadius)
-            {
-                _drag = new PointDrag(
-                    DragTarget.DroppedPin, -1, 0, e.ScreenPosition,
-                    (location.X - e.ScreenPosition.X, location.Y - e.ScreenPosition.Y),
-                    _control.Map.Navigator.Viewport.Resolution);
-                e.Handled = true;
-                return;
-            }
-        }
-
-        if (!scene.CanDragPoints)
-        {
-            return;
-        }
-
+        var scene = Scene ?? MapScene.Empty;
         var viewport = _control.Map.Navigator.Viewport;
-        var nearest = -1;
-        var reach = TapRadius;
-        var offset = (X: 0.0, Y: 0.0);
-        for (var i = 0; i < scene.AreaPoints.Count; i++)
-        {
-            var point = viewport.WorldToScreen(ToWorld(scene.AreaPoints[i]));
-            var distance = Distance(point.X, point.Y, e.ScreenPosition);
-            if (distance <= reach)
-            {
-                nearest = i;
-                reach = distance;
-                offset = (point.X - e.ScreenPosition.X, point.Y - e.ScreenPosition.Y);
-            }
-        }
+        ScreenPoint? pin = scene.CanDragDroppedPin && scene.DroppedPin is { } dropped
+            ? OnScreen(viewport, dropped.Position)
+            : null;
+        ScreenPoint[] points = scene.CanDragPoints
+            ? scene.AreaPoints.Select(point => OnScreen(viewport, point)).ToArray()
+            : [];
 
-        if (nearest >= 0)
+        if (_gestures.OnPress(InteractionMode, Touch(e), pin, points, viewport.Resolution).Handled)
         {
-            _drag = new PointDrag(
-                DragTarget.AreaPoint, nearest, scene.AreaPoints.Count, e.ScreenPosition, offset, viewport.Resolution);
             e.Handled = true;
         }
     }
 
     private void OnPointerMoved(object? sender, MapEventArgs e)
     {
-        if (_drag is not { } drag || e.GestureType == GestureType.Hover)
+        if (e.GestureType == GestureType.Hover)
+        {
+            return;
+        }
+
+        var move = _gestures.OnMove(Touch(e));
+        if (!move.Handled)
         {
             return;
         }
 
         // The map stays still under the finger.
         e.Handled = true;
-        if (drag.Position is null && Distance(drag.Start.X, drag.Start.Y, e.ScreenPosition) <= DragSlop)
+        if (move.DragTo is not { } to || _gestures.Target is not { } target)
         {
             return;
         }
 
-        // The point keeps its distance from the finger, so it does not jump when the drag starts.
-        var world = _control.Map.Navigator.Viewport.ScreenToWorld(
-            e.ScreenPosition.X + drag.Offset.X, e.ScreenPosition.Y + drag.Offset.Y);
+        var world = _control.Map.Navigator.Viewport.ScreenToWorld(to.X, to.Y);
         var (longitude, latitude) = SphericalMercator.ToLonLat(world.X, world.Y);
         if (TryPoint(latitude, longitude) is not { } position)
         {
             return;
         }
 
-        _drag = drag with { Position = position, Last = e.ScreenPosition };
-        RedrawDragged(drag.Target);
+        _held = new HeldDrag(target, _gestures.Index, position);
+        RedrawDragged(target);
     }
 
     private void OnPointerReleased(object? sender, MapEventArgs e)
     {
-        if (_drag is not { } drag)
+        var release = _gestures.OnRelease(Touch(e));
+        var held = _held;
+        _held = null;
+        if (!release.Handled || release.Target is not { } target)
         {
-            return;
-        }
-
-        _drag = null;
-        if (drag.Position is not { } position)
-        {
-            // It never moved: the tap that follows is handled as usual.
             return;
         }
 
         e.Handled = true;
-        _swallowTap = true;
-        if (Distance(drag.Last.X, drag.Last.Y, e.ScreenPosition) <= LiftReach)
+        if (release.Commit && held is not null)
         {
-            if (drag.Target == DragTarget.DroppedPin)
+            if (target == DragTarget.DroppedPin)
             {
-                DroppedPinMovedCommand?.Execute(position);
+                DroppedPinMovedCommand?.Execute(held.Position);
             }
             else
             {
-                PointMovedCommand?.Execute(new MapPointMove(drag.Index, position));
+                PointMovedCommand?.Execute(new MapPointMove(held.Index, held.Position));
             }
         }
 
         // Shows what the page answered, or the point back in its place.
-        RedrawDragged(drag.Target);
+        RedrawDragged(target);
     }
 
     private void OnSurfaceTouch(object? sender, SKTouchEventArgs e)
     {
-        if (_drag is not { } drag)
-        {
-            return;
-        }
-
         if (e.ActionType == SKTouchAction.Pressed)
         {
-            // The map handled this press first, so the first finger seen here is the dragging one.
-            if (drag.Finger is null)
-            {
-                _drag = drag with { Finger = e.Id };
-            }
-            else if (drag.Finger != e.Id)
+            KeepParentFromScrolling();
+            if (_gestures.OnSecondaryPointerPressed(e.Id))
             {
                 CancelDrag();
             }
@@ -227,14 +173,25 @@ public sealed partial class RoomMap
         }
     }
 
+    // A map inside a scrolling page keeps its touches, so the page does not steal a drag. A preview map
+    // leaves them alone: swiping over it scrolls the page.
+    private void KeepParentFromScrolling()
+    {
+#if ANDROID
+        if (InteractionMode != MapInteractionMode.Preview)
+        {
+            MapTouchInterceptor.KeepTouch(Handler?.PlatformView as global::Android.Views.View);
+        }
+#endif
+    }
+
     private bool SwallowTapAfterDrag(MapEventArgs e)
     {
-        if (!_swallowTap)
+        if (!_gestures.ConsumeSwallowTap())
         {
             return false;
         }
 
-        _swallowTap = false;
         e.Handled = true;
         return true;
     }
@@ -242,8 +199,7 @@ public sealed partial class RoomMap
     // Pinching changes the zoom; the point goes back and the map follows the two fingers.
     private void CancelDragAfterZoom()
     {
-        if (_drag is { } drag && Math.Abs(_control.Map.Navigator.Viewport.Resolution - drag.Resolution) >
-            PinchZoomShare * drag.Resolution)
+        if (_gestures.OnZoomChanged(_control.Map.Navigator.Viewport.Resolution))
         {
             CancelDrag();
         }
@@ -253,16 +209,18 @@ public sealed partial class RoomMap
 
     private void CancelDrag()
     {
-        if (_drag is not { } drag)
+        var held = _held;
+        DropHeld();
+        if (held is not null)
         {
-            return;
+            RedrawDragged(held.Target);
         }
+    }
 
-        _drag = null;
-        if (drag.Position is not null)
-        {
-            RedrawDragged(drag.Target);
-        }
+    private void DropHeld()
+    {
+        _gestures.Cancel();
+        _held = null;
     }
 
     // Draws what the finger holds until the page answers with the new scene.
@@ -288,18 +246,18 @@ public sealed partial class RoomMap
     // While a point is dragged the shape follows the finger, also when the page redraws the scene.
     private void DrawArea(MapScene scene)
     {
-        if (_drag is { Target: DragTarget.AreaPoint } drag &&
-            (!scene.CanDragPoints || scene.AreaPoints.Count != drag.Count))
+        if (_gestures.Target == DragTarget.AreaPoint &&
+            (!scene.CanDragPoints || scene.AreaPoints.Count != _gestures.PointCount))
         {
-            _drag = null;
+            DropHeld();
         }
 
-        int? held = null;
-        if (_drag is { Target: DragTarget.AreaPoint, Position: { } position } dragged)
+        int? heldIndex = null;
+        if (_held is { Target: DragTarget.AreaPoint } dragged)
         {
             var points = scene.AreaPoints.ToArray();
-            points[dragged.Index] = position;
-            held = dragged.Index;
+            points[dragged.Index] = dragged.Position;
+            heldIndex = dragged.Index;
             // Red as soon as the shape breaks a rule, before the finger lifts.
             scene = scene with
             {
@@ -308,28 +266,17 @@ public sealed partial class RoomMap
             };
         }
 
-        _areaLayer.Features = AreaFeatures(scene, held).ToArray();
+        _areaLayer.Features = AreaFeatures(scene, heldIndex).ToArray();
         _areaLayer.DataHasChanged();
     }
 
-    private static double Distance(double x, double y, ScreenPosition other) =>
-        double.Hypot(x - other.X, y - other.Y);
+    private static ScreenPoint Touch(MapEventArgs e) => new(e.ScreenPosition.X, e.ScreenPosition.Y);
 
-    /// <summary>What the finger holds while a drag runs.</summary>
-    private enum DragTarget
+    private static ScreenPoint OnScreen(Viewport viewport, GeoPoint point)
     {
-        AreaPoint,
-        DroppedPin
+        var screen = viewport.WorldToScreen(ToWorld(point));
+        return new ScreenPoint(screen.X, screen.Y);
     }
 
-    private sealed record PointDrag(
-        DragTarget Target, int Index, int Count, ScreenPosition Start, (double X, double Y) Offset, double Resolution)
-    {
-        /// <summary>Where the dragged thing is now; null until the finger moved far enough.</summary>
-        public GeoPoint? Position { get; init; }
-
-        public ScreenPosition Last { get; init; }
-
-        public long? Finger { get; init; }
-    }
+    private sealed record HeldDrag(DragTarget Target, int Index, GeoPoint Position);
 }

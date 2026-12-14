@@ -25,9 +25,6 @@ namespace RoomToRentRadar.Pages.Controls;
 /// </summary>
 public sealed partial class RoomMap : ContentView
 {
-    /// <summary>Touch radius used to recognise a tap on an existing point (about a fingertip).</summary>
-    private const double TapRadius = 24.0;
-
     // Waits for the map to stop moving before reporting what is on screen.
     private static readonly TimeSpan ViewportSettleDelay = TimeSpan.FromMilliseconds(350);
 
@@ -44,6 +41,10 @@ public sealed partial class RoomMap : ContentView
 
     public static readonly BindableProperty ViewportCommandProperty = BindableProperty.Create(
         nameof(ViewportCommand), typeof(ICommand), typeof(RoomMap));
+
+    public static readonly BindableProperty InteractionModeProperty = BindableProperty.Create(
+        nameof(InteractionMode), typeof(MapInteractionMode), typeof(RoomMap), MapInteractionMode.Interactive,
+        propertyChanged: (view, _, _) => ((RoomMap)view).ApplyInteractionMode());
 
     public static readonly BindableProperty AttributionOffsetProperty = BindableProperty.Create(
         nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
@@ -169,6 +170,13 @@ public sealed partial class RoomMap : ContentView
         set => SetValue(ViewportCommandProperty, value);
     }
 
+    /// <summary>What a finger may do on this map. Camera changes from the page work in every mode.</summary>
+    public MapInteractionMode InteractionMode
+    {
+        get => (MapInteractionMode)GetValue(InteractionModeProperty);
+        set => SetValue(InteractionModeProperty, value);
+    }
+
     /// <summary>Lifts the tile attribution above anything drawn over the bottom of the map.</summary>
     public double AttributionOffset
     {
@@ -193,25 +201,42 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
+        var preview = InteractionMode == MapInteractionMode.Preview;
+        // A preview map is one button: no gesture may reach the library.
+        e.Handled = preview;
+
         // A double tap zooms; only a single tap means "here".
         if (e.GestureType != GestureType.SingleTap)
         {
             return;
         }
 
-        if (TryTapPin(e))
+        if (!preview && TryTapPin(e))
         {
             e.Handled = true;
             return;
         }
 
         var (longitude, latitude) = SphericalMercator.ToLonLat(e.WorldPosition.X, e.WorldPosition.Y);
-        var tolerance = TapRadius * _control.Map.Navigator.Viewport.Resolution * Math.Cos(latitude * Math.PI / 180.0);
+        var tolerance = MapGestureStateMachine.TapRadius * _control.Map.Navigator.Viewport.Resolution * Math.Cos(latitude * Math.PI / 180.0);
         if (TryPoint(latitude, longitude) is { } point)
         {
             e.Handled = true;
             TapCommand?.Execute(new MapTap(point, tolerance));
         }
+    }
+
+    private void ApplyInteractionMode()
+    {
+        if (_released)
+        {
+            return;
+        }
+
+        CancelDrag();
+        var preview = InteractionMode == MapInteractionMode.Preview;
+        _control.Map.Navigator.PanLock = preview;
+        _control.Map.Navigator.ZoomLock = preview;
     }
 
     private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
