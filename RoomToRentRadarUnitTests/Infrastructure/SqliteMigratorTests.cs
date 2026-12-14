@@ -72,7 +72,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetType"));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetUserId"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
@@ -292,7 +292,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -445,7 +445,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17, 18 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17, 18, 19 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));
@@ -488,8 +488,8 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 16, 17, 18 }));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
+            Assert.That(applied, Is.EqualTo(new[] { 16, 17, 18, 19 }));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(LatestVersion));
             Assert.That(ReadScalarText(connection, "SELECT Status FROM Rooms WHERE Id = 'legacy-pending';"),
                 Is.EqualTo("Unpublished"));
             Assert.That(ReadScalarLong(connection, "SELECT NeedsReReview FROM Rooms WHERE Id = 'legacy-pending';"),
