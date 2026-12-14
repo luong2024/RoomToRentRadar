@@ -1325,8 +1325,14 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             await AddressSelection.EnsureInitializedAsync();
         }
 
-        SyncFormWithController(preserveLegacyText);
+        // ADD-11 / H1: a failed level load must not erase ids that the draft already restored.
+        SyncFormWithController(preserveLegacyText, preserveOnLoadFailure: HasAddressLoadError());
     }
+
+    private bool HasAddressLoadError() =>
+        AddressSelection.ProvinceState == AddressLoadState.Error ||
+        AddressSelection.WardState == AddressLoadState.Error ||
+        AddressSelection.HamletState == AddressLoadState.Error;
 
     [RelayCommand]
     private Task OpenProvincePickerAsync() => OpenAddressPickerAsync(AddressLevel.Province);
@@ -1350,7 +1356,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressPickerState = ViewState.Loading;
             AddressPickerOptions = [];
             await AddressSelection.EnsureInitializedAsync();
-            SyncFormWithController(ShouldPreserveLegacyText());
+            // Same H1 rule as EnsureAddressCatalogAsync: a failed province load keeps restored children.
+            SyncFormWithController(ShouldPreserveLegacyText(), preserveOnLoadFailure: HasAddressLoadError());
         }
         else if (level == AddressLevel.Ward && CanOpenWardPicker &&
                  AddressSelection.WardState == AddressLoadState.Idle)
@@ -1382,23 +1389,42 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         switch (option.Level)
         {
             case AddressLevel.Province:
+            {
                 if (AddressSelection.Provinces.FirstOrDefault(p =>
                         string.Equals(p.ProvinceId, option.Id, StringComparison.Ordinal)) is not { } province)
                 {
                     return;
                 }
 
+                // M1: a changed parent always drops its children, even when the new child list fails to load.
+                var previousProvinceId = AddressSelection.SelectedProvince?.ProvinceId ?? Form.ProvinceId;
                 await AddressSelection.SelectProvinceAsync(province);
+                if (!string.Equals(
+                        previousProvinceId, AddressSelection.SelectedProvince?.ProvinceId, StringComparison.Ordinal))
+                {
+                    ClearFormFrom(AddressLevel.Ward);
+                }
+
                 break;
+            }
             case AddressLevel.Ward:
+            {
                 if (AddressSelection.Wards.FirstOrDefault(w =>
                         string.Equals(w.WardId, option.Id, StringComparison.Ordinal)) is not { } ward)
                 {
                     return;
                 }
 
+                var previousWardId = AddressSelection.SelectedWard?.WardId ?? Form.WardId;
                 await AddressSelection.SelectWardAsync(ward);
+                if (!string.Equals(
+                        previousWardId, AddressSelection.SelectedWard?.WardId, StringComparison.Ordinal))
+                {
+                    ClearFormFrom(AddressLevel.Hamlet);
+                }
+
                 break;
+            }
             case AddressLevel.Hamlet:
                 if (AddressSelection.Hamlets.FirstOrDefault(h =>
                         string.Equals(h.HamletId, option.Id, StringComparison.Ordinal)) is not { } hamlet)
@@ -1439,9 +1465,13 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         IsAddressPickerOpen = false;
     }
 
-    /// <summary>Mirrors the controller selection into the form; legacy text survives a draft restore.</summary>
-    private void SyncFormWithController(bool preserveLegacyText)
+    /// <summary>
+    /// Mirrors the controller selection into the form; legacy text survives a draft restore and
+    /// <paramref name="preserveOnLoadFailure"/> keeps already-restored ids when a level load failed (H1).
+    /// </summary>
+    private void SyncFormWithController(bool preserveLegacyText, bool preserveOnLoadFailure = false)
     {
+        var mayClear = !preserveLegacyText && !preserveOnLoadFailure;
         _syncingFields = true;
         try
         {
@@ -1452,7 +1482,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 Form.District = province.Name;
                 District = province.Name;
             }
-            else if (!preserveLegacyText &&
+            else if (mayClear &&
                      AddressSelection.ProvinceState is AddressLoadState.Loaded or AddressLoadState.Empty)
             {
                 Form.ProvinceId = null;
@@ -1468,7 +1498,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 Form.Ward = ward.Name;
                 Ward = ward.Name;
             }
-            else if (!preserveLegacyText &&
+            else if (mayClear &&
                      AddressSelection.WardState is AddressLoadState.Loaded or AddressLoadState.Empty
                          or AddressLoadState.Idle)
             {
@@ -1484,7 +1514,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 Form.HamletName = hamlet.Name;
                 Form.HamletKind = hamlet.Kind;
             }
-            else if (!preserveLegacyText &&
+            else if (mayClear &&
                      AddressSelection.HamletState is AddressLoadState.Loaded or AddressLoadState.Empty
                          or AddressLoadState.Idle)
             {
@@ -1510,6 +1540,38 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         ClearFieldError(ListingFormFields.District);
         NotifyAddressProperties();
         FormChanged();
+    }
+
+    /// <summary>Clears the form selection at <paramref name="level"/> and below without any load dependency (M1).</summary>
+    private void ClearFormFrom(AddressLevel level)
+    {
+        _syncingFields = true;
+        try
+        {
+            if (level == AddressLevel.Province)
+            {
+                Form.ProvinceId = null;
+                Form.ProvinceName = null;
+                Form.District = ListingEditorFormState.DefaultDistrict;
+                District = ListingEditorFormState.DefaultDistrict;
+            }
+
+            if (level is AddressLevel.Province or AddressLevel.Ward)
+            {
+                Form.WardId = null;
+                Form.WardName = null;
+                Form.Ward = string.Empty;
+                Ward = string.Empty;
+            }
+
+            Form.HamletId = null;
+            Form.HamletName = null;
+            Form.HamletKind = null;
+        }
+        finally
+        {
+            _syncingFields = false;
+        }
     }
 
     private void RefreshAddressPickerOptions()

@@ -1242,6 +1242,8 @@ public sealed class ListingEditorPageModelTests
             Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
             Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
             Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
             Assert.That(_sut.AddressSelection.WardState, Is.EqualTo(AddressLoadState.Error));
         });
 
@@ -1253,6 +1255,173 @@ public sealed class ListingEditorPageModelTests
             Assert.That(_sut.AddressPickerErrorMessage, Is.EqualTo("Could not load the address list. Please try again."));
             Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
             Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+        });
+
+        await _sut.SaveDraftAsync();
+        var saved = await _draftStore.LoadAsync("user-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(saved.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(saved.Form.HamletName, Is.EqualTo("Ngõ 5"));
+        });
+    }
+
+    [Test]
+    public async Task RestoreDraft_WhenProvinceLoadFails_PreservesCatalogIdsAndSavesThem()
+    {
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<AddressProvinceDto>>(
+                new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng mới",
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.ProvinceState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+        });
+
+        await _sut.SaveDraftAsync();
+        var saved = await _draftStore.LoadAsync("user-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(saved.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(saved.Form.HamletId, Is.EqualTo("H1"));
+        });
+    }
+
+    [Test]
+    public async Task OpenProvincePicker_WhenProvinceLoadStillFails_KeepsRestoredCatalogIds()
+    {
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<AddressProvinceDto>>(
+                new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng mới",
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
+        await _sut.InitializeAsync();
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        await _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.IsInitialized, Is.False);
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+        });
+    }
+
+    [Test]
+    public async Task SelectingProvince_WhenWardLoadFails_ClearsStaleWardAndHamlet()
+    {
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressProvinceDto>>(
+            [
+                ThaiNguyenProvince,
+                new AddressProvinceDto("20", "Lào Cai", "Lào Cai", "Province", true, true, 1)
+            ]));
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>([TanThinhWard]));
+        _addressCatalog.ListWardsAsync("20", Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<AddressWardDto>>(
+                new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+        await OpenAndSelectAsync(_sut.OpenProvincePickerCommand, "19");
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        await OpenAndSelectAsync(_sut.OpenHamletPickerCommand, "H1");
+
+        await OpenAndSelectAsync(_sut.OpenProvincePickerCommand, "20");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("20"));
+            Assert.That(_sut.AddressSelection.ProvinceState, Is.EqualTo(AddressLoadState.Loaded));
+            Assert.That(_sut.AddressSelection.WardState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.Form.WardName, Is.Null);
+            Assert.That(_sut.Form.Ward, Is.Empty);
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.Form.HamletName, Is.Null);
+            Assert.That(_sut.Form.HamletKind, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task SelectingWard_WhenHamletLoadFails_ClearsStaleHamlet()
+    {
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>(
+            [
+                TanThinhWard,
+                new AddressWardDto("W2", "19", "Phường Tích Lương", "Ward", true, 1)
+            ]));
+        _addressCatalog.ListHamletsAsync("W1", Arg.Any<AddressSubdivisionKind?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressHamletDto>>([HamletH1]));
+        _addressCatalog.ListHamletsAsync("W2", Arg.Any<AddressSubdivisionKind?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<AddressHamletDto>>(
+                new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+        await OpenAndSelectAsync(_sut.OpenHamletPickerCommand, "H1");
+
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W2"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Phường Tích Lương"));
+            Assert.That(_sut.AddressSelection.HamletState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.Form.HamletName, Is.Null);
+            Assert.That(_sut.Form.HamletKind, Is.Null);
         });
     }
 
