@@ -1069,6 +1069,29 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
+    public async Task OpenProvincePicker_SearchWithNoMatches_ShowsEmptyStateThenRestoresContent()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+
+        await _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+
+        _sut.AddressPickerSearchText = "khong-co";
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Empty));
+            Assert.That(_sut.AddressPickerOptions, Is.Empty);
+        });
+
+        _sut.AddressPickerSearchText = string.Empty;
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.AddressPickerOptions, Is.Not.Empty);
+        });
+    }
+
+    [Test]
     public async Task OpenWardPicker_WhenCatalogEmpty_ShowsEmptyState()
     {
         _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())

@@ -1583,6 +1583,12 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressLevel.Hamlet => AddressSelection.HamletState,
             _ => AddressSelection.ProvinceState
         });
+        // A loaded list filtered to nothing by the local search must show the sheet's empty state.
+        if (AddressPickerState == ViewState.Content && AddressPickerOptions.Count == 0)
+        {
+            AddressPickerState = ViewState.Empty;
+        }
+
         AddressPickerErrorMessage = AddressPickerState == ViewState.Error
             ? GetString("ListingEditor_Err_AddressLoad")
             : string.Empty;
