@@ -209,6 +209,89 @@ public class RoomListingsControllerTests
         Assert.That(badRequest.Value, Is.InstanceOf<ValidationProblemDetails>());
     }
 
+    [Test]
+    public async Task GetRoomByIdAsync_WhenDetailUseCaseNotConfigured_Returns501NotImplemented()
+    {
+        var controller = new RoomListingsController(_useCase);
+
+        var result = await controller.GetRoomByIdAsync("room-01", CancellationToken.None);
+
+        Assert.That(result, Is.InstanceOf<ObjectResult>());
+        var objectResult = (ObjectResult)result;
+        Assert.That(objectResult.StatusCode, Is.EqualTo(Microsoft.AspNetCore.Http.StatusCodes.Status501NotImplemented));
+    }
+
+    [Test]
+    public async Task GetRoomByIdAsync_PassesAuthenticatedStateAndReturnsDetails()
+    {
+        var mockDetailsUseCase = new Mock<IGetRoomDetailsUseCase>();
+        mockDetailsUseCase
+            .Setup(u => u.ExecuteAsync("room-v1", true, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailsDto
+            {
+                Id = "room-v1",
+                AvailableRoomCount = 2,
+                AvailableFrom = "2027-01-01",
+                LandlordPhone = "0912345678"
+            });
+
+        var controller = new RoomListingsController(_useCase)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(
+                        new System.Security.Claims.ClaimsIdentity(
+                            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, Guid.NewGuid().ToString())],
+                            "Bearer"))
+                }
+            }
+        };
+
+        var actionResult = await controller.GetRoomByIdAsync("room-v1", CancellationToken.None, mockDetailsUseCase.Object);
+
+        Assert.That(actionResult, Is.InstanceOf<OkObjectResult>());
+        var dto = (RoomDetailsDto)((OkObjectResult)actionResult).Value!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto.Id, Is.EqualTo("room-v1"));
+            Assert.That(dto.AvailableRoomCount, Is.EqualTo(2));
+            Assert.That(dto.AvailableFrom, Is.EqualTo("2027-01-01"));
+            Assert.That(dto.LandlordPhone, Is.EqualTo("0912345678"));
+        });
+        mockDetailsUseCase.Verify(u => u.ExecuteAsync("room-v1", true, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetRoomByIdAsync_WhenNotFoundOrInvalidId_ReturnsMatchingProblemDetails()
+    {
+        var mockDetailsUseCase = new Mock<IGetRoomDetailsUseCase>();
+        mockDetailsUseCase
+            .Setup(u => u.ExecuteAsync("missing", false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new NotFoundException("Room not found."));
+        mockDetailsUseCase
+            .Setup(u => u.ExecuteAsync(" ", false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("Room ID is required.", "roomId"));
+
+        var controller = new RoomListingsController(_useCase)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            }
+        };
+
+        var notFoundResult = await controller.GetRoomByIdAsync("missing", CancellationToken.None, mockDetailsUseCase.Object);
+        var badRequestResult = await controller.GetRoomByIdAsync(" ", CancellationToken.None, mockDetailsUseCase.Object);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(notFoundResult, Is.InstanceOf<NotFoundObjectResult>());
+            Assert.That(badRequestResult, Is.InstanceOf<BadRequestObjectResult>());
+        });
+    }
+
     private sealed class FakeSearchRoomsInPolygonUseCase : ISearchRoomsInPolygonUseCase
     {
         public PagedResult<SpatialRoomSearchResultDto>? ResultToReturn { get; set; }

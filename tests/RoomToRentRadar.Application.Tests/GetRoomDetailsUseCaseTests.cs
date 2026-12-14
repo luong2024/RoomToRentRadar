@@ -2,6 +2,9 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
+using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 namespace RoomToRentRadar.Application.Tests;
 
@@ -23,17 +26,30 @@ public class GetRoomDetailsUseCaseTests
     public async Task ExecuteAsync_WhenRoomNotFound_ShouldThrowNotFoundException()
     {
         Assert.ThrowsAsync<NotFoundException>(async () =>
-            await _useCase.ExecuteAsync("non-existent", isUserVerified: true));
+            await _useCase.ExecuteAsync("non-existent", isUserAuthenticated: true));
     }
 
-    [TestCase(RoomStatus.Available, true, true)]
-    [TestCase(RoomStatus.Available, false, false)]
-    [TestCase(RoomStatus.Rented, true, false)]
-    public async Task ExecuteAsync_CoordinatesAreVisibleOnlyForAvailableVerifiedRooms(RoomStatus status, bool verified, bool expectedVisible)
+    [TestCase(RoomStatus.Available, true, false, true)]
+    [TestCase(RoomStatus.Available, false, true, true)]
+    [TestCase(RoomStatus.Available, false, false, false)]
+    [TestCase(RoomStatus.Rented, true, true, false)]
+    public async Task ExecuteAsync_CoordinatesAreVisibleForDisplayableRooms(
+        RoomStatus status,
+        bool verified,
+        bool published,
+        bool expectedVisible)
     {
-        _roomRepository.Add(new Room { Id = "coordinate-room", Status = status, IsVerified = verified, Latitude = 21.5, Longitude = 105.8 });
+        _roomRepository.Add(new Room
+        {
+            Id = "coordinate-room",
+            Status = status,
+            IsVerified = verified,
+            IsPublished = published,
+            Latitude = 21.5,
+            Longitude = 105.8
+        });
 
-        var result = await _useCase.ExecuteAsync("coordinate-room", isUserVerified: false);
+        var result = await _useCase.ExecuteAsync("coordinate-room", isUserAuthenticated: false);
 
         Assert.Multiple(() =>
         {
@@ -43,35 +59,58 @@ public class GetRoomDetailsUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_WhenRoomIsAvailableAndUserVerified_ShouldReturnActualPhoneAndFullDetails()
+    public async Task ExecuteAsync_WhenRoomIsAvailableAndUserAuthenticated_ShouldReturnActualPhoneAndExtendedDetails()
     {
+        var landlordId = Guid.NewGuid();
         var room = new Room
         {
             Id = "room-01",
             Title = "Phòng trọ đẹp",
             Price = 2000000m,
+            Deposit = 2000000m,
             Area = 20,
             Address = "123 Đường Láng",
-            LandlordPhone = "0987654321",
             Status = RoomStatus.Available,
-            IsVerified = true
+            IsPublished = true,
+            IsVerified = false,
+            LandlordId = landlordId,
+            AvailableRoomCount = 2,
+            MaxOccupants = 3,
+            AvailableFrom = new DateOnly(2026, 12, 25),
+            Amenities = [AmenityCatalog.Codes.Wifi, AmenityCatalog.Codes.WaterHeater],
+            RentalFees = RentalFees.Create(
+                electricityFee: UtilityFee.Create(UtilityFeeKind.Electricity, 3800m, FeeBillingType.PerKwh, "electricityFee")),
+            ContactInformation = ContactInformation.Create("Chủ Trọ A", "0987654321", "0987654321", LandlordType.Broker)
         };
+        room.UpdateContactInformation(room.ContactInformation);
         _roomRepository.Add(room);
 
-        var result = await _useCase.ExecuteAsync("room-01", isUserVerified: true);
+        var result = await _useCase.ExecuteAsync("room-01", isUserAuthenticated: true);
 
         Assert.Multiple(() =>
         {
             Assert.That(result.IsAvailable, Is.True);
+            Assert.That(result.IsPublished, Is.True);
+            Assert.That(result.IsVerified, Is.False);
             Assert.That(result.UnavailableMessage, Is.Null);
             Assert.That(result.Address, Is.EqualTo("123 Đường Láng"));
+            Assert.That(result.LandlordId, Is.EqualTo(landlordId));
             Assert.That(result.LandlordPhone, Is.EqualTo("0987654321"));
+            Assert.That(result.ContactInformation!.ContactName, Is.EqualTo("Chủ Trọ A"));
+            Assert.That(result.ContactInformation.ContactPhone, Is.EqualTo("0987654321"));
+            Assert.That(result.ContactInformation.ContactZalo, Is.EqualTo("0987654321"));
+            Assert.That(result.ContactInformation.LandlordType, Is.EqualTo("Broker"));
+            Assert.That(result.AvailableRoomCount, Is.EqualTo(2));
+            Assert.That(result.MaxOccupants, Is.EqualTo(3));
+            Assert.That(result.AvailableFrom, Is.EqualTo("2026-12-25"));
+            Assert.That(result.RentalFees!.ElectricityFee!.Amount, Is.EqualTo(3800m));
+            Assert.That(result.Amenities, Is.EqualTo(new[] { "wifi", "water_heater" }));
             Assert.That(result.SimilarRooms, Is.Empty);
         });
     }
 
     [Test]
-    public async Task ExecuteAsync_WhenRoomIsAvailableAndUserUnverified_ShouldMaskLandlordPhone()
+    public async Task ExecuteAsync_WhenRoomIsAvailableAndUserAnonymous_ShouldMaskLandlordPhoneAndZalo()
     {
         var room = new Room
         {
@@ -80,19 +119,23 @@ public class GetRoomDetailsUseCaseTests
             Price = 1800000m,
             Area = 18,
             Address = "456 Cầu Giấy",
-            LandlordPhone = "0987654321",
             Status = RoomStatus.Available,
-            IsVerified = true
+            IsVerified = true,
+            ContactInformation = ContactInformation.Create("Chủ Trọ B", "0987654321", "0987654321", LandlordType.Owner)
         };
+        room.UpdateContactInformation(room.ContactInformation);
         _roomRepository.Add(room);
 
-        var result = await _useCase.ExecuteAsync("room-02", isUserVerified: false);
+        var result = await _useCase.ExecuteAsync("room-02", isUserAuthenticated: false);
 
         Assert.Multiple(() =>
         {
             Assert.That(result.IsAvailable, Is.True);
             Assert.That(result.Address, Is.EqualTo("456 Cầu Giấy"));
             Assert.That(result.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(result.ContactInformation!.ContactName, Is.EqualTo("Chủ Trọ B"));
+            Assert.That(result.ContactInformation.ContactPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(result.ContactInformation.ContactZalo, Is.Null);
         });
     }
 
@@ -123,11 +166,12 @@ public class GetRoomDetailsUseCaseTests
             ThumbnailUrl = "https://cdn.example.test/room-04.jpg",
             Address = "790 Kim Mã",
             Status = RoomStatus.Available,
-            IsVerified = true
+            IsPublished = true,
+            IsVerified = false
         };
         _roomRepository.Add(similarRoom);
 
-        var result = await _useCase.ExecuteAsync("room-03", isUserVerified: true);
+        var result = await _useCase.ExecuteAsync("room-03", isUserAuthenticated: true);
 
         Assert.Multiple(() =>
         {
@@ -154,7 +198,7 @@ public class GetRoomDetailsUseCaseTests
             Id = "room-with-location", Status = status, IsVerified = isVerified, Latitude = 21.5944, Longitude = 105.8482
         });
 
-        var details = await _useCase.ExecuteAsync("room-with-location", isUserVerified: true);
+        var details = await _useCase.ExecuteAsync("room-with-location", isUserAuthenticated: true);
         Assert.Multiple(() =>
         {
             Assert.That(details.Latitude, Is.EqualTo(expectCoordinates ? 21.5944 : (double?)null));

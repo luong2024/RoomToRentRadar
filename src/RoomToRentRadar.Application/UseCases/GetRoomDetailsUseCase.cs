@@ -38,7 +38,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         _gallerySyncService = gallerySyncService;
     }
 
-    public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserVerified, CancellationToken cancellationToken = default)
+    public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserAuthenticated, CancellationToken cancellationToken = default)
     {
         _queryValidator.Validate(roomId);
 
@@ -54,7 +54,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             galleryPhotos = await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken);
         }
 
-        var dto = _mapper.ToDetails(room, isUserVerified, galleryPhotos);
+        var dto = _mapper.ToDetails(room, isUserAuthenticated, galleryPhotos);
 
         var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
         if (structuredRules is not null)

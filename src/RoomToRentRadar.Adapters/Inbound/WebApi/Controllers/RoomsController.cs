@@ -75,16 +75,27 @@ public class RoomsController : ControllerBase
     /// <param name="cancellationToken">Token huỷ thao tác</param>
     /// <returns>Dữ liệu chi tiết phòng trọ</returns>
     [HttpGet("{id}")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(RoomDetailsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(string id, CancellationToken cancellationToken)
     {
         try
         {
-            var isUserVerified = User.HasClaim(c => c.Type == "IsVerified" && c.Value == "true");
+            var isUserAuthenticated = User.Identity?.IsAuthenticated == true;
 
-            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserVerified, cancellationToken);
+            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserAuthenticated, cancellationToken);
             return Ok(roomDetails);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Yêu cầu không hợp lệ",
+                Detail = ex.Message
+            });
         }
         catch (NotFoundException ex)
         {

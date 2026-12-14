@@ -24,6 +24,57 @@ public sealed class RoomListingsController : ControllerBase
     }
 
     /// <summary>
+    /// Gets the full details of a room listing by identifier, masking landlord phone and Zalo for anonymous callers.
+    /// </summary>
+    [HttpGet("{id}")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(RoomDetailsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRoomByIdAsync(
+        string id,
+        CancellationToken cancellationToken = default,
+        [FromServices] IGetRoomDetailsUseCase? getRoomDetailsUseCase = null)
+    {
+        var resolvedUseCase = getRoomDetailsUseCase
+            ?? HttpContext?.RequestServices?.GetService(typeof(IGetRoomDetailsUseCase)) as IGetRoomDetailsUseCase;
+        if (resolvedUseCase is null)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented, new ProblemDetails
+            {
+                Status = StatusCodes.Status501NotImplemented,
+                Title = "Service Unavailable",
+                Detail = "Room detail service is not configured."
+            });
+        }
+
+        try
+        {
+            var isUserAuthenticated = User.Identity?.IsAuthenticated == true;
+            var roomDetails = await resolvedUseCase.ExecuteAsync(id, isUserAuthenticated, cancellationToken);
+            return Ok(roomDetails);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Validation Failed",
+                Detail = ex.Message
+            });
+        }
+        catch (NotFoundException ex)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Room Not Found",
+                Detail = ex.Message
+            });
+        }
+    }
+
+    /// <summary>
     /// Browses, searches, and filters publicly published rental room listings (unified US01 + US04 endpoint).
     /// </summary>
     [HttpGet]

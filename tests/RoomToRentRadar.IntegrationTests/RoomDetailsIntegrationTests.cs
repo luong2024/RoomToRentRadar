@@ -79,9 +79,10 @@ public class RoomDetailsIntegrationTests
     }
 
     [Test]
-    public async Task GetRoomDetails_WhenUserIsAuthenticatedAndUnverified_ShouldMaskLandlordPhone()
+    public async Task GetRoomDetails_WhenUserIsSignedIn_ShouldReturnActualLandlordPhoneAndContactDetails()
     {
-        // Arrange - Seed room
+        // Arrange - Seed room with structured ContactInformation
+        var contact = ContactInformation.Create("Nguyễn Văn Chủ", "0912345678", "0912345678", LandlordType.Owner);
         var room = new Room
         {
             Id = "room-avail-02",
@@ -89,37 +90,179 @@ public class RoomDetailsIntegrationTests
             Price = 1800000m,
             Area = 20,
             Address = "Ngõ 45 Quang Trung, Thái Nguyên",
-            LandlordPhone = "0912345678",
             Status = RoomDetailsStatus.Available,
-            IsVerified = true
+            IsPublished = true,
+            IsVerified = false
         };
+        room.UpdateContactInformation(contact);
         _factory.RoomRepository.Upsert(room);
 
-        // Register and login an unverified local student user
+        // Register and sign in a normal student user (US02 AC4: signed-in users see landlord phone)
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
-            "unverified.student@ictu.edu.vn",
+            "signedin.student@ictu.edu.vn",
             "StrongPassword123!",
             "STUDENT"));
         Assert.That(registerResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
-            "unverified.student@ictu.edu.vn",
+            "signedin.student@ictu.edu.vn",
             "StrongPassword123!"));
         Assert.That(loginResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var authPayload = await loginResponse.Content.ReadFromJsonAsync<AuthSessionResponse>();
         Assert.That(authPayload, Is.Not.Null);
 
-        // Act - Call with JWT from unverified user
+        // Act - Call with JWT from signed-in user
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{room.Id}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authPayload!.AccessToken);
         var response = await _client.SendAsync(request);
 
-        // Assert - Phone is still masked
+        // Assert - Phone and Zalo are revealed to signed-in user
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var dto = await response.Content.ReadFromJsonAsync<RoomDetailsDto>();
         Assert.That(dto, Is.Not.Null);
-        Assert.That(dto!.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto!.LandlordPhone, Is.EqualTo("0912345678"));
+            Assert.That(dto.ContactInformation, Is.Not.Null);
+            Assert.That(dto.ContactInformation!.ContactName, Is.EqualTo("Nguyễn Văn Chủ"));
+            Assert.That(dto.ContactInformation.ContactPhone, Is.EqualTo("0912345678"));
+            Assert.That(dto.ContactInformation.ContactZalo, Is.EqualTo("0912345678"));
+            Assert.That(dto.ContactInformation.LandlordType, Is.EqualTo("Owner"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetails_WithInvalidBearerToken_RemainsAnonymousAndMasksContactDetails()
+    {
+        var contact = ContactInformation.Create("Nguyễn Văn Chủ", "0912345678", "0912345678", LandlordType.Owner);
+        var room = new Room
+        {
+            Id = "room-invalid-jwt-01",
+            Title = "Phòng trọ gần ICTU",
+            Price = 2200000m,
+            Area = 22,
+            Address = "Số 15 Tân Thịnh, Thái Nguyên",
+            Status = RoomDetailsStatus.Available,
+            IsPublished = true
+        };
+        room.UpdateContactInformation(contact);
+        _factory.RoomRepository.Upsert(room);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid.jwt.token");
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var dto = await response.Content.ReadFromJsonAsync<RoomDetailsDto>();
+        Assert.That(dto, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto!.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(dto.ContactInformation!.ContactPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(dto.ContactInformation.ContactZalo, Is.Null);
+            Assert.That(dto.ContactInformation.ContactName, Is.EqualTo("Nguyễn Văn Chủ"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetails_ExtendedFieldsAndV1RouteParity_ReturnsAvailabilityMoveInDateFeesAmenitiesAndContactDetails()
+    {
+        var landlordId = Guid.NewGuid();
+        var contact = ContactInformation.Create("Trần Thị Môi Giới", "0909112233", "0909112233", LandlordType.Broker);
+        var room = new Room
+        {
+            Id = "room-t023-full",
+            CampusId = "campus-ictu",
+            Title = "Căn hộ mini đầy đủ tiện nghi ICTU",
+            Description = "Phòng mới xây, có thang máy, khoá vân tay",
+            Price = 3200000m,
+            Deposit = 3200000m,
+            Area = 30,
+            RoomType = "MiniApartment",
+            Address = "25 Đường Z115, Phường Quyết Thắng, Tỉnh Thái Nguyên",
+            AdministrativeAddress = AdministrativeAddress.Create("19", "01840", "25 Đường Z115"),
+            Latitude = 21.5855,
+            Longitude = 105.8075,
+            LandlordId = landlordId,
+            Status = RoomDetailsStatus.Available,
+            IsPublished = true,
+            IsVerified = false,
+            AvailableRoomCount = 3,
+            MaxOccupants = 2,
+            AvailableFrom = new DateOnly(2027, 1, 5),
+            Amenities = [AmenityCatalog.Codes.AirConditioner, AmenityCatalog.Codes.Wifi, AmenityCatalog.Codes.SecurityCamera],
+            Facilities = RoomFacilities.Create(
+                FacilityAccessType.Shared,
+                FacilityAccessType.Private,
+                FacilityAccessType.Private,
+                FacilityAccessType.Shared),
+            RentalFees = RentalFees.Create(
+                electricityFee: UtilityFee.Create(UtilityFeeKind.Electricity, 3500m, FeeBillingType.PerKwh, "electricityFee"),
+                waterFee: UtilityFee.Create(UtilityFeeKind.Water, 90000m, FeeBillingType.PerPersonPerMonth, "waterFee"),
+                garbageFee: UtilityFee.Create(UtilityFeeKind.Garbage, 20000m, FeeBillingType.PerRoomPerMonth, "garbageFee"),
+                internetFee: UtilityFee.Create(UtilityFeeKind.Internet, 0m, FeeBillingType.IncludedInRent, "internetFee"),
+                parkingFee: UtilityFee.Create(UtilityFeeKind.Parking, null, FeeBillingType.Free, "parkingFee"),
+                otherFees: [AdditionalFee.Create("Thang máy", 50000m, FeeBillingType.PerPersonPerMonth)])
+        };
+        room.UpdateContactInformation(contact);
+        _factory.RoomRepository.Upsert(room);
+
+        // 1. Anonymous request to both /api/rooms/{id} and /api/v1/rooms/{id}
+        var legacyAnon = await _client.GetFromJsonAsync<RoomDetailsDto>($"/api/rooms/{room.Id}");
+        var v1Anon = await _client.GetFromJsonAsync<RoomDetailsDto>($"/api/v1/rooms/{room.Id}");
+
+        // 2. Signed-in student request to /api/v1/rooms/{id}
+        var email = $"student-{Guid.NewGuid():N}@ictu.edu.vn";
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", "STUDENT"));
+        var loginResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
+        var session = (await loginResp.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
+
+        using var authReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
+        authReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var authResp = await _client.SendAsync(authReq);
+        Assert.That(authResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var v1SignedIn = await authResp.Content.ReadFromJsonAsync<RoomDetailsDto>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyAnon, Is.Not.Null);
+            Assert.That(v1Anon, Is.Not.Null);
+            Assert.That(v1SignedIn, Is.Not.Null);
+
+            // Parity between /api/rooms/{id} and /api/v1/rooms/{id}
+            Assert.That(v1Anon!.Id, Is.EqualTo(legacyAnon!.Id));
+            Assert.That(v1Anon.IsAvailable, Is.True);
+            Assert.That(v1Anon.IsPublished, Is.True);
+            Assert.That(v1Anon.IsVerified, Is.False);
+            Assert.That(v1Anon.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(v1Anon.AvailableRoomCount, Is.EqualTo(3));
+            Assert.That(v1Anon.AvailableRoomCount, Is.EqualTo(legacyAnon.AvailableRoomCount));
+            Assert.That(v1Anon.MaxOccupants, Is.EqualTo(2));
+            Assert.That(v1Anon.AvailableFrom, Is.EqualTo("2027-01-05"));
+            Assert.That(v1Anon.RentalFees!.ElectricityFee!.Amount, Is.EqualTo(3500m));
+            Assert.That(v1Anon.RentalFees.ElectricityFee.BillingType, Is.EqualTo("PerKwh"));
+            Assert.That(v1Anon.RentalFees.InternetFee!.BillingType, Is.EqualTo("IncludedInRent"));
+            Assert.That(v1Anon.RentalFees.ParkingFee!.BillingType, Is.EqualTo("Free"));
+            Assert.That(v1Anon.RentalFees.ParkingFee.Amount, Is.Null);
+            Assert.That(v1Anon.RentalFees.OtherFees, Has.Count.EqualTo(1));
+            Assert.That(v1Anon.RentalFees.OtherFees[0].Name, Is.EqualTo("Thang máy"));
+            Assert.That(v1Anon.Amenities, Is.EqualTo(new[] { "aircon", "wifi", "security_camera" }));
+            Assert.That(v1Anon.Facilities!.BathroomType, Is.EqualTo("Private"));
+            Assert.That(v1Anon.AdministrativeAddress!.ProvinceCode, Is.EqualTo("19"));
+            Assert.That(v1Anon.AdministrativeAddress.ProvinceName, Does.Contain("Thái Nguyên"));
+
+            // Contact masking on anonymous vs signed-in
+            Assert.That(v1Anon.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(v1Anon.ContactInformation!.ContactName, Is.EqualTo("Trần Thị Môi Giới"));
+            Assert.That(v1Anon.ContactInformation.LandlordType, Is.EqualTo("Broker"));
+            Assert.That(v1Anon.ContactInformation.ContactPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(v1Anon.ContactInformation.ContactZalo, Is.Null);
+
+            Assert.That(v1SignedIn!.LandlordPhone, Is.EqualTo("0909112233"));
+            Assert.That(v1SignedIn.ContactInformation!.ContactPhone, Is.EqualTo("0909112233"));
+            Assert.That(v1SignedIn.ContactInformation.ContactZalo, Is.EqualTo("0909112233"));
+        });
     }
 
     [Test]

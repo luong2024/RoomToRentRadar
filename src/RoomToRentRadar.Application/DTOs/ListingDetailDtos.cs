@@ -177,7 +177,7 @@ public static class ListingDetailDtoMapper
     public static ContactInformationDto? ToPublicMaskedDto(
         ContactInformation? contact,
         bool isAvailable,
-        bool isUserVerified)
+        bool isUserAuthenticated)
     {
         if (contact is null)
         {
@@ -195,8 +195,8 @@ public static class ListingDetailDtoMapper
 
         return new ContactInformationDto(
             contact.ContactName,
-            isUserVerified ? contact.ContactPhone : "*** (Yêu cầu xác thực để xem)",
-            isUserVerified ? contact.ContactZalo : null,
+            isUserAuthenticated ? contact.ContactPhone : "*** (Yêu cầu xác thực để xem)",
+            isUserAuthenticated ? contact.ContactZalo : null,
             contact.LandlordType.ToString());
     }
 }
