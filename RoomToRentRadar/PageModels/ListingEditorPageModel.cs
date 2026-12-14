@@ -1311,14 +1311,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
         if (HasCatalogSelection(Form))
         {
-            await AddressSelection.RestoreAsync(new AddressRestoreSelection(
-                Form.ProvinceId,
-                Form.ProvinceName,
-                Form.WardId,
-                Form.WardName,
-                Form.HamletId,
-                Form.HamletName,
-                Form.HamletKind));
+            await RestoreFormAddressAsync();
         }
         else
         {
@@ -1328,6 +1321,17 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         // ADD-11 / H1: a failed level load must not erase ids that the draft already restored.
         SyncFormWithController(preserveLegacyText, preserveOnLoadFailure: HasAddressLoadError());
     }
+
+    /// <summary>Restores the form's stored catalog ids without guessing a missing level (ADD-11, ADD-12).</summary>
+    private Task RestoreFormAddressAsync() =>
+        AddressSelection.RestoreAsync(new AddressRestoreSelection(
+            Form.ProvinceId,
+            Form.ProvinceName,
+            Form.WardId,
+            Form.WardName,
+            Form.HamletId,
+            Form.HamletName,
+            Form.HamletKind));
 
     private bool HasAddressLoadError() =>
         AddressSelection.ProvinceState == AddressLoadState.Error ||
@@ -1351,11 +1355,20 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         AddressPickerSearchText = string.Empty;
         IsAddressPickerOpen = true;
 
-        if (level == AddressLevel.Province && !AddressSelection.IsInitialized)
+        if (level == AddressLevel.Province && (HasCatalogSelection(Form) || !AddressSelection.IsInitialized))
         {
             AddressPickerState = ViewState.Loading;
             AddressPickerOptions = [];
-            await AddressSelection.EnsureInitializedAsync();
+            if (HasCatalogSelection(Form))
+            {
+                // ADD-11: reopening the picker after a failed load retries and reconnects the preserved ids.
+                await RestoreFormAddressAsync();
+            }
+            else
+            {
+                await AddressSelection.EnsureInitializedAsync();
+            }
+
             // Same H1 rule as EnsureAddressCatalogAsync: a failed province load keeps restored children.
             SyncFormWithController(ShouldPreserveLegacyText(), preserveOnLoadFailure: HasAddressLoadError());
         }
@@ -1438,8 +1451,34 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 return;
         }
 
+        await ReconcileFormSelectionAsync();
         SyncFormWithController(preserveLegacyText: false);
         IsAddressPickerOpen = false;
+    }
+
+    /// <summary>
+    /// Reconnects a preserved form child after its parent list finally loaded (only ids that exist in the
+    /// freshly loaded list); a genuine parent change already cleared the form, so this is a no-op there.
+    /// </summary>
+    private async Task ReconcileFormSelectionAsync()
+    {
+        if (AddressSelection.SelectedProvince is not null &&
+            AddressSelection.SelectedWard is null &&
+            !string.IsNullOrEmpty(Form.WardId) &&
+            AddressSelection.Wards.FirstOrDefault(ward =>
+                string.Equals(ward.WardId, Form.WardId, StringComparison.Ordinal)) is { } matchingWard)
+        {
+            await AddressSelection.SelectWardAsync(matchingWard);
+        }
+
+        if (AddressSelection.SelectedWard is not null &&
+            AddressSelection.SelectedHamlet is null &&
+            !string.IsNullOrEmpty(Form.HamletId) &&
+            AddressSelection.Hamlets.FirstOrDefault(hamlet =>
+                string.Equals(hamlet.HamletId, Form.HamletId, StringComparison.Ordinal)) is { } matchingHamlet)
+        {
+            AddressSelection.SelectHamlet(matchingHamlet);
+        }
     }
 
     [RelayCommand]
@@ -1483,7 +1522,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 District = province.Name;
             }
             else if (mayClear &&
-                     AddressSelection.ProvinceState is AddressLoadState.Loaded or AddressLoadState.Empty)
+                     AddressSelection.ProvinceState is AddressLoadState.Loaded or AddressLoadState.Empty
+                         or AddressLoadState.Idle)
             {
                 Form.ProvinceId = null;
                 Form.ProvinceName = null;

@@ -1449,6 +1449,113 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
+    public async Task OpenProvincePicker_AfterFailedRestoreAndSuccessfulReload_RestoresPreservedWardAndHamlet()
+    {
+        var provinceCalls = 0;
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(_ => ++provinceCalls == 1
+                ? Task.FromException<IReadOnlyList<AddressProvinceDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressProvinceDto>>([ThaiNguyenProvince]));
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.ProvinceState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+        });
+
+        await _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.AddressSelection.SelectedWard?.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+        });
+    }
+
+    [Test]
+    public async Task SelectingSameProvince_AfterWardLoadFailure_RestoresPreservedWardAndHamlet()
+    {
+        var wardCalls = 0;
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(_ => ++wardCalls <= 2
+                ? Task.FromException<IReadOnlyList<AddressWardDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressWardDto>>([TanThinhWard]));
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        await _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+        var provinceOption = _sut.AddressPickerOptions.First(item => item.Id == "19");
+        await _sut.SelectAddressPickerOptionCommand.ExecuteAsync(provinceOption);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wardCalls, Is.EqualTo(3));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+            Assert.That(_sut.AddressSelection.SelectedWard?.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+        });
+    }
+
+    [Test]
+    public async Task SelectingSameWard_AfterHamletLoadFailure_RestoresPreservedHamlet()
+    {
+        var hamletCalls = 0;
+        _addressCatalog.ListHamletsAsync("W1", Arg.Any<AddressSubdivisionKind?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++hamletCalls == 1
+                ? Task.FromException<IReadOnlyList<AddressHamletDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressHamletDto>>([HamletH1, StreetS1]));
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        await OpenAndSelectAsync(_sut.OpenWardPickerCommand, "W1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hamletCalls, Is.EqualTo(2));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+        });
+    }
+
+    [Test]
+    public async Task RestoreDraft_WithUnknownProvince_ClearsFormProvince()
+    {
+        await SaveCatalogDraftAsync("99", "Tỉnh không tồn tại");
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.ProvinceId, Is.Null);
+            Assert.That(_sut.Form.ProvinceName, Is.Null);
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.Form.District, Is.EqualTo(ListingEditorFormState.DefaultDistrict));
+        });
+    }
+
+    [Test]
     public async Task CultureChange_KeepsAddressIdsAndUpdatesLabels()
     {
         await _sut.InitializeAsync();
@@ -1499,6 +1606,24 @@ public sealed class ListingEditorPageModelTests
         var option = _sut.AddressPickerOptions.First(item => item.Id == optionId);
         await _sut.SelectAddressPickerOptionCommand.ExecuteAsync(option);
     }
+
+    private Task SaveCatalogDraftAsync(string provinceId = "19", string provinceName = "Thái Nguyên") =>
+        _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng mới",
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = provinceId,
+                ProvinceName = provinceName,
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                HamletId = "H1",
+                HamletName = "Ngõ 5",
+                HamletKind = AddressSubdivisionKind.Hamlet
+            }
+        });
 
     // ----- Draft (UC-30 A1, BR-MED-03) --------------------------------------------------------------
 
