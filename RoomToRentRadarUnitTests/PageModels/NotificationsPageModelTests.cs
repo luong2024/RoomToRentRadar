@@ -301,6 +301,64 @@ public class NotificationsPageModelTests
         });
     }
 
+    // ----------------------------------------------------------------- T18.4 / US18 AC4 ReportResolved Deep-Link Tests
+
+    [Test]
+    public async Task OpenNotification_ReportResolvedWithReportTarget_MarksReadAndDeepLinksToMyReports_AndWarningWithNullTargetDoesNotNavigate()
+    {
+        // US18 AC4 / BR-RPT-08: tapping a ReportResolved notification deep-links to my-reports?reportId=...;
+        // warning notifications (TargetType=null) mark read without navigating.
+        var todayUtc = DateTime.UtcNow;
+        var reporterNotif = new NotificationDto(
+            Id: "n-rpt-resolved",
+            Type: NotificationType.ReportResolved,
+            Title: "Report reviewed",
+            Body: "Your report against \"Landlord A\" has been reviewed and action was taken.",
+            TargetType: NotificationTargetType.Report,
+            TargetId: "rep-42",
+            IsRead: false,
+            CreatedAtUtc: todayUtc);
+
+        var warningNotif = new NotificationDto(
+            Id: "n-rpt-warning",
+            Type: NotificationType.ReportResolved,
+            Title: "Account moderation notice",
+            Body: "A report regarding your account was upheld. Note: Please follow guidelines.",
+            TargetType: null,
+            TargetId: null,
+            IsRead: false,
+            CreatedAtUtc: todayUtc.AddMinutes(-5));
+
+        _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications([reporterNotif, warningNotif], TotalCount: 2, PageNumber: 1, PageSize: 20, UnreadCount: 2));
+
+        var vm = BuildVm();
+        await vm.AppearAsync();
+
+        var reporterRow = vm.Groups[0][0];
+        var warningRow = vm.Groups[0][1];
+
+        await vm.OpenNotificationCommand.ExecuteAsync(reporterRow);
+        Assert.Multiple(() =>
+        {
+            Assert.That(reporterRow.IsRead, Is.True);
+            Assert.That(vm.UnreadCount, Is.EqualTo(1));
+        });
+        await _gateway.Received(1).MarkNotificationsReadAsync(
+            Arg.Is<MarkNotificationsReadRequest>(r => !r.All && r.Ids != null && r.Ids.SequenceEqual(new[] { "n-rpt-resolved" })),
+            Arg.Any<CancellationToken>());
+        await _navigation.Received(1).GoToAsync("my-reports?reportId=rep-42", null);
+
+        await vm.OpenNotificationCommand.ExecuteAsync(warningRow);
+        Assert.Multiple(() =>
+        {
+            Assert.That(warningRow.IsRead, Is.True);
+            Assert.That(vm.UnreadCount, Is.EqualTo(0));
+        });
+        _badgeService.Received(2).DecrementUnreadCount();
+        await _navigation.Received(1).GoToAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object>?>());
+    }
+
     private NotificationsPageModel BuildVm() =>
         new(_gateway, _badgeService, _navigation, _campusSelection);
 }

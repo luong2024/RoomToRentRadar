@@ -97,4 +97,70 @@ public class ListMyReportsUseCaseTests
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
     }
+
+    // ----------------------------------------------------------------- T18.4 / US18 Extended Unit Tests
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task ExecuteAsync_BlankReporterUserId_ThrowsValidationFailed(string reporterUserId)
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ListMyReportsQuery(reporterUserId)));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().ListByReporterAsync(default!, default, default, default, default, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_TrimmedCaseInsensitiveFiltersAndMaxPageSize_ForwardsParsedFilters()
+    {
+        var openRow = new MyReportRow(
+            Id: "rpt-open",
+            TargetType: ReportTargetType.Listing,
+            TargetId: "room-1",
+            TargetSummary: "Phòng trọ Z115",
+            Reason: ReportReason.Scam,
+            Note: "Fake photos",
+            Status: ReportStatus.Open,
+            CreatedAtUtc: Now,
+            ResolvedAtUtc: null,
+            ResolutionNote: null);
+
+        _reports.ListByReporterAsync("student-9", ReportStatus.Dismissed, ReportTargetType.Listing, 2, ListMyReportsUseCase.MaxPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedMyReportRows([openRow], TotalCount: 51, PageNumber: 2, PageSize: ListMyReportsUseCase.MaxPageSize));
+
+        var result = await _useCase.ExecuteAsync(new ListMyReportsQuery(
+            ReporterUserId: "  student-9  ",
+            Status: "  DISMISSED ",
+            TargetType: "  Listing  ",
+            PageNumber: 2,
+            PageSize: ListMyReportsUseCase.MaxPageSize));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TotalCount, Is.EqualTo(51));
+            Assert.That(result.PageNumber, Is.EqualTo(2));
+            Assert.That(result.PageSize, Is.EqualTo(50));
+            Assert.That(result.Items[0].ResolutionNote, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_NullFiltersAndCancelledToken_ForwardsNullsAndRespectsCancellation()
+    {
+        _reports.ListByReporterAsync("student-1", null, null, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedMyReportRows([], TotalCount: 0, PageNumber: 1, PageSize: 20));
+
+        var empty = await _useCase.ExecuteAsync(new ListMyReportsQuery("student-1"));
+        Assert.That(empty.Items, Is.Empty);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        _reports.ListByReporterAsync("student-1", null, null, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromCanceled<PagedMyReportRows>(call.Arg<CancellationToken>()));
+
+        await Assert.ThatAsync(
+            () => _useCase.ExecuteAsync(new ListMyReportsQuery("student-1"), cts.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
 }

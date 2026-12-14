@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Datastore.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Configurations;
@@ -353,6 +354,155 @@ public class SqliteListingReportRepositoryTests
             Assert.That(committedUser.IsLockedByAdmin, Is.True);
             Assert.That(committedUser.AdminLockReason, Is.EqualTo("Confirmed scammer"));
             Assert.That(committedReport.Status, Is.EqualTo(ReportStatus.ActionTaken));
+        });
+    }
+
+    // ----------------------------------------------------------------- T18.4 / US18 Extended SQLite & Ownership Tests
+
+    [Test]
+    public void ListingReportsTable_CheckAndForeignKeyConstraints_RejectInvalidTargetCombinations()
+    {
+        var now = BaseTime.ToString("O", CultureInfo.InvariantCulture);
+
+        void ExecuteRaw(string sql)
+        {
+            using var lease = SqliteConnectionLease.Acquire(_dbContext);
+            using var cmd = lease.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Multiple(() =>
+        {
+            // Listing report with NULL RoomId -> CHECK failure.
+            Assert.Throws<SqliteException>(() => ExecuteRaw($"""
+                INSERT INTO ListingReports (Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version)
+                VALUES ('bad-1', 'Listing', NULL, NULL, 'student-1', 'Scam', 'Open', '{now}', 1);
+                """));
+
+            // Listing report with both RoomId and TargetUserId -> CHECK failure.
+            Assert.Throws<SqliteException>(() => ExecuteRaw($"""
+                INSERT INTO ListingReports (Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version)
+                VALUES ('bad-2', 'Listing', 'room-1', 'landlord-1', 'student-1', 'Scam', 'Open', '{now}', 1);
+                """));
+
+            // User report with NULL TargetUserId -> CHECK failure.
+            Assert.Throws<SqliteException>(() => ExecuteRaw($"""
+                INSERT INTO ListingReports (Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version)
+                VALUES ('bad-3', 'User', NULL, NULL, 'student-1', 'Harassment', 'Open', '{now}', 1);
+                """));
+
+            // Invalid TargetType -> CHECK failure.
+            Assert.Throws<SqliteException>(() => ExecuteRaw($"""
+                INSERT INTO ListingReports (Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version)
+                VALUES ('bad-4', 'InvalidType', 'room-1', NULL, 'student-1', 'Scam', 'Open', '{now}', 1);
+                """));
+
+            // Non-existent TargetUserId -> FK constraint violation.
+            Assert.Throws<SqliteException>(() => ExecuteRaw($"""
+                INSERT INTO ListingReports (Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version)
+                VALUES ('bad-5', 'User', NULL, 'ghost-user', 'student-1', 'Harassment', 'Open', '{now}', 1);
+                """));
+        });
+    }
+
+    [Test]
+    public async Task ListByReporterAsync_MultiUserInterleavedPaginationWithIdenticalTimestamps_IsDeterministicAndIsolated()
+    {
+        // BR-RPT-07: strict reporter ownership, CreatedAtUtc DESC, Id DESC deterministic tie-breaking, and combined filters.
+        var t1 = BaseTime;
+        var t2 = BaseTime.AddMinutes(10); // Shared timestamp across 3 rows for tie-break test.
+        var t3 = BaseTime.AddMinutes(20);
+
+        var s1A = ListingReport.CreateForListing("rpt-a", "room-1", "student-1", ReportReason.Scam, "A", t1);
+        var s1B = ListingReport.CreateForUser("rpt-b", "landlord-1", "student-1", ReportReason.Harassment, "B", t2);
+        var s1C = ListingReport.CreateForListing("rpt-c", "room-2", "student-1", ReportReason.Duplicate, "C", t2);
+        var s1D = ListingReport.CreateForUser("rpt-d", "student-2", "student-1", ReportReason.Spam, "D", t2);
+        var s1E = ListingReport.CreateForUser("rpt-e", "student-3", "student-1", ReportReason.FakeProfile, "E", t3);
+
+        // Reports from other users (including a report targeting student-1 directly!) must never leak into student-1's history.
+        var s2TargetsS1 = ListingReport.CreateForUser("rpt-other-1", "student-1", "student-2", ReportReason.Harassment, "Against s1", t3);
+        var landlordTargetsS2 = ListingReport.CreateForUser("rpt-other-2", "student-2", "landlord-1", ReportReason.Spam, "From landlord", t3);
+
+        foreach (var r in new[] { s1A, s1B, s1C, s1D, s1E, s2TargetsS1, landlordTargetsS2 })
+        {
+            await _repository.AddAsync(r);
+        }
+
+        s1B.Resolve("admin-1", ReportResolution.ActionTaken, "Warned landlord.", t3.AddMinutes(1));
+        await _repository.UpdateAsync(s1B);
+
+        s1D.Resolve("admin-1", ReportResolution.Dismissed, "Not spam.", t3.AddMinutes(2));
+        await _repository.UpdateAsync(s1D);
+
+        var page1 = await _repository.ListByReporterAsync("student-1", status: null, targetType: null, pageNumber: 1, pageSize: 2);
+        var page2 = await _repository.ListByReporterAsync("student-1", status: null, targetType: null, pageNumber: 2, pageSize: 2);
+        var page3 = await _repository.ListByReporterAsync("student-1", status: null, targetType: null, pageNumber: 3, pageSize: 2);
+
+        var combinedFilter = await _repository.ListByReporterAsync("student-1", ReportStatus.ActionTaken, ReportTargetType.User, pageNumber: 1, pageSize: 10);
+        var landlordHistory = await _repository.ListByReporterAsync("landlord-1", status: null, targetType: null, pageNumber: 1, pageSize: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1.TotalCount, Is.EqualTo(5));
+            Assert.That(page1.Items.Select(x => x.Id).ToArray(), Is.EqualTo(new[] { "rpt-e", "rpt-d" }));
+            Assert.That(page2.Items.Select(x => x.Id).ToArray(), Is.EqualTo(new[] { "rpt-c", "rpt-b" }));
+            Assert.That(page3.Items.Select(x => x.Id).ToArray(), Is.EqualTo(new[] { "rpt-a" }));
+
+            // Combined filter matches only rpt-b (ActionTaken + User) and exposes resolutionNote.
+            Assert.That(combinedFilter.TotalCount, Is.EqualTo(1));
+            Assert.That(combinedFilter.Items[0].Id, Is.EqualTo("rpt-b"));
+            Assert.That(combinedFilter.Items[0].ResolutionNote, Is.EqualTo("Warned landlord."));
+
+            // Target user (landlord-1) sees only reports THEY submitted (rpt-other-2), not reports filed against them or their rooms.
+            Assert.That(landlordHistory.TotalCount, Is.EqualTo(1));
+            Assert.That(landlordHistory.Items[0].Id, Is.EqualTo("rpt-other-2"));
+        });
+    }
+
+    [Test]
+    public async Task CountByReporterInWindowAsync_SharesQuotaAcrossListingAndUserReportsAndIsolatesReporters()
+    {
+        // BR-RPT-02: shared daily UTC+7 quota counts both Listing and User reports strictly inside [startUtc, endUtc) per reporter.
+        var windowStart = new DateTime(2026, 12, 7, 17, 0, 0, DateTimeKind.Utc); // Dec 8 00:00 UTC+7
+        var windowEnd = windowStart.AddDays(1); // Dec 9 00:00 UTC+7
+
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-before", "student-2", "student-1", ReportReason.Spam, null, windowStart.AddSeconds(-1)));
+        await _repository.AddAsync(ListingReport.CreateForListing("rpt-in-listing", "room-1", "student-1", ReportReason.Scam, null, windowStart));
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-in-user", "landlord-1", "student-1", ReportReason.Harassment, null, windowEnd.AddSeconds(-1)));
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-after", "student-3", "student-1", ReportReason.FakeProfile, null, windowEnd));
+
+        // Another reporter's reports inside the same window must not count toward student-1.
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-other-user", "landlord-1", "student-2", ReportReason.Scam, null, windowStart.AddHours(2)));
+
+        var student1Count = await _repository.CountByReporterInWindowAsync("student-1", windowStart, windowEnd);
+        var student2Count = await _repository.CountByReporterInWindowAsync("student-2", windowStart, windowEnd);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(student1Count, Is.EqualTo(2));
+            Assert.That(student2Count, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task HasOpenReportAndHasOpenUserReport_AreIndependentAcrossTargetTypes()
+    {
+        // BR-RPT-02: having an Open Listing report on landlord-1's room does not block an Open User report on landlord-1.
+        await _repository.AddAsync(ListingReport.CreateForListing("rpt-room", "room-1", "student-1", ReportReason.Scam, null, BaseTime));
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-user", "landlord-1", "student-1", ReportReason.Harassment, null, BaseTime.AddMinutes(1)));
+
+        var hasRoomS1 = await _repository.HasOpenReportAsync("room-1", "student-1");
+        var hasUserS1 = await _repository.HasOpenUserReportAsync("landlord-1", "student-1");
+        var hasRoomS2 = await _repository.HasOpenReportAsync("room-1", "student-2");
+        var hasUserS2 = await _repository.HasOpenUserReportAsync("landlord-1", "student-2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hasRoomS1, Is.True);
+            Assert.That(hasUserS1, Is.True);
+            Assert.That(hasRoomS2, Is.False);
+            Assert.That(hasUserS2, Is.False);
         });
     }
 
