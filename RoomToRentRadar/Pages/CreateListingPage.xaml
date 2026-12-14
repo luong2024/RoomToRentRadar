@@ -5,7 +5,7 @@
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.CreateListingPage"
              x:DataType="pageModels:CreateListingViewModel"
-             Title="Đăng tin phòng trọ">
+             Title="RoomToRentRadar • Đăng tin phòng trọ">
 
     <Grid RowDefinitions="*,Auto"
           BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
@@ -43,24 +43,58 @@
                                        TextColor="#1D4ED8" />
                             </Border>
                         </Grid>
-                        <Label Text="Tin đăng mới cần tối thiểu 3 ảnh JPG/PNG (≤ 10MB) và sẽ được lưu ở trạng thái PendingReview để kiểm duyệt."
+                        <Label Text="Tin đăng cần tối thiểu 3 ảnh JPG/PNG (≤ 10MB). Hệ thống tự động kiểm tra Spam, từ ngữ nhạy cảm và nội dung phản động để đăng ngay không cần chờ duyệt."
                                FontSize="12.5"
                                TextColor="{AppThemeBinding Light=#475569, Dark=#94A3B8}" />
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- PENDING REVIEW CONFIRMATION BADGE (Appium: PendingReviewBadge) -->
+                <!-- AUTO-MODERATION BLOCKED CARD (Appium: ModerationBlockedBanner) -->
+                <Border AutomationId="ModerationBlockedBanner"
+                        IsVisible="{Binding IsModerationBlocked}"
+                        BackgroundColor="{AppThemeBinding Light=#FEF2F2, Dark=#2B1215}"
+                        Stroke="#DC2626"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 5"
+                        Padding="16">
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Border Grid.Column="0" BackgroundColor="#DC2626" StrokeThickness="0" StrokeShape="RoundRectangle 4" Padding="10,4">
+                                <Label Text="{Binding ModerationCategory, StringFormat='Từ chối • {0}'}" FontSize="11.5" FontAttributes="Bold" TextColor="White" />
+                            </Border>
+                            <Label Grid.Column="1"
+                                   Text="{Binding ModerationRiskScore, StringFormat='Điểm rủi ro: {0}/100'}"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   VerticalOptions="Center"
+                                   TextColor="#DC2626" />
+                        </Grid>
+
+                        <Label Text="{Binding ModerationSummaryText}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding ModerationReasons}" Spacing="4">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Label Text="{Binding ., StringFormat='• {0}'}" FontSize="12" TextColor="{AppThemeBinding Light=#7F1D1D, Dark=#FECACA}" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- AUTO-PUBLISH CONFIRMATION BADGE (Appium: PendingReviewBadge) -->
                 <Border AutomationId="PendingReviewBadge"
                         IsVisible="{Binding IsSubmittedPendingReview}"
-                        BackgroundColor="{AppThemeBinding Light=#FFFBEB, Dark=#2A220E}"
-                        Stroke="#F59E0B"
+                        BackgroundColor="{Binding ModerationCardBgHex}"
+                        Stroke="{Binding ModerationCardStrokeHex}"
                         StrokeThickness="1"
                         StrokeShape="RoundRectangle 5"
                         Padding="16">
                     <VerticalStackLayout Spacing="8">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <Border Grid.Column="0"
-                                    BackgroundColor="#D97706"
+                                    BackgroundColor="{Binding ModerationBadgeBgHex}"
                                     StrokeThickness="0"
                                     StrokeShape="RoundRectangle 4"
                                     Padding="10,4">
@@ -75,12 +109,20 @@
                                    FontSize="12"
                                    FontAttributes="Bold"
                                    VerticalOptions="Center"
-                                   TextColor="{AppThemeBinding Light=#92400E, Dark=#FCD34D}" />
+                                   TextColor="#0F172A" />
                         </Grid>
 
                         <Label Text="{Binding SubmissionStatusText}"
                                FontSize="13"
-                               TextColor="{AppThemeBinding Light=#78350F, Dark=#FDE68A}" />
+                               TextColor="#1E293B" />
+
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding ModerationReasons}" Spacing="3">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Label Text="{Binding ., StringFormat='✓ {0}'}" FontSize="11.5" FontAttributes="Bold" TextColor="#047857" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
 
                         <Button AutomationId="ResetListingFormButton"
                                 Text="+ Đăng thêm tin phòng mới"
@@ -342,7 +384,7 @@
                 <Label AutomationId="FormErrorSummaryLabel" Text="{Binding FormErrorSummary}" IsVisible="{Binding HasFormErrorSummary}" FontSize="12" TextColor="#DC2626" />
 
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                    <Button Grid.Column="0" AutomationId="SubmitListingButton" Text="Gửi tin chờ duyệt (PendingReview)" Command="{Binding SubmitListingCommand}"
+                    <Button Grid.Column="0" AutomationId="SubmitListingButton" Text="Kiểm tra tự động &amp; Đăng tin ngay" Command="{Binding SubmitListingCommand}"
                             BackgroundColor="#0F172A" TextColor="White" FontSize="14" FontAttributes="Bold" CornerRadius="5" Padding="16,12" />
 
                     <ActivityIndicator Grid.Column="1" IsRunning="{Binding IsSubmitting}" IsVisible="{Binding IsSubmitting}" VerticalOptions="Center" />

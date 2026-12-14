@@ -201,6 +201,41 @@ public class SearchFilterViewModelTests
     }
 
     [Test]
+    public async Task SyncedWithMockListingsService_LoadsAllFortyFiveRoomsAndMatchesRoomTypes()
+    {
+        var mockListings = new MockListingsService();
+        var listingPage = await mockListings.GetListingsAsync("ictu-main", 1, 50, "distance");
+        var vm = new SearchFilterViewModel(new MockSearchFilterService(mockListings));
+
+        await vm.ApplyFiltersAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.TotalResultCount, Is.EqualTo(45));
+            Assert.That(vm.FilteredRooms, Has.Count.EqualTo(45));
+            Assert.That(vm.FilteredRooms.Select(r => r.Id), Is.EquivalentTo(listingPage.Items.Select(i => i.Id)));
+        });
+
+        vm.SelectedRoomType = "Chung cư mini";
+        await vm.ApplyFiltersAsync();
+        Assert.That(vm.FilteredRooms, Has.Count.GreaterThan(0));
+        Assert.That(vm.FilteredRooms, Has.All.Matches<FilteredRoomCardModel>(
+            r => r.RoomType.Equals("Mini Apartment", StringComparison.OrdinalIgnoreCase)));
+
+        vm.SelectedRoomType = "Phòng khép kín";
+        await vm.ApplyFiltersAsync();
+        Assert.That(vm.FilteredRooms, Has.Count.GreaterThan(0));
+        Assert.That(vm.FilteredRooms, Has.All.Matches<FilteredRoomCardModel>(
+            r => r.RoomType.Contains("Khép kín", StringComparison.OrdinalIgnoreCase)));
+
+        vm.SelectedRoomType = "Chung chủ";
+        await vm.ApplyFiltersAsync();
+        Assert.That(vm.FilteredRooms, Has.Count.GreaterThan(0));
+        Assert.That(vm.FilteredRooms, Has.All.Matches<FilteredRoomCardModel>(
+            r => r.RoomType.Equals("Chung chủ", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Test]
     public void SearchFilterViewModel_NullService_ThrowsArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => new SearchFilterViewModel(null!));

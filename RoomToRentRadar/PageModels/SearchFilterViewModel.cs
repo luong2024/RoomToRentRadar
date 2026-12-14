@@ -33,8 +33,10 @@ public class SearchFilterViewModel : ObservableObject
     private bool _lastToggledWasSaved;
     private double _minArea = DefaultMinArea, _maxArea = DefaultMaxArea, _maxDistanceMeters = DefaultMaxDistanceMeters;
     private bool _onlyVerified = true, _onlySaved, _isSearching, _isFromLiveApi;
-    private bool _isMobilePreviewMode, _isFilterDrawerOpen, _isQuickViewOpen, _isToastVisible;
-    private int _totalResultCount, _totalCatalogCount = 8;
+    private bool _isMobilePlatform = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
+    private double _viewportWidth;
+    private bool _isFilterDrawerOpen, _isQuickViewOpen, _isToastVisible;
+    private int _totalResultCount, _totalCatalogCount;
     private SearchSortOptionModel _selectedSortOption;
     private FilteredRoomCardModel? _selectedQuickViewRoom;
 
@@ -58,8 +60,6 @@ public class SearchFilterViewModel : ObservableObject
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         ToggleFilterDrawerCommand = new RelayCommand(() => IsFilterDrawerOpen = !IsFilterDrawerOpen);
         CloseFilterDrawerCommand = new RelayCommand(() => IsFilterDrawerOpen = false);
-        SetDesktopModeCommand = new RelayCommand(() => IsMobilePreviewMode = false);
-        SetMobileModeCommand = new RelayCommand(() => IsMobilePreviewMode = true);
         ToggleOnlySavedCommand = new RelayCommand(() => OnlySaved = !OnlySaved);
         ToggleSaveRoomCommand = new RelayCommand<FilteredRoomCardModel>(ToggleSaveRoom);
         UndoSaveCommand = new RelayCommand(UndoSave);
@@ -97,8 +97,6 @@ public class SearchFilterViewModel : ObservableObject
     public IRelayCommand ClearSearchCommand { get; }
     public IRelayCommand ToggleFilterDrawerCommand { get; }
     public IRelayCommand CloseFilterDrawerCommand { get; }
-    public IRelayCommand SetDesktopModeCommand { get; }
-    public IRelayCommand SetMobileModeCommand { get; }
     public IRelayCommand ToggleOnlySavedCommand { get; }
     public IRelayCommand<FilteredRoomCardModel> ToggleSaveRoomCommand { get; }
     public IRelayCommand UndoSaveCommand { get; }
@@ -134,27 +132,22 @@ public class SearchFilterViewModel : ObservableObject
         private set { if (SetProperty(ref _totalResultCount, value)) { OnPropertyChanged(nameof(ResultCountText)); OnPropertyChanged(nameof(TotalSummaryText)); } }
     }
 
-    public bool IsMobilePreviewMode
-    {
-        get => _isMobilePreviewMode;
-        set
-        {
-            if (!SetProperty(ref _isMobilePreviewMode, value)) return;
-            OnPropertyChanged(nameof(ViewportMaxWidth));
-            OnPropertyChanged(nameof(GridSpan));
-            OnPropertyChanged(nameof(DesktopModeBgHex));
-            OnPropertyChanged(nameof(DesktopModeTextHex));
-            OnPropertyChanged(nameof(MobileModeBgHex));
-            OnPropertyChanged(nameof(MobileModeTextHex));
-        }
-    }
+    public double ViewportMaxWidth => _isMobilePlatform ? double.PositiveInfinity : 1280;
+    public int GridSpan => _isMobilePlatform || (_viewportWidth > 0 && _viewportWidth < 680) ? 1 : (_viewportWidth > 0 && _viewportWidth < 1024 ? 2 : 3);
 
-    public double ViewportMaxWidth => IsMobilePreviewMode ? 430 : 1280;
-    public int GridSpan => IsMobilePreviewMode ? 1 : 3;
-    public string DesktopModeBgHex => IsMobilePreviewMode ? "#F1F5F9" : "#0F172A";
-    public string DesktopModeTextHex => IsMobilePreviewMode ? "#475569" : "#FFFFFF";
-    public string MobileModeBgHex => IsMobilePreviewMode ? "#0F172A" : "#F1F5F9";
-    public string MobileModeTextHex => IsMobilePreviewMode ? "#FFFFFF" : "#475569";
+    public void ApplyResponsiveLayout(bool isMobilePlatform, double viewportWidth = 0)
+    {
+        var changed = _isMobilePlatform != isMobilePlatform || Math.Abs(_viewportWidth - viewportWidth) > 1.0;
+        if (!changed) return;
+
+        var oldMaxWidth = ViewportMaxWidth;
+        var oldSpan = GridSpan;
+        _isMobilePlatform = isMobilePlatform;
+        _viewportWidth = viewportWidth;
+
+        if (!oldMaxWidth.Equals(ViewportMaxWidth)) OnPropertyChanged(nameof(ViewportMaxWidth));
+        if (oldSpan != GridSpan) OnPropertyChanged(nameof(GridSpan));
+    }
 
     public double MinArea { get => _minArea; set { if (SetProperty(ref _minArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } } }
     public double MaxArea { get => _maxArea; set { if (SetProperty(ref _maxArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } } }
@@ -240,10 +233,10 @@ public class SearchFilterViewModel : ObservableObject
                 MinArea = MinArea > DefaultMinArea ? MinArea : null,
                 MaxArea = MaxArea < DefaultMaxArea ? MaxArea : null,
                 RoomType = string.Equals(SelectedRoomType, AllRoomTypesValue, StringComparison.OrdinalIgnoreCase) ? null : SelectedRoomType,
-                MaxDistanceMeters = MaxDistanceMeters,
+                MaxDistanceMeters = MaxDistanceMeters < DefaultMaxDistanceMeters ? MaxDistanceMeters : null,
                 SortBy = SelectedSortOption.Key,
                 PageIndex = 1,
-                PageSize = 20
+                PageSize = 50
             };
 
             var fetchResult = await _searchFilterService.SearchAsync(query, token);

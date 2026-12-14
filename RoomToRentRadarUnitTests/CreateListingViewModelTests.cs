@@ -217,7 +217,7 @@ public class CreateListingViewModelTests
     }
 
     [Test]
-    public async Task SubmitListingCommand_DefaultMockService_ReturnsPendingReviewOfflineResult()
+    public async Task SubmitListingCommand_DefaultMockService_AutoApprovesAndPublishesOffline()
     {
         var vm = CreateValidViewModel(new MockLandlordListingService());
 
@@ -226,9 +226,10 @@ public class CreateListingViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(vm.IsSubmittedPendingReview, Is.True);
-            Assert.That(vm.SubmittedStatus, Is.EqualTo("PendingReview"));
-            Assert.That(vm.SubmittedIsVerified, Is.False);
-            Assert.That(vm.SubmittedListingId, Does.StartWith("room-pending-"));
+            Assert.That(vm.IsModerationBlocked, Is.False);
+            Assert.That(vm.SubmittedStatus, Is.EqualTo("Published"));
+            Assert.That(vm.SubmittedIsVerified, Is.True);
+            Assert.That(vm.SubmittedListingId, Does.StartWith("room-pub-"));
             Assert.That(vm.IsFromLiveApi, Is.False);
         });
     }
