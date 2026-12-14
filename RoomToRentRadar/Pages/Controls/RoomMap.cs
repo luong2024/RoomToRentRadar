@@ -1,7 +1,4 @@
 using System.Windows.Input;
-using BruTile.Cache;
-using BruTile.Predefined;
-using BruTile.Web;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Manipulations;
@@ -12,6 +9,7 @@ using Mapsui.Tiling.Layers;
 using Mapsui.UI.Maui;
 using NetTopologySuite.Geometries;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadar.Services.Maps;
 using RoomToRentRadar.Services.Maps.Core;
 using MapBrush = Mapsui.Styles.Brush;
 using MapColor = Mapsui.Styles.Color;
@@ -72,17 +70,8 @@ public sealed partial class RoomMap : ContentView
     public RoomMap()
     {
         var map = _control.Map;
-        _tiles = new TileLayer(new HttpTileSource(
-            new GlobalSphericalMercator(),
-            MapTileSettings.UrlTemplate,
-            name: "OpenStreetMap",
-            persistentCache: new FileCache(
-                Path.Combine(FileSystem.CacheDirectory, MapTileSettings.CacheFolder),
-                "png",
-                MapTileSettings.CacheAge),
-            attribution: new BruTile.Attribution(MapTileSettings.Attribution, MapTileSettings.AttributionUrl),
-            configureHttpRequestMessage: request =>
-                request.Headers.UserAgent.ParseAdd(MapTileSettings.UserAgent)));
+        // The control is created by XAML, so the shared tile pipeline is taken from the app's services.
+        _tiles = IPlatformApplication.Current!.Services.GetRequiredService<IMapTileSourceFactory>().CreateTileLayer();
 
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
