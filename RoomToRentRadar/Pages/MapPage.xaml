@@ -678,7 +678,7 @@
                          AutomationId="MapPreviewCard"
                          Grid.Row="0"
                          VerticalOptions="End"
-                         Margin="12,0,12,28"
+                         Margin="12,0,12,60"
                          IsActive="{Binding ShowPreview}">
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">
