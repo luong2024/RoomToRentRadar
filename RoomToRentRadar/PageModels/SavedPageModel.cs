@@ -82,6 +82,7 @@ public partial class SavedPageModel : BasePageModel
     public string SearchesTabText => AppResources.GetString("Saved_Tab_Searches");
     public string EmptyTitle => AppResources.GetString("Saved_EmptyTitle");
     public string EmptyMessage => AppResources.GetString("Saved_EmptyMessage");
+    public string EmptyActionText => string.Empty;
     public string PromptTitle => AppResources.GetString("Prompt_SignIn_Title");
     public string PromptMessage => AppResources.GetString("Prompt_SignIn_SavedMessage");
     public string PromptSignInText => AppResources.GetString("Prompt_SignIn_Button");
@@ -337,6 +338,9 @@ public partial class SavedPageModel : BasePageModel
     [RelayCommand]
     private Task OpenCompareAsync() =>
         _navigation.GoToAsync(AppRoutes.Compare);
+
+    [RelayCommand]
+    private Task ExploreAsync() => Task.CompletedTask;
 
     [RelayCommand]
     private Task SignInAsync() =>
