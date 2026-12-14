@@ -21,7 +21,7 @@ public partial class MapSearchViewModel : ObservableObject
     private bool _hasPolygon;
     private bool _isSearching;
     private int _resultCount;
-    private string _statusMessage = "Bấm \"Vẽ khu vực\" rồi khoanh vùng quanh ICTU";
+    private string _statusMessage = "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng quanh ICTU";
     private bool _hasError;
     private string _errorMessage = string.Empty;
     private MapPinItemModel? _selectedPin;
@@ -71,7 +71,7 @@ public partial class MapSearchViewModel : ObservableObject
                     ? "Rê ngón tay trên bản đồ để khoanh khu vực tìm phòng"
                     : HasPolygon
                         ? $"Tìm thấy {ResultCount} phòng trong vùng đã vẽ"
-                        : "Bấm \"Vẽ khu vực\" rồi khoanh vùng quanh ICTU";
+                        : "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng quanh ICTU";
             }
         }
     }
@@ -118,7 +118,7 @@ public partial class MapSearchViewModel : ObservableObject
         set => SetProperty(ref _errorMessage, value);
     }
 
-    public string DrawToggleButtonText => IsDrawingMode ? "Đang vẽ..." : "Vẽ khu vực";
+    public string DrawToggleButtonText => IsDrawingMode ? "Đang vẽ..." : "Vẽ khoanh vùng";
 
     public MapPinItemModel? SelectedPin
     {
@@ -264,7 +264,7 @@ public partial class MapSearchViewModel : ObservableObject
 
         MapSearchHelper.SetActiveSavedArea(SavedAreas, active: null);
         NotifyPinStateChanged();
-        StatusMessage = "Đã xóa vùng vẽ. Bấm \"Vẽ khu vực\" để khoanh lại";
+        StatusMessage = "Đã xóa vùng vẽ. Bấm \"Vẽ khoanh vùng\" để khoanh lại";
     }
 
     private void SelectPin(MapPinItemModel? pin) => SelectedPin = pin;

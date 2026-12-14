@@ -42,6 +42,56 @@ public class RoomDetailViewModelTests
         }
     }
 
+    private sealed class PanoramaRoomDetailService : IRoomDetailService
+    {
+        public Task<RoomDetailFetchResult> GetRoomDetailAsync(
+            string roomId,
+            bool isAuthenticated = false,
+            CancellationToken cancellationToken = default)
+        {
+            var detail = new ListingDetailContract
+            {
+                Id = roomId,
+                Photos =
+                [
+                    new PhotoContract { Url = "/photos/normal.jpg" },
+                    new PhotoContract { Url = " ", Is360 = true }
+                ]
+            };
+            if (roomId == "with-panorama")
+                detail.Photos.Add(new PhotoContract { Url = "/photos/panorama.jpg", Is360 = true });
+
+            return Task.FromResult(new RoomDetailFetchResult(detail, true));
+        }
+    }
+
+    [Test]
+    public async Task LoadRoomDetailAsync_SelectsValidPanoramaAndClearsItWhenSwitchingRooms()
+    {
+        var vm = new RoomDetailViewModel(new PanoramaRoomDetailService());
+        var panoramaChanges = new List<string?>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(RoomDetailViewModel.HasPanorama))
+                panoramaChanges.Add(vm.PanoramaUrl);
+        };
+
+        await vm.LoadRoomDetailAsync("with-panorama");
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.PanoramaUrl, Is.EqualTo("/photos/panorama.jpg"));
+            Assert.That(vm.HasPanorama, Is.True);
+        });
+
+        await vm.LoadRoomDetailAsync("without-panorama");
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.PanoramaUrl, Is.Null);
+            Assert.That(vm.HasPanorama, Is.False);
+            Assert.That(panoramaChanges, Is.EqualTo(new string?[] { "/photos/panorama.jpg", null }));
+        });
+    }
+
     [Test]
     public void Constructor_LoadsDefaultAvailableRoomWithAmenitiesRulesAndPhotos()
     {

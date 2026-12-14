@@ -18,6 +18,7 @@ public partial class CommuteViewModel : ObservableObject
 {
     private readonly ICommuteService _commuteService;
     private bool _hasInitialized;
+    private int _loadVersion;
 
     private CampusDestinationOption? _selectedCampus;
     private string _listingId = "room-ictu-001";
@@ -182,6 +183,7 @@ public partial class CommuteViewModel : ObservableObject
         double? roomLng = null,
         CancellationToken cancellationToken = default)
     {
+        _hasInitialized = true;
         ListingId = string.IsNullOrWhiteSpace(listingId) ? "room-ictu-001" : listingId;
         _roomLatitude = roomLat;
         _roomLongitude = roomLng;
@@ -195,6 +197,7 @@ public partial class CommuteViewModel : ObservableObject
         if (campus is null)
             return;
 
+        var loadVersion = ++_loadVersion;
         try
         {
             IsLoading = true;
@@ -208,6 +211,9 @@ public partial class CommuteViewModel : ObservableObject
                 SimulateFallback,
                 cancellationToken);
 
+            if (loadVersion != _loadVersion)
+                return;
+
             MotorbikeMinutes = dto.MotorbikeMinutes;
             BusMinutes = dto.BusMinutes;
             WalkMinutes = dto.WalkMinutes;
@@ -218,11 +224,13 @@ public partial class CommuteViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ErrorMessage = $"Không thể tính thời gian di chuyển: {ex.Message}";
+            if (loadVersion == _loadVersion)
+                ErrorMessage = $"Không thể tính thời gian di chuyển: {ex.Message}";
         }
         finally
         {
-            IsLoading = false;
+            if (loadVersion == _loadVersion)
+                IsLoading = false;
         }
     }
 

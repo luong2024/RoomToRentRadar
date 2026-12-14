@@ -1,13 +1,16 @@
 using RoomToRentRadar.Api.Filters;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
+using RoomToRentRadar.Api.Services.Compare;
 using RoomToRentRadar.Api.Services.Favourites;
 using RoomToRentRadar.Api.Services.HouseRules;
 using RoomToRentRadar.Api.Services.Landlord;
 using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.Notifications;
+using RoomToRentRadar.Api.Services.Recommendations;
 using RoomToRentRadar.Api.Services.Reports;
 using RoomToRentRadar.Api.Services.SavedSearches;
+using RoomToRentRadar.Api.Services.Support;
 
 namespace RoomToRentRadar.Api.DependencyInjection;
 
@@ -40,6 +43,7 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<IListingDetailService, ListingDetailService>();
         services.AddScoped<IListingSearchService, ListingSearchService>();
         services.AddScoped<IFavouriteService, FavouriteService>();
+        services.AddScoped<IFavouriteRecommendationService, FavouriteRecommendationService>();
         services.AddScoped<IListingModerationService, ListingModerationService>();
         services.AddScoped<IListingReportService, ListingReportService>();
         services.AddScoped<IHouseRulesService, HouseRulesService>();
@@ -54,6 +58,9 @@ public static class ApiServiceCollectionExtensions
         services.AddHostedService<VerifiedListingNotificationWorker>();
         services.AddPhotoPipeline(configuration);
         services.AddCommuteRouting(configuration);
+        services.AddRadarAi(configuration);
+        services.AddScoped<IRoomComparisonService, RoomComparisonService>();
+        services.AddScoped<ISupportChatService, SupportChatService>();
         return services;
     }
 
