@@ -30,6 +30,7 @@ public sealed class RoomListingsController : ControllerBase
     [AllowAnonymous]
     [ProducesResponseType(typeof(RoomDetailsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetRoomByIdAsync(
         string id,
@@ -48,9 +49,22 @@ public sealed class RoomListingsController : ControllerBase
             });
         }
 
+        var hasAuthorizationHeader = HttpContext?.Request.Headers.TryGetValue("Authorization", out var authorizationHeader) == true &&
+            !string.IsNullOrWhiteSpace(authorizationHeader.ToString());
+        var isUserAuthenticated = User?.Identity?.IsAuthenticated == true;
+        if (hasAuthorizationHeader && !isUserAuthenticated)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Unauthorized",
+                Detail = "A valid, active authentication token is required to access this resource.",
+                Instance = HttpContext?.Request.Path
+            });
+        }
+
         try
         {
-            var isUserAuthenticated = User.Identity?.IsAuthenticated == true;
             var roomDetails = await resolvedUseCase.ExecuteAsync(id, isUserAuthenticated, cancellationToken);
             return Ok(roomDetails);
         }

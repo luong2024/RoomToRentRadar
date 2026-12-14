@@ -292,6 +292,31 @@ public class RoomListingsControllerTests
         });
     }
 
+    [Test]
+    public async Task GetRoomByIdAsync_WhenAuthorizationHeaderIsInvalidOrExpired_Returns401UnauthorizedWithoutCallingUseCase()
+    {
+        var mockDetailsUseCase = new Mock<IGetRoomDetailsUseCase>();
+        var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity())
+        };
+        httpContext.Request.Headers.Authorization = "Bearer expired.or.invalid.token";
+
+        var controller = new RoomListingsController(_useCase)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        var actionResult = await controller.GetRoomByIdAsync("room-v1", CancellationToken.None, mockDetailsUseCase.Object);
+
+        Assert.That(actionResult, Is.InstanceOf<UnauthorizedObjectResult>());
+        var problem = (ProblemDetails)((UnauthorizedObjectResult)actionResult).Value!;
+        Assert.That(problem.Status, Is.EqualTo(Microsoft.AspNetCore.Http.StatusCodes.Status401Unauthorized));
+        mockDetailsUseCase.Verify(
+            u => u.ExecuteAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     private sealed class FakeSearchRoomsInPolygonUseCase : ISearchRoomsInPolygonUseCase
     {
         public PagedResult<SpatialRoomSearchResultDto>? ResultToReturn { get; set; }

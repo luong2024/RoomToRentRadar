@@ -118,6 +118,26 @@ public class RoomsControllerTests
     }
 
     [Fact]
+    public async Task GetById_WhenExpiredOrInvalidAuthorizationHeaderPresent_ShouldReturn401UnauthorizedWithoutCallingUseCase()
+    {
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        httpContext.Request.Headers.Authorization = "Bearer expired.or.invalid.token";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var result = await _controller.GetById("room-01", CancellationToken.None);
+
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(unauthorized.Value);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.Status);
+        _mockUseCase.Verify(
+            u => u.ExecuteAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task GetById_WhenArgumentException_ShouldReturn400BadRequest()
     {
         _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };

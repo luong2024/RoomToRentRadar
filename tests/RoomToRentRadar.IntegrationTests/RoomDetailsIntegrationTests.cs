@@ -133,7 +133,7 @@ public class RoomDetailsIntegrationTests
     }
 
     [Test]
-    public async Task GetRoomDetails_WithInvalidBearerToken_RemainsAnonymousAndMasksContactDetails()
+    public async Task GetRoomDetails_WithExpiredOrInvalidBearerToken_Returns401UnauthorizedForClientTokenRefresh()
     {
         var contact = ContactInformation.Create("Nguyễn Văn Chủ", "0912345678", "0912345678", LandlordType.Owner);
         var room = new Room
@@ -149,19 +149,111 @@ public class RoomDetailsIntegrationTests
         room.UpdateContactInformation(contact);
         _factory.RoomRepository.Upsert(room);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid.jwt.token");
-        var response = await _client.SendAsync(request);
+        // Issue a genuinely expired JWT for an existing active user to simulate access token expiration on mobile
+        var now = DateTimeOffset.UtcNow;
+        var expiredUser = User.RegisterLocalUser(
+            EmailAddress.Create($"expired-{Guid.NewGuid():N}@ictu.edu.vn"),
+            "hashed-password",
+            UserRole.Student,
+            now.AddHours(-3));
+        var userDoc = CosmosUnitOfWork.MapUserToDocument(expiredUser);
+        await _factory.CosmosDb.Users.CreateItemAsync(userDoc, userDoc.Id);
 
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        var dto = await response.Content.ReadFromJsonAsync<RoomDetailsDto>();
-        Assert.That(dto, Is.Not.Null);
+        var tokenService = _factory.Services.GetRequiredService<ITokenService>();
+        var expiredJwt = tokenService.GenerateAccessToken(expiredUser, now.AddHours(-2)).Token;
+        var refreshedJwt = tokenService.GenerateAccessToken(expiredUser, now).Token;
+
+        using var expiredLegacyReq = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{room.Id}");
+        expiredLegacyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", expiredJwt);
+        using var expiredLegacyResp = await _client.SendAsync(expiredLegacyReq);
+
+        using var expiredV1Req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
+        expiredV1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", expiredJwt);
+        using var expiredV1Resp = await _client.SendAsync(expiredV1Req);
+
+        using var invalidV1Req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
+        invalidV1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid.jwt.token");
+        using var invalidV1Resp = await _client.SendAsync(invalidV1Req);
+
+        // Retry after refreshing token -> 200 OK with full contact details
+        using var refreshedV1Req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{room.Id}");
+        refreshedV1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", refreshedJwt);
+        using var refreshedV1Resp = await _client.SendAsync(refreshedV1Req);
+        var refreshedDto = await refreshedV1Resp.Content.ReadFromJsonAsync<RoomDetailsDto>();
+
         Assert.Multiple(() =>
         {
-            Assert.That(dto!.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
-            Assert.That(dto.ContactInformation!.ContactPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
-            Assert.That(dto.ContactInformation.ContactZalo, Is.Null);
-            Assert.That(dto.ContactInformation.ContactName, Is.EqualTo("Nguyễn Văn Chủ"));
+            Assert.That(expiredLegacyResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(expiredV1Resp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(invalidV1Resp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(refreshedV1Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(refreshedDto!.LandlordPhone, Is.EqualTo("0912345678"));
+            Assert.That(refreshedDto.ContactInformation!.ContactPhone, Is.EqualTo("0912345678"));
+            Assert.That(refreshedDto.ContactInformation.ContactZalo, Is.EqualTo("0912345678"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetails_WhenListingIsUnpublishedOrRejectedDespiteAvailableStatus_HidesAddressPhotosAndContactEvenForSignedInUser()
+    {
+        var contact = ContactInformation.Create("Nguyễn Văn Chủ", "0912345678", "0912345678", LandlordType.Owner);
+        var unpublishedRoom = new Room
+        {
+            Id = "room-nonpublic-draft",
+            Title = "Phòng chưa xuất bản",
+            Price = 2400000m,
+            Area = 24,
+            Address = "Số 99 Đường Z115, Phường Tân Thịnh, Tỉnh Thái Nguyên",
+            AdministrativeAddress = AdministrativeAddress.Create("19", "01840", "Số 99 Đường Z115"),
+            ThumbnailUrl = "https://cdn.example.test/private-thumb.jpg",
+            ImageUrls = ["https://cdn.example.test/private-1.jpg"],
+            Latitude = 21.5855,
+            Longitude = 105.8075,
+            LandlordId = Guid.NewGuid(),
+            Status = RoomDetailsStatus.Available,
+            IsPublished = false,
+            IsVerified = false
+        };
+        unpublishedRoom.UpdateContactInformation(contact);
+        _factory.RoomRepository.Upsert(unpublishedRoom);
+
+        var email = $"viewer-{Guid.NewGuid():N}@ictu.edu.vn";
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", "STUDENT"));
+        var loginResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
+        var session = (await loginResp.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
+
+        using var legacyReq = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{unpublishedRoom.Id}");
+        legacyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var legacyResp = await _client.SendAsync(legacyReq);
+        var legacyDto = await legacyResp.Content.ReadFromJsonAsync<RoomDetailsDto>();
+
+        using var v1Req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{unpublishedRoom.Id}");
+        v1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        using var v1Resp = await _client.SendAsync(v1Req);
+        var v1Dto = await v1Resp.Content.ReadFromJsonAsync<RoomDetailsDto>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(v1Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            foreach (var dto in new[] { legacyDto!, v1Dto! })
+            {
+                Assert.That(dto.IsAvailable, Is.False);
+                Assert.That(dto.UnavailableMessage, Is.EqualTo("Phòng này hiện không khả dụng."));
+                Assert.That(dto.Address, Is.Empty);
+                Assert.That(dto.AdministrativeAddress, Is.Null);
+                Assert.That(dto.Latitude, Is.Null);
+                Assert.That(dto.Longitude, Is.Null);
+                Assert.That(dto.LandlordId, Is.Null);
+                Assert.That(dto.LandlordPhone, Is.Empty);
+                Assert.That(dto.ContactInformation, Is.Null);
+                Assert.That(dto.ThumbnailUrl, Is.Null);
+                Assert.That(dto.CoverImageId, Is.Null);
+                Assert.That(dto.CoverImageUrl, Is.Null);
+                Assert.That(dto.ImageUrls, Is.Empty);
+                Assert.That(dto.Images, Is.Empty);
+            }
         });
     }
 

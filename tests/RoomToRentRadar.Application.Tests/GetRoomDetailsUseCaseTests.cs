@@ -187,6 +187,63 @@ public class GetRoomDetailsUseCaseTests
         });
     }
 
+    [Test]
+    public async Task ExecuteAsync_WhenRoomHasAvailableStatusButIsNotDisplayable_ShouldMaskSensitiveDataAndReturnSimilarRooms()
+    {
+        var unpublishedDraft = new Room
+        {
+            Id = "room-unpublished-available",
+            Title = "Phòng nháp chưa publish",
+            Price = 2000000m,
+            Area = 22,
+            Address = "88 Đường Z115",
+            AdministrativeAddress = AdministrativeAddress.Create("19", "01840", "88 Đường Z115"),
+            ThumbnailUrl = "https://cdn.example.test/draft-thumb.jpg",
+            ImageUrls = ["https://cdn.example.test/draft-1.jpg"],
+            Latitude = 21.5855,
+            Longitude = 105.8075,
+            LandlordId = Guid.NewGuid(),
+            Status = RoomStatus.Available,
+            IsVerified = false,
+            IsPublished = false,
+            ContactInformation = ContactInformation.Create("Chủ Trọ Nháp", "0911222333", "0911222333", LandlordType.Owner)
+        };
+        unpublishedDraft.UpdateContactInformation(unpublishedDraft.ContactInformation);
+        _roomRepository.Add(unpublishedDraft);
+
+        var displayableSimilar = new Room
+        {
+            Id = "room-public-similar",
+            Title = "Phòng đang hiển thị công khai",
+            Price = 2050000m,
+            Area = 21,
+            Address = "90 Đường Z115",
+            Status = RoomStatus.Available,
+            IsPublished = true
+        };
+        _roomRepository.Add(displayableSimilar);
+
+        var result = await _useCase.ExecuteAsync("room-unpublished-available", isUserAuthenticated: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsAvailable, Is.False);
+            Assert.That(result.UnavailableMessage, Is.EqualTo("Phòng này hiện không khả dụng."));
+            Assert.That(result.Address, Is.Empty);
+            Assert.That(result.AdministrativeAddress, Is.Null);
+            Assert.That(result.Latitude, Is.Null);
+            Assert.That(result.Longitude, Is.Null);
+            Assert.That(result.LandlordId, Is.Null);
+            Assert.That(result.LandlordPhone, Is.Empty);
+            Assert.That(result.ContactInformation, Is.Null);
+            Assert.That(result.ThumbnailUrl, Is.Null);
+            Assert.That(result.ImageUrls, Is.Empty);
+            Assert.That(result.Images, Is.Empty);
+            Assert.That(result.SimilarRooms, Has.Count.EqualTo(1));
+            Assert.That(result.SimilarRooms[0].Id, Is.EqualTo("room-public-similar"));
+        });
+    }
+
     [TestCase(RoomStatus.Available, true, true)]
     [TestCase(RoomStatus.Available, false, false)]
     [TestCase(RoomStatus.Pending, true, false)]

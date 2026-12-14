@@ -28,7 +28,7 @@ public class RoomDetailsMapperTests
             Latitude = 21, Longitude = 105, LastUpdatedDate = new DateTime(2026, 1, 1)
         };
         var result = new RoomDetailsMapper().ToDetails(room, userAuthenticated);
-        var available = status == RoomStatus.Available;
+        var publiclyVisible = room.IsDisplayable;
 
         Assert.Multiple(() =>
         {
@@ -46,19 +46,19 @@ public class RoomDetailsMapperTests
             Assert.That(result.Bathrooms, Is.EqualTo(2));
             Assert.That(result.Amenities, Is.EqualTo(room.Amenities));
             Assert.That(result.HouseRules, Is.EqualTo(room.HouseRules));
-            Assert.That(result.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(result.LandlordId, Is.EqualTo(publiclyVisible ? landlordId : (Guid?)null));
             Assert.That(result.LastUpdatedDate, Is.EqualTo(room.LastUpdatedDate));
             Assert.That(result.Status, Is.EqualTo(status.ToString()));
             Assert.That(result.IsVerified, Is.EqualTo(roomVerified));
-            Assert.That(result.IsAvailable, Is.EqualTo(available));
-            Assert.That(result.Address, Is.EqualTo(available ? room.Address : string.Empty));
-            Assert.That(result.ThumbnailUrl, Is.EqualTo(available ? "photo" : null));
-            Assert.That(result.ImageUrls, Is.EqualTo(available ? new[] { "photo" } : Array.Empty<string>()));
+            Assert.That(result.IsAvailable, Is.EqualTo(publiclyVisible));
+            Assert.That(result.Address, Is.EqualTo(publiclyVisible ? room.Address : string.Empty));
+            Assert.That(result.ThumbnailUrl, Is.EqualTo(publiclyVisible ? "photo" : null));
+            Assert.That(result.ImageUrls, Is.EqualTo(publiclyVisible ? new[] { "photo" } : Array.Empty<string>()));
             Assert.That(result.Latitude, Is.EqualTo(coordinatesVisible ? 21d : (double?)null));
             Assert.That(result.Longitude, Is.EqualTo(coordinatesVisible ? 105d : (double?)null));
-            Assert.That(result.LandlordPhone, Is.EqualTo(available
+            Assert.That(result.LandlordPhone, Is.EqualTo(publiclyVisible
                 ? (userAuthenticated ? room.LandlordPhone : "*** (Yêu cầu xác thực để xem)") : string.Empty));
-            Assert.That(result.UnavailableMessage, Is.EqualTo(available ? null : "Phòng này hiện không khả dụng."));
+            Assert.That(result.UnavailableMessage, Is.EqualTo(publiclyVisible ? null : "Phòng này hiện không khả dụng."));
         });
     }
 
@@ -178,15 +178,72 @@ public class RoomDetailsMapperTests
             Assert.That(signedInDto.ContactInformation!.ContactPhone, Is.EqualTo("0912345678"));
             Assert.That(signedInDto.ContactInformation.ContactZalo, Is.EqualTo("0912345678"));
 
-            // Unavailable: sensitive address, phone, Zalo, and coordinates hidden even for signed-in user
+            // Unavailable: sensitive address, phone, Zalo, landlord identity, and coordinates hidden even for signed-in user
             Assert.That(unavailableDto.IsAvailable, Is.False);
             Assert.That(unavailableDto.Address, Is.Empty);
             Assert.That(unavailableDto.AdministrativeAddress, Is.Null);
             Assert.That(unavailableDto.Latitude, Is.Null);
             Assert.That(unavailableDto.Longitude, Is.Null);
+            Assert.That(unavailableDto.LandlordId, Is.Null);
             Assert.That(unavailableDto.LandlordPhone, Is.Empty);
-            Assert.That(unavailableDto.ContactInformation!.ContactPhone, Is.Empty);
-            Assert.That(unavailableDto.ContactInformation.ContactZalo, Is.Null);
+            Assert.That(unavailableDto.ContactInformation, Is.Null);
+        });
+    }
+
+    [TestCase(false, false, false, ModerationStatus.Pending)]
+    [TestCase(false, true, true, ModerationStatus.Pending)]
+    [TestCase(false, true, false, ModerationStatus.Unpublished)]
+    [TestCase(true, true, false, ModerationStatus.Rejected)]
+    public void ToDetails_NonDisplayableAvailableRoom_HidesAddressPhotosCoordinatesAndContactDetails(
+        bool isVerified,
+        bool isPublished,
+        bool requiresAdminApproval,
+        ModerationStatus moderationStatus)
+    {
+        var mapper = new RoomDetailsMapper(new StubDivisionCatalog());
+        var contact = ContactInformation.Create("Nguyễn Văn Chủ", "0912345678", "0912345678", LandlordType.Owner);
+        var room = new Room
+        {
+            Id = "room-non-public",
+            Title = "Phòng chưa công khai",
+            Price = 2500000m,
+            Area = 24,
+            Address = "99 Đường Z115, Phường Tân Thịnh, Tỉnh Thái Nguyên",
+            AdministrativeAddress = AdministrativeAddress.Create("19", "01840", "99 Đường Z115"),
+            ThumbnailUrl = "https://cdn.example.test/thumb.jpg",
+            CoverImageId = "photo-cover",
+            ImageUrls = ["https://cdn.example.test/1.jpg", "https://cdn.example.test/2.jpg"],
+            Latitude = 21.5855,
+            Longitude = 105.8075,
+            LandlordId = Guid.NewGuid(),
+            Status = RoomStatus.Available,
+            IsVerified = isVerified,
+            IsPublished = isPublished,
+            RequiresAdminApproval = requiresAdminApproval,
+            ModerationStatus = moderationStatus
+        };
+        room.UpdateContactInformation(contact);
+
+        Assert.That(room.IsDisplayable, Is.False);
+
+        var result = mapper.ToDetails(room, isUserAuthenticated: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsAvailable, Is.False);
+            Assert.That(result.UnavailableMessage, Is.EqualTo("Phòng này hiện không khả dụng."));
+            Assert.That(result.Address, Is.Empty);
+            Assert.That(result.AdministrativeAddress, Is.Null);
+            Assert.That(result.Latitude, Is.Null);
+            Assert.That(result.Longitude, Is.Null);
+            Assert.That(result.LandlordId, Is.Null);
+            Assert.That(result.LandlordPhone, Is.Empty);
+            Assert.That(result.ContactInformation, Is.Null);
+            Assert.That(result.ThumbnailUrl, Is.Null);
+            Assert.That(result.CoverImageId, Is.Null);
+            Assert.That(result.CoverImageUrl, Is.Null);
+            Assert.That(result.ImageUrls, Is.Empty);
+            Assert.That(result.Images, Is.Empty);
         });
     }
 
