@@ -61,7 +61,7 @@ public class HttpReportGatewayTests
         {
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Path, Is.EqualTo("/api/rooms/room-abc-123/reports"));
-            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"IncorrectInformation","note":"Rent differs from phone call."}"""));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"IncorrectInformation","note":"Rent differs from phone call.","conversationId":null}"""));
             Assert.That(recorded.Authorization, Is.Null, "AuthTokenHandler attaches Bearer, not the gateway.");
             Assert.That(result.Id, Is.EqualTo("rpt-42"));
             Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
@@ -92,7 +92,7 @@ public class HttpReportGatewayTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Id, Is.EqualTo("rpt-null-note"));
-            Assert.That(stub.Requests.Single().BodyAsString, Is.EqualTo("""{"reason":"AlreadyRented","note":null}"""));
+            Assert.That(stub.Requests.Single().BodyAsString, Is.EqualTo("""{"reason":"AlreadyRented","note":null,"conversationId":null}"""));
         });
     }
 
@@ -182,10 +182,25 @@ public class HttpReportGatewayTests
         {
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Uri.AbsolutePath, Is.EqualTo("/api/users/user%2Fwith%20space/reports"));
-            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"Harassment","note":"Abusive messages."}"""));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"Harassment","note":"Abusive messages.","conversationId":null}"""));
             Assert.That(result.Id, Is.EqualTo("rpt-u1"));
             Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
         });
+    }
+
+    [Test]
+    public async Task ReportUserAsync_WithConversationId_SerializesConversationId()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport("rpt-u2"));
+        using var _ = client;
+
+        await gateway.ReportUserAsync(
+            "user-9",
+            new CreateReportRequest(ReportReason.Harassment, "Chat abuse.", "conv-55"));
+
+        Assert.That(
+            stub.Requests.Single().BodyAsString,
+            Is.EqualTo("""{"reason":"Harassment","note":"Chat abuse.","conversationId":"conv-55"}"""));
     }
 
     [Test]

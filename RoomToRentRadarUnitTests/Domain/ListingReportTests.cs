@@ -58,16 +58,22 @@ public class ListingReportTests
     }
 
     [Test]
-    public void Resolve_OpenReportToActionTaken_SetsStatusAndMetadata()
+    public void Resolve_OpenReportToActionTaken_SetsStatusActionAndMetadata()
     {
         var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.Scam, "Fake photos", FixedNow);
         var resolvedAt = FixedNow.AddHours(2);
 
-        report.Resolve("admin-1", ReportResolution.ActionTaken, "  Confirmed fake listing.  ", resolvedAt);
+        report.Resolve(
+            "admin-1",
+            ReportResolution.ActionTaken,
+            ReportEnforcementAction.SuspendListing,
+            "  Confirmed fake listing.  ",
+            resolvedAt);
 
         Assert.Multiple(() =>
         {
             Assert.That(report.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(report.EnforcementAction, Is.EqualTo(ReportEnforcementAction.SuspendListing));
             Assert.That(report.ResolvedByUserId, Is.EqualTo("admin-1"));
             Assert.That(report.ResolutionNote, Is.EqualTo("Confirmed fake listing."));
             Assert.That(report.ResolvedAtUtc, Is.EqualTo(resolvedAt));
@@ -78,19 +84,71 @@ public class ListingReportTests
     public void Resolve_AlreadyResolvedReport_ThrowsInvalidStateTransitionException()
     {
         var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.Duplicate, null, FixedNow);
-        report.Resolve("admin-1", ReportResolution.Dismissed, "Not a duplicate.", FixedNow.AddMinutes(30));
+        report.Resolve("admin-1", ReportResolution.Dismissed, null, "Not a duplicate.", FixedNow.AddMinutes(30));
 
         Assert.Throws<InvalidStateTransitionException>(() =>
-            report.Resolve("admin-2", ReportResolution.ActionTaken, "Second try.", FixedNow.AddHours(1)));
+            report.Resolve("admin-2", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Second try.", FixedNow.AddHours(1)));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public void Resolve_DismissedWithOptionalNullOrBlankNote_SucceedsAndStoresNullNote(string? note)
+    {
+        var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.AlreadyRented, null, FixedNow);
+        var resolvedAt = FixedNow.AddMinutes(10);
+
+        report.Resolve("admin-1", ReportResolution.Dismissed, null, note, resolvedAt);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(report.EnforcementAction, Is.Null);
+            Assert.That(report.ResolutionNote, Is.Null);
+            Assert.That(report.ResolvedAtUtc, Is.EqualTo(resolvedAt));
+        });
     }
 
     [Test]
-    public void Resolve_BlankNote_ThrowsDomainValidationException()
+    public void Resolve_ActionTakenWithBlankNote_ThrowsDomainValidationException()
     {
         var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.AlreadyRented, null, FixedNow);
 
         Assert.Throws<DomainValidationException>(() =>
-            report.Resolve("admin-1", ReportResolution.Dismissed, "   ", FixedNow.AddMinutes(10)));
+            report.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "   ", FixedNow.AddMinutes(10)));
+    }
+
+    [Test]
+    public void Resolve_DismissedWithEnforcementAction_ThrowsDomainValidationException()
+    {
+        var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.Scam, null, FixedNow);
+
+        Assert.Throws<DomainValidationException>(() =>
+            report.Resolve("admin-1", ReportResolution.Dismissed, ReportEnforcementAction.SuspendListing, "Note", FixedNow.AddMinutes(10)));
+    }
+
+    [Test]
+    public void Resolve_ActionTakenWithoutEnforcementAction_ThrowsDomainValidationException()
+    {
+        var report = ListingReport.Create("rpt-1", "room-1", "user-1", ReportReason.Scam, null, FixedNow);
+
+        Assert.Throws<DomainValidationException>(() =>
+            report.Resolve("admin-1", ReportResolution.ActionTaken, null, "Confirmed violation.", FixedNow.AddMinutes(10)));
+    }
+
+    [Test]
+    public void Resolve_CrossTargetEnforcementAction_ThrowsDomainValidationException()
+    {
+        var listingReport = ListingReport.CreateForListing("rpt-1", "room-1", "user-1", ReportReason.Scam, null, FixedNow);
+        var userReport = ListingReport.CreateForUser("rpt-2", "target-1", "user-1", ReportReason.Harassment, null, FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<DomainValidationException>(() =>
+                listingReport.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Lock landlord", FixedNow.AddMinutes(10)));
+            Assert.Throws<DomainValidationException>(() =>
+                userReport.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspend room", FixedNow.AddMinutes(10)));
+        });
     }
 
     [Test]
@@ -100,7 +158,7 @@ public class ListingReportTests
         var tooLong = new string('x', ListingReport.MaxResolutionNoteLength + 1);
 
         Assert.Throws<DomainValidationException>(() =>
-            report.Resolve("admin-1", ReportResolution.Dismissed, tooLong, FixedNow.AddMinutes(10)));
+            report.Resolve("admin-1", ReportResolution.Dismissed, null, tooLong, FixedNow.AddMinutes(10)));
     }
 
     [Test]
@@ -182,6 +240,14 @@ public class ListingReportTests
     }
 
     [Test]
+    public void CreateForUser_WithConversationId_TrimsAndStoresConversationId()
+    {
+        var report = ListingReport.CreateForUser("rpt-u2", "target-1", "reporter-1", ReportReason.Harassment, "Abuse", FixedNow, "  conv-77  ");
+
+        Assert.That(report.ConversationId, Is.EqualTo("conv-77"));
+    }
+
+    [Test]
     public void Reconstitute_InvalidTargetCombination_ThrowsDomainValidationException()
     {
         Assert.Multiple(() =>
@@ -198,6 +264,15 @@ public class ListingReportTests
             Assert.Throws<DomainValidationException>(() =>
                 ListingReport.Reconstitute("rpt-4", null, "user-1", ReportReason.Scam, null, ReportStatus.Open,
                     null, null, FixedNow, null, 1, ReportTargetType.User, null));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-5", "room-1", "user-1", ReportReason.Scam, null, ReportStatus.Open,
+                    null, null, FixedNow, null, 1, ReportTargetType.Listing, null, null, "conv-1"));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-6", "room-1", "user-1", ReportReason.Scam, null, ReportStatus.Dismissed,
+                    "admin-1", null, FixedNow, FixedNow, 2, ReportTargetType.Listing, null, ReportEnforcementAction.SuspendListing));
+            Assert.Throws<DomainValidationException>(() =>
+                ListingReport.Reconstitute("rpt-7", "room-1", "user-1", ReportReason.Scam, null, ReportStatus.ActionTaken,
+                    "admin-1", "Locked", FixedNow, FixedNow, 2, ReportTargetType.Listing, null, ReportEnforcementAction.LockUser));
         });
     }
 }

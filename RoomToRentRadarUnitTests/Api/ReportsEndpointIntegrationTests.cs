@@ -50,12 +50,16 @@ public class ReportsEndpointIntegrationTests
             "/api/rooms/room-1/reports",
             new CreateReportRequest(ReportReason.Scam, "Scam"));
         var listReports = await _factory.Client.GetAsync("/api/admin/reports");
-        var resolveReport = await _factory.Client.PostAsJsonAsync(
-            "/api/admin/reports/rpt-1/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Invalid", false));
+        var getDetail = await _factory.Client.GetAsync("/api/admin/reports/rpt-1");
+        var resolveReport = await PostResolveAsync(
+            _factory.Client,
+            "rpt-1",
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Invalid"),
+            ifMatch: "\"1\"");
 
         await AssertProblemAsync(postReport, HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
         await AssertProblemAsync(listReports, HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
+        await AssertProblemAsync(getDetail, HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
         await AssertProblemAsync(resolveReport, HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
     }
 
@@ -67,15 +71,23 @@ public class ReportsEndpointIntegrationTests
 
         var stuList = await studentClient.GetAsync("/api/admin/reports");
         var llList = await landlordClient.GetAsync("/api/admin/reports");
-        var stuResolve = await studentClient.PostAsJsonAsync(
-            "/api/admin/reports/rpt-1/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Note", false));
-        var llResolve = await landlordClient.PostAsJsonAsync(
-            "/api/admin/reports/rpt-1/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Note", false));
+        var stuDetail = await studentClient.GetAsync("/api/admin/reports/rpt-1");
+        var llDetail = await landlordClient.GetAsync("/api/admin/reports/rpt-1");
+        var stuResolve = await PostResolveAsync(
+            studentClient,
+            "rpt-1",
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Note"),
+            ifMatch: "\"1\"");
+        var llResolve = await PostResolveAsync(
+            landlordClient,
+            "rpt-1",
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Note"),
+            ifMatch: "\"1\"");
 
         await AssertProblemAsync(stuList, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
         await AssertProblemAsync(llList, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
+        await AssertProblemAsync(stuDetail, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
+        await AssertProblemAsync(llDetail, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
         await AssertProblemAsync(stuResolve, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
         await AssertProblemAsync(llResolve, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
     }
@@ -200,9 +212,11 @@ public class ReportsEndpointIntegrationTests
             new CreateReportRequest(ReportReason.Scam, "Second open report"));
         await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, ProblemCodes.AlreadyReported);
 
-        var resolved = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{firstReportId}/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Verified rent.", SuspendListing: false));
+        var resolved = await PostResolveAsync(
+            adminClient,
+            firstReportId,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Verified rent."),
+            ifMatch: "\"1\"");
         Assert.That(resolved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var reReport = await studentClient.PostAsJsonAsync(
@@ -311,9 +325,11 @@ public class ReportsEndpointIntegrationTests
         }
 
         // 3. Resolving 1 of the 3 scam reports drops open scam reporters to 2 -> remaining 2 lose IsHighPriority!
-        var dismissOne = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{scam1Id}/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Not enough evidence.", SuspendListing: false));
+        var dismissOne = await PostResolveAsync(
+            adminClient,
+            scam1Id,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Not enough evidence."),
+            ifMatch: "\"1\"");
         Assert.That(dismissOne.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var afterResp = await adminClient.GetAsync("/api/admin/reports?status=Open&pageNumber=1&pageSize=50");
@@ -337,12 +353,18 @@ public class ReportsEndpointIntegrationTests
         var emptyStatus = await adminClient.GetAsync("/api/admin/reports?status=");
         var badStatus = await adminClient.GetAsync("/api/admin/reports?status=Closed");
         var numericStatus = await adminClient.GetAsync("/api/admin/reports?status=1");
+        var emptyReason = await adminClient.GetAsync("/api/admin/reports?reason=");
+        var badReason = await adminClient.GetAsync("/api/admin/reports?reason=NotAReason");
+        var numericReason = await adminClient.GetAsync("/api/admin/reports?reason=1");
         var badPage = await adminClient.GetAsync("/api/admin/reports?pageNumber=0");
         var badSize = await adminClient.GetAsync("/api/admin/reports?pageSize=51");
 
         await AssertProblemAsync(emptyStatus, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         await AssertProblemAsync(badStatus, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         await AssertProblemAsync(numericStatus, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+        await AssertProblemAsync(emptyReason, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+        await AssertProblemAsync(badReason, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+        await AssertProblemAsync(numericReason, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         await AssertProblemAsync(badPage, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         await AssertProblemAsync(badSize, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
     }
@@ -375,18 +397,22 @@ public class ReportsEndpointIntegrationTests
         var reportId1 = r1Doc.RootElement.GetProperty("id").GetString()!;
         var reportId2 = r2Doc.RootElement.GetProperty("id").GetString()!;
 
-        // Resolve first report with SuspendListing = true
-        var resolve1 = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId1}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scam listing.", SuspendListing: true));
+        var resolve1 = await PostResolveAsync(
+            adminClient,
+            reportId1,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing."),
+            ifMatch: "\"1\"");
         var resolve1Json = await resolve1.Content.ReadAsStringAsync();
         Assert.That(resolve1.StatusCode, Is.EqualTo(HttpStatusCode.OK), resolve1Json);
+        Assert.That(resolve1.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
 
         using (var doc = JsonDocument.Parse(resolve1Json))
         {
             Assert.Multiple(() =>
             {
                 Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("ActionTaken"));
+                Assert.That(doc.RootElement.GetProperty("enforcementAction").GetString(), Is.EqualTo("SuspendListing"));
+                Assert.That(doc.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(2));
                 Assert.That(doc.RootElement.GetProperty("roomStatus").GetString(), Is.EqualTo("Suspended"));
                 Assert.That(doc.RootElement.GetProperty("resolutionNote").GetString(), Is.EqualTo("Confirmed scam listing."));
                 Assert.That(doc.RootElement.GetProperty("resolvedAtUtc").ValueKind, Is.EqualTo(JsonValueKind.String));
@@ -429,10 +455,11 @@ public class ReportsEndpointIntegrationTests
             Assert.That(CountAudit("LISTING_SUSPENDED", "room-1"), Is.EqualTo(1));
         });
 
-        // Resolve second report on ALREADY-SUSPENDED room with SuspendListing = true -> idempotent 200 OK, no duplicate suspend!
-        var resolve2 = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId2}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Listing already suspended.", SuspendListing: true));
+        var resolve2 = await PostResolveAsync(
+            adminClient,
+            reportId2,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Listing already suspended."),
+            ifMatch: "\"1\"");
         Assert.That(resolve2.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resolve2.Content.ReadAsStringAsync());
 
         Assert.Multiple(() =>
@@ -441,18 +468,25 @@ public class ReportsEndpointIntegrationTests
             Assert.That(CountAudit("LISTING_SUSPENDED", "room-1"), Is.EqualTo(1));
         });
 
-        // Landlord still has only 1 ListingSuspended notification (no duplicate spam).
         var landlordNotifsAfter = await landlordClient.GetAsync("/api/me/notifications");
         using (var doc = JsonDocument.Parse(await landlordNotifsAfter.Content.ReadAsStringAsync()))
         {
             Assert.That(doc.RootElement.GetProperty("items").GetArrayLength(), Is.EqualTo(1));
         }
 
-        // Resolving reportId1 again -> 409 INVALID_STATE_TRANSITION.
-        var doubleResolve = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId1}/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Double attempt", SuspendListing: false));
-        await AssertProblemAsync(doubleResolve, HttpStatusCode.Conflict, ProblemCodes.InvalidStateTransition);
+        var staleDoubleResolve = await PostResolveAsync(
+            adminClient,
+            reportId1,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Stale double attempt"),
+            ifMatch: "\"1\"");
+        await AssertProblemAsync(staleDoubleResolve, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
+
+        var matchingVersionDoubleResolve = await PostResolveAsync(
+            adminClient,
+            reportId1,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Double attempt"),
+            ifMatch: "\"2\"");
+        await AssertProblemAsync(matchingVersionDoubleResolve, HttpStatusCode.Conflict, ProblemCodes.InvalidStateTransition);
     }
 
     [Test]
@@ -473,10 +507,13 @@ public class ReportsEndpointIntegrationTests
         using var createdDoc = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var reportId = createdDoc.RootElement.GetProperty("id").GetString()!;
 
-        var resolved = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Please update water price.", SuspendListing: false));
+        var resolved = await PostResolveAsync(
+            adminClient,
+            reportId,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Please update water price."),
+            ifMatch: "\"1\"");
         Assert.That(resolved.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(CountAudit("USER_WARNED", "landlord-1"), Is.EqualTo(1));
 
         // Room stays publicly visible.
         var publicRoom = await _factory.Client.GetAsync("/api/rooms/room-1");
@@ -512,29 +549,33 @@ public class ReportsEndpointIntegrationTests
         using var createdDoc = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var reportId = createdDoc.RootElement.GetProperty("id").GetString()!;
 
-        // 1. Dismissed + SuspendListing=true -> 400 VALIDATION_FAILED
-        var badCombo = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId}/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Cannot suspend when dismissed.", SuspendListing: true));
+        var badCombo = await PostResolveAsync(
+            adminClient,
+            reportId,
+            new ResolveReportRequest(ReportResolution.Dismissed, ReportEnforcementAction.SuspendListing, "Cannot suspend when dismissed."),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(badCombo, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
 
-        // 2. ActionTaken + SuspendListing=true with note < 5 chars -> 400 VALIDATION_FAILED
-        var shortNote = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "bad", SuspendListing: true));
+        var shortNote = await PostResolveAsync(
+            adminClient,
+            reportId,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "bad"),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(shortNote, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
 
-        // 3. Unknown reportId -> 404 NOT_FOUND
-        var missing = await adminClient.PostAsJsonAsync(
-            "/api/admin/reports/missing-report/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Does not exist.", SuspendListing: false));
+        var missing = await PostResolveAsync(
+            adminClient,
+            "missing-report",
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Does not exist."),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(missing, HttpStatusCode.NotFound, ProblemCodes.NotFound);
 
-        // 4. Open report on room that later became PendingReview + SuspendListing=true -> 409 INVALID_STATE_TRANSITION
         SeedOpenReportDirectly("rpt-pending", "room-pending", "student-1");
-        var pendingSuspend = await adminClient.PostAsJsonAsync(
-            "/api/admin/reports/rpt-pending/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Trying to suspend pending.", SuspendListing: true));
+        var pendingSuspend = await PostResolveAsync(
+            adminClient,
+            "rpt-pending",
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Trying to suspend pending."),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(pendingSuspend, HttpStatusCode.Conflict, ProblemCodes.InvalidStateTransition);
     }
 
@@ -625,23 +666,27 @@ public class ReportsEndpointIntegrationTests
         Assert.That(createdRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var created = await createdRes.Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
 
-        // SuspendListing=true on User report -> 400 VALIDATION_FAILED
-        var badSuspend = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{created!.Id}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid suspend.", SuspendListing: true, LockUser: false));
+        var badSuspend = await PostResolveAsync(
+            adminClient,
+            created!.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Invalid suspend."),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(badSuspend, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
 
-        // Dismissed + LockUser=true -> 400 VALIDATION_FAILED
-        var badDismissLock = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{created.Id}/resolve",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Invalid dismiss lock.", SuspendListing: false, LockUser: true));
+        var badDismissLock = await PostResolveAsync(
+            adminClient,
+            created.Id,
+            new ResolveReportRequest(ReportResolution.Dismissed, ReportEnforcementAction.LockUser, "Invalid dismiss lock."),
+            ifMatch: "\"1\"");
         await AssertProblemAsync(badDismissLock, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
 
-        // ActionTaken + LockUser=true -> 200 OK + writes REPORT_RESOLVED & USER_LOCKED audit logs
-        var okRes = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{created.Id}/resolve",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed abusive behavior.", SuspendListing: false, LockUser: true));
+        var okRes = await PostResolveAsync(
+            adminClient,
+            created.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Confirmed abusive behavior."),
+            ifMatch: "\"1\"");
         Assert.That(okRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(okRes.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
         var resolved = await okRes.Content.ReadFromJsonAsync<ReportDto>(ApiResponseReader.JsonOptions);
 
         Assert.Multiple(() =>
@@ -649,9 +694,194 @@ public class ReportsEndpointIntegrationTests
             Assert.That(resolved!.Status, Is.EqualTo(ReportStatus.ActionTaken));
             Assert.That(resolved.TargetType, Is.EqualTo(ReportTargetType.User));
             Assert.That(resolved.TargetUserId, Is.EqualTo("res-ll"));
+            Assert.That(resolved.EnforcementAction, Is.EqualTo(ReportEnforcementAction.LockUser));
             Assert.That(CountAudit("REPORT_RESOLVED", created.Id), Is.EqualTo(1));
             Assert.That(CountAudit("USER_LOCKED", "res-ll"), Is.EqualTo(1));
         });
+
+        using var landlordClient = _factory.CreateAuthenticatedClient("res-ll", "Landlord");
+        var lockedUserNotifs = await landlordClient.GetAsync("/api/me/notifications");
+        using var lockedDoc = JsonDocument.Parse(await lockedUserNotifs.Content.ReadAsStringAsync());
+        var lockedItems = lockedDoc.RootElement.GetProperty("items");
+        Assert.Multiple(() =>
+        {
+            Assert.That(lockedItems.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(lockedItems[0].GetProperty("type").GetString(), Is.EqualTo("ReportResolved"));
+            Assert.That(lockedItems[0].GetProperty("body").GetString(), Does.Contain("Confirmed abusive behavior."));
+        });
+    }
+
+    [Test]
+    public async Task GetReportDetail_ChatSnippetAccountViolationsAndReasonFilters_MeetUs20Ac1AndAc2()
+    {
+        SeedUser("u20-ll", "Landlord", "en", "Landlord Twenty");
+        SeedUser("u20-stu1", "Student", "en", "Student One");
+        SeedUser("u20-stu2", "Student", "en", "Student Two");
+        SeedUser("u20-adm", "Admin", "en", "Admin Twenty");
+        SeedRoom("u20-room-1", "u20-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-5));
+        SeedRoom("u20-room-2", "u20-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-4));
+        SeedConversation("u20-conv-1", "u20-room-1", "u20-stu1", "u20-ll");
+        SeedConversation("u20-conv-other", "u20-room-1", "u20-stu2", "u20-ll");
+        for (var i = 1; i <= 12; i++)
+        {
+            SeedMessage($"u20-m-{i:D2}", "u20-conv-1", i % 2 == 1 ? "u20-stu1" : "u20-ll", $"Chat msg {i}", DateTime.UtcNow.AddMinutes(-30 + i));
+        }
+
+        using var stu1 = _factory.CreateAuthenticatedClient("u20-stu1", "Student");
+        using var stu2 = _factory.CreateAuthenticatedClient("u20-stu2", "Student");
+        using var admin = _factory.CreateAuthenticatedClient("u20-adm", "Admin");
+
+        var badRoomConv = await stu1.PostAsJsonAsync(
+            "/api/rooms/u20-room-1/reports",
+            new CreateReportRequest(ReportReason.Scam, "Bad conv on room", "u20-conv-1"));
+        await AssertProblemAsync(badRoomConv, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        var idorConv = await stu1.PostAsJsonAsync(
+            "/api/users/u20-ll/reports",
+            new CreateReportRequest(ReportReason.Harassment, "Not my conv", "u20-conv-other"));
+        await AssertProblemAsync(idorConv, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        var priorRoomRptRes = await stu2.PostAsJsonAsync(
+            "/api/rooms/u20-room-2/reports",
+            new CreateReportRequest(ReportReason.Duplicate, "Duplicate listing"));
+        var priorRoomRpt = await priorRoomRptRes.Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
+        var resolvedPrior = await PostResolveAsync(
+            admin,
+            priorRoomRpt!.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warned landlord for duplicate."),
+            ifMatch: "\"1\"");
+        Assert.That(resolvedPrior.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var chatUserRptRes = await stu1.PostAsJsonAsync(
+            "/api/users/u20-ll/reports",
+            new CreateReportRequest(ReportReason.Harassment, "Abusive in chat", "u20-conv-1"));
+        Assert.That(chatUserRptRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var chatUserRpt = await chatUserRptRes.Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
+
+        SeedMessage("u20-m-after", "u20-conv-1", "u20-ll", "Message after report", DateTime.UtcNow.AddMinutes(5));
+
+        var filteredHarass = await admin.GetAsync("/api/admin/reports?status=Open&targetType=User&reason=Harassment");
+        var filteredJson = await filteredHarass.Content.ReadAsStringAsync();
+        Assert.That(filteredHarass.StatusCode, Is.EqualTo(HttpStatusCode.OK), filteredJson);
+        using (var doc = JsonDocument.Parse(filteredJson))
+        {
+            Assert.That(doc.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(doc.RootElement.GetProperty("items")[0].GetProperty("id").GetString(), Is.EqualTo(chatUserRpt!.Id));
+        }
+
+        var mismatched = await admin.GetAsync("/api/admin/reports?status=Open&targetType=Listing&reason=Harassment");
+        Assert.That(mismatched.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (var doc = JsonDocument.Parse(await mismatched.Content.ReadAsStringAsync()))
+        {
+            Assert.That(doc.RootElement.GetProperty("totalCount").GetInt32(), Is.Zero);
+        }
+
+        var missingDetail = await admin.GetAsync("/api/admin/reports/not-found-id");
+        await AssertProblemAsync(missingDetail, HttpStatusCode.NotFound, ProblemCodes.NotFound);
+
+        var detailRes = await admin.GetAsync($"/api/admin/reports/{chatUserRpt!.Id}");
+        var detailJson = await detailRes.Content.ReadAsStringAsync();
+        Assert.That(detailRes.StatusCode, Is.EqualTo(HttpStatusCode.OK), detailJson);
+        Assert.That(detailRes.Headers.ETag?.Tag, Is.EqualTo("\"1\""));
+
+        var detail = JsonSerializer.Deserialize<ReportDetailDto>(detailJson, ApiResponseReader.JsonOptions);
+        Assert.That(detail, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail!.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(detail.ViolationHistoryCount, Is.EqualTo(1));
+            Assert.That(detail.OpenReportsCount, Is.EqualTo(1));
+            Assert.That(detail.TargetUser, Is.Not.Null);
+            Assert.That(detail.TargetUser!.UserId, Is.EqualTo("u20-ll"));
+            Assert.That(detail.Listing, Is.Null);
+            Assert.That(detail.ChatSnippet, Is.Not.Null);
+            Assert.That(detail.ChatSnippet!.ConversationId, Is.EqualTo("u20-conv-1"));
+            Assert.That(detail.ChatSnippet.Messages, Has.Count.EqualTo(10));
+            Assert.That(detail.ChatSnippet.Messages[0].Id, Is.EqualTo("u20-m-03"));
+            Assert.That(detail.ChatSnippet.Messages[^1].Id, Is.EqualTo("u20-m-12"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveReport_MissingIfMatch428_OptionalDismissNote_AndConcurrentRace()
+    {
+        SeedUser("race-ll", "Landlord", "en", "Race Landlord");
+        SeedUser("race-stu1", "Student", "en", "Race Student 1");
+        SeedUser("race-stu2", "Student", "en", "Race Student 2");
+        SeedUser("race-adm", "Admin", "en", "Race Admin");
+        SeedRoom("race-room", "race-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-2));
+
+        using var stu1 = _factory.CreateAuthenticatedClient("race-stu1", "Student");
+        using var stu2 = _factory.CreateAuthenticatedClient("race-stu2", "Student");
+        using var admin = _factory.CreateAuthenticatedClient("race-adm", "Admin");
+
+        var r1 = await (await stu1.PostAsJsonAsync(
+            "/api/rooms/race-room/reports",
+            new CreateReportRequest(ReportReason.Duplicate, null)))
+            .Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
+        var r2 = await (await stu2.PostAsJsonAsync(
+            "/api/rooms/race-room/reports",
+            new CreateReportRequest(ReportReason.Scam, "Suspicious")))
+            .Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
+
+        var noIfMatch = await PostResolveAsync(
+            admin,
+            r1!.Id,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, null),
+            ifMatch: null);
+        await AssertProblemAsync(noIfMatch, HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired);
+
+        var weakIfMatch = await PostResolveAsync(
+            admin,
+            r1.Id,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, null),
+            ifMatch: "W/\"1\"");
+        await AssertProblemAsync(weakIfMatch, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
+
+        var dismissNullNote = await PostResolveAsync(
+            admin,
+            r1.Id,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, null),
+            ifMatch: "\"1\"");
+        Assert.That(dismissNullNote.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var dismissedDto = await dismissNullNote.Content.ReadFromJsonAsync<ReportDto>(ApiResponseReader.JsonOptions);
+        Assert.Multiple(() =>
+        {
+            Assert.That(dismissedDto!.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(dismissedDto.ResolutionNote, Is.Null);
+            Assert.That(dismissedDto.EnforcementAction, Is.Null);
+            Assert.That(dismissedDto.Version, Is.EqualTo(2));
+        });
+
+        var t1 = PostResolveAsync(
+            admin,
+            r2!.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warning from admin 1"),
+            ifMatch: "\"1\"");
+        var t2 = PostResolveAsync(
+            admin,
+            r2.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warning from admin 2"),
+            ifMatch: "\"1\"");
+
+        var responses = await Task.WhenAll(t1, t2);
+        try
+        {
+            var statuses = responses.Select(r => r.StatusCode).ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(statuses.Count(s => s == HttpStatusCode.OK), Is.EqualTo(1));
+                Assert.That(statuses.Count(s => s is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict), Is.EqualTo(1));
+                Assert.That(CountAudit("REPORT_RESOLVED", r2.Id), Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            foreach (var r in responses)
+            {
+                r.Dispose();
+            }
+        }
     }
 
     // ----------------------------------------------------------------- helpers
@@ -720,6 +950,57 @@ public class ReportsEndpointIntegrationTests
         cmd.Parameters.AddWithValue("@verifiedBy", isLive ? "seed-admin" : (object)DBNull.Value);
         cmd.Parameters.AddWithValue("@publishedAt", isLive ? createdAt : (object)DBNull.Value);
         cmd.Parameters.AddWithValue("@createdAt", createdAt);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static Task<HttpResponseMessage> PostResolveAsync(
+        HttpClient client,
+        string reportId,
+        ResolveReportRequest request,
+        string? ifMatch)
+    {
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/reports/{reportId}/resolve")
+        {
+            Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions)
+        };
+        if (ifMatch is not null)
+        {
+            httpRequest.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        return client.SendAsync(httpRequest);
+    }
+
+    private void SeedConversation(string id, string roomId, string studentId, string landlordId)
+    {
+        using var lease = _factory.OpenDatabaseConnection();
+        using var cmd = lease.Connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Conversations (Id, RoomId, StudentId, LandlordId, CreatedAtUtc)
+            VALUES (@id, @roomId, @studentId, @landlordId, @now);
+            """;
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@roomId", roomId);
+        cmd.Parameters.AddWithValue("@studentId", studentId);
+        cmd.Parameters.AddWithValue("@landlordId", landlordId);
+        cmd.Parameters.AddWithValue("@now", DateTime.UtcNow.AddHours(-1).ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
+    private void SeedMessage(string id, string conversationId, string senderId, string body, DateTime sentAtUtc)
+    {
+        using var lease = _factory.OpenDatabaseConnection();
+        using var cmd = lease.Connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Messages (Id, ConversationId, SenderId, ClientMessageId, Body, SentAtUtc)
+            VALUES (@id, @conversationId, @senderId, @clientId, @body, @sentAt);
+            """;
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@conversationId", conversationId);
+        cmd.Parameters.AddWithValue("@senderId", senderId);
+        cmd.Parameters.AddWithValue("@clientId", $"client-{id}");
+        cmd.Parameters.AddWithValue("@body", body);
+        cmd.Parameters.AddWithValue("@sentAt", sentAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.ExecuteNonQuery();
     }
 
