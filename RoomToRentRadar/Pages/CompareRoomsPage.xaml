@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:RoomToRentRadar.Models"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              x:Class="RoomToRentRadar.Pages.CompareRoomsPage"
              x:DataType="pageModels:CompareRoomsViewModel"
              Title="So sánh phòng trọ">
@@ -504,5 +505,8 @@
                 <ActivityIndicator Grid.Column="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" VerticalOptions="Center" />
             </Grid>
         </Border>
+
+        <!-- US15 / T15.3: Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView Grid.RowSpan="2" />
     </Grid>
 </ContentPage>

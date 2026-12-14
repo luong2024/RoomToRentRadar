@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
+             x:Class="RoomToRentRadar.Pages.Controls.SupportCenterOverlayView"
+             x:DataType="pageModels:SupportCenterViewModel"
+             InputTransparent="True"
+             CascadeInputTransparent="False">
+
+    <Grid InputTransparent="True"
+          CascadeInputTransparent="False">
+
+        <!-- FLOATING SUPPORT FAB (Sharp 5px Geometry + Headset Lucide Icon + Emerald Status Dot) -->
+        <Border AutomationId="SupportBubbleButton"
+                WidthRequest="44"
+                HeightRequest="44"
+                BackgroundColor="#0F172A"
+                Stroke="#334155"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 5"
+                HorizontalOptions="End"
+                VerticalOptions="End"
+                Margin="0,0,14,18"
+                Padding="0">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding OpenDrawerCommand}" />
+            </Border.GestureRecognizers>
+            <Grid>
+                <Path Data="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM21 16v2a4 4 0 0 1-4 4h-5"
+                      Stroke="White"
+                      StrokeThickness="1.8"
+                      StrokeLineCap="Round"
+                      StrokeLineJoin="Round"
+                      WidthRequest="20"
+                      HeightRequest="20"
+                      Aspect="Uniform"
+                      HorizontalOptions="Center"
+                      VerticalOptions="Center" />
+                <BoxView WidthRequest="8"
+                         HeightRequest="8"
+                         BackgroundColor="#34D399"
+                         HorizontalOptions="End"
+                         VerticalOptions="Start"
+                         Margin="0,5,5,0" />
+            </Grid>
+        </Border>
+
+        <!-- TOAST BAR -->
+        <Border IsVisible="{Binding HasToast}"
+                BackgroundColor="#0F172A"
+                Stroke="#1E293B"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 5"
+                Padding="12,10"
+                Margin="14,0,66,18"
+                VerticalOptions="End">
+            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                <Path Data="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3"
+                      Stroke="#34D399"
+                      StrokeThickness="1.8"
+                      StrokeLineCap="Round"
+                      StrokeLineJoin="Round"
+                      WidthRequest="15"
+                      HeightRequest="15"
+                      Aspect="Uniform"
+                      VerticalOptions="Center" />
+                <Label Text="{Binding ToastMessage}"
+                       FontSize="12"
+                       FontAttributes="Bold"
+                       TextColor="White"
+                       MaxLines="2"
+                       LineBreakMode="TailTruncation"
+                       VerticalOptions="Center" />
+            </HorizontalStackLayout>
+        </Border>
+
+        <!-- SLIDE-OVER SUPPORT SIDE DRAWER (US15 / T15.3) -->
+        <Grid IsVisible="{Binding IsDrawerOpen}"
+              BackgroundColor="#730F172A">
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseDrawerCommand}" />
+            </Grid.GestureRecognizers>
+
+            <Border AutomationId="SupportSideDrawer"
+                    WidthRequest="320"
+                    HorizontalOptions="End"
+                    VerticalOptions="Fill"
+                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                    Stroke="#CBD5E1"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 0"
+                    Padding="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer />
+                </Border.GestureRecognizers>
+
+                <Grid RowDefinitions="Auto,*">
+
+                    <!-- DRAWER TOP HEADER -->
+                    <Border Grid.Row="0"
+                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                            Stroke="#E2E8F0"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 0"
+                            Padding="14,12">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Path Grid.Column="0"
+                                  Data="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"
+                                  Stroke="#1E40AF"
+                                  StrokeThickness="1.8"
+                                  WidthRequest="16"
+                                  HeightRequest="16"
+                                  Aspect="Uniform"
+                                  VerticalOptions="Center" />
+
+                            <Label Grid.Column="1"
+                                   Text="{Binding DrawerTitle}"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                                   LineBreakMode="TailTruncation"
+                                   VerticalOptions="Center" />
+
+                            <Button Grid.Column="2"
+                                    AutomationId="CloseSupportDrawerButton"
+                                    Text="x"
+                                    Command="{Binding CloseDrawerCommand}"
+                                    BackgroundColor="#F1F5F9"
+                                    TextColor="#475569"
+                                    BorderColor="#E2E8F0"
+                                    BorderWidth="1"
+                                    FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    WidthRequest="28"
+                                    HeightRequest="28"
+                                    Padding="0"
+                                    CornerRadius="4"
+                                    VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!-- SUPPORT HUB MENU (T15.3) -->
+                    <ScrollView Grid.Row="1">
+                        <VerticalStackLayout Padding="12" Spacing="8">
+
+                            <!-- Hotline Item -->
+                            <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
+                                    Stroke="#E2E8F0"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 5"
+                                    Padding="10">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CallHotlineCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
+                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                        <Path Data="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0a9 9 0 1 1 18 0"
+                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="16" HeightRequest="16" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                        <Label Text="Tổng đài tư vấn khách hàng" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                                        <Label Text="1900 6868 • 08:00 – 21:00" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Chat bot AI Entry -->
+                            <Border AutomationId="OpenAiChatMenuButton"
+                                    BackgroundColor="#EFF6FF"
+                                    Stroke="#DBEAFE"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 5"
+                                    Padding="10">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenChatPlaceholderCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
+                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#1E40AF" StrokeThickness="0" StrokeShape="RoundRectangle 5" Padding="0">
+                                        <Path Data="M12 8V4H8M4 8h16v12H4zM9 13v2M15 13v2"
+                                              Stroke="White" StrokeThickness="1.75" WidthRequest="16" HeightRequest="16" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                        <Label Text="Chat bot AI" FontSize="12.5" FontAttributes="Bold" TextColor="#1E40AF" />
+                                        <Label Text="Gợi ý phòng trọ thông minh 24/7" FontSize="10.5" TextColor="#475569" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#1E40AF" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Phone Item -->
+                            <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
+                                    Stroke="#E2E8F0"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 5"
+                                    Padding="10">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CopyHotlinePhoneCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
+                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                        <Path Data="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"
+                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="15" HeightRequest="15" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                        <Label Text="Số điện thoại liên hệ" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                                        <Label Text="0984.112.999 (Zalo / Hotline)" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Gmail Feedback Entry -->
+                            <Border AutomationId="OpenFeedbackMenuButton"
+                                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
+                                    Stroke="#E2E8F0"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 5"
+                                    Padding="10">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenFeedbackPlaceholderCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="10">
+                                    <Border Grid.Column="0" WidthRequest="34" HeightRequest="34" BackgroundColor="#F1F5F9" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="0">
+                                        <Path Data="M4 4h16v16H4zM22 6l-10 7L2 6"
+                                              Stroke="#0F172A" StrokeThickness="1.75" WidthRequest="15" HeightRequest="15" Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                        <Label Text="Gmail góp ý" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                                        <Label Text="roomtorentradar.g3@gmail.com" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="10.5" TextColor="#64748B" LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="&gt;" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" TextColor="#94A3B8" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <BoxView HeightRequest="1" Color="#E2E8F0" Margin="0,4" />
+
+                            <Button Text="Câu hỏi thường gặp (FAQ)"
+                                    Command="{Binding ShowFaqCommand}"
+                                    BackgroundColor="#F8FAFC"
+                                    TextColor="#0F172A"
+                                    BorderColor="#E2E8F0"
+                                    BorderWidth="1"
+                                    FontSize="11.5"
+                                    FontAttributes="Bold"
+                                    CornerRadius="5"
+                                    Padding="10,8" />
+
+                            <Button Text="Báo cáo sự cố / Khiếu nại"
+                                    Command="{Binding ReportIssueCommand}"
+                                    BackgroundColor="#F8FAFC"
+                                    TextColor="#0F172A"
+                                    BorderColor="#E2E8F0"
+                                    BorderWidth="1"
+                                    FontSize="11.5"
+                                    FontAttributes="Bold"
+                                    CornerRadius="5"
+                                    Padding="10,8" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ContentView>
