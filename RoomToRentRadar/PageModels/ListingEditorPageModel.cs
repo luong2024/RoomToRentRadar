@@ -1318,8 +1318,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             await AddressSelection.EnsureInitializedAsync();
         }
 
-        // ADD-11 / H1: a failed level load must not erase ids that the draft already restored.
-        SyncFormWithController(preserveLegacyText, preserveOnLoadFailure: HasAddressLoadError());
+        // ADD-11 / H1: a failed or in-flight level load must not erase ids that the draft already restored.
+        SyncFormWithController(preserveLegacyText, preserveOnLoadFailure: MustPreserveAddressSelection());
     }
 
     /// <summary>Restores the form's stored catalog ids without guessing a missing level (ADD-11, ADD-12).</summary>
@@ -1333,10 +1333,14 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             Form.HamletName,
             Form.HamletKind));
 
-    private bool HasAddressLoadError() =>
-        AddressSelection.ProvinceState == AddressLoadState.Error ||
-        AddressSelection.WardState == AddressLoadState.Error ||
-        AddressSelection.HamletState == AddressLoadState.Error;
+    /// <summary>
+    /// H1: an Error level is authoritative (genuine not-found may still clear) but an in-flight Loading level
+    /// is not, so a superseded restore must never erase ids the draft already restored.
+    /// </summary>
+    private bool MustPreserveAddressSelection() =>
+        AddressSelection.ProvinceState is AddressLoadState.Error or AddressLoadState.Loading ||
+        AddressSelection.WardState is AddressLoadState.Error or AddressLoadState.Loading ||
+        AddressSelection.HamletState is AddressLoadState.Error or AddressLoadState.Loading;
 
     [RelayCommand]
     private Task OpenProvincePickerAsync() => OpenAddressPickerAsync(AddressLevel.Province);
@@ -1369,8 +1373,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 await AddressSelection.EnsureInitializedAsync();
             }
 
-            // Same H1 rule as EnsureAddressCatalogAsync: a failed province load keeps restored children.
-            SyncFormWithController(ShouldPreserveLegacyText(), preserveOnLoadFailure: HasAddressLoadError());
+            // Same H1 rule as EnsureAddressCatalogAsync: a failed or in-flight province load keeps restored children.
+            SyncFormWithController(ShouldPreserveLegacyText(), preserveOnLoadFailure: MustPreserveAddressSelection());
         }
         else if (level == AddressLevel.Ward && CanOpenWardPicker &&
                  AddressSelection.WardState == AddressLoadState.Idle)

@@ -1381,6 +1381,71 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
+    public async Task OpenProvincePicker_WhileDraftRestoreInFlight_PreservesRestoredIdsAndSavesThem()
+    {
+        // Two overlapping province requests: the draft restore starts the first one, opening the picker
+        // starts the second and cancels the first. The first restore must not clear ids while the second
+        // request is still Loading (H1/BR-ADDR-03), even if that second request then fails.
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstGate = new TaskCompletionSource<IReadOnlyList<AddressProvinceDto>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondGate = new TaskCompletionSource<IReadOnlyList<AddressProvinceDto>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var provinceCalls = 0;
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            switch (Interlocked.Increment(ref provinceCalls))
+            {
+                case 1:
+                    firstStarted.TrySetResult();
+                    return firstGate.Task;
+                case 2:
+                    secondStarted.TrySetResult();
+                    return secondGate.Task;
+                default:
+                    return Task.FromResult<IReadOnlyList<AddressProvinceDto>>([ThaiNguyenProvince]);
+            }
+        });
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+
+        var restoring = _sut.RestoreDraftCommand.ExecuteAsync(null);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var opening = _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Let the first (now cancelled) restore return while the picker request is still in flight.
+        firstGate.SetResult([ThaiNguyenProvince]);
+        await restoring.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The picker request then fails: the already-restored ids must still be in the form and the draft.
+        secondGate.SetException(new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError));
+        await opening.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await _sut.SaveDraftAsync();
+        var saved = await _draftStore.LoadAsync("user-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressSelection.ProvinceState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.Form.HamletName, Is.EqualTo("Ngõ 5"));
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(saved.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(saved.Form.HamletId, Is.EqualTo("H1"));
+            Assert.That(saved.Form.HamletName, Is.EqualTo("Ngõ 5"));
+        });
+    }
+
+    [Test]
     public async Task SelectingProvince_WhenWardLoadFails_ClearsStaleWardAndHamlet()
     {
         _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
