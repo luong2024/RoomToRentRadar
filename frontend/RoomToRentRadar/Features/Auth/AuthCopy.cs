@@ -112,6 +112,7 @@ public sealed class AuthCopy : INotifyPropertyChanged
     public string SizeHint => Pick("Ví dụ 25", "For example, 25");
     public string InvalidSize => Pick("Nhập diện tích lớn hơn 0 m².", "Enter a floor area greater than 0 m².");
     public string Fingerprint => Pick("Đăng nhập bằng vân tay", "Fingerprint sign-in");
+    public string FaceId => Pick("Đăng nhập bằng Face ID", "Face ID sign-in");
     public string FacebookAction => Pick("Tiếp tục với Facebook", "Continue with Facebook");
     public string RecoverySupport => Pick("Yêu cầu hỗ trợ tài khoản", "Request account help");
     public string FacebookUnavailable => Pick("Đăng nhập Facebook chưa được cấu hình. Bạn có thể tiếp tục bằng email.", "Facebook sign-in is unavailable. Continue with email.");
