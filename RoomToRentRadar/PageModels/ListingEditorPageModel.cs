@@ -755,6 +755,12 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             _legacyAddressReselect = string.IsNullOrEmpty(Form.ProvinceId) && HasLegacyAddress(Form);
             PushFormToBindings(Form);
 
+            // MAP-09: restore the settled camera with a fresh version so the map applies it once.
+            if (draft.Camera is { } camera)
+            {
+                Camera = camera with { Version = ++_cameraVersion };
+            }
+
             Photos.Clear();
             foreach (var entry in draft.Photos.OrderBy(photo => photo.DisplayOrder))
             {
@@ -815,8 +821,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressLine = form.AddressLine;
             Ward = form.Ward;
             District = form.District;
-            PinLatitude = form.Latitude;
-            PinLongitude = form.Longitude;
+            // Read both first: the latitude setter syncs Form and would clobber a not-yet-restored longitude.
+            var latitude = form.Latitude;
+            var longitude = form.Longitude;
+            PinLatitude = latitude;
+            PinLongitude = longitude;
             HasConfirmedPin = form.HasConfirmedPin;
             ElectricityText = form.ElectricityText;
             WaterText = form.WaterText;
@@ -910,8 +919,15 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             UploadedAtUtc = photo.UploadedAtUtc,
             IsCover = photo.IsCover,
             DisplayOrder = index
-        }).ToList()
+        }).ToList(),
+        Camera = BuildDraftCamera()
     };
+
+    /// <summary>MAP-09: the settled viewport is the truthful camera; otherwise keep the current request.</summary>
+    private MapCamera? BuildDraftCamera() =>
+        _viewport is { } viewport
+            ? new MapCamera(viewport.Center, MapGeometry.WidthMeters(viewport), _cameraVersion)
+            : Camera;
 
     // ----- Wizard navigation ------------------------------------------------------------------------
 
@@ -1006,7 +1022,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         ClearErrors();
         CurrentStep = step;
 
-        if (step == ListingEditorStep.Location)
+        if (step == ListingEditorStep.Location && Camera is null)
         {
             EnsureLocationCamera();
         }

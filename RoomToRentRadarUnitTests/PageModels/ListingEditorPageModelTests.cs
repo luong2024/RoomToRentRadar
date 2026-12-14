@@ -815,6 +815,125 @@ public sealed class ListingEditorPageModelTests
         });
     }
 
+    // ----- Map camera and draft restore (MAP-09, ADR-006) -------------------------------------------
+
+    [Test]
+    public async Task SaveDraft_WithReportedViewport_StoresViewportAsCamera()
+    {
+        await _sut.InitializeAsync();
+        await ReachLocationAsync();
+        var viewport = new MapViewport(new GeoPoint(21.58, 105.80), new GeoPoint(21.60, 105.82));
+
+        _sut.ViewportChangedCommand.Execute(viewport);
+        await _sut.SaveDraftAsync();
+
+        var saved = await _draftStore.LoadAsync("user-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Camera, Is.Not.Null);
+            Assert.That(saved.Camera!.Center.Latitude, Is.EqualTo(viewport.Center.Latitude).Within(1e-9));
+            Assert.That(saved.Camera.Center.Longitude, Is.EqualTo(viewport.Center.Longitude).Within(1e-9));
+            Assert.That(saved.Camera.WidthMeters, Is.EqualTo(MapGeometry.WidthMeters(viewport)).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public async Task RestoreDraft_WithCamera_RestoresViewportAndDoesNotRecenterOnLocationReentry()
+    {
+        var restoredCenter = new GeoPoint(21.59, 105.81);
+        const double restoredWidth = 1234.5;
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                TitleText = "Phòng sạch gần ICTU",
+                RoomType = RoomType.BoardingRoom,
+                MonthlyRentVnd = 2_500_000,
+                DepositVnd = 2_500_000,
+                AreaM2 = 25,
+                MaxOccupants = 2,
+                Latitude = 21.5851,
+                Longitude = 105.8066,
+                HasConfirmedPin = true
+            },
+            Camera = new MapCamera(restoredCenter, restoredWidth, 7)
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+        var restoredVersion = _sut.Camera!.Version;
+
+        await _sut.BackCommand.ExecuteAsync(null);
+        await _sut.ContinueCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Location));
+            Assert.That(_sut.Camera, Is.Not.Null);
+            Assert.That(_sut.Camera!.Center.Latitude, Is.EqualTo(restoredCenter.Latitude).Within(1e-9));
+            Assert.That(_sut.Camera.Center.Longitude, Is.EqualTo(restoredCenter.Longitude).Within(1e-9));
+            Assert.That(_sut.Camera.WidthMeters, Is.EqualTo(restoredWidth).Within(1e-9));
+            Assert.That(_sut.Camera.Version, Is.EqualTo(restoredVersion));
+        });
+    }
+
+    [Test]
+    public async Task LegacyDraftWithoutCamera_RestoresPinAndCentersCameraOnPin()
+    {
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState
+            {
+                AddressLine = "12 Chu Văn An",
+                Latitude = 21.587,
+                Longitude = 105.809,
+                HasConfirmedPin = true
+            }
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Form.Latitude, Is.EqualTo(21.587));
+            Assert.That(_sut.Form.HasConfirmedPin, Is.True);
+            Assert.That(_sut.HasPendingPin, Is.True);
+            Assert.That(_sut.PinLatitude, Is.EqualTo(21.587));
+            Assert.That(_sut.Camera, Is.Not.Null);
+            Assert.That(_sut.Camera!.Center.Latitude, Is.EqualTo(21.587).Within(1e-9));
+            Assert.That(_sut.Camera.Center.Longitude, Is.EqualTo(105.809).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public async Task LegacyDraftWithoutCameraAndPin_CentersCameraOnCampus()
+    {
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Location,
+            Form = new ListingEditorFormState { AddressLine = "12 Chu Văn An" }
+        });
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasPendingPin, Is.False);
+            Assert.That(_sut.Camera, Is.Not.Null);
+            Assert.That(
+                _sut.Camera!.Center.Latitude,
+                Is.EqualTo(ListingEditorPageModel.DefaultCampusPosition.Latitude).Within(1e-9));
+            Assert.That(
+                _sut.Camera.Center.Longitude,
+                Is.EqualTo(ListingEditorPageModel.DefaultCampusPosition.Longitude).Within(1e-9));
+        });
+    }
+
     // ----- Address catalog pickers (BR-ADDR-01..04, ADD-01..12) -------------------------------------
 
     [Test]

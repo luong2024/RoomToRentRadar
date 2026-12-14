@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Maps.Core;
 
 namespace RoomToRentRadar.Services.Listings.Core;
 
@@ -236,6 +237,9 @@ public sealed class ListingDraftModel
     public ListingEditorStep Step { get; set; } = ListingEditorStep.Photos;
     public ListingEditorFormState Form { get; set; } = new();
     public List<ListingDraftPhotoEntry> Photos { get; set; } = [];
+
+    /// <summary>Last settled Location camera (MAP-09); null for drafts written before T08.9.</summary>
+    public MapCamera? Camera { get; set; }
 }
 
 /// <summary>Photo metadata of a local draft; the image itself lives in the draft photo folder.</summary>
