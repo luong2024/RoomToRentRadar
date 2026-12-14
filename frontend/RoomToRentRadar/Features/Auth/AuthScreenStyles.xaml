@@ -4,7 +4,7 @@
                     x:Class="RoomToRentRadar.Features.Auth.AuthScreenStyles">
     <Color x:Key="AuthAccent">#993300</Color>
     <Color x:Key="AuthInk">#321F18</Color>
-    <Color x:Key="AuthMuted">#675248</Color>
+    <Color x:Key="AuthMuted">#4D3930</Color>
     <Color x:Key="AuthLine">#E5CDC0</Color>
 
     <Style TargetType="Label">

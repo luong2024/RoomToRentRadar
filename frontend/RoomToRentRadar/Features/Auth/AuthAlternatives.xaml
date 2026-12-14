@@ -21,17 +21,25 @@
     </ContentView.Resources>
     <VerticalStackLayout Spacing="8">
         <Label Text="{Binding AlternativeTitle}" TextColor="#48332B" FontSize="12" HorizontalTextAlignment="Center" />
+        <Border HorizontalOptions="Center" BackgroundColor="#FFFDFC" Stroke="#EDC867" StrokeThickness="1"
+                StrokeShape="RoundRectangle 24" Padding="14,6">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding GoogleCommand, Source={x:Reference Methods}, x:DataType=auth:AuthAlternatives}" />
+            </Border.GestureRecognizers>
+            <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                <Border WidthRequest="28" HeightRequest="28" StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="#FFF1C9">
+                    <Label Text="G" FontFamily="OpenSansSemibold" FontSize="16" TextColor="#1967D2"
+                           HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
+                <Label Text="{Binding GoogleAction}" FontFamily="OpenSansSemibold" FontSize="14"
+                       TextColor="#321F18" VerticalOptions="Center" AutomationId="AuthGoogleButton" />
+            </HorizontalStackLayout>
+        </Border>
         <FlexLayout Wrap="Wrap" JustifyContent="Center">
             <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthFacebookButton" Background="#D6E8FF" BorderColor="#82B6FB"
                          Clicked="OnFacebookClicked" SemanticProperties.Description="{Binding FacebookAction}">
                 <ImageButton.Source>
                     <FontImageSource FontFamily="OpenSansSemibold" Glyph="f" Color="#0759C5" Size="24" />
-                </ImageButton.Source>
-            </ImageButton>
-            <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthGoogleButton" Background="#FFF1C9" BorderColor="#EDC867"
-                         Command="{Binding GoogleCommand, Source={x:Reference Methods}, x:DataType=auth:AuthAlternatives}" SemanticProperties.Description="{Binding GoogleAction}">
-                <ImageButton.Source>
-                    <FontImageSource FontFamily="OpenSansSemibold" Glyph="G" Color="#1967D2" Size="24" />
                 </ImageButton.Source>
             </ImageButton>
             <ImageButton Style="{StaticResource ProviderButton}" AutomationId="AuthPhoneButton" Background="#FFDCC5" BorderColor="#F2A573"
@@ -54,13 +62,19 @@
                TextColor="#48332B" FontSize="13" HorizontalTextAlignment="Center" />
         <FlexLayout Wrap="Wrap" JustifyContent="Center">
             <ImageButton WidthRequest="44" HeightRequest="44" Padding="9" Margin="2" Background="#FFF4EB"
-                         CornerRadius="22" IsEnabled="False" SemanticProperties.Description="{Binding Fingerprint}">
+                         CornerRadius="22" IsEnabled="False" AutomationId="AuthFaceIdButton" SemanticProperties.Description="{Binding FaceId}">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.person_24_regular}" Color="#993300" />
+                </ImageButton.Source>
+            </ImageButton>
+            <ImageButton WidthRequest="44" HeightRequest="44" Padding="9" Margin="2" Background="#FFF4EB"
+                         CornerRadius="22" IsEnabled="False" AutomationId="AuthFingerprintButton" SemanticProperties.Description="{Binding Fingerprint}">
                 <ImageButton.Source>
                     <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.fingerprint_24_regular}" Color="#993300" />
                 </ImageButton.Source>
             </ImageButton>
             <ImageButton WidthRequest="44" HeightRequest="44" Padding="9" Margin="2" Background="#FFF4EB"
-                         CornerRadius="22" IsEnabled="False" SemanticProperties.Description="{Binding Scan}">
+                         CornerRadius="22" IsEnabled="False" AutomationId="AuthCccdChipButton" SemanticProperties.Description="{Binding Scan}">
                 <ImageButton.Source>
                     <FontImageSource FontFamily="{x:Static icons:FluentUI.FontFamily}" Glyph="{x:Static icons:FluentUI.person_board_24_regular}" Color="#993300" />
                 </ImageButton.Source>
