@@ -128,13 +128,34 @@ public class RoomDetailServiceTests
     }
 
     [Test]
-    public async Task GetRoomDetailAsync_WhenStatusIsAvailable_PrefersStatusOverAvailabilityFlag()
+    public async Task GetRoomDetailAsync_WhenStatusIsAvailableButIsAvailableIsFalse_FailsClosedAsUnavailable()
     {
         var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
         {
             Id = "room-1",
             Status = "Available",
-            IsAvailable = false
+            IsAvailable = false,
+            UnavailableMessage = "Phòng này hiện không khả dụng."
+        }));
+
+        var result = await service.GetRoomDetailAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.Status, Is.EqualTo(ListingStatus.Unavailable));
+            Assert.That(result.IsAvailable, Is.False);
+            Assert.That(result.UnavailableMessage, Is.EqualTo("Phòng này hiện không khả dụng."));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenStatusIsAvailableAndIsAvailableIsTrue_MapsToAvailable()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-1",
+            Status = "Available",
+            IsAvailable = true
         }));
 
         var result = await service.GetRoomDetailAsync("room-1");

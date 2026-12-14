@@ -129,20 +129,21 @@ public sealed class RoomDetailService : IRoomDetailService
 
     private static ListingStatus ParseStatus(string? status, bool? isAvailable)
     {
-        if (string.Equals(status, "Available", StringComparison.OrdinalIgnoreCase))
-        {
-            return ListingStatus.Available;
-        }
-
         if (string.Equals(status, "Rented", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(status, "Occupied", StringComparison.OrdinalIgnoreCase))
         {
             return ListingStatus.Rented;
         }
 
-        if (string.Equals(status, "Unavailable", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(status, "Unavailable", StringComparison.OrdinalIgnoreCase) ||
+            isAvailable is false)
         {
             return ListingStatus.Unavailable;
+        }
+
+        if (string.Equals(status, "Available", StringComparison.OrdinalIgnoreCase))
+        {
+            return ListingStatus.Available;
         }
 
         return isAvailable is true

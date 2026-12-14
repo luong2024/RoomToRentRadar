@@ -8,10 +8,13 @@ internal static class HouseRulesMappingExtensions
     public static RoomHouseRulesDto ToDto(this RoomHouseRules rules) =>
         rules.ToDto(rules.LandlordId);
 
-    public static RoomHouseRulesDto ToDto(this RoomHouseRules rules, Guid? currentLandlordId) =>
+    public static RoomHouseRulesDto ToDto(
+        this RoomHouseRules rules,
+        Guid? currentLandlordId,
+        bool maskUserIdentifiers = false) =>
         new(
             RoomId: rules.RoomId,
-            LandlordId: currentLandlordId,
+            LandlordId: maskUserIdentifiers ? null : currentLandlordId,
             Version: rules.CurrentVersion,
             QuietHours: rules.CurrentPolicy.QuietHours,
             GuestPolicy: rules.CurrentPolicy.GuestPolicy,
@@ -19,13 +22,13 @@ internal static class HouseRulesMappingExtensions
             ParkingRules: rules.CurrentPolicy.ParkingRules,
             AdditionalRules: rules.CurrentPolicy.AdditionalRules,
             UpdatedAtUtc: rules.UpdatedAtUtc,
-            UpdatedByUserId: rules.UpdatedByUserId,
+            UpdatedByUserId: maskUserIdentifiers ? null : rules.UpdatedByUserId,
             IsLegacyFallback: false);
 
-    public static RoomHouseRulesDto CreateLegacyFallbackDto(Room room) =>
+    public static RoomHouseRulesDto CreateLegacyFallbackDto(Room room, bool maskUserIdentifiers = false) =>
         new(
             RoomId: room.Id,
-            LandlordId: room.LandlordId,
+            LandlordId: maskUserIdentifiers ? null : room.LandlordId,
             Version: 0,
             QuietHours: "Not specified",
             GuestPolicy: "Not specified",
@@ -33,7 +36,7 @@ internal static class HouseRulesMappingExtensions
             ParkingRules: "Not specified",
             AdditionalRules: room.HouseRules ?? [],
             UpdatedAtUtc: room.LastUpdatedDate,
-            UpdatedByUserId: room.LandlordId,
+            UpdatedByUserId: maskUserIdentifiers ? null : room.LandlordId,
             IsLegacyFallback: true);
 
     public static HouseRulesVersionDto ToDto(this HouseRulesRevision revision) =>

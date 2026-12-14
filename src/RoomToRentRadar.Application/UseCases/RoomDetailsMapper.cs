@@ -21,18 +21,23 @@ public sealed class RoomDetailsMapper
 
     public RoomDetailsDto ToDetails(
         Room room,
-        bool isUserVerified,
+        bool isUserAuthenticated,
         IReadOnlyList<RoomPhoto>? galleryPhotos = null)
     {
-        var isAvailable = room.Status == RoomStatus.Available;
+        // Public visibility and listing availability both require Room.IsDisplayable so unpublished,
+        // unverified-draft, admin-rejected, or rented/pending listings never leak addresses, photos, or contact PII.
+        // Note: AvailableRoomCount == 0 on a displayable listing intentionally keeps IsAvailable = true
+        // (consistent with Room.IsDisplayable, Explore/Search/Map, and RequestViewingUseCase) because
+        // multi-room boarding houses with 0 current vacancies may advertise an upcoming AvailableFrom date.
         var isPubliclyVisible = room.IsDisplayable;
+        var isAvailable = isPubliclyVisible;
         var location = isPubliclyVisible ? room.GetLocation() : null;
         var rawPhone = room.ContactInformation?.ContactPhone ?? room.LandlordPhone;
 
         var imageDtos = isPubliclyVisible
             ? BuildPublicImages(room, galleryPhotos)
             : new List<ListingImageDto>();
-        var standardImageUrls = isAvailable
+        var standardImageUrls = isPubliclyVisible
             ? (imageDtos.Count > 0
                 ? imageDtos.Where(i => !i.Is360).Select(i => i.Url).ToList()
                 : room.ImageUrls ?? [])
@@ -48,11 +53,11 @@ public sealed class RoomDetailsMapper
             Price = room.Price,
             FormattedPrice = $"{room.Price:N0} VNĐ",
             Deposit = room.Deposit,
-            FormattedDeposit = $"{room.Deposit:N0} VNĐ",
+            FormattedDeposit = room.Deposit.HasValue ? $"{room.Deposit.Value:N0} VNĐ" : string.Empty,
             Area = room.Area,
             FormattedArea = $"{room.Area} m²",
-            Address = isAvailable ? room.Address : string.Empty,
-            ThumbnailUrl = isAvailable ? (room.ThumbnailUrl ?? coverImage?.ThumbnailUrl) : null,
+            Address = isPubliclyVisible ? room.Address : string.Empty,
+            ThumbnailUrl = isPubliclyVisible ? (room.ThumbnailUrl ?? coverImage?.ThumbnailUrl) : null,
             CoverImageId = isPubliclyVisible ? (coverImage?.Id ?? room.CoverImageId) : null,
             CoverImageUrl = isPubliclyVisible ? (coverImage?.Url ?? room.ThumbnailUrl ?? standardImageUrls.FirstOrDefault()) : null,
             ImageUrls = standardImageUrls,
@@ -62,13 +67,15 @@ public sealed class RoomDetailsMapper
             Bathrooms = room.Bathrooms,
             Amenities = room.Amenities ?? [],
             HouseRules = room.HouseRules ?? [],
-            LandlordPhone = isAvailable
-                ? (isUserVerified ? rawPhone : "*** (Yêu cầu xác thực để xem)")
+            LandlordId = isPubliclyVisible ? room.LandlordId : null,
+            LandlordPhone = isPubliclyVisible && !string.IsNullOrWhiteSpace(rawPhone)
+                ? (isUserAuthenticated ? rawPhone : "*** (Yêu cầu xác thực để xem)")
                 : string.Empty,
             LastUpdatedDate = room.LastUpdatedDate,
             Latitude = location?.Latitude,
             Longitude = location?.Longitude,
             IsVerified = room.IsVerified,
+            IsPublished = room.IsPublished,
             Status = room.Status.ToString(),
             IsAvailable = isAvailable,
             UnavailableMessage = isAvailable ? null : "Phòng này hiện không khả dụng.",
@@ -76,10 +83,10 @@ public sealed class RoomDetailsMapper
             MaxOccupants = room.MaxOccupants,
             AvailableFrom = room.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             RentalFees = ListingDetailDtoMapper.ToDto(room.RentalFees),
-            AdministrativeAddress = isAvailable
+            AdministrativeAddress = isPubliclyVisible
                 ? ListingDetailDtoMapper.ToDto(room.AdministrativeAddress, _divisionCatalog)
                 : null,
-            ContactInformation = ListingDetailDtoMapper.ToPublicMaskedDto(room.ContactInformation, isAvailable, isUserVerified),
+            ContactInformation = ListingDetailDtoMapper.ToPublicMaskedDto(room.ContactInformation, isPubliclyVisible, isUserAuthenticated),
             Facilities = ListingDetailDtoMapper.ToDto(room.Facilities),
             RentalRules = ListingDetailDtoMapper.ToDto(room.RentalRules)
         };

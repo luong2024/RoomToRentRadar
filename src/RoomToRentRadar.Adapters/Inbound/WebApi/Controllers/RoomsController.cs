@@ -75,16 +75,40 @@ public class RoomsController : ControllerBase
     /// <param name="cancellationToken">Token huỷ thao tác</param>
     /// <returns>Dữ liệu chi tiết phòng trọ</returns>
     [HttpGet("{id}")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(RoomDetailsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(string id, CancellationToken cancellationToken)
     {
+        var hasAuthorizationHeader = HttpContext?.Request.Headers.TryGetValue("Authorization", out var authorizationHeader) == true &&
+            !string.IsNullOrWhiteSpace(authorizationHeader.ToString());
+        var isUserAuthenticated = User?.Identity?.IsAuthenticated == true;
+        if (hasAuthorizationHeader && !isUserAuthenticated)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Unauthorized",
+                Detail = "A valid, active authentication token is required to access this resource.",
+                Instance = HttpContext?.Request.Path
+            });
+        }
+
         try
         {
-            var isUserVerified = User.HasClaim(c => c.Type == "IsVerified" && c.Value == "true");
-
-            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserVerified, cancellationToken);
+            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserAuthenticated, cancellationToken);
             return Ok(roomDetails);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Yêu cầu không hợp lệ",
+                Detail = ex.Message
+            });
         }
         catch (NotFoundException ex)
         {

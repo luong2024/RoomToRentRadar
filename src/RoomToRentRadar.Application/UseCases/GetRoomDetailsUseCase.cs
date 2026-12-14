@@ -38,7 +38,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         _gallerySyncService = gallerySyncService;
     }
 
-    public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserVerified, CancellationToken cancellationToken = default)
+    public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserAuthenticated, CancellationToken cancellationToken = default)
     {
         _queryValidator.Validate(roomId);
 
@@ -49,22 +49,23 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         }
 
         IReadOnlyList<RoomPhoto>? galleryPhotos = null;
-        if (room.IsDisplayable && _gallerySyncService is not null)
+        var isPubliclyVisible = room.IsDisplayable;
+        if (isPubliclyVisible && _gallerySyncService is not null)
         {
             galleryPhotos = await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken);
         }
 
-        var dto = _mapper.ToDetails(room, isUserVerified, galleryPhotos);
+        var dto = _mapper.ToDetails(room, isUserAuthenticated, galleryPhotos);
 
         var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
         if (structuredRules is not null)
         {
-            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId);
+            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId, maskUserIdentifiers: !isPubliclyVisible);
             dto.HouseRules = structuredRules.CurrentPolicy.ToSummaryLines().ToList();
         }
         else
         {
-            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
+            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room, maskUserIdentifiers: !isPubliclyVisible);
         }
 
         if (!dto.IsAvailable)
