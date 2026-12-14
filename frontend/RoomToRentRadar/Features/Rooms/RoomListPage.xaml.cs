@@ -17,6 +17,11 @@ namespace RoomToRentRadar.Features.Rooms
             {
                 await _viewModel.LoadRoomsAsync();
             }
+            else
+            {
+                // US07 / T07.2: back from favorites, room detail or login → hearts follow the latest favorites.
+                await _viewModel.RefreshFavoriteMarksAsync();
+            }
         }
     }
 }
