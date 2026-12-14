@@ -37,7 +37,8 @@
                                   PlaceholderText="{Binding HamletPlaceholderText}"
                                   ValueText="{Binding HamletValueText}"
                                   Command="{Binding OpenHamletPickerCommand}"
-                                  IsEnabled="{Binding CanOpenHamletPicker}" />
+                                  IsEnabled="{Binding CanOpenHamletPicker}"
+                                  ErrorMessage="{Binding HamletError}" />
 
             <inputs:ValidatedEntry LabelText="{Binding AddressLabelText}"
                                    Placeholder="{Binding AddressPlaceholderText}"

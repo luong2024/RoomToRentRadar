@@ -30,6 +30,13 @@ public sealed class ListingRequestMapperTests
         Assert.That(request.Address.AddressLine, Is.EqualTo("12 Chu Văn An"));
         Assert.That(request.Address.Ward, Is.EqualTo("Tân Thịnh"));
         Assert.That(request.Address.District, Is.EqualTo("TP. Thái Nguyên"));
+        Assert.That(request.Address.ProvinceId, Is.Null);
+        Assert.That(request.Address.ProvinceName, Is.Null);
+        Assert.That(request.Address.WardId, Is.Null);
+        Assert.That(request.Address.WardName, Is.Null);
+        Assert.That(request.Address.HamletId, Is.Null);
+        Assert.That(request.Address.HamletName, Is.Null);
+        Assert.That(request.Address.StreetName, Is.Null);
         Assert.That(request.Location.Latitude, Is.EqualTo(21.5851));
         Assert.That(request.Location.Longitude, Is.EqualTo(105.8066));
         Assert.That(request.Amenities, Is.EqualTo(new[] { Amenity.Wifi, Amenity.Bed }));
@@ -86,6 +93,60 @@ public sealed class ListingRequestMapperTests
         var request = ListingRequestMapper.Map(form, [CreateCoverSelection()]);
 
         Assert.That(request.Address.District, Is.EqualTo("TP. Thái Nguyên"));
+    }
+
+    [Test]
+    public void Map_CatalogAddress_SendsIdsAndCanonicalNames()
+    {
+        var form = CreateValidForm();
+        form.ProvinceId = "19";
+        form.ProvinceName = "Thái Nguyên";
+        form.WardId = "W1";
+        form.WardName = "Tân Thịnh";
+        form.HamletId = "H1";
+        form.HamletName = "Ngõ 5";
+
+        var request = ListingRequestMapper.Map(form, [CreateCoverSelection()]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.Address.ProvinceId, Is.EqualTo("19"));
+            Assert.That(request.Address.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(request.Address.WardId, Is.EqualTo("W1"));
+            Assert.That(request.Address.WardName, Is.EqualTo("Tân Thịnh"));
+            Assert.That(request.Address.HamletId, Is.EqualTo("H1"));
+            Assert.That(request.Address.HamletName, Is.EqualTo("Ngõ 5"));
+            Assert.That(request.Address.Ward, Is.EqualTo("Tân Thịnh"));
+            Assert.That(request.Address.District, Is.EqualTo("Thái Nguyên"));
+            Assert.That(request.Address.StreetName, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Map_BlankCatalogFields_FallBackToLegacyText()
+    {
+        var form = CreateValidForm();
+        form.ProvinceId = "  ";
+        form.ProvinceName = string.Empty;
+        form.WardId = "  ";
+        form.WardName = "   ";
+        form.HamletId = string.Empty;
+        form.HamletName = "  ";
+
+        var request = ListingRequestMapper.Map(form, [CreateCoverSelection()]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.Address.ProvinceId, Is.Null);
+            Assert.That(request.Address.ProvinceName, Is.Null);
+            Assert.That(request.Address.WardId, Is.Null);
+            Assert.That(request.Address.WardName, Is.Null);
+            Assert.That(request.Address.HamletId, Is.Null);
+            Assert.That(request.Address.HamletName, Is.Null);
+            Assert.That(request.Address.Ward, Is.EqualTo("Tân Thịnh"));
+            Assert.That(request.Address.District, Is.EqualTo("TP. Thái Nguyên"));
+            Assert.That(request.Address.StreetName, Is.Null);
+        });
     }
 
     [Test]

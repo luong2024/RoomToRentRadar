@@ -15,6 +15,10 @@ public static class ListingFormFields
     public const string AreaM2 = "areaM2";
     public const string MaxOccupants = "maxOccupants";
     public const string AddressLine = "addressLine";
+    public const string ProvinceId = "provinceId";
+    public const string WardId = "wardId";
+    public const string HamletId = "hamletId";
+    // Legacy text fields stay for old drafts and read compatibility (BR-ADDR-04).
     public const string Ward = "ward";
     public const string District = "district";
     public const string Location = "location";
@@ -157,17 +161,18 @@ public static class ListingFormValidator
             errors.TryAdd(ListingFormFields.AddressLine, "ListingEditor_Err_Address");
         }
 
-        var ward = (form.Ward ?? string.Empty).Trim();
-        if (ward.Length == 0 || ward.Length > Room.WardMaxLength)
+        // BR-ADDR-02/03: the UI supplies catalog ids; display names are never validated here.
+        if (string.IsNullOrWhiteSpace(form.ProvinceId))
         {
-            errors.TryAdd(ListingFormFields.Ward, "ListingEditor_Err_Ward");
+            errors.TryAdd(ListingFormFields.ProvinceId, "ListingEditor_Err_Province");
         }
 
-        var district = (form.District ?? string.Empty).Trim();
-        if (district.Length == 0 || district.Length > Room.DistrictMaxLength)
+        if (string.IsNullOrWhiteSpace(form.WardId))
         {
-            errors.TryAdd(ListingFormFields.District, "ListingEditor_Err_District");
+            errors.TryAdd(ListingFormFields.WardId, "ListingEditor_Err_WardSelection");
         }
+
+        // Hamlet/Street stays optional (BR-ADDR-01).
 
         if (!form.HasConfirmedPin)
         {

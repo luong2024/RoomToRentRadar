@@ -45,8 +45,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         (ListingFormFields.MaxOccupants, nameof(OccupantsError)),
         (ListingFormFields.Description, nameof(DescriptionError)),
         (ListingFormFields.AddressLine, nameof(AddressError)),
-        (ListingFormFields.Ward, nameof(WardError)),
-        (ListingFormFields.District, nameof(DistrictError)),
+        (ListingFormFields.ProvinceId, nameof(ProvinceError)),
+        (ListingFormFields.WardId, nameof(WardError)),
+        (ListingFormFields.HamletId, nameof(HamletError)),
         (ListingFormFields.Location, nameof(PinError)),
         (ListingFormFields.ElectricityPriceVndPerKwh, nameof(ElectricityError)),
         (ListingFormFields.WaterPriceVnd, nameof(WaterError)),
@@ -67,6 +68,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         ListingFormFields.AreaM2,
         ListingFormFields.MaxOccupants,
         ListingFormFields.AddressLine,
+        ListingFormFields.ProvinceId,
+        ListingFormFields.WardId,
+        ListingFormFields.HamletId,
         ListingFormFields.Ward,
         ListingFormFields.District,
         ListingFormFields.Location,
@@ -605,8 +609,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string OccupantsError => GetErrorText(ListingFormFields.MaxOccupants);
     public string DescriptionError => GetErrorText(ListingFormFields.Description);
     public string AddressError => GetErrorText(ListingFormFields.AddressLine);
-    public string WardError => GetErrorText(ListingFormFields.Ward);
-    public string ProvinceError => GetErrorText(ListingFormFields.District);
+    public string WardError => GetErrorText(ListingFormFields.WardId);
+    public string ProvinceError => GetErrorText(ListingFormFields.ProvinceId);
+    public string HamletError => GetErrorText(ListingFormFields.HamletId);
     public string DistrictError => GetErrorText(ListingFormFields.District);
     public string PinError => GetErrorText(ListingFormFields.Location);
     public string ElectricityError => GetErrorText(ListingFormFields.ElectricityPriceVndPerKwh);
@@ -1482,6 +1487,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             _legacyAddressReselect = false;
         }
 
+        ClearFieldError(ListingFormFields.ProvinceId);
+        ClearFieldError(ListingFormFields.WardId);
+        ClearFieldError(ListingFormFields.HamletId);
         ClearFieldError(ListingFormFields.Ward);
         ClearFieldError(ListingFormFields.District);
         NotifyAddressProperties();
@@ -2083,6 +2091,50 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             SetSubmitError("ListingEditor_Err_SessionExpired");
             await _navigation.RequireSignInAsync(AppRoutes.ListingEditor);
         }
+        catch (ApiException exception) when (exception.ErrorCode == ProblemCodes.InvalidAddressSelection)
+        {
+            // BR-ADDR-03: the catalog rejected the ward; keep the province/address/pin and ask again.
+            AddressSelection.ClearCache();
+            AddressSelection.ClearFrom(AddressLevel.Ward);
+            Form.WardId = null;
+            Form.WardName = null;
+            Form.Ward = string.Empty;
+            Form.HamletId = null;
+            Form.HamletName = null;
+            Form.HamletKind = null;
+            Ward = string.Empty;
+            NotifyAddressProperties();
+            GoToStep(ListingEditorStep.Location);
+            _errors[ListingFormFields.WardId] = "ListingEditor_Err_InvalidAddressSelection";
+            NotifyErrorsChanged();
+            SetSubmitError(null);
+            _lastSubmitException = null;
+            _editingFromReview = true;
+        }
+        catch (ApiException exception) when (exception.ErrorCode == ProblemCodes.UnsupportedListingProvince)
+        {
+            // BR-ADDR-02: only a supported province may be listed; reset the whole address selection.
+            AddressSelection.ClearCache();
+            AddressSelection.ClearFrom(AddressLevel.Province);
+            Form.ProvinceId = null;
+            Form.ProvinceName = null;
+            Form.WardId = null;
+            Form.WardName = null;
+            Form.HamletId = null;
+            Form.HamletName = null;
+            Form.HamletKind = null;
+            Form.Ward = string.Empty;
+            Form.District = ListingEditorFormState.DefaultDistrict;
+            District = ListingEditorFormState.DefaultDistrict;
+            Ward = string.Empty;
+            NotifyAddressProperties();
+            GoToStep(ListingEditorStep.Location);
+            _errors[ListingFormFields.ProvinceId] = "ListingEditor_Err_UnsupportedProvince";
+            NotifyErrorsChanged();
+            SetSubmitError(null);
+            _lastSubmitException = null;
+            _editingFromReview = true;
+        }
         catch (ApiException exception) when (
             exception.StatusCode == HttpStatusCode.BadRequest && exception.ValidationErrors is not null)
         {
@@ -2240,7 +2292,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     private static ListingEditorStep StepOf(string field) => field switch
     {
         ListingFormFields.PhotoIds => ListingEditorStep.Photos,
-        ListingFormFields.AddressLine or ListingFormFields.Ward or ListingFormFields.District
+        ListingFormFields.AddressLine or ListingFormFields.ProvinceId or ListingFormFields.WardId
+            or ListingFormFields.HamletId or ListingFormFields.Ward or ListingFormFields.District
             or ListingFormFields.Location => ListingEditorStep.Location,
         ListingFormFields.ElectricityPriceVndPerKwh or ListingFormFields.WaterPriceVnd
             or ListingFormFields.WaterPriceUnit or ListingFormFields.InternetFeeVnd

@@ -1474,6 +1474,62 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
+    public async Task Submit_InvalidAddressSelection_ClearsWardAndShowsLocalizedErrorOnLocationStep()
+    {
+        await _sut.InitializeAsync();
+        await ReachReviewAsync();
+        _gateway.CreateListingAsync(Arg.Any<UpsertListingRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("invalid address", HttpStatusCode.BadRequest, ProblemCodes.InvalidAddressSelection)));
+
+        await _sut.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsSubmitted, Is.False);
+            Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Location));
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.Form.WardName, Is.Null);
+            Assert.That(_sut.Form.Ward, Is.Empty);
+            Assert.That(_sut.Form.HamletId, Is.Null);
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.AddressLine, Is.EqualTo("12 Chu Văn An"));
+            Assert.That(_sut.Form.HasConfirmedPin, Is.True);
+            Assert.That(_sut.WardError, Is.EqualTo("That address selection is not valid. Please choose again."));
+            Assert.That(_sut.WardError, Does.Not.Contain("invalid address"));
+            Assert.That(_sut.SubmitErrorMessage, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Submit_UnsupportedListingProvince_ClearsAddressAndShowsLocalizedErrorOnLocationStep()
+    {
+        await _sut.InitializeAsync();
+        await ReachReviewAsync();
+        _gateway.CreateListingAsync(Arg.Any<UpsertListingRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("unsupported", HttpStatusCode.BadRequest, ProblemCodes.UnsupportedListingProvince)));
+
+        await _sut.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsSubmitted, Is.False);
+            Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Location));
+            Assert.That(_sut.Form.ProvinceId, Is.Null);
+            Assert.That(_sut.Form.ProvinceName, Is.Null);
+            Assert.That(_sut.Form.WardId, Is.Null);
+            Assert.That(_sut.Form.WardName, Is.Null);
+            Assert.That(_sut.Form.District, Is.EqualTo(ListingEditorFormState.DefaultDistrict));
+            Assert.That(_sut.Form.AddressLine, Is.EqualTo("12 Chu Văn An"));
+            Assert.That(_sut.Form.HasConfirmedPin, Is.True);
+            Assert.That(_sut.ProvinceError, Is.EqualTo("Listings can only be posted in Thái Nguyên."));
+            Assert.That(_sut.ProvinceError, Does.Not.Contain("unsupported"));
+            Assert.That(_sut.SubmitErrorMessage, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task Submit_Unauthorized_SavesDraftKeepsFormAndAsksSignInOnce()
     {
         await _sut.InitializeAsync();
@@ -1902,6 +1958,10 @@ public sealed class ListingEditorPageModelTests
         _sut.AddressLine = "12 Chu Văn An";
         _sut.Ward = "Tân Thịnh";
         _sut.District = "TP. Thái Nguyên";
+        _sut.Form.ProvinceId = "19";
+        _sut.Form.ProvinceName = "Thái Nguyên";
+        _sut.Form.WardId = "W1";
+        _sut.Form.WardName = "Tân Thịnh";
         _sut.ElectricityText = "3500";
         _sut.WaterText = "25000";
         _sut.InternetText = "100000";
@@ -1913,6 +1973,10 @@ public sealed class ListingEditorPageModelTests
         _sut.AddressLine = "12 Chu Văn An";
         _sut.Ward = "Tân Thịnh";
         _sut.District = "TP. Thái Nguyên";
+        _sut.Form.ProvinceId = "19";
+        _sut.Form.ProvinceName = "Thái Nguyên";
+        _sut.Form.WardId = "W1";
+        _sut.Form.WardName = "Tân Thịnh";
         _sut.TapMapCommand.Execute(new MapTap(new GeoPoint(21.5851, 105.8066), 50));
         _sut.ConfirmPinCommand.Execute(null);
     }
