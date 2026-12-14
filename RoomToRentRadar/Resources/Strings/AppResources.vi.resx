@@ -3732,4 +3732,7 @@
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Chưa đánh giá</value>
   </data>
+  <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
+    <value>Bản đồ vị trí phòng. Chạm để mở trên bản đồ.</value>
+  </data>
 </root>

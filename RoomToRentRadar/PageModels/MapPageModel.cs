@@ -84,6 +84,9 @@ public partial class MapPageModel : BasePageModel
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
+    // The first view is a room the user asked to see, so it is not replaced by where they are.
+    private bool _showingRequestedRoom;
+    private readonly IMapFocusStore? _mapFocus;
     // Set from whichever thread reports a session change; acted on when the page appears.
     private volatile bool _visitorChanged;
     private bool _searchScreenWhenReady;
@@ -128,7 +131,8 @@ public partial class MapPageModel : BasePageModel
         TimeSpan? rerouteCooldown = null,
         Func<DateTimeOffset>? clock = null,
         ISavedSearchDraftStore? savedSearchDraftStore = null,
-        IFavouriteCoordinator? favouriteCoordinator = null)
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        IMapFocusStore? mapFocus = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
@@ -140,6 +144,7 @@ public partial class MapPageModel : BasePageModel
         _share = share ?? throw new ArgumentNullException(nameof(share));
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
         _savedSearchDraftStore = savedSearchDraftStore;
+        _mapFocus = mapFocus;
         _favouriteCoordinator = favouriteCoordinator;
         if (_favouriteCoordinator is not null)
         {
@@ -362,6 +367,8 @@ public partial class MapPageModel : BasePageModel
             Reset();
         }
 
+        // Taken even for a guest, so it cannot surprise whoever signs in next.
+        var requested = _mapFocus?.Consume();
         if (_session.CurrentRole is null)
         {
             EnterGuest();
@@ -377,7 +384,11 @@ public partial class MapPageModel : BasePageModel
                 ApplyCampus(moveCamera: false);
             }
 
-            if (await TryApplyPendingSavedAreaAsync())
+            if (requested is { } room)
+            {
+                ShowRequestedRoom(room);
+            }
+            else if (await TryApplyPendingSavedAreaAsync())
             {
                 return;
             }
@@ -399,7 +410,11 @@ public partial class MapPageModel : BasePageModel
         _initialized = true;
         ApplyCampus(moveCamera: true);
 
-        if (await TryApplyPendingSavedAreaAsync())
+        if (requested is { } position)
+        {
+            ShowRequestedRoom(position);
+        }
+        else if (await TryApplyPendingSavedAreaAsync())
         {
             return;
         }
@@ -411,6 +426,21 @@ public partial class MapPageModel : BasePageModel
         }
 
         await StartMapAsync();
+    }
+
+    /// <summary>A room preview asked for this place: drop whatever is on the map and search around it.</summary>
+    private void ShowRequestedRoom(GeoPoint position)
+    {
+        Directions.Close();
+        CancelSearches();
+        _listOnly = null;
+        CloseRoom();
+        ResetDrawnAreaState();
+        HideResult();
+        _showingRequestedRoom = true;
+        _aroundUser = false;
+        _searchScreenWhenReady = true;
+        MoveCamera(position, MapFocusStore.RoomViewWidthMeters);
     }
 
     /// <summary>Called when the page is left: the position is only used on screen (BR-LOC-02).</summary>
@@ -762,6 +792,7 @@ public partial class MapPageModel : BasePageModel
         CloseRoom();
         Mode = MapMode.Browse;
         _searchScreenWhenReady = false;
+        _showingRequestedRoom = false;
         _aroundUser = false;
         ShowLocationPrompt = false;
         IsLocationOff = false;
@@ -816,7 +847,7 @@ public partial class MapPageModel : BasePageModel
         }
 
         // Reading the position can take seconds: never undo what the user started meanwhile.
-        if (Mode != MapMode.Browse || _searchedArea is not null || _searchWhenZoomedIn)
+        if (_showingRequestedRoom || Mode != MapMode.Browse || _searchedArea is not null || _searchWhenZoomedIn)
         {
             return;
         }

@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Converters;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
@@ -173,9 +174,18 @@ public partial class MapPageModel
         detail.RoomId = room.Id;
         detail.CampusId = _campusId;
         detail.CampusName = CampusName;
+        detail.ShowOnMap = ShowRoomBehindSheetAsync;
         Detail = detail;
         // The page model reports its own loading and failures.
         return detail.InitializeAsync();
+    }
+
+    // The sheet already sits over the map: shrink it to the card instead of navigating.
+    private Task ShowRoomBehindSheetAsync(GeoPoint position)
+    {
+        Panel = MapPanel.Preview;
+        MoveCamera(position, MapFocusStore.RoomViewWidthMeters);
+        return Task.CompletedTask;
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
