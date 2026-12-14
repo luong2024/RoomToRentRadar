@@ -19,6 +19,29 @@ namespace RoomToRentRadar
             // --- [ROUTE ZONE 3: DEV PHAM THI THUY] ---
 
             // --- [ROUTE ZONE 4: DEV LIEU HAI NAM] ---
+            // T08.2 (US08 AC2): refresh the unread badge on the menu item each time the flyout opens.
+            PropertyChanged += async (_, e) =>
+            {
+                if (e.PropertyName == nameof(FlyoutIsPresented) && FlyoutIsPresented)
+                    await RefreshAlertBadgeAsync();
+            };
+        }
+
+        private async Task RefreshAlertBadgeAsync()
+        {
+            var alerts = Handler?.MauiContext?.Services.GetService<RoomToRentRadar.Services.Api.ApiSavedSearchAlertRepository>();
+            if (alerts is null)
+                return;
+
+            try
+            {
+                var unread = (await alerts.GetInboxAsync()).UnreadCount;
+                AlertsMenuItem.Title = unread > 0 ? $"Cảnh báo tin mới ({unread})" : "Cảnh báo tin mới";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                AlertsMenuItem.Title = "Cảnh báo tin mới"; // signed out or offline: no badge
+            }
         }
         public static async Task DisplaySnackbarAsync(string message)
         {

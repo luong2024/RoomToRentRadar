@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US08 / T08.2: saved searches + in-app alerts (route "search-alerts"). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:alerts="clr-namespace:RoomToRentRadar.Features.Alerts"
+             x:Class="RoomToRentRadar.Features.Alerts.SearchAlertsPage"
+             x:DataType="alerts:SearchAlertsPageModel"
+             Title="Cảnh báo tin mới">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource Primary}" />
+
+            <Label Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding HasError}"
+                   TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}"
+                   AutomationId="AlertsErrorLabel" />
+            <Button Text="Thử lại" IsVisible="{Binding HasError}" Command="{Binding LoadCommand}" />
+
+            <!-- AC2: badge + new matching rooms -->
+            <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="8">
+                <Label Text="Tin mới khớp" Style="{StaticResource Title3}" FontAttributes="Bold" VerticalOptions="Center" />
+                <Border Grid.Column="1"
+                        IsVisible="{Binding HasUnread}"
+                        BackgroundColor="#D32F2F"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12"
+                        Padding="10,3"
+                        VerticalOptions="Center">
+                    <Label Text="{Binding BadgeText}" TextColor="White" FontSize="12" AutomationId="AlertsBadge" />
+                </Border>
+                <Button Grid.Column="2" Text="Đã đọc" IsVisible="{Binding HasUnread}" Command="{Binding MarkAllReadCommand}" />
+            </Grid>
+
+            <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Notifications}">
+                <BindableLayout.EmptyView>
+                    <Label Text="Chưa có tin mới nào khớp." FontSize="13" />
+                </BindableLayout.EmptyView>
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="alerts:AlertNotificationItem">
+                        <Border StrokeShape="RoundRectangle 10" Padding="12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=OpenRoomCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="● Mới" TextColor="#D32F2F" FontSize="11" IsVisible="{Binding IsNew}" />
+                                <Label Text="{Binding Title}" FontAttributes="Bold" />
+                                <Label Text="{Binding Detail}" FontSize="12" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+            <!-- AC1 + AC3: saved searches -->
+            <Label Text="Tìm kiếm đã lưu" Style="{StaticResource Title3}" FontAttributes="Bold" />
+            <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Searches}">
+                <BindableLayout.EmptyView>
+                    <Label Text="Bạn chưa lưu tìm kiếm nào." FontSize="13" />
+                </BindableLayout.EmptyView>
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="alerts:SavedSearchItem">
+                        <Border StrokeShape="RoundRectangle 10" Padding="12">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{Binding Name}" FontAttributes="Bold" />
+                                <Label Text="{Binding Criteria}" FontSize="12" />
+                                <Label Text="{Binding StatusText}" FontSize="12" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="{Binding ToggleText}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=ToggleCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Text="Xoá"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type alerts:SearchAlertsPageModel}}, Path=DeleteCommand, x:DataType=alerts:SearchAlertsPageModel}"
+                                            CommandParameter="{Binding .}" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+            <!-- AC1: save a new search with its alert on -->
+            <Label Text="Lưu tìm kiếm mới" Style="{StaticResource Title3}" FontAttributes="Bold" />
+            <Entry Text="{Binding Name}" Placeholder="Tên tìm kiếm" MaxLength="120" AutomationId="AlertNameEntry" />
+            <Entry Text="{Binding MaxPriceText}" Placeholder="Giá tối đa (triệu đồng)" Keyboard="Numeric" />
+            <Entry Text="{Binding MinAreaText}" Placeholder="Diện tích tối thiểu (m²)" Keyboard="Numeric" />
+            <Entry Text="{Binding MaxDistanceText}" Placeholder="Cách ICTU tối đa (km)" Keyboard="Numeric" />
+            <Picker Title="Loại phòng" ItemsSource="{Binding RoomTypes}" SelectedItem="{Binding SelectedRoomType}" />
+            <Button Text="Lưu và bật cảnh báo" Command="{Binding SaveCommand}" AutomationId="AlertSaveButton" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>
