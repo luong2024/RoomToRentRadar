@@ -107,7 +107,10 @@ namespace RoomToRentRadar
             builder.Services.AddTransient<CreateListingViewModel>();
             builder.Services.AddTransient<CreateListingPage>();
 
-            // US10 / T10.1: CompareRoomsViewModel & CompareRoomsPage
+            // US10 / T10.1 & US14 / T14.2: CompareRoomsViewModel, AI Summary + Mock Fallback & CompareRoomsPage
+            builder.Services.AddRadarRefitClient<ICompareAiApiService>();
+            builder.Services.AddSingleton<MockCompareAiService>();
+            builder.Services.AddSingleton<ICompareAiService, CompareAiService>();
             builder.Services.AddTransient<CompareRoomsViewModel>();
             builder.Services.AddTransient<CompareRoomsPage>();
 
