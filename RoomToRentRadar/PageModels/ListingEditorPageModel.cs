@@ -998,6 +998,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             ListingEditorStep.Amenities => ListingEditorStep.Location,
             _ => ListingEditorStep.Amenities
         });
+
+        if (CurrentStep == ListingEditorStep.Location)
+        {
+            await EnsureAddressCatalogAsync();
+        }
     }
 
     [RelayCommand]
@@ -2244,6 +2249,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             // BR-ADDR-02: only a supported province may be listed; reset the whole address selection.
             AddressSelection.ClearCache();
             AddressSelection.ClearFrom(AddressLevel.Province);
+            // M1: revalidate the province list so the rejected option disappears from the picker.
+            await AddressSelection.RetryAsync(AddressLevel.Province);
             Form.ProvinceId = null;
             Form.ProvinceName = null;
             Form.WardId = null;

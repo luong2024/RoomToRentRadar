@@ -1665,6 +1665,45 @@ public sealed class ListingEditorPageModelTests
         Assert.That(_sut.ReviewAddressValue, Is.EqualTo("12 Chu Văn An, Ngõ 5, Tân Thịnh, Thái Nguyên"));
     }
 
+    [Test]
+    public async Task BackToLocation_AfterDraftRestoredAtAmenities_LoadsCatalogAndEnablesWardPicker()
+    {
+        await _draftStore.SaveAsync("user-1", new ListingDraftModel
+        {
+            Step = ListingEditorStep.Amenities,
+            Form = new ListingEditorFormState
+            {
+                AddressLine = "12 Chu Văn An",
+                ProvinceId = "19",
+                ProvinceName = "Thái Nguyên",
+                WardId = "W1",
+                WardName = "Tân Thịnh",
+                Latitude = 21.5851,
+                Longitude = 105.8066,
+                HasConfirmedPin = true
+            }
+        });
+        await _sut.InitializeAsync();
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Amenities));
+        await _addressCatalog.DidNotReceive().ListProvincesAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>());
+
+        await _sut.BackCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Location));
+            Assert.That(_sut.AddressSelection.IsInitialized, Is.True);
+            Assert.That(_sut.CanOpenWardPicker, Is.True);
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.WardValueText, Is.EqualTo("Tân Thịnh"));
+        });
+        await _addressCatalog.Received(1).ListProvincesAsync(true, Arg.Any<CancellationToken>());
+        await _addressCatalog.Received(1).ListWardsAsync("19", Arg.Any<CancellationToken>());
+    }
+
     private async Task OpenAndSelectAsync(IAsyncRelayCommand openPicker, string optionId)
     {
         await openPicker.ExecuteAsync(null);
@@ -2028,6 +2067,37 @@ public sealed class ListingEditorPageModelTests
             Assert.That(_sut.ProvinceError, Does.Not.Contain("unsupported"));
             Assert.That(_sut.SubmitErrorMessage, Is.Empty);
         });
+    }
+
+    [Test]
+    public async Task Submit_UnsupportedListingProvince_ReloadsProvincesAndDropsTheRejectedOption()
+    {
+        var stale = new AddressProvinceDto("99", "Tỉnh cũ", "Tỉnh cũ", "Province", true, true, 0);
+        var provinceCalls = 0;
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            provinceCalls++;
+            return Task.FromResult<IReadOnlyList<AddressProvinceDto>>(
+                provinceCalls == 1 ? [ThaiNguyenProvince, stale] : [ThaiNguyenProvince]);
+        });
+        await _sut.InitializeAsync();
+        await ReachReviewAsync();
+        _gateway.CreateListingAsync(Arg.Any<UpsertListingRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("unsupported", HttpStatusCode.BadRequest, ProblemCodes.UnsupportedListingProvince)));
+
+        await _sut.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CurrentStep, Is.EqualTo(ListingEditorStep.Location));
+            Assert.That(_sut.ProvinceError, Is.EqualTo("Listings can only be posted in Thái Nguyên."));
+            Assert.That(_sut.Form.ProvinceId, Is.Null);
+            Assert.That(
+                _sut.AddressSelection.Provinces.Select(province => province.ProvinceId),
+                Is.EqualTo(new[] { "19" }));
+        });
+        await _addressCatalog.Received(2).ListProvincesAsync(true, Arg.Any<CancellationToken>());
     }
 
     [Test]
