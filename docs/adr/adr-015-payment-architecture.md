@@ -1,0 +1,437 @@
+# ADR-015: Online room deposit payment architecture, lifecycle and SePay Gateway integration (extends ADR-011)
+
+- **Status:** Proposed
+- **Date:** 2026-12-15
+- **Deciders:** Group 2 — pending PO/SM approval of the US17/T17.1 scope and payment design
+- **Related:** US17 / T17.1, BR-PAY-01..15, UC-50..UC-54, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), `docs/api/openapi.payment.proposed.yaml`, [business-analysis.md](../business-analysis.md) (§7.15)
+
+## Context
+
+Students need to pay a room deposit online so that a verified room is reserved for them while the landlord is notified. The MVP currently has listings with a declared deposit (`Rooms.DepositVnd`) but no collection flow. US17 adds online room deposit payment without turning the project into a wallet, escrow, or payout system.
+
+Three concepts are deliberately separate:
+
+| Concept | Meaning | Source of truth | Notes |
+|---|---|---|---|
+| `Rooms.DepositVnd` | Listing price declared by the landlord | `Rooms` row | Not proof that money was collected; can be `0` (then the room is not depositable). |
+| `PaymentOrder` | Collection request created by the server for one payer and one purpose | `PaymentOrders` aggregate | Snapshots `AmountVnd = Rooms.DepositVnd` and `Currency = VND`; owns the 15-minute exclusive room hold. |
+| `PaymentAttempt` | One checkout/try through the payment provider | `PaymentAttempts` entity owned by `PaymentOrder` | One `ProviderOrderRef` per attempt; max 3 attempts within the 15-minute window. |
+
+Scope boundaries for US17 / T17.1:
+
+- `PurposeType` is `RoomDeposit` only in this release. Payer is a signed-in active account allowed by `StudentPolicy` (`Student` or `Admin`); `Landlord` is forbidden with `403 PAYMENT_NOT_ALLOWED`, anonymous is `401`, and a locked account is `403 ACCOUNT_LOCKED`. The server derives `AmountVnd` from `Rooms.DepositVnd` for an `Available` room whose owner is a verified, non-locked landlord; the client never supplies amount, currency, status, or payer.
+- Creating a valid order holds the room exclusively for 15 minutes (`ExpiresAtUtc = CreatedAtUtc + 15 min`). Active statuses are `Created` and `Pending`. At most one active order exists per `RoomId` and at most one active order per `PayerUserId`.
+- A verified provider result (`POST /api/webhooks/payments/sepay` or `PaymentReconciliationService`) moves `PaymentOrder` to `Succeeded`, marks the matching `PaymentAttempt` `Succeeded`, and atomically moves the room from `Available` to `Rented` (`ADR-015` extends `ADR-011`; `ADR-011` stays unchanged) and creates notifications/pushes. If the room is no longer `Available`, or evidence is late, mismatched, voided, or contradictory, the order goes to `RequiresReview` instead.
+- Out of scope: wallet balance, escrow, automatic landlord payout, automated online refunds (`Refunds` table does not exist), and real-money production payments. Manual refunds happen outside the system after an Admin resolves an exception as `ResolvedOffline` with a mandatory note.
+- Course-scope environment: SePay **Payment Gateway Sandbox** only, with a real adapter and a Development/CI-only mock; the public IPN endpoint is exposed through Microsoft Dev Tunnels HTTPS (ADR-013). Secrets live in user-secrets/environment variables, never in git or the MAUI client.
+
+Business rules (full text in [business-analysis.md §7.15](../business-analysis.md); this ADR is their architecture reference):
+
+| Rule | Title |
+|---|---|
+| BR-PAY-01 | Eligibility, payer & server-side price source |
+| BR-PAY-02 | 15-minute exclusive room hold, max 1 active order per room |
+| BR-PAY-03 | Max 1 active order per payer |
+| BR-PAY-04 | Idempotent order creation (Idempotency-Key + request fingerprint) |
+| BR-PAY-05 | Signed checkout launcher (launchToken, HTML auto-POST, short TTL, no-store) |
+| BR-PAY-06 | Server-authoritative status; return deep-link is UX signal only; no offline truth cache |
+| BR-PAY-07 | Payment attempts: max 3 per order, one ProviderOrderRef per attempt, If-Match |
+| BR-PAY-08 | Provider adapter, mock off by default, fail-fast config, provider outage != failure |
+| BR-PAY-09 | IPN X-Secret-Key auth (FixedTimeEquals), append-only zero-PII event log, dedupe |
+| BR-PAY-10 | Verified success -> atomic PaymentOrder Succeeded + Attempt Succeeded + Room Available->Rented + notifications/push |
+| BR-PAY-11 | Mismatch/late/void/contradictory evidence -> RequiresReview, never silent success |
+| BR-PAY-12 | Cancellation checks provider (not CAPTURED) and expiry/reconciliation policy (+5 min grace) |
+| BR-PAY-13 | PaymentReconciliationService 60-second recovery/expiry job |
+| BR-PAY-14 | Admin review resolution ConfirmSucceeded vs ResolveOffline (5–500 note), If-Match + AuditLogs + notification |
+| BR-PAY-15 | Least-privilege query surfaces (Student/Landlord/Admin), anti-IDOR 404, zero PII in receipts/webhook log, no hard delete (FK RESTRICT) |
+
+### Why the OpenAPI contract is staged
+
+`docs/api/openapi.yaml` is not a free-standing document: CI runs Contract Sync Tests that lock its `paths` and `components` 1:1 to compiled C# contracts (ADR-012 §1):
+
+- `ProblemCodesOpenApiSyncTests` — `ProblemDetails.errorCode.examples` must equal `ProblemCodes.All` in both directions.
+- `ContractEnumsOpenApiSyncTests` — checked C# enums, including `NotificationType` and `NotificationDto.targetType`, must match OpenAPI enum names and order 1..N.
+- `ContractsOpenApiSyncTests` — every shared request/response `record` with an OpenAPI schema must match its properties 1:1.
+- `GatewayOperationMapTests` — every operation must map to an `I*Gateway` method (or an approved non-client exclusion), `If-Match` operations must take `long expectedVersion`, and gateway interface/method counts are fixed.
+
+T17.1 is documentation-only (zero C#/XAML/SQL/test changes). Adding payment paths, error codes, or enum values directly to `docs/api/openapi.yaml` now would turn CI red. The payment contract is therefore staged in `docs/api/openapi.payment.proposed.yaml` (a complete, self-contained OpenAPI 3.1.0 document) and promoted atomically in Chặng B once the API and client gateways exist.
+
+## Options considered
+
+| Option | Pros | Cons | Verdict |
+|---|---|---|---|
+| Mock-only payment provider | No merchant account, no tunnel, deterministic tests | No real hosted checkout/IPN evidence; sandbox integration unproven | Rejected as the only provider — kept as a Development/CI adapter. |
+| **SePay Payment Gateway Sandbox** | Hosted checkout form, HMAC-SHA256 signed init, independent IPN secret, order lookup API, free sandbox, fits course demo on laptop + Dev Tunnels | Requires sandbox credentials, public HTTPS IPN via Dev Tunnels, provider-specific signing/mapping | **Chosen** as the real adapter (`PaymentProvider = SepayGateway`). |
+| SePay Bank Webhook Test Mode | Simulates a bank transaction webhook without a real bank | Different integration: no hosted merchant checkout, different payload and auth; not a gateway order | Not used; must not be mixed with Gateway Sandbox. |
+| VNPay / another gateway | Alternative provider features | New onboarding, different signing/redirect/IPN model, not set up for the team; no advantage at this stage | Not selected; `IPaymentProviderPort` keeps the door open via a new adapter/ADR. |
+
+### SePay Payment Gateway Sandbox vs SePay Bank Webhook Test Mode
+
+These are two different SePay integrations. Credentials, payloads, statuses, and authentication from one must never be used to fake the other.
+
+| Aspect | SePay Payment Gateway Sandbox (used) | SePay Bank Webhook Test Mode (not used) |
+|---|---|---|
+| Integration type | Hosted payment gateway with merchant orders and checkout | Fake bank-account transaction webhook for reconciliation demos |
+| Checkout | `POST https://pay-sandbox.sepay.vn/v1/checkout/init` with HMAC-SHA256 signed form | No hosted checkout or merchant order |
+| Callback | IPN `POST /api/webhooks/payments/sepay`, authenticated by header `X-Secret-Key` (`IpnSecretKey`) | Bank webhook in Test Mode with its own auth/payload model |
+| Reference | `order_invoice_number` = `ProviderOrderRef` (`RTR-{OrderId12}-A{attemptNumber}`) | Bank transaction reference, not a gateway invoice number |
+| Order lookup | `GET https://pgapi-sandbox.sepay.vn/v1/order/detail/{order_invoice_number}` with Basic Auth | Not applicable to gateway orders |
+| Secrets | `MerchantId`, `CheckoutSecretKey`, `IpnSecretKey` (IPN key distinct from checkout key) | Different Test Mode configuration |
+| Decision | Real adapter + Development/CI mock | Explicitly excluded |
+
+## Decision
+
+### 1. Chosen provider and environment
+
+We will use **SePay Payment Gateway Sandbox** through outbound port `IPaymentProviderPort`:
+
+- `SepayPaymentGatewayAdapter` implements checkout initialization (`POST https://pay-sandbox.sepay.vn/v1/checkout/init`, HMAC-SHA256 signed form), IPN authentication/normalization (`X-Secret-Key` compared in constant time), and order lookup (`GET https://pgapi-sandbox.sepay.vn/v1/order/detail/{order_invoice_number}`, Basic Auth).
+- `MockPaymentProviderAdapter` exists only for Development and CI. `Payments:UseMockProvider` defaults to `false`; enabling it outside Development fails fast at startup (GUARDRAILS §1.5.4). No other mock/fake may pretend to confirm a payment.
+- Required configuration keys: `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl`. Startup fails fast outside Development when real-provider mode is active and any required key is missing.
+- Secrets are stored only in user-secrets or environment variables on the API host, never in git and never in the MAUI app (ADR-003). Credentials come from the shared team SePay Payment Gateway Sandbox account documented in [business-analysis.md §10](../business-analysis.md) (user-secrets/env only); sandbox and production credentials are never shared.
+- Demo IPN/return URLs point at the API exposed through Microsoft Dev Tunnels HTTPS (`Payments:PublicBaseUrl`, ADR-013); `http://localhost:5000` is not a valid provider callback URL.
+
+### 2. Staged OpenAPI contract promotion
+
+Two lifecycles are kept separate (Phương án A):
+
+- **Runtime-synchronized contract:** `docs/api/openapi.yaml` keeps its `paths` and `components` 1:1 synchronized with C# code. T17.1 does not touch them, so all Contract Sync Tests stay green.
+- **Frozen proposed payment contract:** `docs/api/openapi.payment.proposed.yaml` is a complete OpenAPI 3.1.0 document defining all 12 payment operations, security schemes, headers, DTO/enum schemas, and the `x-runtime-sync-delta` manifest. It is frozen after T17.1.
+
+The `x-runtime-sync-delta` manifest records what Chặng B must apply atomically when promoting the proposed contract into the runtime file:
+
+| Delta item | Count | Content |
+|---|---|---|
+| New `ProblemCodes` | 10 | `ROOM_NOT_DEPOSITABLE`, `ROOM_DEPOSIT_IN_PROGRESS`, `ACTIVE_PAYMENT_ORDER_EXISTS`, `PAYMENT_IDEMPOTENCY_CONFLICT`, `PAYMENT_INVALID_PURPOSE`, `PAYMENT_NOT_ALLOWED`, `PAYMENT_INVALID_STATE`, `PAYMENT_ATTEMPT_LIMIT_REACHED`, `PAYMENT_PROVIDER_UNAVAILABLE`, `PAYMENT_LAUNCH_TOKEN_INVALID` |
+| Appended `NotificationType` values | 4 | `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved` |
+| Appended `NotificationTargetType` value | 1 | `PaymentOrder` |
+| Client gateways | 3 interfaces / 9 methods | `IPaymentGateway` (5), `ILandlordPaymentGateway` (1), `IAdminPaymentGateway` (3) |
+| Non-client operationIds | 3 | `launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification` |
+
+Promotion gate in Chặng B: merge the proposed `paths`/`security`/`parameters`/`schemas` into `docs/api/openapi.yaml`, delete `docs/api/openapi.payment.proposed.yaml`, add the 10 codes to `ProblemCodes.All`, append the notification enum values, implement the 3 ISP client gateways, and update the sync tests — in one PR, only when Backend API + Domain/Ports + Client.Adapters are all implemented and green. Rollout stages (future code task IDs will be assigned by PO/SM in the project plan):
+
+| Stage | Content | Runtime OpenAPI touched? |
+|---|---|---|
+| T17.1 (this ADR) | ADR-015, ERD, proposed OpenAPI, PRD/BA/UC/architecture docs | No (paths/components unchanged) |
+| Chặng A | Core Domain/Ports/Enums/DTOs, SQLite migration/repositories, SePay + Mock adapters, use cases | No; must not touch `ProblemCodes.All`, `NotificationType`, `Client.Adapters`, or `docs/api/openapi.yaml` |
+| Chặng B | Controllers, webhook, `PaymentReconciliationService`, 3 ISP client gateways, atomic OpenAPI promotion, sync test updates | Yes, atomic promotion + delete proposed file |
+| Chặng C | MAUI payment/receipt/admin-review screens, i18n EN/VI strings, E2E journeys | No (consumes Chặng B gateways) |
+
+### 3. Hexagonal architecture and 12 single-action use cases
+
+```mermaid
+flowchart TB
+  MAUI["MAUI app (Pages and PageModels)"]
+  GW1["IPaymentGateway"]
+  GW2["ILandlordPaymentGateway"]
+  GW3["IAdminPaymentGateway"]
+  API["ASP.NET Core API controllers"]
+  UC["Application use cases (12 single-action)"]
+  DOM["Domain: PaymentOrder aggregate + PaymentAttempt"]
+  DB[("SQLite: PaymentOrders, PaymentAttempts, PaymentWebhookEvents")]
+  PORT["IPaymentProviderPort"]
+  SEPAY["SepayPaymentGatewayAdapter"]
+  MOCK["MockPaymentProviderAdapter (Development/CI only)"]
+  EXT["SePay Payment Gateway Sandbox"]
+  IPN["IPN: POST /api/webhooks/payments/sepay"]
+
+  MAUI --> GW1
+  MAUI --> GW2
+  MAUI --> GW3
+  GW1 --> API
+  GW2 --> API
+  GW3 --> API
+  API --> UC
+  UC --> DOM
+  UC --> PORT
+  UC --> DB
+  PORT --> SEPAY
+  PORT --> MOCK
+  SEPAY --> EXT
+  EXT -->|"IPN via Microsoft Dev Tunnels HTTPS"| IPN
+  IPN --> API
+```
+
+Dependency direction follows ADR-001/ADR-003: Domain/Ports/Application are pure C#; MAUI depends only on the 3 client gateways (never on Application, Infrastructure, Datastore, or provider secrets); adapters depend on Ports; the API is the composition root. `PaymentOrder` is the aggregate root with `PaymentAttempt` as an owned entity and exposes `ConcurrencyToken` (`Version`). SQLite is reached only through `IPaymentOrderRepository` and `IPaymentWebhookEventRepository`; the provider is reached only through `IPaymentProviderPort`. No offline cache is ever the source of truth for payment state (ADR-004); every payment read is network-only.
+
+Inbound use case ports (one `ExecuteAsync` each):
+
+| Inbound port | Purpose / serving surface |
+|---|---|
+| `ICreatePaymentOrderUseCase` | `POST /api/me/payment-orders` (`createPaymentOrder`) |
+| `IGetMyPaymentOrderUseCase` | `GET /api/me/payment-orders/{paymentOrderId}` (`getMyPaymentOrder`) |
+| `IListMyPaymentOrdersUseCase` | `GET /api/me/payment-orders` (`listMyPaymentOrders`) |
+| `ICreatePaymentAttemptUseCase` | `POST /api/me/payment-orders/{paymentOrderId}/attempts` (`createPaymentAttempt`) |
+| `ICancelPaymentOrderUseCase` | `POST /api/me/payment-orders/{paymentOrderId}/cancel` (`cancelPaymentOrder`) |
+| `IRenderPaymentCheckoutFormUseCase` | `GET /api/payments/checkout/{launchToken}` (`launchPaymentCheckout`) |
+| `IProcessSepayWebhookUseCase` | `POST /api/webhooks/payments/sepay` (`receiveSepayPaymentNotification`) |
+| `IReconcilePendingPaymentsUseCase` | Invoked by `PaymentReconciliationService` every 60 s (no HTTP route) |
+| `IListLandlordDepositReceiptsUseCase` | `GET /api/landlord/payment-orders` (`listLandlordDepositReceipts`) |
+| `IListAdminPaymentOrdersUseCase` | `GET /api/admin/payment-orders` (`listAdminPaymentOrders`) |
+| `IGetAdminPaymentOrderUseCase` | `GET /api/admin/payment-orders/{paymentOrderId}` (`getAdminPaymentOrder`) |
+| `IResolvePaymentOrderReviewUseCase` | `POST /api/admin/payment-orders/{paymentOrderId}/resolve-review` (`resolvePaymentOrderReview`) |
+
+`GET /api/payments/return` (`handlePaymentReturn`) is a non-client server-rendered HTML page that only emits the deep-link UX signal; it performs no state mutation.
+
+Outbound ports: `IPaymentProviderPort` (SePay adapter / mock adapter), `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` (append-only). SQLite repositories implement the two repository ports.
+
+Client gateways (ISP, ADR-003; future Chặng B, methods listed here for contract parity):
+
+| Gateway | Methods |
+|---|---|
+| `IPaymentGateway` | `createPaymentOrder`, `listMyPaymentOrders`, `getMyPaymentOrder`, `createPaymentAttempt`, `cancelPaymentOrder` |
+| `ILandlordPaymentGateway` | `listLandlordDepositReceipts` |
+| `IAdminPaymentGateway` | `listAdminPaymentOrders`, `getAdminPaymentOrder`, `resolvePaymentOrderReview` |
+
+Operation metadata for the proposed contract:
+
+| # | Method and path | operationId | Gateway / scope | Auth and required headers |
+|---:|---|---|---|---|
+| 1 | `POST /api/me/payment-orders` | `createPaymentOrder` | `x-target-gateway: IPaymentGateway` | JWT (`StudentPolicy`); `Idempotency-Key` |
+| 2 | `GET /api/me/payment-orders` | `listMyPaymentOrders` | `x-target-gateway: IPaymentGateway` | JWT; offset paging |
+| 3 | `GET /api/me/payment-orders/{paymentOrderId}` | `getMyPaymentOrder` | `x-target-gateway: IPaymentGateway` | JWT; returns strong `ETag` |
+| 4 | `POST /api/me/payment-orders/{paymentOrderId}/attempts` | `createPaymentAttempt` | `x-target-gateway: IPaymentGateway` | JWT; strong `If-Match` |
+| 5 | `POST /api/me/payment-orders/{paymentOrderId}/cancel` | `cancelPaymentOrder` | `x-target-gateway: IPaymentGateway` | JWT; strong `If-Match` |
+| 6 | `GET /api/payments/checkout/{launchToken}` | `launchPaymentCheckout` | `x-gateway-scope: non-client` | Public token link; `text/html`, `Cache-Control: no-store` |
+| 7 | `GET /api/payments/return` | `handlePaymentReturn` | `x-gateway-scope: non-client` | Public browser return; `text/html`; UX signal only |
+| 8 | `POST /api/webhooks/payments/sepay` | `receiveSepayPaymentNotification` | `x-gateway-scope: non-client` | Provider IPN; security `sepayIpnSecret` (`X-Secret-Key`) |
+| 9 | `GET /api/landlord/payment-orders` | `listLandlordDepositReceipts` | `x-target-gateway: ILandlordPaymentGateway` | JWT (`LandlordPolicy`); `Succeeded` orders of caller-owned rooms only |
+| 10 | `GET /api/admin/payment-orders` | `listAdminPaymentOrders` | `x-target-gateway: IAdminPaymentGateway` | JWT (`AdminPolicy`); offset paging |
+| 11 | `GET /api/admin/payment-orders/{paymentOrderId}` | `getAdminPaymentOrder` | `x-target-gateway: IAdminPaymentGateway` | JWT (`AdminPolicy`); returns strong `ETag` |
+| 12 | `POST /api/admin/payment-orders/{paymentOrderId}/resolve-review` | `resolvePaymentOrderReview` | `x-target-gateway: IAdminPaymentGateway` | JWT (`AdminPolicy`); strong `If-Match`; body `ResolvePaymentReviewRequest { action, note }` |
+
+### 4. End-to-end sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Student
+  participant App as MAUI app
+  participant API as RRT API
+  participant DB as SQLite
+  participant Browser as System browser
+  participant Sepay as SePay Payment Gateway Sandbox
+
+  Student->>App: Tap pay deposit
+  App->>API: POST /api/me/payment-orders with JWT and Idempotency-Key
+  API->>DB: BEGIN IMMEDIATE transaction, validate payer room hold and DepositVnd, insert PaymentOrder and Attempt 1 with launch token hash
+  API-->>App: 201 PaymentOrder + ETag + short-lived launchUrl
+  App->>Browser: Browser.Default.OpenAsync(launchUrl)
+  Browser->>API: GET /api/payments/checkout/{launchToken}
+  API->>DB: Validate LaunchTokenHash and TTL, mark Attempt Launched and Order Pending
+  API-->>Browser: Minimal HTML with no-store headers auto-submitting HMAC-SHA256 signed form
+  Browser->>Sepay: POST https://pay-sandbox.sepay.vn/v1/checkout/init
+  Sepay-->>Browser: Hosted checkout page
+  Student->>Sepay: Complete sandbox payment
+  par Parallel IPN path
+    Sepay->>API: POST /api/webhooks/payments/sepay with X-Secret-Key via Dev Tunnels
+    API->>API: FixedTimeEquals auth, normalize whitelisted fields and PayloadSha256, dedupe
+    API->>DB: BEGIN IMMEDIATE transaction, event Applied, Order Succeeded, Attempt Succeeded, Room Available to Rented, Notifications
+    API-->>Sepay: 200 ack
+    Note over API,DB: Post-commit FCM pushes to Student and Landlord
+  and Browser return path
+    Sepay-->>Browser: Redirect GET /api/payments/return
+    Browser->>API: GET /api/payments/return
+    API-->>Browser: HTML page triggering deep-link roomtorentradar://payments/return?orderId=...
+    Browser-->>App: Deep link (UX signal only)
+    App->>API: GET /api/me/payment-orders/{paymentOrderId}
+    API-->>App: Server-authoritative status Succeeded
+  end
+```
+
+The browser return/deep-link (`roomtorentradar://payments/return?orderId=...`) is a UX signal only. The MAUI app never treats the redirect or the browser success page as payment confirmation and always calls `GET /api/me/payment-orders/{paymentOrderId}` for the server-authoritative state. Payment state is not cached offline as truth (ADR-004).
+
+### 5. Payment state machine
+
+Enums (exact names, fixed order 1..N for future Domain enums):
+
+| Enum | Values in order |
+|---|---|
+| `PaymentOrderStatus` (8) | 1 `Created`, 2 `Pending`, 3 `Succeeded`, 4 `Failed`, 5 `Cancelled`, 6 `Expired`, 7 `RequiresReview`, 8 `ResolvedOffline` |
+| `PaymentAttemptStatus` (5) | 1 `Initiated`, 2 `Launched`, 3 `Succeeded`, 4 `Failed`, 5 `Expired` |
+| `PaymentPurposeType` (1) | 1 `RoomDeposit` |
+| `PaymentProvider` (2) | 1 `SepayGateway`, 2 `Mock` |
+| `PaymentReviewResolutionAction` (2) | 1 `ConfirmSucceeded`, 2 `ResolveOffline` |
+
+```mermaid
+stateDiagram-v2
+  [*] --> Created: createPaymentOrder
+  Created --> Pending: checkout initialized or attempt launched
+  Created --> Cancelled: cancelPaymentOrder
+  Created --> Expired: 15-minute hold elapsed
+  Pending --> Succeeded: verified IPN or reconciliation match
+  Pending --> Failed: verified terminal provider failure
+  Pending --> Cancelled: cancelPaymentOrder
+  Pending --> Expired: 15-minute hold elapsed with grace
+  Pending --> RequiresReview: mismatch late void room unavailable or contradiction
+  Expired --> RequiresReview: late verified payment
+  Cancelled --> RequiresReview: late verified payment
+  Failed --> RequiresReview: late or contradictory verified evidence
+  Succeeded --> RequiresReview: TRANSACTION_VOID after success
+  RequiresReview --> Succeeded: Admin ConfirmSucceeded
+  RequiresReview --> ResolvedOffline: Admin ResolveOffline
+```
+
+#### Transition matrix
+
+| From | Trigger / action | To | Actor / evidence | Concurrency | Side effects |
+|---|---|---|---|---|---|
+| (none) | `createPaymentOrder` | `Created` | Signed-in `Student`/`Admin` (`StudentPolicy`), active account; room `Available`, `DepositVnd > 0`, owner verified/non-locked; `Idempotency-Key` + request fingerprint (`PurposeType`+`RoomId`) | No `If-Match`; new row `Version = 1`; replay same key+fingerprint returns `200` existing order | Snapshot `AmountVnd = Rooms.DepositVnd`, `Currency = VND`, `ExpiresAtUtc = CreatedAtUtc + 15 min`, `AttemptCount = 1`; insert `PaymentAttempt` #1 `Initiated` with `ProviderOrderRef = RTR-{OrderId12}-A1` and hashed launch token; partial unique holds on `RoomId` and `PayerUserId`; no notifications yet |
+| `Created` | `launchPaymentCheckout` renders signed form / attempt launched (or `createPaymentAttempt` advances an active `Created` order) | `Pending` | System via valid `launchToken` hash + TTL; or owner student with strong `If-Match` on new attempt | Attempt update + order status in one transaction; `Version++` | `LaunchedAtUtc` set on attempt; `LaunchTokenExpiresAtUtc = min(now + 5 min, Order.ExpiresAtUtc)`; launch token hash stored, raw token never stored |
+| `Created` | `cancelPaymentOrder` | `Cancelled` | Owner student; strong `If-Match`; server checks provider order detail (not `CAPTURED`) | `Version++`; stale/weak `If-Match` → `412`, missing → `428`, race → `409` | `CancelledAtUtc` set; hold released; if provider already `CAPTURED` or order invalid → `409 PAYMENT_INVALID_STATE` |
+| `Created` | Expiry sweep past `ExpiresAtUtc` | `Expired` | `PaymentReconciliationService` / clock | `Version++` | `ExpiredAtUtc` set; open attempts marked `Expired`; late verified payment later → `RequiresReview` |
+| `Pending` | Verified IPN or reconciliation proof: matching order reference, `AmountVnd`, `Currency = VND`, transaction reference, room still `Available` | `Succeeded` | Authenticated provider IPN (`X-Secret-Key`) or trusted provider order-detail lookup | Single `BEGIN IMMEDIATE` transaction; `Version++`; unique accepted event key + version guard prevent double apply | `SucceededAtUtc` set once; matching attempt `Succeeded` + `CompletedAtUtc` + `ProviderTransactionRef`; `Rooms.Status` `Available → Rented` + room `Version++`; `Notifications`: `DepositPaymentSucceeded` to Student and `RoomDepositReceived` to Landlord (`targetType = PaymentOrder`); post-commit FCM pushes |
+| `Pending` | Verified terminal provider failure event | `Failed` | Provider event/lookup; never inferred from timeout alone | `Version++` | `FailedAtUtc` set; attempt `Failed`; hold released; history retained |
+| `Pending` | `cancelPaymentOrder` | `Cancelled` | Owner student; strong `If-Match`; provider order detail not `CAPTURED` | `Version++` | `CancelledAtUtc` set; hold released; if provider already `CAPTURED` or state invalid → `409 PAYMENT_INVALID_STATE` |
+| `Pending` | Expiry at `ExpiresAtUtc`, with up to +5 min grace while provider returns 5xx/timeout | `Expired` | `PaymentReconciliationService` / clock | `Version++` | `ExpiredAtUtc` set; open attempts `Expired`; late money still caught as `RequiresReview` |
+| `Pending` | Authenticated IPN/reconciliation with amount/currency mismatch, unmatched reference, late payment, room unavailable, or contradictory evidence | `RequiresReview` | Server / provider evidence | `Version++` | `ReviewReasonCode` set from whitelist; webhook event `NeedsReview`; no room change; no success notifications; future `DepositPaymentRequiresReview` to Admin |
+| `Expired`, `Cancelled`, `Failed` | Late verified payment after terminal order state | `RequiresReview` | Authenticated IPN or reconciliation evidence | `Version++` | `ReviewReasonCode = LatePayment` (or contradiction); event `NeedsReview`; never silently becomes `Succeeded` |
+| `Succeeded` | `TRANSACTION_VOID` after success | `RequiresReview` | Authenticated provider event/reconciliation | `Version++` | `ReviewReasonCode = TransactionVoid`; history and `SucceededAtUtc` retained; room is not auto-reverted; Admin resolves |
+| `RequiresReview` | `resolvePaymentOrderReview` with `ConfirmSucceeded` | `Succeeded` | Admin (`AdminPolicy`); strong `If-Match`; only when amount/currency match and room still `Available` | `BEGIN IMMEDIATE`; `Version++` | Same atomic effect as verified success (order/attempt `Succeeded`, room `Available → Rented`, notifications/push); records `ReviewedByUserId`, `ReviewedAtUtc`, `ReviewResolutionNote`, `Version++`; resilient post-commit `AuditLogs` + `DepositReviewResolved` notification; invalid state/evidence → `409 PAYMENT_INVALID_STATE` |
+| `RequiresReview` | `resolvePaymentOrderReview` with `ResolveOffline` | `ResolvedOffline` | Admin (`AdminPolicy`); strong `If-Match`; trimmed `note` 5–500 chars required | `BEGIN IMMEDIATE`; `Version++` | Manual refund happens outside the system; records `ReviewedByUserId`, `ReviewedAtUtc`, `ReviewResolutionNote`, `Version++`; resilient post-commit `AuditLogs`; `DepositReviewResolved` notification; no room mutation; invalid note/action → `400 VALIDATION_FAILED` |
+
+Invariants:
+
+- `Succeeded` is reachable only from authenticated verified evidence (or an Admin `ConfirmSucceeded` on `RequiresReview`) with matching order reference, `AmountVnd`, `Currency = VND`, and transaction reference; redirects, user commands, and unverified payloads never set it.
+- `SucceededAtUtc` is assigned once; duplicate events are idempotent no-ops.
+- No transition from `Succeeded` to `Pending`, `Failed`, `Cancelled`, or `Expired`; `ResolvedOffline` and `Succeeded` never return to active states.
+- A room moves `Available → Rented` exactly once, in the same transaction that sets `Succeeded`; if the room is not `Available`, the order becomes `RequiresReview` instead.
+- Every mutation increments `Version`; `Succeeded` triggered by duplicate IPN/IPN + reconciliation race applies once.
+- Refund does not erase history: manual refund via `ResolveOffline` keeps the order and webhook evidence intact.
+
+Attempt status lifecycle: `Initiated → Launched` when the checkout form is rendered; `Launched → Succeeded` on verified success; `Initiated/Launched → Failed` on verified terminal provider failure; `Initiated/Launched → Expired` when launch token TTL passes, a new attempt supersedes it, or the order expires/cancels without success. `Succeeded` is terminal. Each attempt has `ProviderOrderRef = RTR-{first 12 chars of PaymentOrder.Id}-A{attemptNumber}`, `AttemptNumber` 1..3, and at most one attempt is created per `createPaymentAttempt` call; the 4th attempt returns `409 PAYMENT_ATTEMPT_LIMIT_REACHED`.
+
+`ReviewReasonCode` whitelist (nullable unless in `RequiresReview`): `AmountMismatch`, `CurrencyMismatch`, `LatePayment`, `RoomUnavailable`, `TransactionVoid`, `UnmatchedReference`, `ContradictoryEvidence`.
+
+### 6. Edge cases
+
+| # | Scenario | Expected behaviour |
+|---:|---|---|
+| 1 | Double-click create with the same `Idempotency-Key` and same fingerprint (`PurposeType` + `RoomId`) | Returns the existing order with `200`; no duplicate order, hold, or attempt. |
+| 2 | Same key with a different room/fingerprint | `409 PAYMENT_IDEMPOTENCY_CONFLICT`; existing order unchanged. |
+| 3 | Second student creates an order for a room already held | `409 ROOM_DEPOSIT_IN_PROGRESS` (partial unique `UX_PaymentOrders_ActiveRoomHold`). |
+| 4 | Same student creates an order for a second room while an active order exists | `409 ACTIVE_PAYMENT_ORDER_EXISTS` (partial unique `UX_PaymentOrders_ActivePayerHold`). |
+| 5 | User closes the browser before returning | Order stays `Created`/`Pending` until expiry; reconciliation checks provider and recovers a `CAPTURED` payment; app re-queries `GET /api/me/payment-orders/{id}`. |
+| 6 | Return deep-link arrives before the IPN | App does not trust the return; `GET /api/me/payment-orders/{id}` shows `Pending` until verified IPN or reconciliation; UI keeps waiting/verifying. |
+| 7 | Duplicate IPN with the same `(Provider, ProviderEventKey)` | `200` ack with `ProcessingStatus = DuplicateIgnored`; no state or notification change. |
+| 8 | Two concurrent IPNs for the same order | Unique accepted event key + `BEGIN IMMEDIATE` transaction: exactly one applies `Succeeded`/room/notifications; the other is treated as duplicate; no double effect. |
+| 9 | IPN with missing or wrong `X-Secret-Key` | `401`; `PaymentWebhookEvents` row recorded with `AuthenticationResult = Rejected`, `ProcessingStatus = RejectedAuth`; no payment state change. |
+| 10 | Valid IPN auth but amount or currency mismatch | `RequiresReview` with `AmountMismatch` / `CurrencyMismatch`; never `Succeeded`; event `NeedsReview`. |
+| 11 | Student cancels early but SePay already captured the payment | Server checks provider order detail; sees `CAPTURED`; cancel returns `409 PAYMENT_INVALID_STATE`; order is not `Cancelled`. |
+| 12 | Dev Tunnel was down when IPN fired | `PaymentReconciliationService` polls provider order detail every 60 s, finds `CAPTURED`, applies verified success atomically (`Succeeded` + room + notifications). |
+| 13 | Money arrives after order is `Expired`/`Cancelled`/`Failed` | Order moves to `RequiresReview` with `LatePayment`; Admin resolves; no silent success or lost evidence. |
+| 14 | `TRANSACTION_VOID` arrives after `Succeeded` | Order moves to `RequiresReview` with `TransactionVoid`; history/`SucceededAtUtc` retained; Admin decides `ConfirmSucceeded` vs `ResolveOffline`. |
+| 15 | Admin resolves review: `ConfirmSucceeded` vs `ResolveOffline` | `ConfirmSucceeded` only when amount/currency match and room still `Available`; `ResolveOffline` requires trimmed note 5–500 chars, records manual refund outside system; other action/state → `400 VALIDATION_FAILED` or `409 PAYMENT_INVALID_STATE`. |
+| 16 | Student requests a 4th attempt | `409 PAYMENT_ATTEMPT_LIMIT_REACHED`; original `AttemptCount` and attempts unchanged. |
+| 17 | Provider returns 5xx/timeout during init/lookup/cancel | `503 PAYMENT_PROVIDER_UNAVAILABLE` (or order stays pending); timeout never marks attempt/order `Failed`; expiry grants up to +5 min grace while provider is unhealthy. |
+| 18 | Another user's order id is requested; Landlord creates; anonymous; locked account | `404 NOT_FOUND` (anti-IDOR); `403 PAYMENT_NOT_ALLOWED`; `401 UNAUTHORIZED`; `403 ACCOUNT_LOCKED`. |
+| 19 | Concurrent Admin resolve or stale/weak `If-Match` | Missing `If-Match` → `428 IF_MATCH_REQUIRED`; stale/weak → `412 ETAG_MISMATCH`; concurrent DB write → `409 CONCURRENCY_CONFLICT`. |
+| 20 | Launch token expired, guessed, or order no longer active | `404 PAYMENT_LAUNCH_TOKEN_INVALID`; response has `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, CSP `form-action`; no secret or raw provider data leaked. |
+
+### 7. Data model and transaction boundaries summary
+
+Canonical tables and columns live in [erd.md](../erd.md) §4.21–4.23:
+
+- `PaymentOrders` — aggregate root with `Version`, payer/room FKs `ON DELETE RESTRICT`, snapshot `AmountVnd`/`Currency`, provider/status whitelists, idempotency key + request fingerprint, review fields, partial unique holds for active room and active payer, unique `(PayerUserId, IdempotencyKey)`.
+- `PaymentAttempts` — owned entity per try, unique `(PaymentOrderId, AttemptNumber)`, unique `(Provider, ProviderOrderRef)`, partial unique `(Provider, ProviderTransactionRef)`, unique `LaunchTokenHash`.
+- `PaymentWebhookEvents` — append-only audit without `Version`, partial unique `(Provider, ProviderEventKey) WHERE AuthenticationResult = 'Accepted'`; stores only whitelisted normalized fields plus `PayloadSha256`.
+
+Three SQLite `BEGIN IMMEDIATE` transaction boundaries (also in erd.md §4.24):
+
+1. **Create order:** re-check eligibility/holds/idempotency, snapshot room deposit, insert `PaymentOrders` (`Created`, `Version = 1`, `AttemptCount = 1`) and `PaymentAttempts` #1 (`Initiated`, hashed launch token); partial unique indexes enforce one active order per room and per payer.
+2. **Apply verified success (IPN or reconciliation):** insert accepted webhook event, update `PaymentOrders → Succeeded` (`SucceededAtUtc` set once), update matching `PaymentAttempts → Succeeded`, update `Rooms` `Available → Rented` (`Version++`), insert `Notifications` for Student and Landlord — all atomically; post-commit FCM pushes and audit logging are best-effort after commit. Idempotent via accepted event unique key and order version/status guard. If the room is not `Available`, the same transaction records `RequiresReview` instead.
+3. **Admin resolve:** update `PaymentOrders` (status `Succeeded` or `ResolvedOffline`, review metadata, `Version++`) and, for `ConfirmSucceeded`, apply the same atomic success effects (attempt/room/notifications) in one transaction; then write a resilient post-commit `AuditLogs` entry and notification.
+
+Never store raw JSON bodies, HTTP headers, secrets, `card_number`, or `card_holder_name` in `PaymentWebhookEvents`, logs, or client DTOs (zero PII).
+
+### 8. Security, configuration and reconciliation
+
+| Configuration key | Default / example | Purpose | Fail-fast outside Development |
+|---|---|---|---|
+| `Payments:UseMockProvider` | `false` | Selects `MockPaymentProviderAdapter` only in Development/CI | `true` is rejected outside Development |
+| `Payments:MerchantId` | — (secret/config) | SePay merchant identifier | Missing → startup fails |
+| `Payments:CheckoutSecretKey` | — (secret) | HMAC-SHA256 signing of checkout init form | Missing → startup fails |
+| `Payments:IpnSecretKey` | — (secret) | `X-Secret-Key` IPN authentication; distinct from checkout key | Missing → startup fails |
+| `Payments:CheckoutInitUrl` | `https://pay-sandbox.sepay.vn/v1/checkout/init` | Signed form action | Missing → startup fails |
+| `Payments:OrderApiBaseUrl` | `https://pgapi-sandbox.sepay.vn` | Order-detail lookup base (`/v1/order/detail/{order_invoice_number}`) | Missing → startup fails |
+| `Payments:PublicBaseUrl` | — (Dev Tunnels HTTPS in Demo, ADR-013) | Public HTTPS base for IPN/return URLs | Missing → startup fails |
+
+Security controls:
+
+- IPN authentication compares `X-Secret-Key` with `IpnSecretKey` using `CryptographicOperations.FixedTimeEquals`; invalid/missing returns `401` and writes a rejected event row (`AuthenticationResult = Rejected`, `ProcessingStatus = RejectedAuth`) with no state change.
+- `launchToken` is a 256-bit cryptographically random value encoded as base64url (43 chars). Only `LaunchTokenHash` (SHA-256 hex) is stored. TTL = `min(5 min, Order.ExpiresAtUtc)`. The launcher HTML is minimal, carries `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and a CSP with `form-action` restricted to the configured SePay checkout origin; it contains no secret, only the signed form fields required for the attempt. MAUI opens `launchUrl` with the system browser (`Browser.Default.OpenAsync`).
+- Strong `ETag`/`If-Match` concurrency applies to `createPaymentAttempt`, `cancelPaymentOrder`, and `resolvePaymentOrderReview`: missing header → `428 IF_MATCH_REQUIRED`; stale/weak/malformed → `412 ETAG_MISMATCH`; DB race → `409 CONCURRENCY_CONFLICT` (ADR-012).
+- Student operations are scoped to JWT `sub`; another user's order returns `404 NOT_FOUND`. Landlord receipts (`listLandlordDepositReceipts`) return only `Succeeded` orders for caller-owned rooms projected through `LandlordDepositReceiptDto`, omitting payer PII, card/provider internals, and raw payloads. Admin endpoints require `AdminPolicy`. List endpoints use offset paging (`PageNumber`/`PageSize`, max 50).
+- Payment endpoints are rate-limited (`429 RATE_LIMITED`) in line with the global/user limits; payment secrets are never logged or returned to the client. Structured logs correlate `paymentOrderId`, `correlationId`, and provider event key without secrets/PII.
+- Notification additions (future Chặng B): append `NotificationType` values `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved`, and add `NotificationTargetType` value `PaymentOrder`; texts are rendered in the recipient's `PreferredLanguage` (EN/VI, BR-I18N-04) with post-commit FCM pushes.
+
+New `ProblemCodes` and HTTP status mapping (existing codes are reused for validation/auth/role/not-found/account-locked/ETag/concurrency/rate-limit):
+
+| ProblemCode | HTTP status | Meaning |
+|---|---:|---|
+| `ROOM_NOT_DEPOSITABLE` | 409 | Room not `Available`, `DepositVnd <= 0`, or owner not verified/non-locked |
+| `ROOM_DEPOSIT_IN_PROGRESS` | 409 | Another active order holds the room |
+| `ACTIVE_PAYMENT_ORDER_EXISTS` | 409 | Payer already has an active order |
+| `PAYMENT_IDEMPOTENCY_CONFLICT` | 409 | Same `Idempotency-Key` with a different request fingerprint |
+| `PAYMENT_INVALID_PURPOSE` | 400 | Unsupported `PurposeType`/target request |
+| `PAYMENT_NOT_ALLOWED` | 403 | Payer role/account not allowed (e.g. Landlord) |
+| `PAYMENT_INVALID_STATE` | 409 | Transition/cancel/resolve invalid in current state (e.g. provider `CAPTURED`) |
+| `PAYMENT_ATTEMPT_LIMIT_REACHED` | 409 | Order already has 3 payment attempts |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | 503 | Provider unreachable, timeout, or 5xx during an operation |
+| `PAYMENT_LAUNCH_TOKEN_INVALID` | 404 | Launch token unknown, expired, or order not launchable |
+
+Reused codes: `VALIDATION_FAILED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `ACCOUNT_LOCKED` (403), `ETAG_MISMATCH` (412), `IF_MATCH_REQUIRED` (428), `CONCURRENCY_CONFLICT` (409), `RATE_LIMITED` (429).
+
+`PaymentReconciliationService` (`BackgroundService`):
+
+- Runs every 60 seconds; queries provider order detail for active (`Created`/`Pending`) and unverified orders (including stale launch tokens/attempts).
+- Recovers a `CAPTURED` payment missed while the Dev Tunnel was down by applying the same verified-success transaction as IPN.
+- Expires active orders past the 15-minute hold (`Expired`, `ExpiredAtUtc`), but grants up to +5 minutes grace while the provider returns 5xx/timeout and never marks an order or attempt `Failed` from a timeout alone.
+- Records unmatched/contradictory evidence as `RequiresReview` with the matching `ReviewReasonCode`.
+- Emits structured logs with `paymentOrderId`, `correlationId`, and provider event key; never logs secrets or PII.
+
+### 9. Test matrix PAY-01..PAY-24
+
+| ID | Layer | Scenario | Expected |
+|---|---|---|---|
+| PAY-01 | Domain | Create `PaymentOrder` and `PaymentAttempt` #1 with valid snapshot | Initial status `Created`, `Version = 1`, `AttemptCount = 1`, `AmountVnd = Rooms.DepositVnd`, `Currency = VND`, `ExpiresAtUtc = CreatedAtUtc + 15 min`, attempt `Initiated`, `ProviderOrderRef = RTR-{OrderId12}-A1`. |
+| PAY-02 | Domain | Allowed and forbidden order/attempt state transitions | Allowed transitions succeed; forbidden ones (e.g. `Succeeded → Pending/Failed/Cancelled/Expired`, attempt `Succeeded → Failed`) throw/return invalid state and do not change history. |
+| PAY-03 | Application | Client attempts to supply `amountVnd`, `currency`, `status`, or `payer` | Request whitelist rejects/ignores them; server snapshots `Rooms.DepositVnd` and JWT `sub`; amount tamper has no effect. |
+| PAY-04 | Application | Same `Idempotency-Key` + same fingerprint replayed | Existing order returned `200`; no new order/attempt/hold. |
+| PAY-05 | Application | Same `Idempotency-Key` + different `roomId`/fingerprint | `409 PAYMENT_IDEMPOTENCY_CONFLICT`; original order untouched. |
+| PAY-06 | Application/SQLite | Second student creates an order for a held room | `409 ROOM_DEPOSIT_IN_PROGRESS`; partial unique `UX_PaymentOrders_ActiveRoomHold` enforces one active order per room. |
+| PAY-07 | Application/SQLite | Student with an active order creates another order for another room | `409 ACTIVE_PAYMENT_ORDER_EXISTS`; partial unique `UX_PaymentOrders_ActivePayerHold` enforces one active order per payer. |
+| PAY-08 | Application/SQLite | 4th `createPaymentAttempt` on one order; duplicate `ProviderOrderRef` | 4th attempt → `409 PAYMENT_ATTEMPT_LIMIT_REACHED`; unique `(PaymentOrderId, AttemptNumber)` and `(Provider, ProviderOrderRef)` prevent collisions. |
+| PAY-09 | API | Other user's order; anonymous; Landlord; locked account | `404 NOT_FOUND` (anti-IDOR); `401 UNAUTHORIZED`; `403 PAYMENT_NOT_ALLOWED`; `403 ACCOUNT_LOCKED`. |
+| PAY-10 | API/Infrastructure | IPN missing/wrong `X-Secret-Key` | `401`; rejected event row `AuthenticationResult = Rejected`, `ProcessingStatus = RejectedAuth`; no payment/room change; comparison is fixed-time. |
+| PAY-11 | Application/SQLite | Duplicate IPN and two concurrent IPNs for the same order | Duplicate → `200` ack `DuplicateIgnored`, no effect; concurrent → exactly one atomic `Succeeded` transition/room change/notification set via accepted event unique key + `BEGIN IMMEDIATE`. |
+| PAY-12 | Integration | Authenticated IPN with amount or currency mismatch | Order `RequiresReview` with `AmountMismatch`/`CurrencyMismatch`; never `Succeeded`; event `NeedsReview`. |
+| PAY-13 | Integration | Payment success arrives after room is no longer `Available` | `RequiresReview` with `RoomUnavailable`; room state unchanged; Admin resolves. |
+| PAY-14 | Integration | Late payment arrives after `Expired`/`Cancelled`/`Failed` | `RequiresReview` with `LatePayment`; no silent success; evidence retained. |
+| PAY-15 | Integration | `TRANSACTION_VOID` after `Succeeded` | `RequiresReview` with `TransactionVoid`; `SucceededAtUtc` and audit history retained; Admin resolves. |
+| PAY-16 | Application | `cancelPaymentOrder` when provider is not `CAPTURED` vs already `CAPTURED`; missing/stale/weak `If-Match` | Not captured → `Cancelled` with `CancelledAtUtc`; captured/invalid state → `409 PAYMENT_INVALID_STATE`; `428 IF_MATCH_REQUIRED`/`412 ETAG_MISMATCH`/`409 CONCURRENCY_CONFLICT`. |
+| PAY-17 | API/Application | Launch token generation, storage, expiry, and launcher headers | 256-bit base64url token (43 chars); only SHA-256 `LaunchTokenHash` stored; TTL `min(5 min, ExpiresAtUtc)`; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, CSP `form-action`; invalid/expired → `404 PAYMENT_LAUNCH_TOKEN_INVALID`. |
+| PAY-18 | Domain/Job | Order passes 15-minute expiry; provider returns 5xx/timeout during sweep | Order `Expired` with `ExpiredAtUtc`; up to +5 min grace while provider unhealthy; timeout alone never marks `Failed`. |
+| PAY-19 | Integration/Job | Dev Tunnel down when payment succeeds; reconciliation runs every 60 s | Provider order detail returns `CAPTURED`; reconciliation applies verified success atomically (`Succeeded`, attempt `Succeeded`, room `Rented`, notifications). |
+| PAY-20 | API/Application | Admin `resolvePaymentOrderReview` with `ConfirmSucceeded` | Allowed only when amount/currency match and room still `Available`; atomic success effect + notifications; `ReviewedByUserId`/`ReviewedAtUtc`/`ReviewResolutionNote`/`Version++`; `AuditLogs` post-commit; strong `If-Match`. |
+| PAY-21 | API/Application | Admin `resolvePaymentOrderReview` with `ResolveOffline`; invalid actions/notes | Trimmed note 5–500 → `ResolvedOffline` (manual refund outside system), audit + `DepositReviewResolved` notification; bad note/action → `400 VALIDATION_FAILED`; invalid state → `409 PAYMENT_INVALID_STATE`. |
+| PAY-22 | Application/Infrastructure | Verified success notifications and post-commit push | `DepositPaymentSucceeded` to Student and `RoomDepositReceived` to Landlord with `targetType = PaymentOrder`, rendered in recipient EN/VI (`PreferredLanguage`); FCM push best-effort post-commit (failure does not roll back payment). |
+| PAY-23 | Security/Privacy | Inspect webhook rows, logs, receipts, and launch responses | No raw JSON body, headers, secrets, `card_number`, or `card_holder_name`; `PayloadSha256` only; logs contain correlation ids but no secrets/PII; `LandlordDepositReceiptDto` omits payer PII and provider internals. |
+| PAY-24 | Contract/Docs | OpenAPI/ERD/BR parity, contract sync, and docs-only scope | Proposed OpenAPI has 12 unique operationIds, 10 ProblemCodes, exact enums/DTOs; ERD/ADR/BR-PAY-01..15 names match; runtime `docs/api/openapi.yaml` paths/components untouched; zero C#/XAML/SQL/test diffs. |
+
+### 10. Consequences
+
+- **Positive:** one server-authoritative payment model with explicit invariants; verified success atomically rents the room and notifies both parties; exceptions never lose money evidence; provider is isolated behind `IPaymentProviderPort`; T17.1 stays docs-only and CI-green; staged OpenAPI avoids contract drift and merge breakage.
+- **Negative / trade-offs:** payment requires a live Dev Tunnel HTTPS URL during the demo for IPN; reconciliation adds up to ~60 s delay when IPN is missed; manual refunds are outside the system (ResolveOffline); sandbox credentials and merchant setup are required (shared team SePay Sandbox account, [business-analysis.md §10](../business-analysis.md)); the proposed OpenAPI lives separately until Chặng B.
+- **Follow-up work (stages; no task IDs assigned):**
+  - **Chặng A:** Domain `PaymentOrder` aggregate, `PaymentAttempt`, `PaymentWebhookEvent`, 5 payment enums, DTOs, ports, SQLite migration/repositories, `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter`, use cases — without touching `ProblemCodes.All`, `Notification*` enums, `Client.Adapters`, or runtime `docs/api/openapi.yaml`.
+  - **Chặng B:** Controllers, webhook, checkout launcher/return, `PaymentReconciliationService`, 3 ISP client gateways (HTTP + Mock), atomic OpenAPI promotion + delete proposed file, ProblemCodes/notification sync test updates.
+  - **Chặng C:** MAUI payment/status/receipt/admin-review pages and PageModels, EN/VI `.resx` strings, automation IDs, Appium/E2E journeys.
+  - The following approvals are still needed before this ADR moves from `Proposed` to `Accepted`: official task naming `US17` / `T17.1` in the project plan sheet; the `BR-PAY` business rules; the staged OpenAPI promotion approach; the 3 non-client operationIds (`launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`); and a shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
+
+## Compliance
+
+- **T17.1 (now):** no change to `docs/api/openapi.yaml` paths/components, so `ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `CompareContractsAndMockTests`, `ArchitectureTests`, and `AutomationIdContractTests` remain green; zero C#/XAML/SQL/test/csproj/workflow changes.
+- **Chặng B (future):** promotion is atomic — merge proposed contract into runtime `docs/api/openapi.yaml`, delete `docs/api/openapi.payment.proposed.yaml`, add the 10 ProblemCodes to `ProblemCodes.All`, append notification enum values in exact 1..N order, implement the 3 ISP client gateways, and update sync tests in the same PR.
+- **Later stages:** `ArchitectureTests` must verify `PaymentOrder` exposes `ConcurrencyToken`, constructor/method invariants, fake/mock provider defaults off, and single-action use cases; the PAY-01..PAY-24 matrix must be implemented as layer-appropriate tests.
+- **Approval:** this ADR stays `Proposed` until PO/SM approval and is registered in [docs/adr/index.md](index.md).
