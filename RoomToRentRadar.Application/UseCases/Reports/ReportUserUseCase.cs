@@ -21,22 +21,26 @@ public sealed class ReportUserUseCase : IReportUserUseCase
 {
     private readonly IUserRepository _userRepository;
     private readonly IListingReportRepository _reportRepository;
+    private readonly IConversationRepository _conversationRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
 
     public ReportUserUseCase(
         IUserRepository userRepository,
         IListingReportRepository reportRepository,
+        IConversationRepository conversationRepository,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
         ArgumentNullException.ThrowIfNull(userRepository);
         ArgumentNullException.ThrowIfNull(reportRepository);
+        ArgumentNullException.ThrowIfNull(conversationRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(clock);
 
         _userRepository = userRepository;
         _reportRepository = reportRepository;
+        _conversationRepository = conversationRepository;
         _unitOfWork = unitOfWork;
         _clock = clock;
     }
@@ -64,26 +68,43 @@ public sealed class ReportUserUseCase : IReportUserUseCase
 
         var now = _clock.UtcNow;
 
-        // Validate self-report, user-scoped reason whitelist, and note invariants upfront (BR-RPT-01, BR-RPT-06).
         var report = ListingReport.CreateForUser(
             id: Guid.NewGuid().ToString("N"),
             targetUserId: command.TargetUserId,
             reporterUserId: command.ReporterUserId,
             reason: command.Request.Reason,
             note: command.Request.Note,
-            utcNow: now);
+            utcNow: now,
+            conversationId: command.Request.ConversationId);
 
         var targetUser = await _userRepository
             .GetByIdAsync(report.TargetUserId!, ct)
             .ConfigureAwait(false)
             ?? throw new UserNotFoundException(report.TargetUserId!);
 
-        // BR-RPT-06: only Student and Landlord accounts may be reported; Admin accounts are protected.
         if (targetUser.Role == UserRole.Admin)
         {
             throw new DomainValidationException(
                 "Administrator accounts cannot be reported.",
                 ProblemCodes.ValidationFailed);
+        }
+
+        if (report.ConversationId is not null)
+        {
+            var conversation = await _conversationRepository
+                .GetByIdForParticipantAsync(report.ConversationId, report.ReporterUserId, ct)
+                .ConfigureAwait(false);
+
+            var includesTargetUser = conversation is not null
+                && (string.Equals(conversation.StudentId, targetUser.Id, StringComparison.Ordinal)
+                    || string.Equals(conversation.LandlordId, targetUser.Id, StringComparison.Ordinal));
+
+            if (!includesTargetUser)
+            {
+                throw new DomainValidationException(
+                    "Conversation was not found or does not include both users.",
+                    ProblemCodes.ValidationFailed);
+            }
         }
 
         // BR-RPT-02 / US18 AC2: at most one Open report per (TargetUserId, ReporterUserId).

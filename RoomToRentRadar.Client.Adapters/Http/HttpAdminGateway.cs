@@ -227,12 +227,13 @@ public sealed class HttpAdminGateway : IAdminGateway
         int pageNumber = 1,
         int pageSize = 20,
         ReportTargetType? targetType = null,
+        ReportReason? reason = null,
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-        var queryParts = new List<string>(4);
+        var queryParts = new List<string>(5);
         if (status.HasValue)
         {
             queryParts.Add($"status={Uri.EscapeDataString(status.Value.ToString())}");
@@ -243,6 +244,11 @@ public sealed class HttpAdminGateway : IAdminGateway
             queryParts.Add($"targetType={Uri.EscapeDataString(targetType.Value.ToString())}");
         }
 
+        if (reason.HasValue)
+        {
+            queryParts.Add($"reason={Uri.EscapeDataString(reason.Value.ToString())}");
+        }
+
         queryParts.Add($"pageNumber={pageNumber}");
         queryParts.Add($"pageSize={pageSize}");
 
@@ -251,13 +257,51 @@ public sealed class HttpAdminGateway : IAdminGateway
         return await ApiResponseReader.ReadAsync<PagedResult<ReportDto>>(response, _logger, ct);
     }
 
-    public async Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default)
+    public async Task<ReportDetailDto> GetReportDetailAsync(string reportId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
+
+        var url = $"/api/admin/reports/{Uri.EscapeDataString(reportId.Trim())}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        var detail = await ApiResponseReader.ReadAsync<ReportDetailDto>(response, _logger, ct);
+        if (detail.Listing is null)
+        {
+            return detail;
+        }
+
+        return detail with
+        {
+            Listing = detail.Listing with
+            {
+                CoverThumbUrl = Rewrite(detail.Listing.CoverThumbUrl)
+            }
+        };
+    }
+
+    public async Task<ReportDto> ResolveReportAsync(
+        string reportId,
+        ResolveReportRequest request,
+        long expectedVersion,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
         ArgumentNullException.ThrowIfNull(request);
+        if (expectedVersion < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(expectedVersion),
+                expectedVersion,
+                "Expected version must be a positive concurrency version.");
+        }
 
         var url = $"/api/admin/reports/{Uri.EscapeDataString(reportId.Trim())}/resolve";
-        using var response = await _httpClient.PostAsJsonAsync(url, request, ApiResponseReader.JsonOptions, ct);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
+        httpRequest.Headers.TryAddWithoutValidation(
+            IfMatchHeaderName,
+            $"\"{expectedVersion.ToString(CultureInfo.InvariantCulture)}\"");
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
         return await ApiResponseReader.ReadAsync<ReportDto>(response, _logger, ct);
     }
 
