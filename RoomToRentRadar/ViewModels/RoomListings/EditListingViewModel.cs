@@ -1103,8 +1103,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 case "photos":
                 case "photourls":
                 case "imageurlstoretain":
+                case "coverimageid":
                 case "coverphotoindex":
                 case "panoramaphotos":
+                case "images":
                     PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
                     break;
             }
@@ -1126,6 +1128,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         if (extStep == 2) return (2, extError);
         if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
         if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
+
+        if (extStep == 3) return (3, extError);
 
         if (extStep == 4) return (4, extError);
         if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);

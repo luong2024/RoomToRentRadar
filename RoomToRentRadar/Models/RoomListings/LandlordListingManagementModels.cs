@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
@@ -69,7 +70,7 @@ public sealed record ListingImageModel(
     string? Id,
     string Url,
     bool Is360 = false,
-    bool IsCover = false,
+    [property: JsonPropertyName("isCoverImage")] bool IsCover = false,
     int DisplayOrder = 0);
 
 /// <summary>

@@ -270,13 +270,28 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         if (!string.IsNullOrWhiteSpace(StreetAddressError)) return (2, StreetAddressError);
         if (!string.IsNullOrWhiteSpace(GeocodingErrorMessage) && HasStaleCoordinates) return (2, GeocodingErrorMessage);
 
+        // Step 3: Facilities
+        if (!string.IsNullOrWhiteSpace(WashingMachineError)) return (3, WashingMachineError);
+        if (!string.IsNullOrWhiteSpace(BathroomError)) return (3, BathroomError);
+        if (!string.IsNullOrWhiteSpace(KitchenError)) return (3, KitchenError);
+        if (!string.IsNullOrWhiteSpace(ParkingError)) return (3, ParkingError);
+
         // Step 4: Contact & Rental Rules
         if (!string.IsNullOrWhiteSpace(ContactNameError)) return (4, ContactNameError);
         if (!string.IsNullOrWhiteSpace(ContactPhoneError)) return (4, ContactPhoneError);
         if (!string.IsNullOrWhiteSpace(ContactZaloError)) return (4, ContactZaloError);
         if (!string.IsNullOrWhiteSpace(LandlordTypeError)) return (4, LandlordTypeError);
+        if (!string.IsNullOrWhiteSpace(AccessHoursError)) return (4, AccessHoursError);
         if (!string.IsNullOrWhiteSpace(CurfewTimeError)) return (4, CurfewTimeError);
+        if (!string.IsNullOrWhiteSpace(LivesWithLandlordError)) return (4, LivesWithLandlordError);
+        if (!string.IsNullOrWhiteSpace(AllowsPetsError)) return (4, AllowsPetsError);
+        if (!string.IsNullOrWhiteSpace(AllowsCookingError)) return (4, AllowsCookingError);
+        if (!string.IsNullOrWhiteSpace(HasRentalContractError)) return (4, HasRentalContractError);
+        if (!string.IsNullOrWhiteSpace(VisitorPolicyError)) return (4, VisitorPolicyError);
         if (!string.IsNullOrWhiteSpace(VisitorConditionsError)) return (4, VisitorConditionsError);
+        if (!string.IsNullOrWhiteSpace(TenantGenderError)) return (4, TenantGenderError);
+        if (!string.IsNullOrWhiteSpace(MinimumLeaseError)) return (4, MinimumLeaseError);
+        if (!string.IsNullOrWhiteSpace(PaymentCycleError)) return (4, PaymentCycleError);
 
         return (null, null);
     }
@@ -1067,6 +1082,23 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public bool IsParkingShared => ParkingType == "Shared";
     public bool IsParkingPrivate => ParkingType == "Private";
 
+    [ObservableProperty]
+    public partial string? WashingMachineError { get; set; }
+
+    [ObservableProperty]
+    public partial string? BathroomError { get; set; }
+
+    [ObservableProperty]
+    public partial string? KitchenError { get; set; }
+
+    [ObservableProperty]
+    public partial string? ParkingError { get; set; }
+
+    partial void OnWashingMachineTypeChanged(string? value) => WashingMachineError = null;
+    partial void OnBathroomTypeChanged(string? value) => BathroomError = null;
+    partial void OnKitchenTypeChanged(string? value) => KitchenError = null;
+    partial void OnParkingTypeChanged(string? value) => ParkingError = null;
+
     [RelayCommand]
     public void SelectWashingMachine(string? code) => WashingMachineType = NormalizeFacility(code);
 
@@ -1098,10 +1130,14 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public partial bool HasCurfewTime { get; set; }
 
     [ObservableProperty]
+    public partial string? AccessHoursError { get; set; }
+
+    [ObservableProperty]
     public partial string? CurfewTimeError { get; set; }
 
     partial void OnAccessHoursTypeChanged(string? value)
     {
+        AccessHoursError = null;
         CurfewTimeError = null;
         if (value == "Curfew")
         {
@@ -1128,6 +1164,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsLivesWithLandlordNo))]
     public partial bool? LivesWithLandlord { get; set; }
 
+    [ObservableProperty]
+    public partial string? LivesWithLandlordError { get; set; }
+
+    partial void OnLivesWithLandlordChanged(bool? value) => LivesWithLandlordError = null;
+
     public bool IsLivesWithLandlordYes => LivesWithLandlord == true;
     public bool IsLivesWithLandlordNo => LivesWithLandlord == false;
 
@@ -1138,6 +1179,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsAllowsPetsYes))]
     [NotifyPropertyChangedFor(nameof(IsAllowsPetsNo))]
     public partial bool? AllowsPets { get; set; }
+
+    [ObservableProperty]
+    public partial string? AllowsPetsError { get; set; }
+
+    partial void OnAllowsPetsChanged(bool? value) => AllowsPetsError = null;
 
     public bool IsAllowsPetsYes => AllowsPets == true;
     public bool IsAllowsPetsNo => AllowsPets == false;
@@ -1150,6 +1196,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsAllowsCookingNo))]
     public partial bool? AllowsCooking { get; set; }
 
+    [ObservableProperty]
+    public partial string? AllowsCookingError { get; set; }
+
+    partial void OnAllowsCookingChanged(bool? value) => AllowsCookingError = null;
+
     public bool IsAllowsCookingYes => AllowsCooking == true;
     public bool IsAllowsCookingNo => AllowsCooking == false;
 
@@ -1160,6 +1211,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsHasRentalContractYes))]
     [NotifyPropertyChangedFor(nameof(IsHasRentalContractNo))]
     public partial bool? HasRentalContract { get; set; }
+
+    [ObservableProperty]
+    public partial string? HasRentalContractError { get; set; }
+
+    partial void OnHasRentalContractChanged(bool? value) => HasRentalContractError = null;
 
     public bool IsHasRentalContractYes => HasRentalContract == true;
     public bool IsHasRentalContractNo => HasRentalContract == false;
@@ -1173,6 +1229,9 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsVisitorConditional))]
     public partial string? VisitorPolicy { get; set; }
 
+    [ObservableProperty]
+    public partial string? VisitorPolicyError { get; set; }
+
     public bool IsVisitorAllowed => VisitorPolicy == "Allowed";
     public bool IsVisitorNotAllowed => VisitorPolicy == "NotAllowed";
     public bool IsVisitorConditional => VisitorPolicy == "Conditional";
@@ -1185,6 +1244,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
     partial void OnVisitorPolicyChanged(string? value)
     {
+        VisitorPolicyError = null;
         VisitorConditionsError = null;
         if (value != "Conditional")
         {
@@ -1205,6 +1265,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsGenderFemale))]
     public partial string? TenantGenderPreference { get; set; }
 
+    [ObservableProperty]
+    public partial string? TenantGenderError { get; set; }
+
+    partial void OnTenantGenderPreferenceChanged(string? value) => TenantGenderError = null;
+
     public bool IsGenderAny => TenantGenderPreference == "Any";
     public bool IsGenderMale => TenantGenderPreference == "Male";
     public bool IsGenderFemale => TenantGenderPreference == "Female";
@@ -1218,6 +1283,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [ObservableProperty]
     public partial SelectableOption? SelectedMinimumLeaseOption { get; set; }
 
+    [ObservableProperty]
+    public partial string? MinimumLeaseError { get; set; }
+
+    partial void OnSelectedMinimumLeaseOptionChanged(SelectableOption? value) => MinimumLeaseError = null;
+
     public int? MinimumLeaseMonths =>
         int.TryParse(SelectedMinimumLeaseOption?.Code, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m)
             ? m
@@ -1225,6 +1295,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
     [ObservableProperty]
     public partial SelectableOption? SelectedPaymentCycleOption { get; set; }
+
+    [ObservableProperty]
+    public partial string? PaymentCycleError { get; set; }
+
+    partial void OnSelectedPaymentCycleOptionChanged(SelectableOption? value) => PaymentCycleError = null;
 
     public int? PaymentCycleMonths =>
         int.TryParse(SelectedPaymentCycleOption?.Code, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m)
@@ -1588,7 +1663,10 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     }
 
     // --- Validation ---
-    public bool ValidateExtendedFields(GeoCoordinate? confirmedLocation, bool addressChangedOnEdit = false)
+    public bool ValidateExtendedFields(
+        GeoCoordinate? confirmedLocation,
+        bool addressChangedOnEdit = false,
+        bool requireExtendedFieldsOnCreate = false)
     {
         ClearErrors();
         var isValid = true;
@@ -1601,6 +1679,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 AvailableRoomCountError = "Available room count must be a whole number (0 or greater).";
                 isValid = false;
             }
+        }
+        else if (requireExtendedFieldsOnCreate)
+        {
+            AvailableRoomCountError = "Please enter the number of available rooms (0 or greater).";
+            isValid = false;
         }
         else if (OriginalSnapshot?.AvailableRoomCount.HasValue == true)
         {
@@ -1615,6 +1698,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 MaxOccupantsError = "Maximum occupants must be a whole number greater than 0.";
                 isValid = false;
             }
+        }
+        else if (requireExtendedFieldsOnCreate)
+        {
+            MaxOccupantsError = "Please enter the maximum number of occupants (1 or greater).";
+            isValid = false;
         }
         else if (OriginalSnapshot?.MaxOccupants.HasValue == true)
         {
@@ -1650,7 +1738,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             }
         }
 
-        // 4. Structured address (on Edit, only require all 3 fields when the user actually modified structured address)
+        // 4. Structured address (required on official Create; on Edit, require all 3 fields when modified)
         var currentProvinceCode = SelectedProvince?.Code ?? LegacyProvinceCode;
         var currentWardCode = SelectedWard?.Code ?? LegacyWardCode;
         var currentStreet = string.IsNullOrWhiteSpace(StreetAddress) ? null : StreetAddress.Trim();
@@ -1659,7 +1747,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             !string.Equals(currentWardCode, OriginalSnapshot.WardCode, StringComparison.Ordinal) ||
             !string.Equals(currentStreet, OriginalSnapshot.StreetAddress, StringComparison.Ordinal);
 
-        if (HasStructuredAddressInput && structuredAddressChanged)
+        if (requireExtendedFieldsOnCreate || (HasStructuredAddressInput && structuredAddressChanged))
         {
             if (SelectedProvince is null)
             {
@@ -1698,18 +1786,18 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             isValid = false;
         }
 
-        // 6. Contact information (if any contact field is provided, enforce complete valid group)
+        // 6. Contact information (required on official Create; on Edit, enforce complete valid group when any field is supplied)
         var hasAnyContact =
             !string.IsNullOrWhiteSpace(ContactName) ||
             !string.IsNullOrWhiteSpace(ContactPhone) ||
             !string.IsNullOrWhiteSpace(ContactZalo) ||
             !string.IsNullOrWhiteSpace(LandlordType);
 
-        if (hasAnyContact)
+        if (requireExtendedFieldsOnCreate || hasAnyContact)
         {
             if (string.IsNullOrWhiteSpace(ContactName))
             {
-                ContactNameError = "Contact name is required when providing contact details.";
+                ContactNameError = "Contact name is required.";
                 isValid = false;
             }
             else if (ContactName.Trim().Length > ListingExtendedFormValidator.MaxContactNameLength)
@@ -1720,7 +1808,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
             if (string.IsNullOrWhiteSpace(ContactPhone))
             {
-                ContactPhoneError = "Contact phone number is required when providing contact details.";
+                ContactPhoneError = "Contact phone number is required.";
                 isValid = false;
             }
             else if (!ListingExtendedFormValidator.IsValidVietnamPhone(ContactPhone))
@@ -1742,7 +1830,92 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             }
         }
 
-        // 7. Conditional rental rules
+        // 7. Tri-state facilities (all 4 required on official Create)
+        if (requireExtendedFieldsOnCreate)
+        {
+            if (string.IsNullOrWhiteSpace(WashingMachineType))
+            {
+                WashingMachineError = "Please select a washing machine option.";
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(BathroomType))
+            {
+                BathroomError = "Please select a bathroom option.";
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(KitchenType))
+            {
+                KitchenError = "Please select a kitchen option.";
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(ParkingType))
+            {
+                ParkingError = "Please select a parking option.";
+                isValid = false;
+            }
+        }
+
+        // 8. Core & conditional rental rules
+        if (requireExtendedFieldsOnCreate)
+        {
+            if (string.IsNullOrWhiteSpace(AccessHoursType))
+            {
+                AccessHoursError = "Please select an access hours policy.";
+                isValid = false;
+            }
+
+            if (!LivesWithLandlord.HasValue)
+            {
+                LivesWithLandlordError = "Please specify whether tenants live with the landlord.";
+                isValid = false;
+            }
+
+            if (!AllowsPets.HasValue)
+            {
+                AllowsPetsError = "Please specify whether pets are allowed.";
+                isValid = false;
+            }
+
+            if (!AllowsCooking.HasValue)
+            {
+                AllowsCookingError = "Please specify whether cooking is allowed.";
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(VisitorPolicy))
+            {
+                VisitorPolicyError = "Please select a visitor policy.";
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(TenantGenderPreference))
+            {
+                TenantGenderError = "Please select a tenant gender preference.";
+                isValid = false;
+            }
+
+            if (!MinimumLeaseMonths.HasValue)
+            {
+                MinimumLeaseError = "Please select a minimum lease term.";
+                isValid = false;
+            }
+
+            if (!PaymentCycleMonths.HasValue)
+            {
+                PaymentCycleError = "Please select a payment cycle.";
+                isValid = false;
+            }
+
+            if (!HasRentalContract.HasValue)
+            {
+                HasRentalContractError = "Please specify whether a rental contract is provided.";
+                isValid = false;
+            }
+        }
+
         if (AccessHoursType == "Curfew" && !HasCurfewTime)
         {
             CurfewTimeError = "Please select a curfew time.";
@@ -1779,8 +1952,21 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         ContactPhoneError = null;
         ContactZaloError = null;
         LandlordTypeError = null;
+        WashingMachineError = null;
+        BathroomError = null;
+        KitchenError = null;
+        ParkingError = null;
+        AccessHoursError = null;
         CurfewTimeError = null;
+        LivesWithLandlordError = null;
+        AllowsPetsError = null;
+        AllowsCookingError = null;
+        HasRentalContractError = null;
+        VisitorPolicyError = null;
         VisitorConditionsError = null;
+        TenantGenderError = null;
+        MinimumLeaseError = null;
+        PaymentCycleError = null;
 
         ElectricityFee.ErrorMessage = null;
         WaterFee.ErrorMessage = null;
@@ -1839,6 +2025,9 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 case "streetaddress":
                     StreetAddressError = "Street address is invalid.";
                     break;
+                case "administrativeaddress":
+                    ProvinceError ??= "Please provide a complete province, ward, and street address.";
+                    break;
                 case "contactname":
                     ContactNameError = "Contact name is invalid.";
                     break;
@@ -1854,13 +2043,56 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 case "contactinformation":
                     ContactPhoneError ??= "Please check contact name, phone number, and landlord role.";
                     break;
-                case "curfewtime":
+                case "facilities":
+                    WashingMachineError ??= "Please select all facility options (washing machine, bathroom, kitchen, and parking).";
+                    break;
+                case "washingmachinetype":
+                    WashingMachineError = "Washing machine option is invalid.";
+                    break;
+                case "bathroomtype":
+                    BathroomError = "Bathroom option is invalid.";
+                    break;
+                case "kitchentype":
+                    KitchenError = "Kitchen option is invalid.";
+                    break;
+                case "parkingtype":
+                    ParkingError = "Parking option is invalid.";
+                    break;
+                case "rentalrules":
+                    AccessHoursError ??= "Please complete all required rental rules.";
+                    break;
                 case "accesshourstype":
-                    CurfewTimeError = "Access hours or curfew time is invalid.";
+                    AccessHoursError = "Access hours policy is invalid.";
+                    break;
+                case "curfewtime":
+                    CurfewTimeError = "Curfew time is invalid.";
+                    break;
+                case "liveswithlandlord":
+                    LivesWithLandlordError = "Lives with landlord selection is invalid.";
+                    break;
+                case "allowspets":
+                    AllowsPetsError = "Pets policy selection is invalid.";
+                    break;
+                case "allowscooking":
+                    AllowsCookingError = "Cooking policy selection is invalid.";
+                    break;
+                case "hasrentalcontract":
+                    HasRentalContractError = "Rental contract selection is invalid.";
+                    break;
+                case "visitorpolicy":
+                    VisitorPolicyError = "Visitor policy is invalid.";
                     break;
                 case "visitorconditions":
-                case "visitorpolicy":
-                    VisitorConditionsError = "Visitor policy or conditions are invalid.";
+                    VisitorConditionsError = "Visitor conditions are invalid.";
+                    break;
+                case "tenantgenderpreference":
+                    TenantGenderError = "Tenant gender preference is invalid.";
+                    break;
+                case "minimumleasemonths":
+                    MinimumLeaseError = "Minimum lease term is invalid.";
+                    break;
+                case "paymentcyclemonths":
+                    PaymentCycleError = "Payment cycle is invalid.";
                     break;
                 case "electricityfee":
                     ElectricityFee.ErrorMessage = "Electricity fee is invalid.";

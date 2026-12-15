@@ -253,7 +253,7 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         try
         {
             var trimmedId = listingId.Trim();
-            var response = await _apiClient.PostAsync<object, UpdateListingApiResponse>(
+            var response = await _apiClient.PostJsonWithValidationAsync<object, UpdateListingApiResponse>(
                 $"api/v1/landlord/listings/{Uri.EscapeDataString(trimmedId)}/publish",
                 new { coverImageId = string.IsNullOrWhiteSpace(coverImageId) ? null : coverImageId.Trim() },
                 cancellationToken);
@@ -277,6 +277,19 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (ApiValidationException ex) when (ex.Fields.Any(IsLocationField))
+        {
+            return ListingManagementOperationResult.Failure(
+                "The selected coordinates are invalid. Open the map picker to choose a valid location.",
+                hasLocationError: true,
+                validationErrorFields: ex.Fields);
+        }
+        catch (ApiValidationException ex)
+        {
+            return ListingManagementOperationResult.Failure(
+                "Please review the listing fields before publishing and try again.",
+                validationErrorFields: ex.Fields);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {

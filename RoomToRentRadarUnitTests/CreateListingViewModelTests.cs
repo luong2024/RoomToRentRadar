@@ -1009,6 +1009,60 @@ public class CreateListingViewModelTests
         Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.False);
     }
 
+    [Test]
+    public void ValidateForm_StandardPlusPanoramaExceeds12_PreservesPhotosErrorInEnglish()
+    {
+        FillValidFormData();
+        _viewModel.Photos.Clear();
+        AddTestPhotos(10);
+        for (var i = 1; i <= 3; i++)
+        {
+            _viewModel.PanoramaPhotos.Add(new ListingPhotoItem
+            {
+                FilePath = $"C:/photos/pano_{i}.jpg",
+                FileName = $"pano_{i}.jpg",
+                FileSizeBytes = 1024 * 1024,
+                Is360 = true
+            });
+        }
+
+        var isValid = _viewModel.ValidateForm();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(_viewModel.PhotosError, Is.Not.Null.And.Contains("cannot exceed 12 photos"));
+            Assert.That(_viewModel.PanoramaPhotosError, Is.Null);
+        });
+    }
+
+    [Test]
+    public void ValidateForm_MissingRequiredExtendedFields_FailsAndResolvesEarliestStep()
+    {
+        _viewModel.Title = "Spacious student room near ICTU gate";
+        _viewModel.SelectRoomType("BoardingRoom");
+        _viewModel.AreaText = "25";
+        _viewModel.Address = "12 Z115 Street, Thai Nguyen";
+        _viewModel.PriceText = "1500000";
+        _viewModel.DepositText = "1000000";
+        AddTestPhotos(3);
+
+        var isValid = _viewModel.ValidateForm();
+        var (step, error) = _viewModel.ResolveEarliestValidationError();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(_viewModel.Extended.AvailableRoomCountError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.MaxOccupantsError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.ProvinceError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.WashingMachineError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.AccessHoursError, Is.Not.Null);
+            Assert.That(step, Is.EqualTo(1));
+            Assert.That(error, Is.EqualTo(_viewModel.Extended.AvailableRoomCountError));
+        });
+    }
+
     private void FillValidFormData() => FillValidFormData(_viewModel);
 
     private void FillValidFormData(CreateListingViewModel target)
@@ -1016,11 +1070,39 @@ public class CreateListingViewModelTests
         target.Title = "Phòng trọ sinh viên khép kín gần cổng ICTU";
         target.SelectRoomType("BoardingRoom");
         target.AreaText = "25";
-        target.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
         target.PriceText = "1500000";
         target.DepositText = "1000000";
         target.Description = "Phòng đầy đủ nóng lạnh, điều hòa, wifi tốc độ cao.";
+        FillRequiredExtendedFields(target.Extended);
+        target.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
         AddTestPhotos(3, target);
+    }
+
+    private static void FillRequiredExtendedFields(ListingExtendedFormState extended)
+    {
+        extended.GeocodeDebounceDelay = TimeSpan.FromMinutes(10);
+        extended.AvailableRoomCountText = "2";
+        extended.MaxOccupantsText = "3";
+        extended.SelectedProvince = new AdministrativeProvinceModel("19", "Tỉnh Thái Nguyên");
+        extended.SelectedWard = new AdministrativeWardModel("05437", "Xã Quyết Thắng", "19");
+        extended.StreetAddress = "Ngõ 12 Đường Z115";
+        extended.RegisterManualLocationSelected();
+        extended.ContactName = "Nguyen Van A";
+        extended.ContactPhone = "0912345678";
+        extended.LandlordType = "Owner";
+        extended.SelectWashingMachine("Shared");
+        extended.SelectBathroom("Private");
+        extended.SelectKitchen("Private");
+        extended.SelectParking("Shared");
+        extended.SelectAccessHours("Unrestricted");
+        extended.SelectLivesWithLandlord("false");
+        extended.SelectAllowsPets("false");
+        extended.SelectAllowsCooking("true");
+        extended.SelectVisitorPolicy("Allowed");
+        extended.SelectTenantGender("Any");
+        extended.SelectedMinimumLeaseOption = ListingExtendedFormState.MinimumLeaseOptions[3];
+        extended.SelectedPaymentCycleOption = ListingExtendedFormState.PaymentCycleOptions[1];
+        extended.SelectHasRentalContract("true");
     }
 
     private void AddTestPhotos(int count, CreateListingViewModel? target = null)
