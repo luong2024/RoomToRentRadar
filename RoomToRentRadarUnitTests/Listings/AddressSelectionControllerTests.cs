@@ -248,6 +248,37 @@ public sealed class AddressSelectionControllerTests
     }
 
     [Test]
+    public async Task ProvinceLoadError_RetrySuccess_MarksInitializedAndLoadsProvinces()
+    {
+        // Arrange — first province load fails so the wizard stays uninitialized.
+        var calls = 0;
+        _gateway.ListProvincesAsync(true, Arg.Any<CancellationToken>()).Returns(_ => ++calls == 1
+            ? Task.FromException<IReadOnlyList<AddressProvinceDto>>(
+                new ApiException("offline", HttpStatusCode.ServiceUnavailable, ApiErrorCodes.NetworkError))
+            : Task.FromResult<IReadOnlyList<AddressProvinceDto>>([Province("19", "Thái Nguyên")]));
+
+        await _sut.EnsureInitializedAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ProvinceState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.IsInitialized, Is.False);
+        });
+
+        // Act — ADD-10: the succeeded retry marks the catalog initialized.
+        await _sut.RetryAsync(AddressLevel.Province);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ProvinceState, Is.EqualTo(AddressLoadState.Loaded));
+            Assert.That(_sut.IsInitialized, Is.True);
+            Assert.That(_sut.Provinces.Select(p => p.ProvinceId), Is.EqualTo(new[] { "19" }));
+            Assert.That(calls, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
     public async Task RestoreAsync_WithCatalogIds_SelectsTheMatchingOptions()
     {
         // Arrange

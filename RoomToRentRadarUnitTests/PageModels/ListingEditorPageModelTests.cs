@@ -1343,6 +1343,93 @@ public sealed class ListingEditorPageModelTests
     }
 
     [Test]
+    public async Task RestoreDraft_WhenProvinceLoadFails_RetryInPickerReconcilesSelectionFromDraft()
+    {
+        var provinceCalls = 0;
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(_ => ++provinceCalls <= 2
+                ? Task.FromException<IReadOnlyList<AddressProvinceDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressProvinceDto>>([ThaiNguyenProvince]));
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+        await _sut.OpenProvincePickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.AddressSelection.ProvinceState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.AddressSelection.IsInitialized, Is.False);
+            Assert.That(_sut.AddressSelection.SelectedProvince, Is.Null);
+        });
+
+        await _sut.RetryAddressPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(provinceCalls, Is.EqualTo(3));
+            Assert.That(_sut.AddressSelection.IsInitialized, Is.True);
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.AddressPickerErrorMessage, Is.Empty);
+            Assert.That(_sut.AddressSelection.SelectedProvince?.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.AddressSelection.SelectedWard?.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.AddressPickerOptions.Single(option => option.Id == "19").IsSelected, Is.True);
+            Assert.That(_sut.CanOpenWardPicker, Is.True);
+            Assert.That(_sut.CanOpenHamletPicker, Is.True);
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+        });
+    }
+
+    [Test]
+    public async Task RestoreDraft_WhenWardLoadFails_RetryInPickerReconcilesSelectionFromDraft()
+    {
+        var wardCalls = 0;
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(_ => ++wardCalls == 1
+                ? Task.FromException<IReadOnlyList<AddressWardDto>>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError))
+                : Task.FromResult<IReadOnlyList<AddressWardDto>>([TanThinhWard]));
+        await SaveCatalogDraftAsync();
+        await _sut.InitializeAsync();
+
+        await _sut.RestoreDraftCommand.ExecuteAsync(null);
+        await _sut.OpenWardPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.AddressSelection.WardState, Is.EqualTo(AddressLoadState.Error));
+            Assert.That(_sut.AddressSelection.SelectedWard, Is.Null);
+            Assert.That(_sut.CanOpenHamletPicker, Is.False);
+        });
+
+        await _sut.RetryAddressPickerCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wardCalls, Is.EqualTo(2));
+            Assert.That(_sut.AddressPickerState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.AddressPickerErrorMessage, Is.Empty);
+            Assert.That(_sut.AddressSelection.SelectedWard?.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.AddressSelection.SelectedHamlet?.HamletId, Is.EqualTo("H1"));
+            Assert.That(_sut.AddressPickerOptions.Single(option => option.Id == "W1").IsSelected, Is.True);
+            Assert.That(_sut.CanOpenHamletPicker, Is.True);
+            Assert.That(_sut.Form.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_sut.Form.WardId, Is.EqualTo("W1"));
+            Assert.That(_sut.Form.HamletId, Is.EqualTo("H1"));
+        });
+
+        await _sut.OpenHamletPickerCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.AddressPickerOptions.Single(option => option.Id == "H1").IsSelected, Is.True);
+    }
+
+    [Test]
     public async Task OpenProvincePicker_WhenProvinceLoadStillFails_KeepsRestoredCatalogIds()
     {
         _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
