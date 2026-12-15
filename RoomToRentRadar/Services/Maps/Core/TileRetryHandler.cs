@@ -30,6 +30,12 @@ public sealed class TileRetryHandler(
             var wait = response.Headers.RetryAfter is { } asked
                 ? asked.Delta ?? asked.Date - DateTimeOffset.UtcNow ?? FirstPause
                 : FirstPause * (1 << attempt);
+            // A date already past (the phone clock runs ahead of the server) still gets a polite pause.
+            if (wait < TimeSpan.Zero)
+            {
+                wait = FirstPause;
+            }
+
             if (wait > LongestPause)
             {
                 return response;
