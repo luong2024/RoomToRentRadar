@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US10 / T10.2: distance and travel time to ICTU by motorbike, bus and walking.
+     Usage: <controls:TravelTimeCardView Room="{Binding Room}" />
+     The model is set on the inner Border, not on the ContentView, so "Room" still binds to the page. -->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             x:Class="RoomToRentRadar.Pages.Controls.TravelTimeCardView">
+
+    <Border x:Name="Card"
+            x:DataType="controls:TravelTimeCardModel"
+            Padding="14"
+            StrokeShape="RoundRectangle 12"
+            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource DarkSecondaryBackground}}"
+            AutomationId="TravelTimeCard">
+
+        <VerticalStackLayout Spacing="10">
+            <Label Text="Di chuyển tới trường" FontSize="16" FontAttributes="Bold" />
+            <Label Text="{Binding DistanceText}" FontSize="13" AutomationId="TravelTimeDistance"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+
+            <Grid ColumnDefinitions="*, *, *" ColumnSpacing="8" IsVisible="{Binding HasData}">
+                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center" Spacing="2">
+                    <Label Text="🏍" FontSize="24" HorizontalOptions="Center" />
+                    <Label Text="Xe máy" FontSize="12" HorizontalOptions="Center" />
+                    <Label Text="{Binding MotorbikeText}" FontAttributes="Bold" HorizontalOptions="Center"
+                           AutomationId="TravelTimeMotorbike" />
+                </VerticalStackLayout>
+                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center" Spacing="2">
+                    <Label Text="🚌" FontSize="24" HorizontalOptions="Center" />
+                    <Label Text="Xe buýt" FontSize="12" HorizontalOptions="Center" />
+                    <Label Text="{Binding BusText}" FontAttributes="Bold" HorizontalOptions="Center"
+                           AutomationId="TravelTimeBus" />
+                </VerticalStackLayout>
+                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center" Spacing="2">
+                    <Label Text="🚶" FontSize="24" HorizontalOptions="Center" />
+                    <Label Text="Đi bộ" FontSize="12" HorizontalOptions="Center" />
+                    <Label Text="{Binding WalkText}" FontAttributes="Bold" HorizontalOptions="Center"
+                           AutomationId="TravelTimeWalk" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- AC3: shown when the straight-line estimate is used (or there is no data) -->
+            <Label Text="{Binding Note}" FontSize="12" AutomationId="TravelTimeNote">
+                <Label.Triggers>
+                    <DataTrigger TargetType="Label" Binding="{Binding Note}" Value="">
+                        <Setter Property="IsVisible" Value="False" />
+                    </DataTrigger>
+                </Label.Triggers>
+            </Label>
+        </VerticalStackLayout>
+    </Border>
+</ContentView>
