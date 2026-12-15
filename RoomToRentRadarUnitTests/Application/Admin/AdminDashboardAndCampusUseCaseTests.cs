@@ -17,21 +17,24 @@ public class AdminDashboardAndCampusUseCaseTests
     private static readonly DateTime FixedNow = new(2026, 12, 14, 8, 30, 0, DateTimeKind.Utc);
 
     [Test]
-    public async Task GetAdminDashboardSummaryUseCase_ReturnsSummaryFromQueryRepository()
+    public async Task GetAdminDashboardSummaryUseCase_ReturnsSummaryWithClockTimestamp()
     {
         var queryRepo = Substitute.For<IAdminDashboardQueryRepository>();
-        var expected = new AdminDashboardSummaryDto(
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(FixedNow);
+
+        var rawSummary = new AdminDashboardSummaryDto(
             new AdminUsersByRoleCountDto(10, 4, 1, 15),
             PendingLandlordsCount: 2,
             new AdminListingsSummaryCountDto(12, 1, 3),
             OpenReportsCount: 5,
-            GeneratedAtUtc: FixedNow);
-        queryRepo.GetSummaryAsync(Arg.Any<CancellationToken>()).Returns(expected);
+            GeneratedAtUtc: DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc));
+        queryRepo.GetSummaryAsync(Arg.Any<CancellationToken>()).Returns(rawSummary);
 
-        var sut = new GetAdminDashboardSummaryUseCase(queryRepo);
+        var sut = new GetAdminDashboardSummaryUseCase(queryRepo, clock);
         var actual = await sut.ExecuteAsync();
 
-        Assert.That(actual, Is.EqualTo(expected));
+        Assert.That(actual, Is.EqualTo(rawSummary with { GeneratedAtUtc = FixedNow }));
     }
 
     [Test]

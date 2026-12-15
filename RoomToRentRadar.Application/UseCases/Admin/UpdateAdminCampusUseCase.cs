@@ -1,7 +1,4 @@
-using System.Data.Common;
-using System.Diagnostics;
 using System.Text.Json;
-using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
@@ -19,8 +16,6 @@ namespace RoomToRentRadar.Application.UseCases.Admin;
 /// </summary>
 public sealed class UpdateAdminCampusUseCase : IUpdateAdminCampusUseCase
 {
-    private static readonly TimeSpan AuditRetryDelay = TimeSpan.FromMilliseconds(25);
-
     private readonly ICampusRepository _campusRepository;
     private readonly ICampusWriteRepository _campusWriteRepository;
     private readonly IAuditLogRepository _auditLogRepository;
@@ -99,50 +94,16 @@ public sealed class UpdateAdminCampusUseCase : IUpdateAdminCampusUseCase
             version = campus.Version
         });
 
-        await WriteAuditLogResilientlyAsync(command.AdminUserId, campus.Id, now, detailsJson, ct)
-            .ConfigureAwait(false);
-
-        return ListAdminCampusesUseCase.MapToDto(campus);
-    }
-
-    private async Task WriteAuditLogResilientlyAsync(
-        string adminUserId,
-        string campusId,
-        DateTime utcNow,
-        string detailsJson,
-        CancellationToken ct)
-    {
-        var entry = new AuditLogEntry(
-            id: null,
-            userId: adminUserId,
-            userEmail: null,
-            role: "Admin",
+        await AdminUserAuditWriter.WriteAsync(
+            _auditLogRepository,
             action: "CAMPUS_UPDATED",
             entityType: "Campus",
-            entityId: campusId,
+            adminUserId: command.AdminUserId,
+            entityId: campus.Id,
+            utcNow: now,
             detailsJson: detailsJson,
-            timestampUtc: utcNow);
+            ct: ct).ConfigureAwait(false);
 
-        try
-        {
-            try
-            {
-                await _auditLogRepository.InsertAsync(entry, ct).ConfigureAwait(false);
-            }
-            catch (DbException)
-            {
-                await Task.Delay(AuditRetryDelay, ct).ConfigureAwait(false);
-                await _auditLogRepository.InsertAsync(entry, ct).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Trace.TraceWarning(
-                "Admin campus audit 'CAMPUS_UPDATED' for campus '{0}' failed: {1}", campusId, ex.GetType().Name);
-        }
+        return ListAdminCampusesUseCase.MapToDto(campus);
     }
 }

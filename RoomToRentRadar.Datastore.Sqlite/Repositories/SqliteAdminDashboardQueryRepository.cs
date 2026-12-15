@@ -56,7 +56,7 @@ public sealed class SqliteAdminDashboardQueryRepository : IAdminDashboardQueryRe
                     0,
                     new AdminListingsSummaryCountDto(0, 0, 0),
                     0,
-                    DateTime.UtcNow);
+                    DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc));
             }
 
             var totalStudents = Convert.ToInt32(reader.GetInt64(0), CultureInfo.InvariantCulture);
@@ -82,7 +82,7 @@ public sealed class SqliteAdminDashboardQueryRepository : IAdminDashboardQueryRe
                     SuspendedCount: suspendedListingsCount,
                     LowRatedFlaggedCount: lowRatedFlaggedCount),
                 OpenReportsCount: openReportsCount,
-                GeneratedAtUtc: DateTime.UtcNow);
+                GeneratedAtUtc: DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc));
         }
         finally
         {
