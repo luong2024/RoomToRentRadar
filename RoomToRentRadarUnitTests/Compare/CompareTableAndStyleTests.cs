@@ -60,10 +60,13 @@ public class CompareTableAndStyleTests
         {
             (ComparisonRowKind.Rent, CompareBestValueRow.MonthlyRent),
             (ComparisonRowKind.Deposit, CompareBestValueRow.Deposit),
+            (ComparisonRowKind.EstimatedMoveInCost, CompareBestValueRow.EstimatedMoveInCost),
+            (ComparisonRowKind.RentPerM2, CompareBestValueRow.RentPerM2),
             (ComparisonRowKind.Area, CompareBestValueRow.Area),
             (ComparisonRowKind.Distance, CompareBestValueRow.Distance),
             (ComparisonRowKind.SafetyScore, CompareBestValueRow.SafetyScore),
-            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal)
+            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal),
+            (ComparisonRowKind.EstimatedMonthlyCostPerM2, CompareBestValueRow.EstimatedMonthlyCostPerM2)
         };
 
         Assert.Multiple(() =>
@@ -267,6 +270,10 @@ public class CompareTableAndStyleTests
             Assert.That(xaml, Does.Contain("ButtonHeight=\"48\""));
             Assert.That(codeBehind, Does.Contain("WidthRequest = 48"));
             Assert.That(codeBehind, Does.Contain("HeightRequest = 48"));
+
+            // Sprint 2 Defect D6: lifecycle uses OnAppearing/OnDisappearing instead of Unloaded detaching forever
+            Assert.That(codeBehind, Does.Contain("OnDisappearing"));
+            Assert.That(codeBehind, Does.Not.Contain("Unloaded += OnPageUnloaded"));
         });
     }
 
