@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadarUnitTests.Compare.Fixtures;
 
 [TestFixture]
 public class RoomMapperTests
@@ -44,7 +45,8 @@ public class RoomMapperTests
         string? waterUnit = "PerPerson",
         long? internet = 100_000L,
         long? parking = 50_000L,
-        int? maxOccupants = 2)
+        int? maxOccupants = 2,
+        string? otherFeesNote = "Vệ sinh 30.000 đ/tháng")
     {
         return Room.Reconstitute(
             id: id,
@@ -72,13 +74,26 @@ public class RoomMapperTests
             waterPriceUnit: waterUnit,
             internetFeeVnd: internet,
             parkingFeeVnd: parking,
-            otherFeesNote: "Vệ sinh 30.000 đ/tháng",
+            otherFeesNote: otherFeesNote,
             verifiedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc),
             publishedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc));
     }
 
-    // ----------------------------------------------------------------- T00.10: room children
+    /// <summary>
+    /// Simulates a legacy/corrupt persisted <c>WaterPriceUnit</c> string (the aggregate only accepts canonical
+    /// enum names) so <see cref="RoomMapper.ToCompareRoomDto"/>'s defensive trim/case-insensitive parsing and
+    /// per-cubic-meter fallback can be exercised. Production code is untouched.
+    /// </summary>
+    private static Room CreateRoomWithStoredWaterUnit(string? waterUnit)
+    {
+        var room = CreateSampleRoom(waterPrice: 30_000L, waterUnit: nameof(WaterPriceUnit.PerCubicMeter));
+        typeof(Room).GetProperty(nameof(Room.WaterPriceUnit))!
+            .GetSetMethod(nonPublic: true)!
+            .Invoke(room, [waterUnit]);
+        return room;
+    }
 
+    // ----------------------------------------------------------------- T00.10: room children
     private static Room RoomWithChildren(bool safetyVerified)
     {
         var room = Room.Reconstitute(
@@ -276,5 +291,107 @@ public class RoomMapperTests
 
         // Assert: 2,000,000 + 300,000 + 0 + 50,000 = 2,350,000
         Assert.That(dto.Utilities.EstimatedMonthlyTotalVnd, Is.EqualTo(2_350_000L));
+    }
+
+    // BR-CPR-04: ToCompareRoomDto exposes valueMetrics matching the independent oracle and the detail estimate.
+    [Test]
+    public void ToCompareRoomDto_FullAndUndeclaredUtilities_MatchesOracleAndToDetailDtoParity()
+    {
+        var fullRoom = CreateSampleRoom();
+        var undeclaredRoom = CreateSampleRoom(
+            monthlyRent: 1_200_000L,
+            electricity: null,
+            waterPrice: null,
+            waterUnit: null,
+            internet: null,
+            parking: null,
+            otherFeesNote: null);
+
+        var fullDto = RoomMapper.ToCompareRoomDto(fullRoom, Ictu, coverThumbUrl: null);
+        var undeclaredDto = RoomMapper.ToCompareRoomDto(undeclaredRoom, Ictu, coverThumbUrl: null);
+        var fullDetail = RoomMapper.ToDetailDto(fullRoom, null, Ictu, isPhoneVisible: false);
+        var undeclaredDetail = RoomMapper.ToDetailDto(undeclaredRoom, null, Ictu, isPhoneVisible: false);
+
+        var fullExpected = CompareOracle.CalculateValueMetrics(
+            fullRoom.MonthlyRentVnd,
+            fullRoom.DepositVnd,
+            fullRoom.AreaM2,
+            fullRoom.ElectricityPriceVndPerKwh,
+            fullRoom.WaterPriceVnd,
+            WaterPriceUnit.PerPerson,
+            fullRoom.InternetFeeVnd,
+            fullRoom.ParkingFeeVnd,
+            fullRoom.OtherFeesNote);
+        var undeclaredExpected = CompareOracle.CalculateValueMetrics(
+            undeclaredRoom.MonthlyRentVnd,
+            undeclaredRoom.DepositVnd,
+            undeclaredRoom.AreaM2,
+            undeclaredRoom.ElectricityPriceVndPerKwh,
+            undeclaredRoom.WaterPriceVnd,
+            WaterPriceUnit.PerCubicMeter,
+            undeclaredRoom.InternetFeeVnd,
+            undeclaredRoom.ParkingFeeVnd,
+            undeclaredRoom.OtherFeesNote);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fullDto.ValueMetrics, Is.EqualTo(fullExpected));
+            Assert.That(fullDto.EstimatedMonthlyTotalVnd,
+                Is.EqualTo(fullExpected.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+            Assert.That(fullDto.EstimatedMonthlyTotalVnd, Is.EqualTo(fullDetail.Utilities.EstimatedMonthlyTotalVnd));
+            Assert.That(fullDto.DistanceKm, Is.EqualTo(fullDetail.DistanceKm));
+            Assert.That(fullDto.SafetyScore, Is.EqualTo(fullDetail.Safety.Score));
+            Assert.That(fullDto.IsSafetyVerified, Is.EqualTo(fullDetail.Safety.IsVerified));
+
+            Assert.That(undeclaredDto.ValueMetrics, Is.EqualTo(undeclaredExpected));
+            Assert.That(undeclaredDto.EstimatedMonthlyTotalVnd,
+                Is.EqualTo(undeclaredExpected.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+            Assert.That(undeclaredDto.EstimatedMonthlyTotalVnd, Is.EqualTo(undeclaredDetail.Utilities.EstimatedMonthlyTotalVnd));
+            Assert.That(undeclaredDto.DistanceKm, Is.EqualTo(undeclaredDetail.DistanceKm));
+            Assert.That(undeclaredDto.SafetyScore, Is.EqualTo(undeclaredDetail.Safety.Score));
+            Assert.That(undeclaredDto.IsSafetyVerified, Is.EqualTo(undeclaredDetail.Safety.IsVerified));
+        });
+    }
+
+    [TestCase("included", WaterPriceUnit.Included, 0L)]
+    [TestCase("  PerPerson  ", WaterPriceUnit.PerPerson, 30_000L)]
+    [TestCase(null, WaterPriceUnit.PerCubicMeter, 120_000L)]
+    [TestCase("", WaterPriceUnit.PerCubicMeter, 120_000L)]
+    [TestCase("LegacyUnknown", WaterPriceUnit.PerCubicMeter, 120_000L)]
+    public void ToCompareRoomDto_WaterPriceUnitStringVariants_ParsesCaseInsensitivelyAndFallsBackToPerCubicMeter(
+        string? waterUnit,
+        WaterPriceUnit expectedUnit,
+        long expectedEstimatedWater)
+    {
+        var room = CreateRoomWithStoredWaterUnit(waterUnit);
+
+        var dto = RoomMapper.ToCompareRoomDto(room, Ictu, coverThumbUrl: null);
+
+        var breakdown = dto.ValueMetrics!.MonthlyCostBreakdown;
+        Assert.Multiple(() =>
+        {
+            Assert.That(breakdown.WaterPriceUnit, Is.EqualTo(expectedUnit));
+            Assert.That(breakdown.EstimatedWaterVnd, Is.EqualTo(expectedEstimatedWater));
+        });
+    }
+
+    [Test]
+    public void ToCompareRoomDto_OtherFeesNoteIsTrimmedAndNeverChangesTheTotal()
+    {
+        var withNote = CreateSampleRoom(otherFeesNote: "  Rác 20.000 đ/tháng  ");
+        var withoutNote = CreateSampleRoom(otherFeesNote: null);
+
+        var withNoteDto = RoomMapper.ToCompareRoomDto(withNote, Ictu, coverThumbUrl: null);
+        var withoutNoteDto = RoomMapper.ToCompareRoomDto(withoutNote, Ictu, coverThumbUrl: null);
+
+        var breakdown = withNoteDto.ValueMetrics!.MonthlyCostBreakdown;
+        Assert.Multiple(() =>
+        {
+            Assert.That(breakdown.OtherFeesNote, Is.EqualTo("Rác 20.000 đ/tháng"));
+            Assert.That(breakdown.HasOtherFeesNote, Is.True);
+            Assert.That(breakdown.EstimatedMonthlyTotalVnd,
+                Is.EqualTo(withoutNoteDto.ValueMetrics!.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+            Assert.That(withNoteDto.EstimatedMonthlyTotalVnd, Is.EqualTo(withoutNoteDto.EstimatedMonthlyTotalVnd));
+        });
     }
 }

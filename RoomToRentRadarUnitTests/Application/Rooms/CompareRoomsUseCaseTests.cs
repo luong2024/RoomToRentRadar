@@ -8,6 +8,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadarUnitTests.Compare.Fixtures;
 
 namespace RoomToRentRadarUnitTests.Application.Rooms;
 
@@ -240,6 +241,72 @@ public class CompareRoomsUseCaseTests
             Assert.That(includedMetrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000));
             Assert.That(result.Rooms[1].EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000));
         });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ThreeRoomsMixedUtilityCompleteness_PreservesOrderAndMatchesOracle()
+    {
+        // BR-CPR-04: complete utilities, incomplete utilities, and Included water with a null price in one request.
+        var fullGolden = CreateRoom(
+            "r-value-full-golden", "Phòng đầy đủ phí dịch vụ gần ICTU", 2_500_000, 1_000_000, 25, 21.5875, 105.8080,
+            electricityPriceVndPerKwh: 3_000,
+            waterPriceVnd: 20_000,
+            waterUnit: nameof(WaterPriceUnit.PerCubicMeter),
+            internetFeeVnd: 100_000,
+            parkingFeeVnd: 50_000);
+        var incompleteNote = CreateRoom(
+            "r-value-incomplete-note", "Phòng chưa công bố điện mạng", 2_000_000, 0, 20, 21.5860, 105.8070,
+            electricityPriceVndPerKwh: null,
+            waterPriceVnd: 30_000,
+            waterUnit: nameof(WaterPriceUnit.PerPerson),
+            internetFeeVnd: null,
+            parkingFeeVnd: 0,
+            otherFeesNote: "Phí rác theo hợp đồng");
+        var perPersonRound = CreateRoom(
+            "r-value-perperson-round", "Phòng bao nước gần cổng ICTU", 1_000_005, 500_000, 10, 21.5851, 105.8066,
+            electricityPriceVndPerKwh: 0,
+            waterPriceVnd: null,
+            waterUnit: nameof(WaterPriceUnit.Included),
+            internetFeeVnd: 0,
+            parkingFeeVnd: 0);
+
+        _roomRepository.GetByIdAsync(fullGolden.Id, Arg.Any<CancellationToken>()).Returns(fullGolden);
+        _roomRepository.GetByIdAsync(incompleteNote.Id, Arg.Any<CancellationToken>()).Returns(incompleteNote);
+        _roomRepository.GetByIdAsync(perPersonRound.Id, Arg.Any<CancellationToken>()).Returns(perPersonRound);
+
+        var requestedOrder = new[] { perPersonRound.Id, fullGolden.Id, incompleteNote.Id };
+        var result = await _sut.ExecuteAsync(requestedOrder);
+
+        Assert.That(result.Rooms.Select(r => r.Id), Is.EqualTo(requestedOrder));
+
+        var sourceById = new Dictionary<string, Room>
+        {
+            [fullGolden.Id] = fullGolden,
+            [incompleteNote.Id] = incompleteNote,
+            [perPersonRound.Id] = perPersonRound
+        };
+
+        foreach (var actual in result.Rooms)
+        {
+            var source = sourceById[actual.Id];
+            var expected = CompareOracle.CalculateValueMetrics(
+                source.MonthlyRentVnd,
+                source.DepositVnd,
+                source.AreaM2,
+                source.ElectricityPriceVndPerKwh,
+                source.WaterPriceVnd,
+                Enum.Parse<WaterPriceUnit>(source.WaterPriceUnit!, ignoreCase: true),
+                source.InternetFeeVnd,
+                source.ParkingFeeVnd,
+                source.OtherFeesNote);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(actual.ValueMetrics, Is.EqualTo(expected), $"{actual.Id} value metrics");
+                Assert.That(actual.EstimatedMonthlyTotalVnd,
+                    Is.EqualTo(actual.ValueMetrics!.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+            });
+        }
     }
 
     [Test]
