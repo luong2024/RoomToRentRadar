@@ -3,6 +3,7 @@
 - **Status:** Accepted (revised 2026-11-29: map library changed from .NET MAUI Maps)
 - **Date:** 2026-11-11
 - **Related:** US05, US08 (pin drop), BR-SRCH-03, BR-SRCH-07, BR-SRCH-09, BR-SRCH-10, BR-LOC-01, BR-LOC-02, ADR-002, ADR-007
+- **Extended by:** [ADR-014](adr-014-unified-openstreetmap-architecture.md) (2026-12-14): shared tile cache, map modes, lifecycle and tile credit of `RoomMap` on every screen
 
 ## Context
 US05 needs pins, preview cards and polygon drawing; US08 needs the landlord to place a pin; US01/US04 need distance to campus. Budget prefers free tools; the server datastore is SQLite (no native spatial index).
