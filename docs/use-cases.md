@@ -4,6 +4,8 @@
 CONTEXT NOTE (2026-11-12): every E* flow needs a test (AGENTS.md §6). §4 traceability matrix is machine-checked against
 openapi.yaml operationIds, BR-* and SCR-* ids — keep it complete when adding a story (US15 → UC-25, SCR-ACC-03).
 SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by default, changed via SCR-ACC-02).
+- 2026-12-15: US17 §3.6 (UC-50..UC-54) and §4 rows reference the proposed payment contract staged in
+  docs/api/openapi.payment.proposed.yaml (ADR-015).
 -->
 
 | Field | Value |
@@ -31,6 +33,7 @@ SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by defau
 | Map library | Secondary (device) | Mapsui, drawing OpenStreetMap tiles (ADR-006). |
 | Tile server | Secondary (external) | OpenStreetMap tile server. |
 | Location service | Secondary (device) | Android location, with the user's permission. |
+| SePay Payment Gateway | Secondary (external) | SePay Payment Gateway Sandbox — hosted checkout form POST, IPN webhook (X-Secret-Key) and order-detail lookup for US17 (ADR-015). |
 
 ```mermaid
 flowchart LR
@@ -280,6 +283,46 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
 
+### 3.6 Payments (US17)
+
+#### UC-50 Create room-deposit payment order
+- **Actor:** Student · **Story:** US17 AC1
+- **Pre:** signed-in active `StudentPolicy` account (locked accounts rejected), room `Available` with `DepositVnd > 0`, verified non-locked landlord.
+- **Main:** app calls `createPaymentOrder` (`POST /api/me/payment-orders`, header `Idempotency-Key`, body `{ purposeType: RoomDeposit, roomId }`) → server validates eligibility, snapshots `AmountVnd = Rooms.DepositVnd` (`Currency = VND`), enforces no active holds, creates `PaymentOrder` `Created` + `PaymentAttempt` #1 `Initiated` (`ProviderOrderRef = RTR-{OrderId12}-A1`) + 15-min hold + `LaunchTokenHash` in one `BEGIN IMMEDIATE` transaction, returns `201 PaymentOrderDetailDto` with strong `ETag` and `checkoutAction`; repeat same key + body → `200` same order.
+- **A1:** retry with same key → returns existing order.
+- **E1:** ineligible room / zero deposit / unverified landlord → `409 ROOM_NOT_DEPOSITABLE`. **E2:** another active order holds the room → `409 ROOM_DEPOSIT_IN_PROGRESS`. **E3:** payer already has an active order → `409 ACTIVE_PAYMENT_ORDER_EXISTS`. **E4:** same `Idempotency-Key` with different payload → `409 PAYMENT_IDEMPOTENCY_CONFLICT`. **E5:** invalid purpose / missing header → `400 PAYMENT_INVALID_PURPOSE` / `400 VALIDATION_FAILED`. **E6:** Landlord / anonymous / locked → `403 PAYMENT_NOT_ALLOWED` / `401 UNAUTHORIZED` / `403 ACCOUNT_LOCKED`. **E7:** provider init failure → order stays `Created`/`Pending`, `503 PAYMENT_PROVIDER_UNAVAILABLE`, retried/reconciled.
+- **Post:** active `PaymentOrder` holds the room and payer exclusively for 15 min; room stays `Available`.
+- **Rules:** BR-PAY-01..05, BR-PAY-08.
+
+#### UC-51 Manage checkout launch, retries, cancellation & status
+- **Actor:** Student · **Story:** US17 AC2, AC3
+- **Main:** app opens `checkoutAction.launchUrl` in the system browser (`launchPaymentCheckout` `GET /api/payments/checkout/{launchToken}` returns auto-submit signed HTML POST to SePay Sandbox, no-store) → SePay redirects to `handlePaymentReturn` `GET /api/payments/return` → deep-link `roomtorentradar://payments/return?orderId=...` (UX signal only) → app always calls `getMyPaymentOrder` (`GET /api/me/payment-orders/{paymentOrderId}`) for authoritative status and `listMyPaymentOrders` for history (offset paging).
+- **A1:** browser closed early → order stays `Created`/`Pending` until expiry, app re-queries status. **A2:** retry checkout → `createPaymentAttempt` (`POST /api/me/payment-orders/{paymentOrderId}/attempts`, strong `If-Match`) up to 3 attempts, returns updated `PaymentOrderDetailDto` + `ETag` + new `checkoutAction`; 4th → `409 PAYMENT_ATTEMPT_LIMIT_REACHED`. **A3:** cancel before capture → `cancelPaymentOrder` (`POST /api/me/payment-orders/{paymentOrderId}/cancel`, strong `If-Match`) after server provider lookup confirms not `CAPTURED` → `Cancelled`.
+- **E1:** invalid/expired launch token → `404 PAYMENT_LAUNCH_TOKEN_INVALID` (no-store HTML). **E2:** other user's/missing order → `404 NOT_FOUND`. **E3:** missing/stale/weak `If-Match` → `428 IF_MATCH_REQUIRED` / `412 ETAG_MISMATCH`; concurrent write → `409 CONCURRENCY_CONFLICT`. **E4:** invalid state, expired order, or provider already `CAPTURED` on cancel → `409 PAYMENT_INVALID_STATE`. **E5:** provider unavailable on attempt/cancel lookup → `503 PAYMENT_PROVIDER_UNAVAILABLE`.
+- **Post:** server-authoritative status/history visible; `Succeeded` is applied only via authenticated IPN or trusted reconciliation (UC-52).
+- **Rules:** BR-PAY-05..08, BR-PAY-12, BR-PAY-15; ADR-004.
+
+#### UC-52 Receive SePay IPN & reconcile payment orders (system)
+- **Actor:** SePay Payment Gateway / Scheduler · **Story:** US17 AC3, AC4
+- **Main:** SePay calls `receiveSepayPaymentNotification` (`POST /api/webhooks/payments/sepay`, `X-Secret-Key`, `SepayIpnRequest`) → authenticate fixed-time, record append-only `PaymentWebhookEvents` (normalized + `PayloadSha256` only), dedupe `ProviderEventKey`, correlate order/attempt by reference, validate amount/currency `VND`/transaction ref → single `BEGIN IMMEDIATE` tx: `PaymentOrders → Succeeded`, `PaymentAttempts → Succeeded`, `Rooms Available → Rented` (`Version++`), `Notifications` `DepositPaymentSucceeded` (Student) + `RoomDepositReceived` (Landlord, `targetType = PaymentOrder`), post-commit FCM; returns `200 SepayIpnAckDto`.
+- **A1:** missed IPN (Dev Tunnel down) → `PaymentReconciliationService` every 60 s calls provider order-detail lookup and recovers `CAPTURED`; expires stale active orders; +5 min grace on provider 5xx/timeout.
+- **E1:** invalid/missing secret → `401`, `Rejected`/`RejectedAuth`, no state change. **E2:** duplicate/replayed IPN → `200`, `DuplicateIgnored`, no double effect. **E3:** amount/currency mismatch, unmatched reference, late money after `Expired`/`Cancelled`/`Failed`, `TRANSACTION_VOID` after `Succeeded`, or room no longer `Available` → `RequiresReview` with `ReviewReasonCode` (Admin notified via `DepositPaymentRequiresReview`); never `Succeeded`. **E4:** two concurrent IPNs → single effect via transaction/unique/version. **E5:** provider timeout → never `Failed`; order stays `Created`/`Pending` and is reconciled later.
+- **Post:** order/room/notifications update atomically once; webhook evidence retained append-only.
+- **Rules:** BR-PAY-08..13; ADR-013 (Dev Tunnels).
+
+#### UC-53 View landlord deposit receipts
+- **Actor:** Landlord · **Story:** US17 AC5
+- **Main:** `listLandlordDepositReceipts` (`GET /api/landlord/payment-orders`, bearer auth, offset paging) returns only `Succeeded` orders for rooms owned by the caller via `LandlordDepositReceiptDto` (`paymentOrderId`, `roomId`, `roomTitle`, `amountVnd`, `currency`, `succeededAtUtc`) — no payer PII, card/provider internals or raw payloads.
+- **E1:** unauthenticated → `401`. **E2:** wrong role → `403`. **E3:** invalid paging → `400`.
+- **Rules:** BR-PAY-15.
+
+#### UC-54 Review & resolve flagged payment orders
+- **Actor:** Admin · **Story:** US17 AC5
+- **Pre:** order requires review (mismatch/late/void/room unavailable).
+- **Main:** Admin lists with `listAdminPaymentOrders` (`GET /api/admin/payment-orders`, optional status filter + paging), opens detail via `getAdminPaymentOrder` (`GET /api/admin/payment-orders/{paymentOrderId}`, returns `AdminPaymentOrderDetailDto` with attempts + webhook events + strong `ETag`) → resolves via `resolvePaymentOrderReview` (`POST /api/admin/payment-orders/{paymentOrderId}/resolve-review`, strong `If-Match`, `{ action, note }`): `ConfirmSucceeded` only when amount/currency match and room still `Available` → same atomic success effect + notifications; `ResolveOffline` requires trimmed note 5–500 chars → `ResolvedOffline` (manual refund outside the system); records `ReviewedByUserId`/`ReviewedAtUtc`/`ReviewResolutionNote`, `Version++`, resilient post-commit `AuditLogs` + `DepositReviewResolved` notification; returns updated detail + `ETag`.
+- **E1:** invalid action/note → `400 VALIDATION_FAILED`. **E2:** missing/stale/weak `If-Match` → `428 IF_MATCH_REQUIRED` / `412 ETAG_MISMATCH`; concurrent write → `409 CONCURRENCY_CONFLICT`. **E3:** order not `RequiresReview` or `ConfirmSucceeded` with room unavailable or mismatched amount/currency → `409 PAYMENT_INVALID_STATE`. **E4:** non-admin → `403 FORBIDDEN`. **E5:** unknown order → `404 NOT_FOUND`.
+- **Rules:** BR-PAY-07, BR-PAY-14, BR-PAY-15.
+
 ---
 
 ## 4. Traceability matrix
@@ -305,3 +348,4 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |
 | US20 | UC-42 | SCR-ADM-01, SCR-ADM-03 | `listReports`, `getReportDetail`, `resolveReport`, `reportUser` (optional `conversationId`) |
+| US17 | UC-50, UC-51, UC-52, UC-53, UC-54 | — (MAUI screens tracked in Chặng C) | `createPaymentOrder`, `listMyPaymentOrders`, `getMyPaymentOrder`, `createPaymentAttempt`, `cancelPaymentOrder`, `launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`, `listLandlordDepositReceipts`, `listAdminPaymentOrders`, `getAdminPaymentOrder`, `resolvePaymentOrderReview` (staged in `docs/api/openapi.payment.proposed.yaml`, promoted to `openapi.yaml` in Chặng B per ADR-015) |

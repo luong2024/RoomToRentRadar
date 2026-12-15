@@ -8,7 +8,7 @@ CONTEXT NOTE (2026-11-12): §3 describes the TARGET solution; §10 lists what ex
 | Field | Value |
 |---|---|
 | Status | Draft v1.0 — 2026-11-11 |
-| Decisions | [adr/](adr/index.md) (ADR-001 … ADR-013) |
+| Decisions | [adr/](adr/index.md) (ADR-001 … ADR-015) |
 | Hard rules | `.agents/GUARDRAILS.md` (this document explains *how*; GUARDRAILS is the enforcement checklist) |
 
 > **For AI agents:** §3 is the authoritative **project/folder map** and §4 the dependency rule. Put new code only where §3 says. If a file has no obvious home, stop and ask.
@@ -29,6 +29,8 @@ flowchart LR
   FCM -->|notifications| App
   API -->|directions| ORS[OpenRouteService]
   API -->|verify id_token| SSO
+  API -->|signed checkout init, order lookup| SePay[SePay Payment Gateway Sandbox]
+  SePay -->|IPN via Microsoft Dev Tunnels HTTPS| API
 ```
 
 ## 2. Containers (C4 level 2)
@@ -36,7 +38,7 @@ flowchart LR
 | Container | Technology | Responsibility |
 |---|---|---|
 | Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, Mapsui, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, location, push token). |
-| API | ASP.NET Core 10 controllers, JWT bearer, SignalR hub, BackgroundServices | Business use cases, auth/RBAC, moderation, search, alerts, chat, media serving. |
+| API | ASP.NET Core 10 controllers, JWT bearer, SignalR hub, BackgroundServices | Business use cases, auth/RBAC, moderation, search, alerts, chat, payments, media serving. |
 | Database | SQLite file (`roomtorentradar.db`, WAL) | All server data ([erd.md](erd.md)). |
 | Media store | Local disk folder behind `IPhotoStoragePort` | Photo originals + medium/thumb renditions ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md); T03.3 2026-12-03 amendment). |
 | Demo hosting | Team laptop + Microsoft Dev Tunnels (HTTPS for physical phones) | No public server in course scope; Docker/Caddy/VM is a documented upgrade path only ([ADR-013](adr/adr-013-hosting-and-environments.md)). |
@@ -49,10 +51,10 @@ Projects marked **new** do not exist yet; ⚠ marks drift to fix.
 RoomToRentRadar.slnx
 ├── 1. Core Hexagon
 │   ├── RoomToRentRadar.Domain/              net10.0 · pure C#
-│   │   ├── Aggregates/        User, Room, SavedSearch, ListingReport   (have Version/ConcurrencyToken — erd.md §3)
-│   │   ├── Entities/          RefreshTokenSession, AuditLogEntry, RoomPhoto, Favourite, Conversation, Message, Notification, DeviceRegistration, Campus, ...
+│   │   ├── Aggregates/        User, Room, SavedSearch, ListingReport, PaymentOrder (owns PaymentAttempt)   (have Version/ConcurrencyToken — erd.md §3)
+│   │   ├── Entities/          RefreshTokenSession, AuditLogEntry, RoomPhoto, Favourite, Conversation, Message, Notification, DeviceRegistration, Campus, PaymentWebhookEvent, ...
 │   │   ├── ValueObjects/      EmailAddress, Money, GeoPoint, GeoPolygon, Address, Utilities, HouseRules, SearchCriteria
-│   │   ├── Enums/             UserRole, AuthProvider, RoomType, ListingStatus, Amenity, SafetyFeature, ReportReason, ...
+│   │   ├── Enums/             UserRole, AuthProvider, RoomType, ListingStatus, Amenity, SafetyFeature, ReportReason, PaymentOrderStatus, PaymentAttemptStatus, PaymentPurposeType, PaymentProvider, PaymentReviewResolutionAction, PaymentReviewReasonCode, ...
 │   │   ├── Events/            ListingPublished, MessageSent, ...
 │   │   ├── Services/          HaversineDistanceCalculator, PolygonContainment, SafetyScoreCalculator, SimilarRoomsPolicy
 │   │   ├── Specifications/    ISpecification<T>, RoomMatchesCriteriaSpecification, ...
@@ -66,13 +68,13 @@ RoomToRentRadar.slnx
 │   │   └── Outbound/{Repositories,ExternalServices,Caching}/   I*Repository, I*Port
 │   └── RoomToRentRadar.Application/         net10.0 · use cases
 │       ├── UseCases/<Feature>/  *UseCase (Auth, Audit, Campuses, Rooms, Listings, Media, Favourites,
-│       │                        SavedSearches, Alerts, TravelTime, Compare, HouseRules, Reports, Moderation, Chat, Notifications)
+│       │                        SavedSearches, Alerts, TravelTime, Compare, HouseRules, Reports, Moderation, Chat, Notifications, Payments)
 │       ├── Mappers/
 │       └── DependencyInjection.cs   AddApplicationServices()
 ├── 2. Driven Adapters & Persistence
 │   ├── RoomToRentRadar.Datastore.Sqlite/    net10.0 · the only datastore (ADR-002)
 │   │   ├── Context/ (SqliteDbContext, MigrationRunner)   Migrations/ (NNN_name.sql)   Seed/ (campuses, demo data)
-│   │   ├── Tables/ (row records)   Repositories/ (Sqlite*Repository)
+│   │   ├── Tables/ (row records)   Repositories/ (Sqlite*Repository incl. SqlitePaymentOrderRepository, SqlitePaymentWebhookEventRepository)
 │   │   └── DependencyInjection.cs   AddSqliteDatastore()
 │   ├── RoomToRentRadar.Datastore.CosmosDb/  frozen (ADR-002)
 │   └── RoomToRentRadar.Infrastructure/      net10.0 · non-DB driven adapters (server side)
@@ -80,20 +82,21 @@ RoomToRentRadar.slnx
 │       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter, OpenRouteServiceDirectionsAdapter
 │       ├── Adapters/Push/       FcmPushNotificationAdapter                 (new folder)
 │       ├── Adapters/Media/      LocalDiskPhotoStorageAdapter, SkiaImageProcessorAdapter (+ ByteLevelImageProcessorAdapter strip helper)
+│       ├── Adapters/Payments/   SepayPaymentGatewayAdapter, MockPaymentProviderAdapter (Development/CI only)
 │       ├── Adapters/Mocks/      Mock* + InMemory* (tests/Development only)
 │       └── DependencyInjection.cs   AddInfrastructure()
 ├── 3. Driving Adapters
 │   ├── RoomToRentRadar.Api/                 ASP.NET Core · composition root (server)
-│   │   ├── Controllers/  (one per resource group, see openapi tags)
+│   │   ├── Controllers/  (one per resource group, see openapi tags)   PaymentsController, PaymentCheckoutLauncherController, SepayWebhookController (new)
 │   │   ├── Hubs/         ChatHub, SignalRRealtimeNotifierAdapter       (new)
-│   │   ├── BackgroundJobs/ AlertMatcherService, PhotoCleanupService     (new)
+│   │   ├── BackgroundJobs/ AlertMatcherService, PhotoCleanupService, PaymentReconciliationService     (new)
 │   │   ├── Middlewares/  ProblemDetails (errorCode), AuditLogging
 │   │   ├── Authorization/ policies, ClaimsPrincipal extensions
 │   │   └── Program.cs
 │   ├── RoomToRentRadar.Client.Adapters/     net10.0 · exists since PR #22 (Abstractions, Http, Session, Mocks) — add Caching/, Realtime/ (ADR-003)
-│   │   ├── Abstractions/  I*Gateway (+ ApiOperationAttribute), ISessionStore, ICacheStore, IConnectivity, IPushTokenProvider
-│   │   ├── Http/          Http*Gateway, AuthTokenHandler, ApiJsonContext (source-gen), ApiOptions
-│   │   ├── Mocks/         Mock* gateways — enabled only via ApiOptions.UseMocks, blocked in Release by MockGuard
+│   │   ├── Abstractions/  I*Gateway (+ ApiOperationAttribute), ISessionStore, ICacheStore, IConnectivity, IPushTokenProvider; payment (new): IPaymentGateway, ILandlordPaymentGateway, IAdminPaymentGateway
+│   │   ├── Http/          Http*Gateway, AuthTokenHandler, ApiJsonContext (source-gen), ApiOptions; payment (new): HttpPaymentGateway, HttpLandlordPaymentGateway, HttpAdminPaymentGateway
+│   │   ├── Mocks/         Mock* gateways — enabled only via ApiOptions.UseMocks, blocked in Release by MockGuard; payment (new): MockPaymentGateway, MockLandlordPaymentGateway, MockAdminPaymentGateway
 │   │   ├── Caching/       SqliteCacheStore, Cached*Gateway decorators, PendingOperationQueue
 │   │   ├── Realtime/      SignalRChatConnection
 │   │   └── DependencyInjection.cs   AddClientAdapters(ApiOptions)
@@ -204,6 +207,8 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
 | `IClock` | `SystemClock` | testable time (replace `DateTime.UtcNow` in new code) |
 | `IPasswordHasherPort`, `IJwtTokenServicePort`, `IGoogleIdTokenVerifierPort`, `ISecurityAuditLoggerPort` | exist | ADR-005 |
+| `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` | `SqlitePaymentOrderRepository`, `SqlitePaymentWebhookEventRepository` | US17, ADR-015; BR-PAY-04/09/10/15 |
+| `IPaymentProviderPort` | `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter` (Development/CI only) | US17, ADR-015; BR-PAY-05/08/12/13; mock off by default, fail-fast outside Development |
 
 ### 6.4 Background jobs (`BackgroundService`)
 | Job | Schedule | Work |
@@ -212,6 +217,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
 | `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
+| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down, expire stale active orders with +5 min grace on provider 5xx/timeout, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-015) |
 
 ## 7. Cross-cutting concerns
 
@@ -245,7 +251,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 The rate limiter row (429) is added by its own task; until then no code path produces it. Structurally invalid or truncated JPEG/PNG (beyond bad magic bytes) is also `415 UNSUPPORTED_MEDIA_TYPE`, and a pixel-cap violation (BR-MED-02) is `400 VALIDATION_FAILED`; upload rate limiting/429 remains unimplemented (follow-up).
 
 ### 7.3 Concurrency & idempotency
-`Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts.
+`Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts. Payment creation uses `Idempotency-Key` + request fingerprint; webhook dedupe uses accepted `(Provider, ProviderEventKey)`; verified `Succeeded` + room `Available→Rented` + notifications commit in one atomic `BEGIN IMMEDIATE` SQLite transaction (ADR-015, BR-PAY-04/09/10).
 
 ### 7.4 Observability
 `ILogger` structured logs (console); audit trail in `AuditLogs` (existing middleware + security logger); `/api/health` for liveness.
@@ -261,6 +267,7 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
+| `Payments:UseMockProvider`, `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl` | US17 SePay Payment Gateway Sandbox provider vs Development/CI mock (ADR-015, BR-PAY-08); secrets only in user-secrets/env; fail-fast outside Development when required keys are missing | `UseMockProvider=false`; sandbox URLs per ADR-015 §8; secrets/`PublicBaseUrl` unset |
 | `GoogleAuth:*`, `GoogleAuth:UseMockVerifier`, `GoogleAuth:AllowedClientIds` | ADR-005 | `false` / `[]` |
 | `Admin:SeedAccounts` | seeded admin accounts `[{Id?, Email, FullName, Password}]` | empty |
 | `DemoData:Accounts` | dev-only demo accounts `[{Id, Email, FullName, Role, IsVerified, PhoneNumber?, StudentCode?, Password}]` (ignored outside Dev) | empty |

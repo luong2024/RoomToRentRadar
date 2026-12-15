@@ -7,6 +7,7 @@ CONTEXT NOTE (2026-11-12) — scope change log, newest last:
 - 2026-11-12: course scope — Android only, no store/APK distribution, no public hosting (NFR-09, ADR-013).
 - Story points for US14/US15 are not in the plan sheet yet (business-analysis.md OQ-1).
 - AC text of US01–US13 is copied from the plan sheet; never reword it — clarifications go below each story.
+- 2026-12-15: US17 online room deposit payment added (T17.1 design; ADR-015, docs/api/openapi.payment.proposed.yaml); US15 stays language switch.
 -->
 
 | Field | Value |
@@ -61,7 +62,7 @@ Reference product: **Rightmove** (rightmove.co.uk). We adopt its proven patterns
 
 ### 5.1 In scope — MVP (all must ship)
 
-The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). Story points from the plan.
+The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). US17 (online room deposit payment) was also added by the team on 2026-12-15. Story points from the plan.
 
 On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4).
 
@@ -82,6 +83,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E5 Trust | **US13** | Register, sign in, role-based access | 5 | Must |
 | E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
+| E8 Payment | **US17** | Pay room deposit online (extends US08 / ADR-011) *(team addition, 2026-12-15)* | TBD (not in plan sheet) | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
 | E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
 
@@ -90,9 +92,11 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 ### 5.2 Out of scope for this release (Post-MVP backlog)
 
 Listed in the Project Plan scope but **not** in the MVP backlog — do **not** implement, do not add data structures "for later":
-nearby-amenities map layer, area security data/crime map, online deposit payment, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
+nearby-amenities map layer, area security data/crime map, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
 
 > Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features (shown as "Not verified" on direct-published listings until confirmed by Admin; a standalone Admin safety audit is post-MVP) — see `BR-LST-08`.
+
+Automated online refunds, wallet/escrow holding of funds and automated landlord payouts remain out of scope — deposit exceptions go through `RequiresReview` and manual `ResolveOffline` ([ADR-015](adr/adr-015-payment-architecture.md), `BR-PAY-14`).
 
 ## 6. Functional requirements (by story)
 
@@ -248,6 +252,16 @@ Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is reje
 - AC4: Resolving a report notifies both the reporter and (when action is taken) the affected user/landlord, and logs to `AuditLogs`.
 
 Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CHT-02`, `ADR-012`); target-scoped enforcement (`Listing` → `SuspendListing` or `WarnUser`; `User` → `WarnUser` or `LockUser`); `violationHistoryCount` counts prior `ActionTaken` reports across the subject account (user reports + landlord's listing reports, excluding the current report); `chatSnippet` is included only when a user report attaches a verified `conversationId` (`BR-CHT-02`).
+
+### US17 — Pay room deposit online
+*As a signed-in student, I want to pay a room deposit online so that I can reserve a verified room safely.*
+- AC1: A signed-in student can start an online deposit for an `Available` room whose `DepositVnd > 0` owned by a verified, non-locked landlord; the server snapshots `AmountVnd = Rooms.DepositVnd` (`Currency = VND`, client never sends amount/currency), creates a single active payment order that holds the room exclusively for 15 minutes, allows one active order per student, and returns a short-lived system-browser checkout launch URL.
+- AC2: The student can open the SePay Payment Gateway Sandbox checkout page in the system browser, retry with up to 3 payment attempts per order, cancel an active order only after the server verifies with SePay that it is not `CAPTURED`, and view server-authoritative payment order status/history (the browser return deep-link is only a UX signal; no offline cache is used as truth for payment status).
+- AC3: Payment success applies only from an authenticated SePay IPN (`X-Secret-Key`) or trusted reconciliation (amount, currency `VND`, and reference match): one atomic SQLite transaction marks the payment order and attempt `Succeeded`, moves the room `Available → Rented` (ADR-015 extends ADR-011), and creates bilingual in-app/push notifications (`DepositPaymentSucceeded` for the student, `RoomDepositReceived` for the landlord, `targetType = PaymentOrder`).
+- AC4: Duplicate, mismatched, late or voided payment evidence is never silently accepted: duplicate IPN is acknowledged idempotently without double effects; amount/currency mismatch, late success after `Expired`/`Cancelled`/`Failed`, `TRANSACTION_VOID` after `Succeeded`, a room no longer `Available`, or concurrent contradictory evidence moves the order to `RequiresReview`; an invalid/missing `X-Secret-Key` returns `401` with no state change and is logged as `RejectedAuth` without raw JSON or PII.
+- AC5: A verified landlord sees only own `Succeeded` deposit receipts (no payer PII, card/provider internals or raw payloads); an Admin can list/inspect orders and resolve `RequiresReview` with `If-Match` via `ConfirmSucceeded` (only when amount/currency match and room is still `Available`) or `ResolveOffline` (trimmed note 5–500 chars; manual refund outside the system), audited via `AuditLogs`; automated online refunds, wallet/escrow and landlord payouts stay out of scope.
+
+Rules: BR-PAY-01..15; ADR-015; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-50..UC-54.
 
 ## 7. Non-functional requirements
 
