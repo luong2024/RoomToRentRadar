@@ -45,10 +45,13 @@ paths:
         RequireAuthenticatedUser) followed by use-case payer eligibility: active Student/Admin allowed,
         Landlord -> 403 PAYMENT_NOT_ALLOWED, locked account -> 403 ACCOUNT_LOCKED, anonymous -> 401 UNAUTHORIZED.
         Idempotency-Key is opaque and scoped per PayerUserId (BR-PAY-04): first creation returns 201 with the new
-        order, attempt and checkoutAction; the same key + same fingerprint (purposeType + roomId) returns the
-        existing order with 200 and no new hold/attempt; the same key + different fingerprint returns
-        409 PAYMENT_IDEMPOTENCY_CONFLICT. Conflicts: 409 ROOM_NOT_DEPOSITABLE, ROOM_DEPOSIT_IN_PROGRESS,
-        ACTIVE_PAYMENT_ORDER_EXISTS. Invalid purpose: 400 PAYMENT_INVALID_PURPOSE.
+        order, attempt and a fresh checkoutAction (raw launch URL returned once; only its SHA-256 LaunchTokenHash
+        is stored); the same key + same fingerprint (purposeType + roomId) returns the existing order with 200,
+        checkoutAction = null and no new hold/attempt/charge (only LaunchTokenHash is stored, so the raw launch URL
+        cannot be reconstructed or re-served; a client needing a new launcher calls createPaymentAttempt while the
+        order is active/unexpired and AttemptCount < 3; the old raw token cannot be reissued); the same key +
+        different fingerprint returns 409 PAYMENT_IDEMPOTENCY_CONFLICT. Conflicts: 409 ROOM_NOT_DEPOSITABLE,
+        ROOM_DEPOSIT_IN_PROGRESS, ACTIVE_PAYMENT_ORDER_EXISTS. Invalid purpose: 400 PAYMENT_INVALID_PURPOSE.
         Checkout initialization is DB-only plus local HMAC-SHA256 form signing and launch-token creation; this
         endpoint makes no outbound provider call, so it does not return 503. The browser submits the signed form
         to SePay when it opens the launcher URL; browser/provider checkout failure never changes server state
@@ -65,14 +68,14 @@ paths:
             schema: { $ref: '#/components/schemas/CreatePaymentOrderRequest' }
       responses:
         '201':
-          description: Payment order created with 15-minute room hold, attempt #1 and a short-lived checkout launch action
+          description: Payment order created with 15-minute room hold, attempt number 1 and a short-lived checkout launch action (fresh raw launchUrl returned once in checkoutAction; only its SHA-256 LaunchTokenHash is stored)
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentOrderDetailDto' }
         '200':
-          description: Idempotent replay — same payer, same Idempotency-Key and same request fingerprint returns the existing order with no new hold, attempt or charge
+          description: Idempotent replay — same payer, same Idempotency-Key and same request fingerprint returns the existing order with checkoutAction null and no new hold, attempt or charge (raw launch URL is never persisted or re-served; client uses createPaymentAttempt for a new launch action)
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
@@ -115,7 +118,9 @@ paths:
         Returns the server-authoritative status and history for the owner (JWT sub); payment state is never
         served from offline cache as truth (ADR-004, BR-PAY-06). Another user's or unknown order returns
         404 NOT_FOUND (anti-IDOR). A strong ETag (quoted aggregate version) is returned for subsequent If-Match
-        mutations.
+        mutations. checkoutAction is always null here because only SHA-256 LaunchTokenHash is stored and the raw
+        launch URL is returned once on order/attempt creation and never persisted or re-served; a client needing a
+        new launcher calls createPaymentAttempt while the order is active/unexpired and AttemptCount < 3.
       security: [ { bearerAuth: [] } ]
       x-policy: PaymentPayerPolicy
       x-target-gateway: IPaymentGateway
@@ -123,7 +128,7 @@ paths:
         - $ref: '#/components/parameters/PaymentOrderId'
       responses:
         '200':
-          description: Owned payment order detail with server-authoritative status and strong ETag
+          description: Owned payment order detail with server-authoritative status, checkoutAction null and strong ETag
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
@@ -141,14 +146,21 @@ paths:
       description: |
         Creates one additional PaymentAttempt (AttemptNumber 1..3) inside the 15-minute window with a unique
         ProviderOrderRef = RTR-{OrderId12}-A{attemptNumber} and a new short-lived launch token (TTL = min(5 min,
-        Order.ExpiresAtUtc) expiring only the launcher URL). Requires a strong If-Match (428 IF_MATCH_REQUIRED
-        missing, 412 ETAG_MISMATCH weak/stale, 409 CONCURRENCY_CONFLICT on concurrent write). A 4th attempt
-        returns 409 PAYMENT_ATTEMPT_LIMIT_REACHED; invalid/expired state returns 409 PAYMENT_INVALID_STATE.
-        This endpoint is DB-only plus local HMAC-SHA256 form signing and launch-token creation: it makes no
-        outbound provider call and does not return 503. It does not invalidate earlier provider checkout pages;
-        verified success for the active order can match any attempt's ProviderOrderRef (matched attempt ->
-        Succeeded, other non-terminal attempts -> Expired). The updated PaymentOrderDetailDto carries the new
-        checkoutAction and a new strong ETag.
+        Order.ExpiresAtUtc) expiring only the launcher URL). The raw launch URL is returned once in this 200
+        response's checkoutAction and is never persisted or re-served (only SHA-256 LaunchTokenHash is stored;
+        replay/GET/cancel return checkoutAction null and an old raw token cannot be reissued). Requires a strong
+        If-Match (428 IF_MATCH_REQUIRED missing, 412 ETAG_MISMATCH weak/stale, 409 CONCURRENCY_CONFLICT on
+        concurrent write). Allowed on Created/Pending while AttemptCount < 3 and before ExpiresAtUtc: advances
+        Created to Pending (Pending stays Pending), increments AttemptCount, inserts the new Initiated attempt and
+        increments Version (new ETag) in one BEGIN IMMEDIATE transaction. A failed attempt marks only that attempt
+        Failed; the order stays active while AttemptCount < 3 and before ExpiresAtUtc, so a retry is allowed. A 4th
+        attempt returns 409 PAYMENT_ATTEMPT_LIMIT_REACHED; invalid/expired/terminal state returns 409
+        PAYMENT_INVALID_STATE. This endpoint is DB-only plus local HMAC-SHA256 form signing and launch-token
+        creation: it makes no outbound provider call and does not return 503. It does not invalidate earlier
+        provider checkout pages; verified success for the active order can match any attempt's ProviderOrderRef
+        (matched attempt -> Succeeded, other non-terminal attempts -> Expired). The updated
+        PaymentOrderDetailDto carries the fresh checkoutAction (present only on this attempt-creation response)
+        and a new strong ETag.
       security: [ { bearerAuth: [] } ]
       x-policy: PaymentPayerPolicy
       x-target-gateway: IPaymentGateway
@@ -157,7 +169,7 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: New payment attempt created and checkout launch action returned with a new strong ETag
+          description: New payment attempt created and a fresh checkout launch action (raw launchUrl returned once) returned with a new strong ETag
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
@@ -181,7 +193,8 @@ paths:
         the provider confirms the order is not CAPTURED. If the provider already reports CAPTURED or the order
         is not in a cancellable state, returns 409 PAYMENT_INVALID_STATE. Missing/stale/weak If-Match:
         428 IF_MATCH_REQUIRED / 412 ETAG_MISMATCH; concurrent write: 409 CONCURRENCY_CONFLICT; provider order-detail
-        lookup unavailable (timeout/5xx): 503 PAYMENT_PROVIDER_UNAVAILABLE.
+        lookup unavailable (timeout/5xx): 503 PAYMENT_PROVIDER_UNAVAILABLE. The 200 response's checkoutAction is
+        always null (raw launch URL is never stored or re-served; only SHA-256 LaunchTokenHash exists).
       security: [ { bearerAuth: [] } ]
       x-policy: PaymentPayerPolicy
       x-target-gateway: IPaymentGateway
@@ -190,7 +203,7 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: Order cancelled and room hold released; updated detail returned with a new strong ETag
+          description: Order cancelled and room hold released; updated detail with checkoutAction null returned with a new strong ETag
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
@@ -292,7 +305,9 @@ paths:
         (ADR-013). The X-Secret-Key header (Payments:IpnSecretKey, distinct from the checkout secret) is
         compared in constant time with CryptographicOperations.FixedTimeEquals. A missing or invalid secret
         returns 401, records an append-only PaymentWebhookEvents row with AuthenticationResult = Rejected and
-        ProcessingStatus = RejectedAuth, and makes no payment state change.
+        ProcessingStatus = RejectedAuth, and makes no payment state change; ProviderEventKey may be NULL on such
+        RejectedAuth rows when an unauthenticated payload has no parseable event id (rejected-auth rows still
+        record Rejected/RejectedAuth and PayloadSha256 without storing raw payload or headers).
         Accepted events are stored append-only with whitelisted normalized fields plus PayloadSha256 only
         (never raw JSON, HTTP headers, secrets, card_number or card_holder_name). Events are deduplicated by
         (Provider, ProviderEventKey); a duplicate returns 200 with ProcessingStatus = DuplicateIgnored and no
@@ -303,6 +318,14 @@ paths:
         Initiated/Launched), other non-terminal attempts -> Expired, Room Available -> Rented (Version++), and
         Notifications DepositPaymentSucceeded (Student) and RoomDepositReceived (Landlord,
         targetType = PaymentOrder), followed by best-effort post-commit FCM pushes.
+        A verified terminal provider failure for a matched attempt marks only that attempt Failed
+        (Initiated/Launched -> Failed; other attempts unchanged) while the order stays active (Created/Pending)
+        as long as AttemptCount < 3 and before ExpiresAtUtc: the hold continues and the student may retry via
+        createPaymentAttempt. The order itself becomes Failed only when the provider reports a verified terminal
+        failure for the order itself or when the final allowed attempt (AttemptNumber 3) fails and no attempts
+        remain; then FailedAtUtc is set, the failed attempt is Failed, other non-terminal attempts are Expired,
+        the hold is released, history is retained and no further attempts are allowed. Timeouts never mark an
+        attempt or the order Failed.
         For a correlated known order, amount/currency mismatch, late payment after Expired/Cancelled/Failed,
         TRANSACTION_VOID after Succeeded, conflicting order/attempt references (or conflicting transaction
         reference), contradictory evidence or a room that is no longer Available moves the order to
@@ -417,19 +440,21 @@ paths:
       description: |
         Admin-only resolution requiring a strong If-Match (428 IF_MATCH_REQUIRED missing, 412 ETAG_MISMATCH
         weak/stale, 409 CONCURRENCY_CONFLICT concurrent write). ConfirmSucceeded is allowed only when
-        amount/currency match, the room is still Available and no other active (Created/Pending) PaymentOrder
-        exists for the same RoomId; these checks run inside the same BEGIN IMMEDIATE transaction. It applies the
-        same atomic success effect as verified payment success (matched attempt -> Succeeded, including from
-        Expired/Failed when review was triggered by late/contradictory evidence; other non-terminal attempts ->
-        Expired; Room Available -> Rented; notifications). After TRANSACTION_VOID following Succeeded the room
-        remains Rented and no automatic room revert occurs, so ConfirmSucceeded is not allowed (409
-        PAYMENT_INVALID_STATE) and only ResolveOffline resolves the review; the room can only change through the
-        normal landlord/room moderation flow. ResolveOffline requires a trimmed note of 5-500 chars, moves the
-        order to ResolvedOffline (manual refund handled outside the system), leaves attempts unchanged and
-        performs no room mutation. Both retain SucceededAtUtc/history where applicable, record ReviewedByUserId,
-        ReviewedAtUtc, ReviewResolutionNote and Version++, then write a resilient post-commit AuditLogs entry
-        and DepositReviewResolved notification. Invalid action/note -> 400 VALIDATION_FAILED; order not in
-        RequiresReview or ineligible ConfirmSucceeded -> 409 PAYMENT_INVALID_STATE.
+        amount/currency match, ReviewReasonCode != TransactionVoid, the room is still Available and no other
+        active (Created/Pending) PaymentOrder exists for the same RoomId; these checks run inside the same
+        BEGIN IMMEDIATE transaction. It applies the same atomic success effect as verified payment success
+        (matched attempt -> Succeeded, including from Expired/Failed when review was triggered by
+        late/contradictory evidence; other non-terminal attempts -> Expired; Room Available -> Rented;
+        notifications). After TRANSACTION_VOID following Succeeded the room remains Rented and no automatic room
+        revert occurs, so ConfirmSucceeded is never allowed for TransactionVoid review evidence (409
+        PAYMENT_INVALID_STATE) and only ResolveOffline resolves the review; this remains true even if the room
+        later becomes Available through the normal landlord/room moderation flow. ResolveOffline requires a
+        trimmed note of 5-500 chars, moves the order to ResolvedOffline (manual refund handled outside the
+        system), leaves attempts unchanged and performs no room mutation. Both retain SucceededAtUtc/history
+        where applicable, record ReviewedByUserId, ReviewedAtUtc, ReviewResolutionNote and Version++, then write
+        a resilient post-commit AuditLogs entry and DepositReviewResolved notification. Invalid action/note ->
+        400 VALIDATION_FAILED; order not in RequiresReview or ineligible ConfirmSucceeded -> 409
+        PAYMENT_INVALID_STATE.
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       x-target-gateway: IAdminPaymentGateway
@@ -485,7 +510,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Opaque idempotency key (1-64 chars) scoped per PayerUserId; same key + same fingerprint returns 200 existing order, different fingerprint -> 409 PAYMENT_IDEMPOTENCY_CONFLICT (BR-PAY-04)
+      description: Opaque idempotency key (1-64 chars) scoped per PayerUserId; same key + same fingerprint returns 200 existing order with checkoutAction null (no new hold/attempt; use createPaymentAttempt for a new launcher), different fingerprint -> 409 PAYMENT_IDEMPOTENCY_CONFLICT (BR-PAY-04)
       schema: { type: string, minLength: 1, maxLength: 64 }
     PageNumber:
       name: pageNumber
@@ -594,13 +619,20 @@ components:
       type: string
       description: |
         Attempt lifecycle: Initiated -> Launched when the launcher form is served; Initiated/Launched -> Succeeded
-        on verified success; Initiated/Launched -> Failed on verified terminal provider failure for that attempt;
-        non-terminal attempts (Initiated/Launched) -> Expired when the order transitions to Expired/Cancelled/Failed
-        without success, or when another attempt or ConfirmSucceeded succeeds. Succeeded is terminal (never -> Failed).
-        RequiresReview freezes attempts unchanged; ConfirmSucceeded marks the matched attempt Succeeded (including from
-        Expired/Failed when review was triggered by late/contradictory evidence) and other non-terminal attempts Expired;
-        ResolveOffline leaves attempts unchanged; TRANSACTION_VOID after Succeeded keeps the attempt Succeeded. Launcher
-        token TTL expires only the launcher URL, never an already-launched attempt while the order is active.
+        on verified success; Initiated/Launched -> Failed on verified terminal provider failure for that attempt.
+        A failed attempt marks only that attempt Failed; the PaymentOrder stays active (Created/Pending) while
+        AttemptCount < 3 and before ExpiresAtUtc, the hold continues and the student may retry via
+        createPaymentAttempt. The order itself becomes Failed only on a verified terminal provider failure for the
+        order itself or when the final allowed attempt (AttemptNumber 3) fails and no attempts remain; then the
+        failed attempt is Failed and other non-terminal attempts (Initiated/Launched) -> Expired; timeout never
+        marks Failed. Non-terminal attempts (Initiated/Launched) -> Expired when the order transitions to
+        Expired/Cancelled/Failed without success, or when another attempt or ConfirmSucceeded succeeds. Succeeded is
+        terminal (never -> Failed). RequiresReview freezes attempts unchanged; ConfirmSucceeded marks the matched
+        attempt Succeeded (including from Expired/Failed when review was triggered by late/contradictory evidence)
+        and other non-terminal attempts Expired; ResolveOffline leaves attempts unchanged; TRANSACTION_VOID after
+        Succeeded keeps the attempt Succeeded. Launcher token TTL expires only the launcher URL, never an
+        already-launched attempt while the order is active; raw launch token is returned once in the 201
+        createPaymentOrder / 200 createPaymentAttempt response and never stored (only SHA-256 LaunchTokenHash).
       enum: [Initiated, Launched, Succeeded, Failed, Expired]
     PaymentPurposeType: { type: string, enum: [RoomDeposit] }
     PaymentProvider: { type: string, enum: [SepayGateway, Mock] }
@@ -615,7 +647,9 @@ components:
         Processing outcome: UnmatchedOrder means an accepted event whose ProviderOrderRef/transaction matches no
         PaymentOrder/PaymentAttempt (PaymentOrderId/PaymentAttemptId NULL, NoteCode UnmatchedReference, no order/room/
         notification mutation); NeedsReview is reserved for a correlated known order whose evidence conflicts with its
-        known references or otherwise requires review; RejectedAuth records a failed X-Secret-Key check.
+        known references or otherwise requires review; RejectedAuth records a failed X-Secret-Key check and may
+        have ProviderEventKey = NULL when an unauthenticated payload has no parseable event id (still recording
+        Rejected/RejectedAuth + PayloadSha256 without raw payload/headers).
       enum: [Received, Applied, DuplicateIgnored, NeedsReview, RejectedAuth, UnmatchedOrder]
     PaymentCurrency: { type: string, enum: [VND] }
 
@@ -641,7 +675,7 @@ components:
       properties:
         action:
           $ref: '#/components/schemas/PaymentReviewResolutionAction'
-          description: 'ConfirmSucceeded only when amount/currency match, room is still Available and no other active (Created/Pending) PaymentOrder exists for the same RoomId (checked in the same BEGIN IMMEDIATE transaction; else 409 PAYMENT_INVALID_STATE); after TRANSACTION_VOID following Succeeded the room remains Rented so only ResolveOffline is allowed. ResolveOffline records a manual refund handled outside the system, leaves attempts unchanged and performs no room mutation'
+          description: 'ConfirmSucceeded only when amount/currency match, ReviewReasonCode != TransactionVoid, room is still Available and no other active (Created/Pending) PaymentOrder exists for the same RoomId (checked in the same BEGIN IMMEDIATE transaction; else 409 PAYMENT_INVALID_STATE); after TRANSACTION_VOID following Succeeded only ResolveOffline is allowed, even if the room later becomes Available through normal landlord/room moderation flow. ResolveOffline records a manual refund handled outside the system, leaves attempts unchanged and performs no room mutation'
         note:
           type: [string, 'null']
           maxLength: 500
@@ -697,7 +731,7 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/PaymentCheckoutActionDto' }
             - { type: 'null' }
-          description: Present when an active attempt has a launch token; open launchUrl in the system browser
+          description: Non-null ONLY in the direct responses that mint a new raw launch token — 201 createPaymentOrder (attempt number 1) and 200 createPaymentAttempt (new attempt); ALWAYS null in 200 createPaymentOrder idempotent replay, getMyPaymentOrder and cancelPaymentOrder because only SHA-256 LaunchTokenHash is stored and the raw token is returned once, never persisted or re-served. A client needing a new launcher after replay or a lost response calls createPaymentAttempt (AttemptCount < 3, active/unexpired order); the old raw token cannot be reissued. Open launchUrl in the system browser.
     LandlordDepositReceiptDto:
       type: object
       description: Least-privilege landlord deposit receipt (UC-53, BR-PAY-15). No payer PII, card/provider internals or raw payloads.
@@ -727,12 +761,12 @@ components:
         createdAtUtc: { type: string, format: date-time }
     AdminPaymentWebhookEventDto:
       type: object
-      description: Append-only zero-PII projection of a normalized PaymentWebhookEvents row; never exposes raw JSON, HTTP headers, secrets, card_number or card_holder_name.
-      required: [id, provider, providerEventKey, payloadSha256, authenticationResult, processingStatus, receivedAtUtc]
+      description: Append-only zero-PII projection of a normalized PaymentWebhookEvents row; never exposes raw JSON, HTTP headers, secrets, card_number or card_holder_name. providerEventKey is nullable for rejected-auth rows without a parseable event id.
+      required: [id, provider, payloadSha256, authenticationResult, processingStatus, receivedAtUtc]
       properties:
         id: { type: string, pattern: '^[0-9a-f]{32}$' }
         provider: { $ref: '#/components/schemas/PaymentProvider' }
-        providerEventKey: { type: string }
+        providerEventKey: { type: [string, 'null'], description: 'Nullable only on Rejected/RejectedAuth rows when an unauthenticated payload has no parseable event id; non-null for accepted events' }
         payloadSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
         authenticationResult: { $ref: '#/components/schemas/PaymentWebhookAuthenticationResult' }
         processingStatus: { $ref: '#/components/schemas/PaymentWebhookProcessingStatus' }

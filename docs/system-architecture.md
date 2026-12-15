@@ -248,6 +248,9 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `FileTooLargeException` (> 10 MB, BR-MED-02) | 413 | `FILE_TOO_LARGE` |
 | `UnsupportedMediaTypeException` (not JPEG/PNG by magic bytes) | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | `PaymentNotAllowedException` (Chặng B) | 403 | `PAYMENT_NOT_ALLOWED` |
+| `DomainValidationException` with `ErrorCode` `PAYMENT_INVALID_PURPOSE` (Chặng B) | 400 | `PAYMENT_INVALID_PURPOSE` |
+| `PaymentConflictException` (Chặng B; or `InvalidStateTransitionException` accepting its own code) | 409 | own code: `ROOM_NOT_DEPOSITABLE`, `ROOM_DEPOSIT_IN_PROGRESS`, `ACTIVE_PAYMENT_ORDER_EXISTS`, `PAYMENT_IDEMPOTENCY_CONFLICT`, `PAYMENT_ATTEMPT_LIMIT_REACHED`, `PAYMENT_INVALID_STATE` |
+| `PaymentLaunchTokenInvalidException` (Chặng B) | 404 | `PAYMENT_LAUNCH_TOKEN_INVALID` |
 | `PaymentProviderUnavailableException` (Chặng B) | 503 | `PAYMENT_PROVIDER_UNAVAILABLE` |
 | rate limiter | 429 | `RATE_LIMITED` |
 
