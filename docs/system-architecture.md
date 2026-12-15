@@ -29,7 +29,7 @@ flowchart LR
   FCM -->|notifications| App
   API -->|directions| ORS[OpenRouteService]
   API -->|verify id_token| SSO
-  API -->|signed checkout init, order lookup| SePay[SePay Payment Gateway Sandbox]
+  API -->|locally signed checkout form, order lookup| SePay[SePay Payment Gateway Sandbox]
   SePay -->|IPN via Microsoft Dev Tunnels HTTPS| API
 ```
 
@@ -54,7 +54,7 @@ RoomToRentRadar.slnx
 │   │   ├── Aggregates/        User, Room, SavedSearch, ListingReport, PaymentOrder (owns PaymentAttempt)   (have Version/ConcurrencyToken — erd.md §3)
 │   │   ├── Entities/          RefreshTokenSession, AuditLogEntry, RoomPhoto, Favourite, Conversation, Message, Notification, DeviceRegistration, Campus, PaymentWebhookEvent, ...
 │   │   ├── ValueObjects/      EmailAddress, Money, GeoPoint, GeoPolygon, Address, Utilities, HouseRules, SearchCriteria
-│   │   ├── Enums/             UserRole, AuthProvider, RoomType, ListingStatus, Amenity, SafetyFeature, ReportReason, PaymentOrderStatus, PaymentAttemptStatus, PaymentPurposeType, PaymentProvider, PaymentReviewResolutionAction, PaymentReviewReasonCode, ...
+│   │   ├── Enums/             UserRole, AuthProvider, RoomType, ListingStatus, Amenity, SafetyFeature, ReportReason, PaymentOrderStatus, PaymentAttemptStatus, PaymentPurposeType, PaymentProvider, PaymentReviewResolutionAction, ...
 │   │   ├── Events/            ListingPublished, MessageSent, ...
 │   │   ├── Services/          HaversineDistanceCalculator, PolygonContainment, SafetyScoreCalculator, SimilarRoomsPolicy
 │   │   ├── Specifications/    ISpecification<T>, RoomMatchesCriteriaSpecification, ...
@@ -217,12 +217,13 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
 | `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
-| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down, expire stale active orders with +5 min grace on provider 5xx/timeout, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-015) |
+| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down (matched attempt `Succeeded`, other non-terminal attempts `Expired`), expire stale active orders with +5 min grace on provider 5xx/timeout (marking non-terminal attempts `Expired` when provider healthy), record unknown-order evidence as `UnmatchedOrder` without order mutation, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-015) |
 
 ## 7. Cross-cutting concerns
 
 ### 7.1 Security
 - AuthN/AuthZ per [ADR-005](adr/adr-005-authentication-and-session.md); policies on every controller action; ownership enforced **in use cases/repositories** by passing `currentUserId` (never trusting route ids alone).
+- Student payment endpoints use future `PaymentPayerPolicy` (authenticated JWT, role-agnostic; equivalent to `RequireAuthenticatedUser`) plus use-case payer eligibility: active `Student`/`Admin` allowed, `Landlord` → `403 PAYMENT_NOT_ALLOWED`, locked account → `403 ACCOUNT_LOCKED`, anonymous → `401 UNAUTHORIZED`; role-filtering `StudentPolicy` is not used because it would reject a `Landlord` in middleware as `403 FORBIDDEN` before the use case could return `PAYMENT_NOT_ALLOWED` (ADR-015, BR-PAY-01).
 - Rate limits (built-in `RateLimiter`): auth 10/min/IP, directions 10/min/user (`BR-DIR-03`), reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
 - Uploads: magic-byte validation, size limit (Kestrel `MaxRequestBodySize` 11 MB on upload endpoint), EXIF stripping, random storage names.
 - HTTPS + HSTS outside Development; CORS not needed (no browser client).
@@ -246,6 +247,8 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | precondition failures | 412 / 428 | `ETAG_MISMATCH`, `IF_MATCH_REQUIRED` |
 | `FileTooLargeException` (> 10 MB, BR-MED-02) | 413 | `FILE_TOO_LARGE` |
 | `UnsupportedMediaTypeException` (not JPEG/PNG by magic bytes) | 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| `PaymentNotAllowedException` (Chặng B) | 403 | `PAYMENT_NOT_ALLOWED` |
+| `PaymentProviderUnavailableException` (Chặng B) | 503 | `PAYMENT_PROVIDER_UNAVAILABLE` |
 | rate limiter | 429 | `RATE_LIMITED` |
 
 The rate limiter row (429) is added by its own task; until then no code path produces it. Structurally invalid or truncated JPEG/PNG (beyond bad magic bytes) is also `415 UNSUPPORTED_MEDIA_TYPE`, and a pixel-cap violation (BR-MED-02) is `400 VALIDATION_FAILED`; upload rate limiting/429 remains unimplemented (follow-up).
