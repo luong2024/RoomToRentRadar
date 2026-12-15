@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -17,6 +16,7 @@ using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Listings.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadarUnitTests.Fixtures.Images;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
@@ -201,6 +201,21 @@ public sealed class ListingEditorDirectPublishTests
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
         AssertAllPropertiesInvalidated(changed);
         AssertCultureLabels(VietnameseCopy, EnglishCopy, ListingEditorStep.Submitted);
+    }
+
+    [Test]
+    public void SessionExpiredCopy_UsesPublishWordingInEnglishAndVietnamese()
+    {
+        var english = AppResources.GetString("ListingEditor_Err_SessionExpired", new CultureInfo("en-US"));
+        var vietnamese = AppResources.GetString("ListingEditor_Err_SessionExpired", new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(english, Does.Contain("publish"));
+            Assert.That(english, Does.Not.Contain("submit").IgnoreCase);
+            Assert.That(vietnamese, Does.Contain("đăng tin"));
+            Assert.That(vietnamese, Does.Not.Contain("để gửi"));
+        });
     }
 
     [Test]
@@ -515,8 +530,11 @@ public sealed class ListingEditorDirectPublishTests
         string fileName, int width = 1200, int height = 800, string contentType = "image/jpeg")
     {
         var path = Path.Combine(_pickRoot, $"{Guid.NewGuid():N}-{fileName}");
-        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("fake-image-bytes"));
-        return new PickedPhotoFile(path, fileName, contentType, 1024, width, height);
+        var bytes = contentType == "image/png"
+            ? ImageFixtures.Png(width, height)
+            : ImageFixtures.Jpeg(width, height);
+        File.WriteAllBytes(path, bytes);
+        return new PickedPhotoFile(path, fileName, contentType, bytes.LongLength, width, height);
     }
 
     private async Task PickPhotosAsync(int count)
