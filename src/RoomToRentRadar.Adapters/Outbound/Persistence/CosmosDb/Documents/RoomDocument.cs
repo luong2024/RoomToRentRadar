@@ -1,5 +1,6 @@
 using System.Globalization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -14,6 +15,9 @@ public sealed class UtilityFeeDocument
 
     [JsonProperty("billingType")]
     public string BillingType { get; set; } = string.Empty;
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class AdditionalFeeDocument
@@ -26,6 +30,9 @@ public sealed class AdditionalFeeDocument
 
     [JsonProperty("billingType")]
     public string BillingType { get; set; } = string.Empty;
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class RentalFeesDocument
@@ -47,6 +54,9 @@ public sealed class RentalFeesDocument
 
     [JsonProperty("otherFees", NullValueHandling = NullValueHandling.Ignore)]
     public List<AdditionalFeeDocument>? OtherFees { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class AdministrativeAddressDocument
@@ -59,6 +69,9 @@ public sealed class AdministrativeAddressDocument
 
     [JsonProperty("streetAddress")]
     public string StreetAddress { get; set; } = string.Empty;
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class ContactInformationDocument
@@ -74,6 +87,9 @@ public sealed class ContactInformationDocument
 
     [JsonProperty("landlordType")]
     public string LandlordType { get; set; } = string.Empty;
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class RoomFacilitiesDocument
@@ -89,6 +105,9 @@ public sealed class RoomFacilitiesDocument
 
     [JsonProperty("parkingType", NullValueHandling = NullValueHandling.Ignore)]
     public string? ParkingType { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class RentalRulesDocument
@@ -125,6 +144,9 @@ public sealed class RentalRulesDocument
 
     [JsonProperty("hasRentalContract", NullValueHandling = NullValueHandling.Ignore)]
     public bool? HasRentalContract { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
 }
 
 public sealed class CosmosPoint
@@ -283,6 +305,78 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     public string? ETag { get; set; }
 
     /// <summary>
+    /// Captures unmapped or legacy JSON properties from Cosmos DB so document replacements never drop existing fields.
+    /// </summary>
+    [JsonExtensionData]
+    public Dictionary<string, JToken>? AdditionalProperties { get; set; }
+
+    private static readonly HashSet<string> CosmosSystemProperties = new(StringComparer.Ordinal)
+    {
+        "_rid",
+        "_self",
+        "_attachments",
+        "_ts",
+        "_etag"
+    };
+
+    /// <summary>
+    /// Copies unmapped non-system JSON properties from an existing Cosmos DB document onto this replacement document.
+    /// </summary>
+    internal void PreserveUnmappedPropertiesFrom(RoomDocument existing)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+
+        AdditionalProperties = CloneNonSystemProperties(existing.AdditionalProperties);
+
+        if (RentalFees is not null && existing.RentalFees is not null)
+        {
+            RentalFees.AdditionalProperties = CloneNonSystemProperties(existing.RentalFees.AdditionalProperties);
+        }
+
+        if (AdministrativeAddress is not null && existing.AdministrativeAddress is not null)
+        {
+            AdministrativeAddress.AdditionalProperties = CloneNonSystemProperties(existing.AdministrativeAddress.AdditionalProperties);
+        }
+
+        if (ContactInformation is not null && existing.ContactInformation is not null)
+        {
+            ContactInformation.AdditionalProperties = CloneNonSystemProperties(existing.ContactInformation.AdditionalProperties);
+        }
+
+        if (Facilities is not null && existing.Facilities is not null)
+        {
+            Facilities.AdditionalProperties = CloneNonSystemProperties(existing.Facilities.AdditionalProperties);
+        }
+
+        if (RentalRules is not null && existing.RentalRules is not null)
+        {
+            RentalRules.AdditionalProperties = CloneNonSystemProperties(existing.RentalRules.AdditionalProperties);
+        }
+    }
+
+    private static Dictionary<string, JToken>? CloneNonSystemProperties(Dictionary<string, JToken>? source)
+    {
+        if (source is null || source.Count == 0)
+        {
+            return null;
+        }
+
+        Dictionary<string, JToken>? cloned = null;
+        foreach (var (key, value) in source)
+        {
+            if (CosmosSystemProperties.Contains(key))
+            {
+                continue;
+            }
+
+            cloned ??= new Dictionary<string, JToken>(StringComparer.Ordinal);
+            cloned[key] = value.DeepClone();
+        }
+
+        return cloned;
+    }
+
+    /// <summary>
     /// Applies only fields owned by <see cref="RoomListingDocument"/> to an
     /// existing detail document. Detail-only fields, including the gallery,
     /// deposit, room type, amenities, house rules, contact details, and room
@@ -437,13 +531,13 @@ public sealed class RoomDocument : IProjectionVersionedDocument
 
         var room = new Room
         {
-            Id = Id,
+            Id = Id ?? string.Empty,
             CampusId = CampusId ?? string.Empty,
-            Title = Title,
-            Description = Description,
+            Title = Title ?? string.Empty,
+            Description = Description ?? string.Empty,
             Price = Price,
             Area = Area,
-            Address = Address,
+            Address = Address ?? string.Empty,
             ThumbnailUrl = ThumbnailUrl,
             CoverImageId = CoverImageId,
             ImageUrls = ImageUrls ?? [],
@@ -455,13 +549,13 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ModeratedAt = ModeratedAt,
             RejectionReason = RejectionReason,
             Deposit = Deposit,
-            RoomType = RoomType,
+            RoomType = RoomType ?? string.Empty,
             Bedrooms = Bedrooms,
             Bathrooms = Bathrooms,
             Amenities = Amenities ?? [],
             HouseRules = HouseRules ?? [],
             LandlordId = LandlordId,
-            LandlordPhone = LandlordPhone,
+            LandlordPhone = LandlordPhone ?? string.Empty,
             ConcurrencyToken = ETag,
             LastUpdatedDate = LastUpdatedDate,
             CreatedAt = CreatedAt != default ? CreatedAt : (LastUpdatedDate ?? DateTime.UtcNow),
@@ -582,35 +676,71 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             return null;
         }
 
-        var otherFees = doc.OtherFees?
-            .Select(f => AdditionalFee.Create(f.Name, f.Amount, ParseEnum<FeeBillingType>(f.BillingType)))
-            .ToList();
+        List<AdditionalFee>? otherFees = null;
+        if (doc.OtherFees is not null)
+        {
+            otherFees = [];
+            foreach (var fee in doc.OtherFees)
+            {
+                if (fee is null || !TryParseEnum<FeeBillingType>(fee.BillingType, out var billingType))
+                {
+                    continue;
+                }
 
-        var result = Domain.ValueObjects.RentalFees.Create(
-            ToDomain(doc.ElectricityFee, UtilityFeeKind.Electricity, "electricityFee"),
-            ToDomain(doc.WaterFee, UtilityFeeKind.Water, "waterFee"),
-            ToDomain(doc.GarbageFee, UtilityFeeKind.Garbage, "garbageFee"),
-            ToDomain(doc.InternetFee, UtilityFeeKind.Internet, "internetFee"),
-            ToDomain(doc.ParkingFee, UtilityFeeKind.Parking, "parkingFee"),
+                otherFees.Add(AdditionalFee.Rehydrate(fee.Name, fee.Amount, billingType));
+            }
+        }
+
+        var result = Domain.ValueObjects.RentalFees.Rehydrate(
+            ToDomain(doc.ElectricityFee),
+            ToDomain(doc.WaterFee),
+            ToDomain(doc.GarbageFee),
+            ToDomain(doc.InternetFee),
+            ToDomain(doc.ParkingFee),
             otherFees);
 
         return result.IsEmpty ? null : result;
     }
 
-    private static UtilityFee? ToDomain(UtilityFeeDocument? doc, UtilityFeeKind kind, string fieldName) =>
-        doc is null ? null : UtilityFee.Create(kind, doc.Amount, ParseEnum<FeeBillingType>(doc.BillingType), fieldName);
+    private static UtilityFee? ToDomain(UtilityFeeDocument? doc) =>
+        doc is not null && TryParseEnum<FeeBillingType>(doc.BillingType, out var billingType)
+            ? UtilityFee.Rehydrate(doc.Amount, billingType)
+            : null;
 
-    private static AdministrativeAddress? ToDomain(AdministrativeAddressDocument? doc) =>
-        doc is null ? null : Domain.ValueObjects.AdministrativeAddress.Create(doc.ProvinceCode, doc.WardCode, doc.StreetAddress);
+    private static AdministrativeAddress? ToDomain(AdministrativeAddressDocument? doc)
+    {
+        if (doc is null ||
+            (string.IsNullOrWhiteSpace(doc.ProvinceCode) &&
+             string.IsNullOrWhiteSpace(doc.WardCode) &&
+             string.IsNullOrWhiteSpace(doc.StreetAddress)))
+        {
+            return null;
+        }
 
-    private static ContactInformation? ToDomain(ContactInformationDocument? doc) =>
-        doc is null
-            ? null
-            : Domain.ValueObjects.ContactInformation.Create(
-                doc.ContactName,
-                doc.ContactPhone,
-                doc.ContactZalo,
-                ParseEnum<LandlordType>(doc.LandlordType));
+        return Domain.ValueObjects.AdministrativeAddress.Rehydrate(
+            doc.ProvinceCode,
+            doc.WardCode,
+            doc.StreetAddress);
+    }
+
+    private static ContactInformation? ToDomain(ContactInformationDocument? doc)
+    {
+        if (doc is null || !TryParseEnum<LandlordType>(doc.LandlordType, out var landlordType))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(doc.ContactName) && string.IsNullOrWhiteSpace(doc.ContactPhone))
+        {
+            return null;
+        }
+
+        return Domain.ValueObjects.ContactInformation.Rehydrate(
+            doc.ContactName,
+            doc.ContactPhone,
+            doc.ContactZalo,
+            landlordType);
+    }
 
     private static RoomFacilities? ToDomain(RoomFacilitiesDocument? doc)
     {
@@ -619,11 +749,11 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             return null;
         }
 
-        var result = RoomFacilities.Create(
-            ParseNullableEnum<FacilityAccessType>(doc.WashingMachineType),
-            ParseNullableEnum<FacilityAccessType>(doc.BathroomType),
-            ParseNullableEnum<FacilityAccessType>(doc.KitchenType),
-            ParseNullableEnum<FacilityAccessType>(doc.ParkingType));
+        var result = RoomFacilities.Rehydrate(
+            TryParseNullableEnum<FacilityAccessType>(doc.WashingMachineType),
+            TryParseNullableEnum<FacilityAccessType>(doc.BathroomType),
+            TryParseNullableEnum<FacilityAccessType>(doc.KitchenType),
+            TryParseNullableEnum<FacilityAccessType>(doc.ParkingType));
 
         return result.HasAnyValue ? result : null;
     }
@@ -635,15 +765,15 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             return null;
         }
 
-        var result = Domain.ValueObjects.RentalRules.Create(
-            ParseNullableEnum<AccessHoursType>(doc.AccessHoursType),
+        var result = Domain.ValueObjects.RentalRules.Rehydrate(
+            TryParseNullableEnum<AccessHoursType>(doc.AccessHoursType),
             ParseOptionalTime(doc.CurfewTime),
             doc.LivesWithLandlord,
             doc.AllowsPets,
             doc.AllowsCooking,
-            ParseNullableEnum<VisitorPolicy>(doc.VisitorPolicy),
+            TryParseNullableEnum<VisitorPolicy>(doc.VisitorPolicy),
             doc.VisitorConditions,
-            ParseNullableEnum<TenantGenderPreference>(doc.TenantGenderPreference),
+            TryParseNullableEnum<TenantGenderPreference>(doc.TenantGenderPreference),
             doc.MinimumLeaseMonths,
             doc.PaymentCycleMonths,
             doc.HasRentalContract);
@@ -667,20 +797,21 @@ public sealed class RoomDocument : IProjectionVersionedDocument
                     ? shortParsed
                     : null;
 
-    private static TEnum ParseEnum<TEnum>(string? raw) where TEnum : struct, Enum
+    private static bool TryParseEnum<TEnum>(string? raw, out TEnum value) where TEnum : struct, Enum
     {
         if (!string.IsNullOrWhiteSpace(raw) &&
-            Enum.TryParse<TEnum>(raw.Trim(), ignoreCase: false, out var value) &&
+            Enum.TryParse<TEnum>(raw.Trim(), ignoreCase: true, out value) &&
             Enum.IsDefined(value))
         {
-            return value;
+            return true;
         }
 
-        throw new InvalidOperationException($"Persisted enum value '{raw}' is not valid for {typeof(TEnum).Name}.");
+        value = default;
+        return false;
     }
 
-    private static TEnum? ParseNullableEnum<TEnum>(string? raw) where TEnum : struct, Enum =>
-        string.IsNullOrWhiteSpace(raw) ? null : ParseEnum<TEnum>(raw);
+    private static TEnum? TryParseNullableEnum<TEnum>(string? raw) where TEnum : struct, Enum =>
+        TryParseEnum<TEnum>(raw, out var parsed) ? parsed : null;
 
     private static PendingGallerySyncDocument? ToDocument(PendingGallerySyncState? state)
     {

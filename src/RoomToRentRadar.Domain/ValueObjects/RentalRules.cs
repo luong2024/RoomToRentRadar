@@ -182,4 +182,32 @@ public sealed record RentalRules
             paymentCycleMonths,
             hasRentalContract);
     }
+
+    /// <summary>
+    /// Rehydrates previously persisted rental rules without rejecting legacy combinations on read.
+    /// </summary>
+    public static RentalRules Rehydrate(
+        AccessHoursType? accessHoursType = null,
+        TimeOnly? curfewTime = null,
+        bool? livesWithLandlord = null,
+        bool? allowsPets = null,
+        bool? allowsCooking = null,
+        VisitorPolicy? visitorPolicy = null,
+        string? visitorConditions = null,
+        TenantGenderPreference? tenantGenderPreference = null,
+        int? minimumLeaseMonths = null,
+        int? paymentCycleMonths = null,
+        bool? hasRentalContract = null) =>
+        new(
+            accessHoursType,
+            curfewTime,
+            livesWithLandlord,
+            allowsPets,
+            allowsCooking,
+            visitorPolicy,
+            string.IsNullOrWhiteSpace(visitorConditions) ? null : visitorConditions.Trim(),
+            tenantGenderPreference,
+            minimumLeaseMonths,
+            paymentCycleMonths,
+            hasRentalContract);
 }

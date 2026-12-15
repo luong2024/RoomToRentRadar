@@ -1,5 +1,9 @@
+using Microsoft.Azure.Cosmos;
+using Moq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -199,6 +203,163 @@ public sealed class RoomDocumentSerializationTests
             Assert.That(snapshot.ContactInformation!.LandlordType, Is.EqualTo(LandlordType.Broker));
             Assert.That(snapshot.Facilities!.KitchenType, Is.EqualTo(FacilityAccessType.Shared));
             Assert.That(snapshot.RentalRules!.AllowsPets, Is.False);
+        });
+    }
+
+    [Test]
+    public void LegacyDocumentWithPreValidationValuesAndExtraProperties_ReadsSafelyWithoutCrashingOrFabricatingDefaults()
+    {
+        const string legacyJson = """
+            {
+              "id": "legacy-pre-t088",
+              "campusId": "campus-ictu",
+              "title": "Legacy room with pre-T08.8 data",
+              "description": null,
+              "price": 1800000,
+              "area": 18.5,
+              "address": "Old District Address",
+              "imageUrls": null,
+              "amenities": null,
+              "houseRules": null,
+              "isVerified": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordPhone": "0208-385-1234",
+              "rentalFees": {
+                "electricityFee": { "amount": 3500.5, "billingType": "perKwh" },
+                "waterFee": { "amount": 100000, "billingType": "UnknownLegacyUnit" },
+                "otherFees": [
+                  { "name": "Service", "amount": 12500.75, "billingType": "perMonth" }
+                ]
+              },
+              "administrativeAddress": {
+                "provinceCode": "19",
+                "wardCode": "",
+                "streetAddress": "10 Old Road"
+              },
+              "contactInformation": {
+                "contactName": "Old Host",
+                "contactPhone": "0208-385-1234",
+                "landlordType": "owner"
+              },
+              "facilities": {
+                "washingMachineType": "shared",
+                "bathroomType": "private",
+                "parkingType": "LegacyUnsupported"
+              },
+              "rentalRules": {
+                "accessHoursType": "curfew",
+                "curfewTime": null,
+                "minimumLeaseMonths": 2,
+                "paymentCycleMonths": 2,
+                "visitorPolicy": "conditional",
+                "visitorConditions": null
+              },
+              "legacyDistrictCode": "164",
+              "legacyOwnerNote": "Do not delete this field",
+              "_ts": 1700000000,
+              "_rid": "rid-legacy-1"
+            }
+            """;
+
+        var document = JsonConvert.DeserializeObject<RoomDocument>(legacyJson)!;
+        var domain = document.ToDomain();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(domain.Id, Is.EqualTo("legacy-pre-t088"));
+            Assert.That(domain.Description, Is.EqualTo(string.Empty));
+            Assert.That(domain.ImageUrls, Is.Empty);
+            Assert.That(domain.Amenities, Is.Empty);
+            Assert.That(domain.HouseRules, Is.Empty);
+            Assert.That(domain.RentalFees!.ElectricityFee!.Amount, Is.EqualTo(3500.5m));
+            Assert.That(domain.RentalFees.ElectricityFee.BillingType, Is.EqualTo(FeeBillingType.PerKwh));
+            Assert.That(domain.RentalFees.WaterFee, Is.Null);
+            Assert.That(domain.RentalFees.OtherFees, Has.Count.EqualTo(1));
+            Assert.That(domain.RentalFees.OtherFees[0].Amount, Is.EqualTo(12500.75m));
+            Assert.That(domain.AdministrativeAddress!.ProvinceCode, Is.EqualTo("19"));
+            Assert.That(domain.AdministrativeAddress.WardCode, Is.EqualTo(string.Empty));
+            Assert.That(domain.ContactInformation!.ContactPhone, Is.EqualTo("0208-385-1234"));
+            Assert.That(domain.ContactInformation.LandlordType, Is.EqualTo(LandlordType.Owner));
+            Assert.That(domain.Facilities!.WashingMachineType, Is.EqualTo(FacilityAccessType.Shared));
+            Assert.That(domain.Facilities.BathroomType, Is.EqualTo(FacilityAccessType.Private));
+            Assert.That(domain.Facilities.ParkingType, Is.Null);
+            Assert.That(domain.RentalRules!.AccessHoursType, Is.EqualTo(AccessHoursType.Curfew));
+            Assert.That(domain.RentalRules.CurfewTime, Is.Null);
+            Assert.That(domain.RentalRules.MinimumLeaseMonths, Is.EqualTo(2));
+            Assert.That(domain.RentalRules.PaymentCycleMonths, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomRepositoryUpdateAsync_PreservesUnmappedLegacyPropertiesAndExcludesSystemMetadata()
+    {
+        const string storedJson = """
+            {
+              "id": "legacy-preserve-1",
+              "campusId": "campus-ictu",
+              "title": "Original legacy title",
+              "description": "Original desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "legacyDistrictCode": "164",
+              "customLegacyBag": { "tier": "gold", "version": 1 },
+              "_etag": "\"etag-1\"",
+              "_ts": 1700000000,
+              "_rid": "rid-1",
+              "_self": "dbs/1/colls/1/docs/1",
+              "_attachments": "attachments/"
+            }
+            """;
+
+        var storedDocument = JsonConvert.DeserializeObject<RoomDocument>(storedJson)!;
+        var domainRoom = storedDocument.ToDomain();
+        domainRoom.Title = "Updated legacy title";
+
+        RoomDocument? replacedDocument = null;
+        var readResponse = new Mock<ItemResponse<RoomDocument>>();
+        readResponse.Setup(r => r.Resource).Returns(storedDocument);
+        readResponse.Setup(r => r.ETag).Returns("\"etag-1\"");
+
+        var replaceResponse = new Mock<ItemResponse<RoomDocument>>();
+        replaceResponse.Setup(r => r.ETag).Returns("\"etag-2\"");
+        replaceResponse.Setup(r => r.Resource).Returns(() => replacedDocument!);
+
+        var container = new Mock<Container>();
+        container
+            .Setup(c => c.ReadItemAsync<RoomDocument>("legacy-preserve-1", new PartitionKey("legacy-preserve-1"), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(readResponse.Object);
+        container
+            .Setup(c => c.ReplaceItemAsync(
+                It.IsAny<RoomDocument>(),
+                "legacy-preserve-1",
+                new PartitionKey("legacy-preserve-1"),
+                It.IsAny<ItemRequestOptions>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<RoomDocument, string, PartitionKey?, ItemRequestOptions?, CancellationToken>((doc, _, _, _, _) => replacedDocument = doc)
+            .ReturnsAsync(replaceResponse.Object);
+
+        var repository = new CosmosRoomRepository(container.Object);
+        await repository.UpdateAsync(domainRoom);
+
+        Assert.That(replacedDocument, Is.Not.Null);
+        var serialized = JObject.Parse(JsonConvert.SerializeObject(replacedDocument!));
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serialized["title"], Is.EqualTo("Updated legacy title"));
+            Assert.That((string?)serialized["legacyDistrictCode"], Is.EqualTo("164"));
+            Assert.That((string?)serialized["customLegacyBag"]?["tier"], Is.EqualTo("gold"));
+            Assert.That(serialized.ContainsKey("_ts"), Is.False);
+            Assert.That(serialized.ContainsKey("_rid"), Is.False);
+            Assert.That(serialized.ContainsKey("_self"), Is.False);
+            Assert.That(serialized.ContainsKey("_attachments"), Is.False);
         });
     }
 }

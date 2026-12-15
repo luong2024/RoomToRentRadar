@@ -116,6 +116,13 @@ public sealed record UtilityFee
         return new UtilityFee(validatedAmount, billingType);
     }
 
+    /// <summary>
+    /// Rehydrates a previously persisted utility fee without re-applying stricter write-time rules
+    /// (for example, legacy fractional VND amounts stored prior to whole-VND enforcement).
+    /// </summary>
+    public static UtilityFee Rehydrate(decimal? amount, FeeBillingType billingType) =>
+        new(amount, billingType);
+
     public static bool IsAllowedBillingType(UtilityFeeKind kind, FeeBillingType billingType) =>
         AllowedBillingTypes.TryGetValue(kind, out var allowed) && allowed.Contains(billingType);
 }
@@ -154,6 +161,12 @@ public sealed record AdditionalFee
         var validatedAmount = FeeValidationHelper.ValidateAmount(amount, billingType, fieldName);
         return new AdditionalFee(trimmedName, validatedAmount, billingType);
     }
+
+    /// <summary>
+    /// Rehydrates a previously persisted additional fee without mutating stored legacy values.
+    /// </summary>
+    public static AdditionalFee Rehydrate(string name, decimal? amount, FeeBillingType billingType) =>
+        new((name ?? string.Empty).Trim(), amount, billingType);
 }
 
 /// <summary>
@@ -212,6 +225,27 @@ public sealed record RentalFees
             }
         }
 
+        return new RentalFees(
+            electricityFee,
+            waterFee,
+            garbageFee,
+            internetFee,
+            parkingFee,
+            materializedOtherFees.AsReadOnly());
+    }
+
+    /// <summary>
+    /// Rehydrates previously persisted rental fees without dropping or altering stored legacy entries.
+    /// </summary>
+    public static RentalFees Rehydrate(
+        UtilityFee? electricityFee = null,
+        UtilityFee? waterFee = null,
+        UtilityFee? garbageFee = null,
+        UtilityFee? internetFee = null,
+        UtilityFee? parkingFee = null,
+        IEnumerable<AdditionalFee>? otherFees = null)
+    {
+        var materializedOtherFees = otherFees?.Where(f => f is not null).ToList() ?? [];
         return new RentalFees(
             electricityFee,
             waterFee,

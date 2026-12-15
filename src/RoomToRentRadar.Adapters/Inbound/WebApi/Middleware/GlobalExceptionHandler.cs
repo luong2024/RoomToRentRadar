@@ -97,6 +97,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 queryValidationEx.Message,
                 new Dictionary<string, object?> { ["errors"] = queryValidationEx.Errors }),
 
+            ListingDomainException listingDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Listing Validation Error",
+                listingDomainEx.Message,
+                new Dictionary<string, object?>
+                {
+                    ["errors"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        [listingDomainEx.FieldName] = [listingDomainEx.Message]
+                    }
+                }),
+
             InvalidEmailException emailEx => (
                 StatusCodes.Status400BadRequest,
                 "Invalid Email Address",
