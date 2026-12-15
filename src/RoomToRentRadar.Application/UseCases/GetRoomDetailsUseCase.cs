@@ -43,9 +43,11 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         _queryValidator.Validate(roomId);
 
         var room = await _roomRepository.GetByIdAsync(roomId, cancellationToken);
-        if (room is null)
+        if (room is null ||
+            room.ModerationStatus is Domain.Enums.ModerationStatus.Unpublished or Domain.Enums.ModerationStatus.Rejected ||
+            room.RequiresAdminApproval)
         {
-            throw new NotFoundException($"Không tìm thấy phòng với ID '{roomId}'.");
+            throw new NotFoundException($"Room '{roomId}' was not found.");
         }
 
         IReadOnlyList<RoomPhoto>? galleryPhotos = null;

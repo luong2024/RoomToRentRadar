@@ -32,7 +32,7 @@ public sealed class ExtendedListingUseCasesTests
     }
 
     [Test]
-    public async Task CreateListing_TransitionalModeWithLegacyPayload_PreservesNullsWithoutEnumDefaults()
+    public async Task CreateListing_DraftWithTransitionalFlagDisabled_PreservesNullsWithoutEnumDefaults()
     {
         var useCase = new CreateListingUseCase(
             _repository,
@@ -40,7 +40,7 @@ public sealed class ExtendedListingUseCasesTests
             _catalog,
             new ListingValidationOptions { RequireExtendedFieldsOnCreate = false });
 
-        var result = await useCase.ExecuteAsync(OwnerId, BaseRequest(3));
+        var result = await useCase.ExecuteAsync(OwnerId, BaseRequest(3) with { Latitude = 21.0285, Longitude = 105.8542 });
         var created = await _repository.GetByIdAsync(result.ListingId);
 
         Assert.Multiple(() =>
@@ -53,6 +53,80 @@ public sealed class ExtendedListingUseCasesTests
             Assert.That(created.ContactInformation, Is.Null);
             Assert.That(created.Facilities, Is.Null);
             Assert.That(created.RentalRules, Is.Null);
+        });
+    }
+
+    [Test]
+    public void CreateListing_DefaultStrictMode_RejectsLegacyPayloadAndEnforcesScalarBoundsAndPublishCoordinates()
+    {
+        var useCase = new CreateListingUseCase(_repository, _storage, _catalog);
+
+        var legacyEx = Assert.ThrowsAsync<RequestValidationException>(() =>
+            useCase.ExecuteAsync(OwnerId, BaseRequest(3)));
+
+        var scalarInvalid = FullExtendedRequest(3) with
+        {
+            Title = "Short",
+            MonthlyRentVnd = 50_000m,
+            DepositVnd = 1_000_000m,
+            AreaM2 = 4.5,
+            Description = new string('x', 2001),
+            Latitude = null,
+            Longitude = null
+        };
+        var scalarEx = Assert.ThrowsAsync<RequestValidationException>(() =>
+            useCase.ExecuteAsync(OwnerId, scalarInvalid));
+
+        var excessiveDeposit = FullExtendedRequest(3) with
+        {
+            MonthlyRentVnd = 2_000_000m,
+            DepositVnd = 6_000_001m
+        };
+        var depositEx = Assert.ThrowsAsync<RequestValidationException>(() =>
+            useCase.ExecuteAsync(OwnerId, excessiveDeposit));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_storage.StoredUrls, Is.Empty);
+            Assert.That(legacyEx!.Errors.ContainsKey("availableRoomCount"), Is.True);
+            Assert.That(legacyEx.Errors.ContainsKey("provinceCode"), Is.True);
+            Assert.That(legacyEx.Errors.ContainsKey("contactInformation"), Is.True);
+            Assert.That(legacyEx.Errors.ContainsKey("facilities"), Is.True);
+            Assert.That(legacyEx.Errors.ContainsKey("rentalRules"), Is.True);
+            Assert.That(legacyEx.Errors.ContainsKey("coordinates"), Is.True);
+
+            Assert.That(scalarEx!.Errors.ContainsKey("title"), Is.True);
+            Assert.That(scalarEx.Errors.ContainsKey("monthlyRentVnd"), Is.True);
+            Assert.That(scalarEx.Errors.ContainsKey("areaM2"), Is.True);
+            Assert.That(scalarEx.Errors.ContainsKey("description"), Is.True);
+            Assert.That(scalarEx.Errors.ContainsKey("coordinates"), Is.True);
+
+            Assert.That(depositEx!.Errors.ContainsKey("depositVnd"), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_UnpublishedDraft_AllowsDeferredPhotosAndCoordinatesWhileEnforcingExtendedFields()
+    {
+        var useCase = new CreateListingUseCase(_repository, _storage, _catalog);
+        var draftRequest = FullExtendedRequest(0) with
+        {
+            PublishImmediately = false,
+            Latitude = null,
+            Longitude = null
+        };
+
+        var result = await useCase.ExecuteAsync(OwnerId, draftRequest);
+        var saved = await _repository.GetByIdAsync(result.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsPublished, Is.False);
+            Assert.That(result.IsPubliclyVisible, Is.False);
+            Assert.That(saved!.ModerationStatus, Is.EqualTo(ModerationStatus.Unpublished));
+            Assert.That(saved.AvailableRoomCount, Is.EqualTo(3));
+            Assert.That(saved.AdministrativeAddress!.ProvinceCode, Is.EqualTo("01"));
+            Assert.That(saved.ContactInformation!.ContactPhone, Is.EqualTo("0901234567"));
         });
     }
 
@@ -87,7 +161,7 @@ public sealed class ExtendedListingUseCasesTests
     {
         var useCase = new CreateListingUseCase(_repository, _storage, _catalog);
 
-        var wrongProvince = BaseRequest(3) with
+        var wrongProvince = FullExtendedRequest(3) with
         {
             Address = null,
             ProvinceCode = OptionalField<string?>.FromValue("99"),
@@ -95,7 +169,7 @@ public sealed class ExtendedListingUseCasesTests
             StreetAddress = OptionalField<string?>.FromValue("10 Street")
         };
 
-        var mismatchedWard = BaseRequest(3) with
+        var mismatchedWard = FullExtendedRequest(3) with
         {
             Address = null,
             ProvinceCode = OptionalField<string?>.FromValue("19"),
@@ -103,7 +177,7 @@ public sealed class ExtendedListingUseCasesTests
             StreetAddress = OptionalField<string?>.FromValue("10 Street")
         };
 
-        var conflictingAddress = BaseRequest(3) with
+        var conflictingAddress = FullExtendedRequest(3) with
         {
             Address = "Completely Different Address",
             ProvinceCode = OptionalField<string?>.FromValue("01"),
@@ -297,12 +371,12 @@ public sealed class ExtendedListingUseCasesTests
     {
         var useCase = new CreateListingUseCase(_repository, _storage, _catalog);
 
-        var explicitNullProvince = BaseRequest(3) with
+        var explicitNullProvince = FullExtendedRequest(3) with
         {
             ProvinceCode = OptionalField<string?>.ExplicitNull
         };
 
-        var explicitNullContact = BaseRequest(3) with
+        var explicitNullContact = FullExtendedRequest(3) with
         {
             ContactInformation = OptionalField<ContactInformationPatch?>.ExplicitNull
         };
@@ -311,7 +385,7 @@ public sealed class ExtendedListingUseCasesTests
         {
             var exAddress = Assert.ThrowsAsync<RequestValidationException>(() =>
                 useCase.ExecuteAsync(OwnerId, explicitNullProvince));
-            Assert.That(exAddress!.Errors.ContainsKey("address"), Is.True);
+            Assert.That(exAddress!.Errors.ContainsKey("provinceCode"), Is.True);
 
             var exContact = Assert.ThrowsAsync<RequestValidationException>(() =>
                 useCase.ExecuteAsync(OwnerId, explicitNullContact));

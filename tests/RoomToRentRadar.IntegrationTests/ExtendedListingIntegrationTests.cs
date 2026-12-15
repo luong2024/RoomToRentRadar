@@ -251,6 +251,65 @@ public sealed class ExtendedListingIntegrationTests
     }
 
     [Test]
+    public async Task DefaultOfficialValidation_RejectsLegacyPayloadAndDirectApiScalarBypassAttempts()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+
+        // 1. Legacy payload omitting extended fields must be rejected by default without config overrides
+        using var legacyForm = BuildBaseForm(3);
+        using var legacyResponse = await _client.PostAsync("/api/v1/landlord/listings", legacyForm);
+        using var legacyProblem = JsonDocument.Parse(await legacyResponse.Content.ReadAsStringAsync());
+
+        // 2. Direct API bypass attempt with short title, low rent, excessive deposit, out-of-range area, and long description
+        using var bypassForm = BuildFullExtendedForm(3);
+        using var badScalarForm = new MultipartFormDataContent();
+        foreach (var part in bypassForm)
+        {
+            var name = part.Headers.ContentDisposition?.Name?.Trim('"');
+            if (name is "title" or "monthlyRentVnd" or "depositVnd" or "areaM2" or "description")
+            {
+                continue;
+            }
+            if (part.Headers.ContentDisposition?.FileName is { } fileName)
+            {
+                badScalarForm.Add(part, name!, fileName.Trim('"'));
+            }
+            else
+            {
+                badScalarForm.Add(part, name!);
+            }
+        }
+        badScalarForm.Add(new StringContent("TooShort"), "title");
+        badScalarForm.Add(new StringContent("50000"), "monthlyRentVnd");
+        badScalarForm.Add(new StringContent("200000000"), "depositVnd");
+        badScalarForm.Add(new StringContent("3"), "areaM2");
+        badScalarForm.Add(new StringContent(new string('d', 2001)), "description");
+
+        using var bypassResponse = await _client.PostAsync("/api/v1/landlord/listings", badScalarForm);
+        using var bypassProblem = JsonDocument.Parse(await bypassResponse.Content.ReadAsStringAsync());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("availableRoomCount", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("provinceCode", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("contactInformation", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("facilities", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("rentalRules", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("coordinates", out _), Is.True);
+
+            Assert.That(bypassResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("title", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("monthlyRentVnd", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("depositVnd", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("areaM2", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("description", out _), Is.True);
+            Assert.That(_factory.ListingImageStorage.StoredUrls, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task StrictCreateMode_RejectsLegacyPayloadMissingExtendedRequiredFields()
     {
         using var strictFactory = _factory.WithWebHostBuilder(builder =>

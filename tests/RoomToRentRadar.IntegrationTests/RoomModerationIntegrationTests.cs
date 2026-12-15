@@ -697,14 +697,21 @@ public class RoomModerationIntegrationTests
         var form = new MultipartFormDataContent
         {
             { new StringContent(title), "title" },
-            { new StringContent("Số 15 Ngõ 89 Đường Z115"), "address" },
             { new StringContent("1800000"), "monthlyRentVnd" },
             { new StringContent("500000"), "depositVnd" },
             { new StringContent("22"), "areaM2" },
             { new StringContent("BoardingRoom"), "roomType" },
             { new StringContent("Phòng khép kín đầy đủ tiện nghi"), "description" },
             { new StringContent("21.5865"), "latitude" },
-            { new StringContent("105.8080"), "longitude" }
+            { new StringContent("105.8080"), "longitude" },
+            { new StringContent("2"), "availableRoomCount" },
+            { new StringContent("2"), "maxOccupants" },
+            { new StringContent("19"), "provinceCode" },
+            { new StringContent("01840"), "wardCode" },
+            { new StringContent("Số 15 Ngõ 89 Đường Z115"), "streetAddress" },
+            { new StringContent("""{"contactName":"Owner Moderation","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation" },
+            { new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities" },
+            { new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules" }
         };
 
         if (!string.IsNullOrWhiteSpace(campusId))
