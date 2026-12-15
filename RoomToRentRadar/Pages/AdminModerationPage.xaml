@@ -637,7 +637,8 @@
                             <!-- Status: Open -->
                             <Grid HeightRequest="{StaticResource MinTouchTarget}"
                                   MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center">
+                                  VerticalOptions="Center"
+                                  SemanticProperties.Description="{Binding ReportStatusOpenAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="Open" />
                                 </Grid.GestureRecognizers>
@@ -671,7 +672,8 @@
                             <!-- Status: ActionTaken -->
                             <Grid HeightRequest="{StaticResource MinTouchTarget}"
                                   MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center">
+                                  VerticalOptions="Center"
+                                  SemanticProperties.Description="{Binding ReportStatusActionTakenAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="ActionTaken" />
                                 </Grid.GestureRecognizers>
@@ -705,7 +707,8 @@
                             <!-- Status: Dismissed -->
                             <Grid HeightRequest="{StaticResource MinTouchTarget}"
                                   MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center">
+                                  VerticalOptions="Center"
+                                  SemanticProperties.Description="{Binding ReportStatusDismissedAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="Dismissed" />
                                 </Grid.GestureRecognizers>
@@ -739,7 +742,8 @@
                             <!-- Status: All -->
                             <Grid HeightRequest="{StaticResource MinTouchTarget}"
                                   MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center">
+                                  VerticalOptions="Center"
+                                  SemanticProperties.Description="{Binding ReportStatusAllAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="All" />
                                 </Grid.GestureRecognizers>
@@ -797,7 +801,8 @@
                         <!-- Type: All -->
                         <Grid HeightRequest="{StaticResource MinTouchTarget}"
                               MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center">
+                              VerticalOptions="Center"
+                              SemanticProperties.Description="{Binding ReportTargetAllAccessibilityText}">
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="All" />
                             </Grid.GestureRecognizers>
@@ -831,7 +836,8 @@
                         <!-- Type: Listing -->
                         <Grid HeightRequest="{StaticResource MinTouchTarget}"
                               MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center">
+                              VerticalOptions="Center"
+                              SemanticProperties.Description="{Binding ReportTargetListingAccessibilityText}">
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="Listing" />
                             </Grid.GestureRecognizers>
@@ -865,7 +871,8 @@
                         <!-- Type: User -->
                         <Grid HeightRequest="{StaticResource MinTouchTarget}"
                               MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center">
+                              VerticalOptions="Center"
+                              SemanticProperties.Description="{Binding ReportTargetUserAccessibilityText}">
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="User" />
                             </Grid.GestureRecognizers>
@@ -1330,11 +1337,13 @@
                             </CollectionView.ItemsLayout>
                             <CollectionView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:AdminReportQueueItemModel">
-                                    <Border StrokeShape="RoundRectangle 16"
+                                    <Border MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                            StrokeShape="RoundRectangle 16"
                                             StrokeThickness="1"
                                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                            Padding="16">
+                                            Padding="16"
+                                            SemanticProperties.Description="{Binding AccessibilityText}">
                                         <Border.Shadow>
                                             <Shadow Brush="{StaticResource Gray950Brush}"
                                                     Offset="0,2"

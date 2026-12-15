@@ -771,6 +771,166 @@ public class AdminModerationPageModelTests
         });
     }
 
+    [Test]
+    public async Task ReportsTab_PaginationClamp_WhenLastItemOnPage2IsResolved_ReloadsPage1InsteadOfEmpty()
+    {
+        var page1Items = Enumerable.Range(1, 20)
+            .Select(i => SampleReport($"rep-{i}", $"room-{i}", isHighPriority: false))
+            .ToArray();
+
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(
+                new PagedResult<ReportDto>(page1Items, TotalCount: 21, PageNumber: 1, PageSize: 20),
+                new PagedResult<ReportDto>(page1Items, TotalCount: 20, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 2, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(
+                new PagedResult<ReportDto>([SampleReport("rep-21", "room-21", isHighPriority: false)], TotalCount: 21, PageNumber: 2, PageSize: 20),
+                new PagedResult<ReportDto>([], TotalCount: 20, PageNumber: 2, PageSize: 20));
+
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
+        await _sut.NextReportsPageCommand.ExecuteAsync(null);
+        Assert.That(_sut.ReportsCurrentPage, Is.EqualTo(2));
+
+        // Returning from SCR-ADM-03 after resolving the sole item on page 2 triggers silent refresh.
+        await _sut.RefreshSilentlyAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.HasContent, Is.True);
+            Assert.That(_sut.ReportsCurrentPage, Is.EqualTo(1));
+            Assert.That(_sut.ReportsTotalCount, Is.EqualTo(20));
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(20));
+            Assert.That(_sut.Reports, Has.Count.EqualTo(20));
+        });
+    }
+
+    [Test]
+    public async Task ReportsTab_ConcurrentFilterSwitch_DoesNotOverwriteGlobalOpenReportsKpi()
+    {
+        var firstLoadGate = new TaskCompletionSource<PagedResult<ReportDto>>();
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(_ => firstLoadGate.Task);
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Dismissed, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 2, PageNumber: 1, PageSize: 20));
+
+        var selectTabTask = _sut.SelectReportsTabCommand.ExecuteAsync(null);
+        var switchFilterTask = _sut.FilterReportStatusCommand.ExecuteAsync("Dismissed");
+
+        firstLoadGate.SetResult(new PagedResult<ReportDto>(
+            [SampleReport("rep-open-1", "room-1", isHighPriority: true)],
+            TotalCount: 9, PageNumber: 1, PageSize: 20));
+
+        await Task.WhenAll(selectTabTask, switchFilterTask);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportStatus, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(9));
+            Assert.That(_sut.ReportsTotalCount, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task ReportsTab_InvalidFilterValues_AreIgnoredWithoutCallingGateway()
+    {
+        await _sut.FilterReportStatusCommand.ExecuteAsync("UnknownStatus");
+        await _sut.FilterReportTargetTypeCommand.ExecuteAsync("UnknownTarget");
+        await _sut.SelectReportReasonCommand.ExecuteAsync(null);
+
+        await _adminGateway.DidNotReceive().ListReportsAsync(
+            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportStatus, Is.EqualTo(ReportStatus.Open));
+            Assert.That(_sut.SelectedReportTargetType, Is.Null);
+            Assert.That(_sut.SelectedReportReason, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task OpenReportDetailCommand_ConcurrentDoubleTap_NavigatesOnlyOnce()
+    {
+        var navGate = new TaskCompletionSource();
+        _navigation.GoToAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object>?>())
+            .Returns(_ => navGate.Task);
+
+        var item = new AdminReportQueueItemModel(SampleReport("rep-1", "room-1", isHighPriority: true));
+
+        var firstTap = _sut.OpenReportDetailCommand.ExecuteAsync(item);
+        var secondTap = _sut.OpenReportDetailCommand.ExecuteAsync(item);
+
+        navGate.SetResult();
+        await Task.WhenAll(firstTap, secondTap);
+
+        await _navigation.Received(1).GoToAsync(
+            $"{AppRoutes.AdminReport}?reportId=rep-1",
+            Arg.Any<IDictionary<string, object>?>());
+    }
+
+    [Test]
+    public async Task ReportsTab_AccessibilityText_ReflectsSelectionAndReLocalizesOnCultureSwitch()
+    {
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleUserReport("rep-u1", "ll-1", ReportReason.Harassment, ReportStatus.Open, null, "conv-1")],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ReportStatusOpenAccessibilityText, Is.EqualTo("Open, selected"));
+            Assert.That(_sut.ReportStatusDismissedAccessibilityText, Is.EqualTo("Dismissed"));
+            Assert.That(_sut.ReportTargetAllAccessibilityText, Is.EqualTo("All, selected"));
+            Assert.That(_sut.ReportTargetUserAccessibilityText, Is.EqualTo("User"));
+            Assert.That(_sut.Reports[0].AccessibilityText, Does.Contain("User").And.Contain("Chu Tro X").And.Contain("Open"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ReportStatusOpenAccessibilityText, Is.EqualTo("Đang mở, đã chọn"));
+            Assert.That(_sut.ReportTargetUserAccessibilityText, Is.EqualTo("Người dùng"));
+            Assert.That(_sut.Reports[0].AccessibilityText, Does.Contain("Người dùng").And.Contain("Chu Tro X").And.Contain("Đang mở"));
+        });
+    }
+
+    [Test]
+    public async Task SessionEnded_ResetsReportFiltersAndCounts()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns("Admin");
+        var sut = new AdminModerationPageModel(_adminGateway, _navigation, _deviceActions, session);
+
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Dismissed, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleUserReport("rep-d1", "ll-3", ReportReason.Spam, ReportStatus.Dismissed, null, null)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+
+        await sut.FilterReportStatusCommand.ExecuteAsync("Dismissed");
+        Assert.That(sut.Reports, Has.Count.EqualTo(1));
+
+        session.SessionEnded += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.Reports, Is.Empty);
+            Assert.That(sut.ReportsTotalCount, Is.EqualTo(0));
+            Assert.That(sut.OpenReportsCount, Is.EqualTo(0));
+            Assert.That(sut.SelectedReportStatus, Is.EqualTo(ReportStatus.Open));
+            Assert.That(sut.SelectedReportTargetType, Is.Null);
+            Assert.That(sut.SelectedReportReason, Is.Null);
+        });
+    }
+
     private static ReportDto SampleUserReport(
         string id,
         string targetUserId,
