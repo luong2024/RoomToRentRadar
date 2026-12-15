@@ -74,6 +74,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IConversationService, ConversationService>();
         services.AddSingleton<IMessageService, MessageService>();
+        services.AddSingleton<IConversationMetadataResolver, ConversationMetadataResolver>();
+        services.AddSingleton<IChatRealtimeClient, PollingChatRealtimeClient>();
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
