@@ -612,7 +612,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string WardError => GetErrorText(ListingFormFields.WardId);
     public string ProvinceError => GetErrorText(ListingFormFields.ProvinceId);
     public string HamletError => GetErrorText(ListingFormFields.HamletId);
-    public string DistrictError => GetErrorText(ListingFormFields.District);
     public string PinError => GetErrorText(ListingFormFields.Location);
     public string ElectricityError => GetErrorText(ListingFormFields.ElectricityPriceVndPerKwh);
     public string WaterError => GetErrorText(ListingFormFields.WaterPriceVnd);
@@ -2509,7 +2508,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(HasOccupantsError));
         OnPropertyChanged(nameof(HasPinError));
         OnPropertyChanged(nameof(HasWaterUnitError));
-        OnPropertyChanged(nameof(ProvinceError));
     }
 
     // ----- Shared plumbing --------------------------------------------------------------------------
