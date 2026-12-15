@@ -80,24 +80,31 @@ public class MyListingsPageModelTests
         Assert.That(_sut.CanPostListing, Is.True);
         Assert.That(_sut.ShowVerificationBanner, Is.False);
         Assert.That(_sut.AllCount, Is.EqualTo(3));
-        Assert.That(_sut.StatusChips, Has.Count.EqualTo(7));
+        Assert.That(_sut.StatusChips, Has.Count.EqualTo(5));
         Assert.That(
             _sut.StatusChips.Select(c => c.Status),
             Is.EqualTo(new ListingStatus?[]
             {
                 null,
                 ListingStatus.Available,
-                ListingStatus.PendingReview,
                 ListingStatus.Rented,
-                ListingStatus.Rejected,
                 ListingStatus.Unpublished,
                 ListingStatus.Suspended
             }));
+        Assert.That(_sut.StatusChips.Select(c => c.Status), Does.Not.Contain(ListingStatus.PendingReview));
+        Assert.That(_sut.StatusChips.Select(c => c.Status), Does.Not.Contain(ListingStatus.Rejected));
         Assert.That(Chip(ListingStatus.Available).Count, Is.EqualTo(2));
-        Assert.That(Chip(ListingStatus.PendingReview).Count, Is.EqualTo(1));
         Assert.That(Chip(ListingStatus.Rented).Count, Is.Zero);
+        Assert.That(Chip(ListingStatus.Unpublished).Count, Is.Zero);
+        Assert.That(Chip(ListingStatus.Suspended).Count, Is.Zero);
         Assert.That(Chip(null).Count, Is.EqualTo(3));
         Assert.That(Chip(null).IsSelected, Is.True);
+
+        var legacy = _sut.Items.Single(item => item.Status == ListingStatus.PendingReview);
+        Assert.That(legacy.CanMarkRented, Is.False);
+        Assert.That(legacy.CanMarkAvailable, Is.False);
+        Assert.That(legacy.CanUnpublish, Is.False);
+        Assert.That(legacy.CanRepublish, Is.False);
     }
 
     [Test]
@@ -153,8 +160,18 @@ public class MyListingsPageModelTests
         Assert.That(unpublished.IsRepublishEnabled, Is.False);
 
         var rejected = _sut.Items.Single(item => item.Status == ListingStatus.Rejected);
-        Assert.That(rejected.CanResubmit, Is.True);
-        Assert.That(rejected.IsResubmitEnabled, Is.False);
+        Assert.That(rejected.CanMarkRented, Is.False);
+        Assert.That(rejected.CanMarkAvailable, Is.False);
+        Assert.That(rejected.CanUnpublish, Is.False);
+        Assert.That(rejected.CanRepublish, Is.False);
+        Assert.That(rejected.IsRepublishEnabled, Is.False);
+
+        var suspended = _sut.Items.Single(item => item.Status == ListingStatus.Suspended);
+        Assert.That(suspended.CanMarkRented, Is.False);
+        Assert.That(suspended.CanMarkAvailable, Is.False);
+        Assert.That(suspended.CanUnpublish, Is.False);
+        Assert.That(suspended.CanRepublish, Is.False);
+        Assert.That(suspended.IsRepublishEnabled, Is.False);
     }
 
     [Test]
@@ -194,7 +211,7 @@ public class MyListingsPageModelTests
     }
 
     [Test]
-    public async Task ML06_FilterAvailableThenRejected_ReplacesItemsAndKeepsAllCount()
+    public async Task ML06_FilterAvailableThenSuspended_ReplacesItemsAndKeepsAllCount()
     {
         SetupLandlord(cachedVerified: true, latestVerified: true);
 
@@ -206,15 +223,15 @@ public class MyListingsPageModelTests
                 (ListingStatus.Rejected, 1)));
         var availablePage = Page(
             [Listing("room-a", ListingStatus.Available)], 3, allPage.CountsByStatus);
-        var rejectedPage = Page(
-            [Listing("room-r", ListingStatus.Rejected)], 1, allPage.CountsByStatus);
+        var suspendedPage = Page(
+            [Listing("room-s", ListingStatus.Suspended)], 1, allPage.CountsByStatus);
 
         _listingGateway.ListMyListingsAsync(null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
             .Returns(allPage);
         _listingGateway.ListMyListingsAsync(ListingStatus.Available, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
             .Returns(availablePage);
-        _listingGateway.ListMyListingsAsync(ListingStatus.Rejected, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
-            .Returns(rejectedPage);
+        _listingGateway.ListMyListingsAsync(ListingStatus.Suspended, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(suspendedPage);
 
         await _sut.AppearAsync();
 
@@ -223,17 +240,17 @@ public class MyListingsPageModelTests
         Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Available));
         Assert.That(_sut.Items.Select(item => item.Status), Is.All.EqualTo(ListingStatus.Available));
 
-        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Rejected));
+        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Suspended));
 
-        Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Rejected));
+        Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Suspended));
         Assert.That(_sut.Items, Has.Count.EqualTo(1));
-        Assert.That(_sut.Items[0].Status, Is.EqualTo(ListingStatus.Rejected));
+        Assert.That(_sut.Items[0].Status, Is.EqualTo(ListingStatus.Suspended));
         Assert.That(_sut.AllCount, Is.EqualTo(6));
-        Assert.That(Chip(ListingStatus.Rejected).IsSelected, Is.True);
+        Assert.That(Chip(ListingStatus.Suspended).IsSelected, Is.True);
         Assert.That(Chip(ListingStatus.Available).IsSelected, Is.False);
         Assert.That(Chip(null).IsSelected, Is.False);
         await _listingGateway.Received(1).ListMyListingsAsync(
-            ListingStatus.Rejected, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
+            ListingStatus.Suspended, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -243,15 +260,15 @@ public class MyListingsPageModelTests
 
         var allPage = Page([Listing("room-all", ListingStatus.Available)], 3,
             Counts((ListingStatus.Available, 3)));
-        var rejectedPage = Page([], 0, Counts((ListingStatus.Available, 3)));
+        var suspendedPage = Page([], 0, Counts((ListingStatus.Available, 3)));
 
         _listingGateway.ListMyListingsAsync(null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
             .Returns(allPage);
-        _listingGateway.ListMyListingsAsync(ListingStatus.Rejected, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
-            .Returns(rejectedPage);
+        _listingGateway.ListMyListingsAsync(ListingStatus.Suspended, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(suspendedPage);
 
         await _sut.AppearAsync();
-        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Rejected));
+        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Suspended));
 
         Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
         Assert.That(_sut.EmptyTitle, Is.EqualTo(AppResources.GetString("MyListings_EmptyFiltered_Title")));
@@ -263,7 +280,7 @@ public class MyListingsPageModelTests
         Assert.That(_sut.SelectedStatus, Is.Null);
         Assert.That(_sut.Items, Has.Count.EqualTo(1));
         Assert.That(Chip(null).IsSelected, Is.True);
-        Assert.That(Chip(ListingStatus.Rejected).IsSelected, Is.False);
+        Assert.That(Chip(ListingStatus.Suspended).IsSelected, Is.False);
     }
 
     [Test]
@@ -344,33 +361,33 @@ public class MyListingsPageModelTests
 
         var availableStarted = new TaskCompletionSource<PagedMyListings>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        var rejectedStarted = new TaskCompletionSource<PagedMyListings>(
+        var suspendedStarted = new TaskCompletionSource<PagedMyListings>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         _listingGateway.ListMyListingsAsync(
                 ListingStatus.Available, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
             .Returns(availableStarted.Task);
         _listingGateway.ListMyListingsAsync(
-                ListingStatus.Rejected, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
-            .Returns(rejectedStarted.Task);
+                ListingStatus.Suspended, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(suspendedStarted.Task);
 
         await _sut.AppearAsync();
 
         var availableTask = _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Available));
-        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Rejected));
+        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Suspended));
 
         availableStarted.SetResult(Page([Listing("room-a", ListingStatus.Available)], 5,
             Counts((ListingStatus.Available, 5))));
-        rejectedStarted.SetResult(Page([Listing("room-r", ListingStatus.Rejected)], 6,
-            Counts((ListingStatus.Rejected, 1), (ListingStatus.Available, 5))));
+        suspendedStarted.SetResult(Page([Listing("room-s", ListingStatus.Suspended)], 6,
+            Counts((ListingStatus.Suspended, 1), (ListingStatus.Available, 5))));
 
         await availableTask;
 
-        Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Rejected));
+        Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Suspended));
         Assert.That(_sut.Items, Has.Count.EqualTo(1));
-        Assert.That(_sut.Items[0].Status, Is.EqualTo(ListingStatus.Rejected));
+        Assert.That(_sut.Items[0].Status, Is.EqualTo(ListingStatus.Suspended));
         Assert.That(_sut.AllCount, Is.EqualTo(6));
-        Assert.That(Chip(ListingStatus.Rejected).Count, Is.EqualTo(1));
+        Assert.That(Chip(ListingStatus.Suspended).Count, Is.EqualTo(1));
         Assert.That(Chip(ListingStatus.Available).Count, Is.EqualTo(5));
     }
 
@@ -425,7 +442,13 @@ public class MyListingsPageModelTests
         Assert.That(_sut.ShowVerificationBanner, Is.False);
         Assert.That(_sut.CanPostListing, Is.True);
         Assert.That(_sut.Items.Single(item => item.Status == ListingStatus.Unpublished).IsRepublishEnabled, Is.True);
-        Assert.That(_sut.Items.Single(item => item.Status == ListingStatus.Rejected).IsResubmitEnabled, Is.True);
+
+        var rejected = _sut.Items.Single(item => item.Status == ListingStatus.Rejected);
+        Assert.That(rejected.CanMarkRented, Is.False);
+        Assert.That(rejected.CanMarkAvailable, Is.False);
+        Assert.That(rejected.CanUnpublish, Is.False);
+        Assert.That(rejected.CanRepublish, Is.False);
+        Assert.That(rejected.IsRepublishEnabled, Is.False);
 
         await _authGateway.Received(1).RefreshTokenAsync(
             Arg.Any<RefreshTokenRequest>(), Arg.Any<CancellationToken>());
@@ -634,13 +657,12 @@ public class MyListingsPageModelTests
         await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
     }
 
-    // ----------------------------------------------------------------- 5 self-service transitions (UC-33)
+    // ----------------------------------------------------------------- 4 self-service transitions (UC-33)
 
     [TestCase(MyListingTransitionAction.MarkRented, ListingStatus.Available, ListingStatus.Rented)]
     [TestCase(MyListingTransitionAction.MarkAvailable, ListingStatus.Rented, ListingStatus.Available)]
     [TestCase(MyListingTransitionAction.Unpublish, ListingStatus.Available, ListingStatus.Unpublished)]
     [TestCase(MyListingTransitionAction.Republish, ListingStatus.Unpublished, ListingStatus.Available)]
-    [TestCase(MyListingTransitionAction.Resubmit, ListingStatus.Rejected, ListingStatus.PendingReview)]
     public async Task ML11_ML15_AllowedTransition_GetsLatestVersionConfirmsSendsOnceAndReloads(
         MyListingTransitionAction action,
         ListingStatus fromStatus,
@@ -715,27 +737,36 @@ public class MyListingsPageModelTests
     }
 
     [Test]
-    public async Task ML16_PendingReview_HasNoTransitionAndNoServerCalls()
+    public async Task ML16_SuspendedAndLegacyStatuses_HaveNoTransitionsAndMakeZeroServerCalls()
     {
         SetupLandlord(cachedVerified: true, latestVerified: true);
         _listingGateway.ListMyListingsAsync(
                 null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
-            .Returns(Page([Listing("room-p", ListingStatus.PendingReview)], 1,
-                Counts((ListingStatus.PendingReview, 1))));
+            .Returns(Page(
+            [
+                Listing("room-s", ListingStatus.Suspended),
+                Listing("room-p", ListingStatus.PendingReview),
+                Listing("room-r", ListingStatus.Rejected)
+            ], 3, Counts(
+                (ListingStatus.Suspended, 1),
+                (ListingStatus.PendingReview, 1),
+                (ListingStatus.Rejected, 1))));
 
         await _sut.AppearAsync();
-        var card = _sut.Items.Single();
+        var cards = _sut.Items.ToArray();
         _listingGateway.ClearReceivedCalls();
         _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
         _sut.ShowAlertOverride = _ => Task.CompletedTask;
 
-        await _sut.MarkRentedCommand.ExecuteAsync(card);
-        await _sut.MarkAvailableCommand.ExecuteAsync(card);
-        await _sut.UnpublishCommand.ExecuteAsync(card);
-        await _sut.RepublishCommand.ExecuteAsync(card);
-        await _sut.ResubmitCommand.ExecuteAsync(card);
+        foreach (var card in cards)
+        {
+            await _sut.MarkRentedCommand.ExecuteAsync(card);
+            await _sut.MarkAvailableCommand.ExecuteAsync(card);
+            await _sut.UnpublishCommand.ExecuteAsync(card);
+            await _sut.RepublishCommand.ExecuteAsync(card);
+            Assert.That(card.IsActionBusy, Is.False);
+        }
 
-        Assert.That(card.IsActionBusy, Is.False);
         await _listingGateway.DidNotReceive().GetMyListingAsync(
             Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _listingGateway.DidNotReceive().MarkListingRentedAsync(
@@ -748,10 +779,11 @@ public class MyListingsPageModelTests
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
         await _listingGateway.DidNotReceive().ResubmitListingAsync(
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceiveWithAnyArgs().ListMyListingsAsync();
     }
 
     [Test]
-    public async Task ML17_UnverifiedLandlord_RepublishAndResubmitBlockedBeforeAnyServerCall()
+    public async Task ML17_UnverifiedLandlord_RepublishBlockedBeforeAnyServerCallAndLegacyHaveNoActions()
     {
         SetupLandlord(cachedVerified: false, latestVerified: false);
         _listingGateway.ListMyListingsAsync(
@@ -759,23 +791,45 @@ public class MyListingsPageModelTests
             .Returns(Page(
             [
                 Listing("room-u", ListingStatus.Unpublished),
-                Listing("room-r", ListingStatus.Rejected)
-            ], 2, Counts((ListingStatus.Unpublished, 1), (ListingStatus.Rejected, 1))));
+                Listing("room-r", ListingStatus.Rejected),
+                Listing("room-s", ListingStatus.Suspended)
+            ], 3, Counts(
+                (ListingStatus.Unpublished, 1),
+                (ListingStatus.Rejected, 1),
+                (ListingStatus.Suspended, 1))));
 
         await _sut.AppearAsync();
         var unpublished = _sut.Items.Single(item => item.Status == ListingStatus.Unpublished);
         var rejected = _sut.Items.Single(item => item.Status == ListingStatus.Rejected);
+        var suspended = _sut.Items.Single(item => item.Status == ListingStatus.Suspended);
         _listingGateway.ClearReceivedCalls();
         _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
         _sut.ShowAlertOverride = _ => Task.CompletedTask;
 
         await _sut.RepublishCommand.ExecuteAsync(unpublished);
-        await _sut.ResubmitCommand.ExecuteAsync(rejected);
+        foreach (var card in new[] { rejected, suspended })
+        {
+            await _sut.MarkRentedCommand.ExecuteAsync(card);
+            await _sut.MarkAvailableCommand.ExecuteAsync(card);
+            await _sut.UnpublishCommand.ExecuteAsync(card);
+            await _sut.RepublishCommand.ExecuteAsync(card);
+        }
 
+        Assert.That(unpublished.CanRepublish, Is.True);
+        Assert.That(unpublished.IsRepublishEnabled, Is.False);
+        Assert.That(rejected.CanRepublish, Is.False);
+        Assert.That(suspended.CanRepublish, Is.False);
         Assert.That(unpublished.IsActionBusy, Is.False);
         Assert.That(rejected.IsActionBusy, Is.False);
+        Assert.That(suspended.IsActionBusy, Is.False);
         await _listingGateway.DidNotReceive().GetMyListingAsync(
             Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceive().MarkListingRentedAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceive().MarkListingAvailableAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceive().UnpublishListingAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
         await _listingGateway.DidNotReceive().RepublishListingAsync(
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
         await _listingGateway.DidNotReceive().ResubmitListingAsync(
@@ -1187,45 +1241,6 @@ public class MyListingsPageModelTests
     }
 
     [Test]
-    public async Task ResubmitConfirmation_IncludesStatusReason()
-    {
-        SetupLandlord(cachedVerified: true, latestVerified: true);
-        const string reason = "Photos are blurry.";
-        _listingGateway.ListMyListingsAsync(
-                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
-            .Returns(Page([Listing("room-r", ListingStatus.Rejected, statusReason: reason)], 1,
-                Counts((ListingStatus.Rejected, 1))));
-
-        await _sut.AppearAsync();
-        var card = _sut.Items.Single();
-        _listingGateway.ClearReceivedCalls();
-
-        string? captured = null;
-        _sut.ConfirmTransitionOverride = (_, message) =>
-        {
-            captured = message;
-            return Task.FromResult(true);
-        };
-        _sut.ShowAlertOverride = _ => Task.CompletedTask;
-        _listingGateway.GetMyListingAsync("room-r", Arg.Any<CancellationToken>())
-            .Returns(Detail("room-r", ListingStatus.Rejected, version: 2, statusReason: reason));
-        _listingGateway.ResubmitListingAsync(
-                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(Detail("room-r", ListingStatus.PendingReview, version: 3, statusReason: reason));
-
-        await _sut.ResubmitCommand.ExecuteAsync(card);
-
-        var culture = CultureInfo.GetCultureInfo("en-US");
-        var expected = AppResources.GetString("MyListings_Confirm_Resubmit_Message", culture)
-            + "\n\n"
-            + string.Format(
-                culture,
-                AppResources.GetString("MyListings_Confirm_ResubmitReasonFormat", culture),
-                reason);
-        Assert.That(captured, Is.EqualTo(expected));
-    }
-
-    [Test]
     public async Task Transition401_RequiresSignInAbsoluteOnceAndDoesNotSendMutation()
     {
         SetupLandlord(cachedVerified: true, latestVerified: true);
@@ -1298,7 +1313,6 @@ public class MyListingsPageModelTests
         MyListingTransitionAction.MarkAvailable => _sut.MarkAvailableCommand.ExecuteAsync(card),
         MyListingTransitionAction.Unpublish => _sut.UnpublishCommand.ExecuteAsync(card),
         MyListingTransitionAction.Republish => _sut.RepublishCommand.ExecuteAsync(card),
-        MyListingTransitionAction.Resubmit => _sut.ResubmitCommand.ExecuteAsync(card),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, null)
     };
 
@@ -1321,10 +1335,6 @@ public class MyListingsPageModelTests
                 break;
             case MyListingTransitionAction.Republish:
                 _listingGateway.RepublishListingAsync(
-                    Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(detail);
-                break;
-            case MyListingTransitionAction.Resubmit:
-                _listingGateway.ResubmitListingAsync(
                     Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(detail);
                 break;
             default:
@@ -1353,10 +1363,6 @@ public class MyListingsPageModelTests
                 break;
             case MyListingTransitionAction.Republish:
                 await _listingGateway.Received(1).RepublishListingAsync(
-                    roomId, expectedVersion, Arg.Any<CancellationToken>());
-                break;
-            case MyListingTransitionAction.Resubmit:
-                await _listingGateway.Received(1).ResubmitListingAsync(
                     roomId, expectedVersion, Arg.Any<CancellationToken>());
                 break;
             default:

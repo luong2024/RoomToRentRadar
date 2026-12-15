@@ -80,8 +80,8 @@ internal sealed class DebugListingGatewaySandbox : IMyListingGateway
         Task.FromResult<IReadOnlyList<HouseRulesDto>>([]);
 
     private static MyListingDetailDto Detail(string roomId, UpsertListingRequest request) =>
-        new(roomId, ListingStatus.PendingReview, null, false, false, false, 1, request, [], null, null,
-            DateTime.UtcNow, DateTime.UtcNow);
+        new(roomId, ListingStatus.Available, null, false, true, false, 1, request, [], null,
+            DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow);
 
     private static UpsertListingRequest DummyRequest() => new(
         "Debug listing", null, RoomType.BoardingRoom, 1_000_000, 0, 20, null, Furnishing.Unfurnished, null,

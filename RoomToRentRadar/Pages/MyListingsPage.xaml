@@ -48,7 +48,7 @@
         </Style>
     </ContentPage.Resources>
 
-    <!-- SCR-LL-01 My listings (US08): pending-landlord banner, 7 status chips,
+    <!-- SCR-LL-01 My listings (US08): pending-landlord banner, 5 status chips,
          cards with per-state actions (BR-LST-04), Loading/Empty/Error/Offline states. -->
     <Grid RowDefinitions="Auto, *, Auto">
         <!-- Header: title + primary "Post listing" action (disabled while unverified). -->
@@ -186,7 +186,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Status chips (All + 6 statuses, always with counts). -->
+                <!-- Status chips (All + 4 statuses, always with counts). -->
                 <ScrollView Grid.Row="2"
                             Orientation="Horizontal"
                             HorizontalScrollBarVisibility="Never"
@@ -376,19 +376,6 @@
                                                                     </Label.Triggers>
                                                                 </Label>
                                                             </Border>
-
-                                                            <Border IsVisible="{Binding NeedsReReview}"
-                                                                    Padding="8,3"
-                                                                    StrokeThickness="0"
-                                                                    StrokeShape="RoundRectangle 999"
-                                                                    Margin="0,0,0,4"
-                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
-                                                                <Label Text="{Binding NeedsReReviewText}"
-                                                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                                                       FontSize="{StaticResource FontSizeBadge}"
-                                                                       VerticalOptions="Center"
-                                                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
-                                                            </Border>
                                                         </FlexLayout>
 
                                                         <Label Text="{Binding PriceText}"
@@ -509,26 +496,9 @@
                                                             </DataTrigger>
                                                         </common:RadaButton.Triggers>
                                                     </common:RadaButton>
-
-                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Resubmit}"
-                                                                       Variant="Primary"
-                                                                       ButtonHeight="48"
-                                                                       Margin="0,0,6,6"
-                                                                       IsVisible="{Binding CanResubmit}"
-                                                                       IsEnabled="{Binding IsResubmitEnabled}"
-                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=ResubmitCommand, x:DataType=vm:MyListingsPageModel}"
-                                                                       CommandParameter="{Binding .}">
-                                                        <common:RadaButton.Triggers>
-                                                            <DataTrigger TargetType="common:RadaButton"
-                                                                         Binding="{Binding IsResubmitEnabled}"
-                                                                         Value="False">
-                                                                <Setter Property="Opacity" Value="0.5" />
-                                                            </DataTrigger>
-                                                        </common:RadaButton.Triggers>
-                                                    </common:RadaButton>
                                                 </FlexLayout>
 
-                                                <!-- Row 2: accessibility hint for disabled Republish/Resubmit. -->
+                                                <!-- Row 2: accessibility hint for disabled Republish. -->
                                                 <Label Grid.Row="2"
                                                        Text="{loc:LocalizedStrings Key=MyListings_RequiresVerifiedHint}"
                                                        FontFamily="{StaticResource FontFamilyRegular}"
@@ -536,23 +506,6 @@
                                                        Padding="12,0,12,12"
                                                        LineBreakMode="WordWrap"
                                                        IsVisible="{Binding CanRepublish}"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                                    <Label.Triggers>
-                                                        <DataTrigger TargetType="Label"
-                                                                     Binding="{Binding IsLandlordVerified}"
-                                                                     Value="True">
-                                                            <Setter Property="IsVisible" Value="False" />
-                                                        </DataTrigger>
-                                                    </Label.Triggers>
-                                                </Label>
-
-                                                <Label Grid.Row="2"
-                                                       Text="{loc:LocalizedStrings Key=MyListings_RequiresVerifiedHint}"
-                                                       FontFamily="{StaticResource FontFamilyRegular}"
-                                                       FontSize="{StaticResource FontSizeCaption}"
-                                                       Padding="12,0,12,12"
-                                                       LineBreakMode="WordWrap"
-                                                       IsVisible="{Binding CanResubmit}"
                                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                                     <Label.Triggers>
                                                         <DataTrigger TargetType="Label"
