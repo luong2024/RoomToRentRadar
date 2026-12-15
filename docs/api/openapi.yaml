@@ -1460,7 +1460,7 @@ paths:
     get:
       tags: [Admin]
       operationId: listReports
-      summary: Report queue (UC-42; BR-RPT-05 high priority first)
+      summary: Unified report queue filterable by targetType, reason, and status (US20 AC1, UC-42; BR-RPT-05, BR-RPT-09)
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1470,6 +1470,9 @@ paths:
         - name: targetType
           in: query
           schema: { $ref: '#/components/schemas/ReportTargetType' }
+        - name: reason
+          in: query
+          schema: { $ref: '#/components/schemas/ReportReason' }
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1478,13 +1481,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedReports' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-  /api/admin/reports/{reportId}/resolve:
-    post:
+  /api/admin/reports/{reportId}:
+    get:
       tags: [Admin]
-      operationId: resolveReport
-      summary: Dismiss or act on a report (BR-RPT-04)
+      operationId: getReportDetail
+      summary: Full contextual detail for a single listing or user report (US20 AC2, UC-42, BR-RPT-09, BR-CHT-02)
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1492,6 +1496,30 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      responses:
+        '200':
+          description: Contextual report details with concurrency ETag
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportDetailDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/reports/{reportId}/resolve:
+    post:
+      tags: [Admin]
+      operationId: resolveReport
+      summary: Dismiss (optional note) or take enforcement action on a report with If-Match concurrency (US20 AC3-AC4, BR-RPT-04, BR-RPT-08, BR-RPT-09)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -1500,6 +1528,8 @@ paths:
       responses:
         '200':
           description: Resolved
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReportDto' }
@@ -1508,6 +1538,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
   /api/admin/dashboard/summary:
     get:
       tags: [Admin]
@@ -1597,7 +1629,6 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
-
   /api/admin/audit-logs:
     get:
       tags: [Admin]
@@ -1906,6 +1937,7 @@ components:
     ReportTargetType: { type: string, enum: [Listing, User] }
     ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other, Harassment, Spam, FakeProfile] }
     ReportStatus: { type: string, enum: [Open, Dismissed, ActionTaken] }
+    ReportEnforcementAction: { type: string, enum: [SuspendListing, WarnUser, LockUser] }
     LandlordVerificationStatus: { type: string, enum: [Pending, Approved, Rejected] }
     NotificationType:
       type: string
@@ -2433,6 +2465,7 @@ components:
       properties:
         reason: { $ref: '#/components/schemas/ReportReason' }
         note: { type: [string, 'null'], maxLength: 500, description: Required when reason = Other }
+        conversationId: { type: [string, 'null'], description: Optional chat conversation id when reporting a user from chat (BR-RPT-06, BR-CHT-02) }
     ReportCreatedDto:
       type: object
       required: [id, status, createdAtUtc]
@@ -2442,7 +2475,7 @@ components:
         createdAtUtc: { type: string, format: date-time }
     ReportDto:
       type: object
-      required: [id, targetType, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc]
+      required: [id, targetType, reporterId, reporterName, reason, status, isHighPriority, createdAtUtc, version]
       properties:
         id: { type: string }
         roomId: { type: [string, 'null'] }
@@ -2461,6 +2494,90 @@ components:
         targetUserId: { type: [string, 'null'] }
         targetUserName: { type: [string, 'null'] }
         targetUserRole: { $ref: '#/components/schemas/UserRole' }
+        enforcementAction: { $ref: '#/components/schemas/ReportEnforcementAction' }
+        conversationId: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+    ReportReporterContextDto:
+      type: object
+      required: [id, fullName, email, role]
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+    ReportListingContextDto:
+      type: object
+      required: [roomId, title, status, monthlyRentVnd, addressDisplay, landlordId, landlordName, landlordEmail, landlordIsVerified, landlordIsLocked]
+      properties:
+        roomId: { type: string }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/ListingStatus' }
+        monthlyRentVnd: { type: integer, format: int64 }
+        addressDisplay: { type: string }
+        coverThumbUrl: { type: [string, 'null'] }
+        landlordId: { type: string }
+        landlordName: { type: string }
+        landlordEmail: { type: string }
+        landlordPhoneNumber: { type: [string, 'null'] }
+        landlordIsVerified: { type: boolean }
+        landlordIsLocked: { type: boolean }
+    ReportUserContextDto:
+      type: object
+      required: [userId, fullName, email, role, isVerified, isLocked, isLockedByAdmin, createdAtUtc]
+      properties:
+        userId: { type: string }
+        fullName: { type: string }
+        email: { type: string }
+        phoneNumber: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/UserRole' }
+        isVerified: { type: boolean }
+        isLocked: { type: boolean }
+        isLockedByAdmin: { type: boolean }
+        adminLockReason: { type: [string, 'null'] }
+        createdAtUtc: { type: string, format: date-time }
+    ReportChatMessageDto:
+      type: object
+      required: [id, senderId, senderName, senderRole, body, sentAtUtc]
+      properties:
+        id: { type: string }
+        senderId: { type: string }
+        senderName: { type: string }
+        senderRole: { $ref: '#/components/schemas/UserRole' }
+        body: { type: string }
+        sentAtUtc: { type: string, format: date-time }
+    ReportChatSnippetDto:
+      type: object
+      required: [conversationId, roomId, roomTitle, messages]
+      properties:
+        conversationId: { type: string }
+        roomId: { type: string }
+        roomTitle: { type: string }
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/ReportChatMessageDto' }
+    ReportDetailDto:
+      type: object
+      required: [id, targetType, reason, status, isHighPriority, violationHistoryCount, openReportsCount, reporter, createdAtUtc, version]
+      properties:
+        id: { type: string }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        note: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ReportStatus' }
+        isHighPriority: { type: boolean, description: BR-RPT-05 }
+        violationHistoryCount: { type: integer, minimum: 0, description: Account-wide prior ActionTaken count (BR-RPT-09) }
+        openReportsCount: { type: integer, minimum: 0 }
+        reporter: { $ref: '#/components/schemas/ReportReporterContextDto' }
+        listing: { $ref: '#/components/schemas/ReportListingContextDto' }
+        targetUser: { $ref: '#/components/schemas/ReportUserContextDto' }
+        chatSnippet: { $ref: '#/components/schemas/ReportChatSnippetDto' }
+        resolvedByUserId: { type: [string, 'null'] }
+        resolvedByUserName: { type: [string, 'null'] }
+        enforcementAction: { $ref: '#/components/schemas/ReportEnforcementAction' }
+        resolutionNote: { type: [string, 'null'] }
+        createdAtUtc: { type: string, format: date-time }
+        resolvedAtUtc: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 1 }
     PagedReports:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -2495,14 +2612,14 @@ components:
               items: { $ref: '#/components/schemas/MyReportDto' }
     ResolveReportRequest:
       type: object
-      required: [resolution, note]
+      required: [resolution]
       properties:
         resolution:
           type: string
           enum: [Dismissed, ActionTaken]
-        note: { type: string, minLength: 1, maxLength: 500 }
-        suspendListing: { type: boolean, default: false, description: Only with ActionTaken on Listing reports }
-        lockUser: { type: boolean, default: false, description: Only with ActionTaken on User reports (BR-RPT-08) }
+        action:
+          $ref: '#/components/schemas/ReportEnforcementAction'
+        note: { type: [string, 'null'], maxLength: 500, description: Optional when Dismissed; required when ActionTaken (5..500 chars for SuspendListing per BR-LST-04, 1..500 chars for WarnUser/LockUser) }
 
     # ------------------------------------------------ favourites
     FavouriteDto:

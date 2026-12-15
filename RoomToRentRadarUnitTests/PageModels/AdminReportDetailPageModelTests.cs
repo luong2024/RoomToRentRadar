@@ -43,13 +43,13 @@ public class AdminReportDetailPageModelTests
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(CreateSampleReports(), 1, 50, 3));
 
         _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
             .Returns(CreateSampleModerationRoom());
 
-        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<CancellationToken>())
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(call => new ReportDto(
                 call.ArgAt<string>(0),
                 "room-1",
@@ -63,7 +63,14 @@ public class AdminReportDetailPageModelTests
                 true,
                 FixedNowUtc.AddHours(-2),
                 FixedNowUtc,
-                call.ArgAt<ResolveReportRequest>(1).Note));
+                call.ArgAt<ResolveReportRequest>(1).Note,
+                ReportTargetType.Listing,
+                null,
+                null,
+                null,
+                call.ArgAt<ResolveReportRequest>(1).Action,
+                null,
+                2));
 
         _sut = new AdminReportDetailPageModel(_adminGateway, _sessionStore, _navigation, () => FixedNowUtc, _deviceActions)
         {
@@ -124,7 +131,7 @@ public class AdminReportDetailPageModelTests
     [Test]
     public async Task InitializeAsync_WhenNoOpenReportsMatch_SetsEmptyState()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>([], 1, 50, 0));
 
         await _sut.InitializeAsync();
@@ -157,7 +164,7 @@ public class AdminReportDetailPageModelTests
     [Test]
     public async Task InitializeAsync_WhenNetworkError_SetsErrorAndOfflineAndRetryRecovers()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns<PagedResult<ReportDto>>(_ => throw new ApiException("offline", 0, ApiErrorCodes.NetworkError));
 
         await _sut.InitializeAsync();
@@ -168,7 +175,7 @@ public class AdminReportDetailPageModelTests
             Assert.That(_sut.IsOffline, Is.True);
         });
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(CreateSampleReports(), 1, 50, 3));
 
         await _sut.RetryCommand.ExecuteAsync(null);
@@ -234,6 +241,7 @@ public class AdminReportDetailPageModelTests
         await _adminGateway.DidNotReceive().ResolveReportAsync(
             Arg.Any<string>(),
             Arg.Any<ResolveReportRequest>(),
+            Arg.Any<long>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -273,8 +281,9 @@ public class AdminReportDetailPageModelTests
             "rpt-1",
             Arg.Is<ResolveReportRequest>(r =>
                 r.Resolution == ReportResolution.ActionTaken &&
-                r.Note == "Landlord asked for a deposit before any visit." &&
-                r.SuspendListing),
+                r.Action == ReportEnforcementAction.SuspendListing &&
+                r.Note == "Landlord asked for a deposit before any visit."),
+            1,
             Arg.Any<CancellationToken>());
 
         await _navigation.Received(1).GoBackAsync();
@@ -294,8 +303,9 @@ public class AdminReportDetailPageModelTests
             "rpt-1",
             Arg.Is<ResolveReportRequest>(r =>
                 r.Resolution == ReportResolution.Dismissed &&
-                r.Note == "Verified by phone call." &&
-                !r.SuspendListing),
+                r.Action == null &&
+                r.Note == "Verified by phone call."),
+            1,
             Arg.Any<CancellationToken>());
 
         await _navigation.Received(1).GoBackAsync();
@@ -308,7 +318,7 @@ public class AdminReportDetailPageModelTests
         _sut.SelectDismissCommand.Execute(null);
         _sut.ResolutionNote = "Already handled.";
 
-        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<CancellationToken>())
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns<ReportDto>(_ => throw new ApiException("Conflict", HttpStatusCode.Conflict, ProblemCodes.ConcurrencyConflict));
 
         await _sut.ResolveReportCommand.ExecuteAsync(null);
@@ -330,7 +340,7 @@ public class AdminReportDetailPageModelTests
         _sut.SelectDismissCommand.Execute(null);
         _sut.ResolutionNote = "Check later.";
 
-        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<CancellationToken>())
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns<ReportDto>(_ => throw new ApiException("offline", 0, ApiErrorCodes.NetworkError));
 
         await _sut.ResolveReportCommand.ExecuteAsync(null);
@@ -384,6 +394,7 @@ public class AdminReportDetailPageModelTests
             Arg.Any<int>(),
             Arg.Any<int>(),
             Arg.Any<ReportTargetType?>(),
+            Arg.Any<ReportReason?>(),
             Arg.Any<CancellationToken>());
     }
 

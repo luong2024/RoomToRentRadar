@@ -48,20 +48,21 @@ public class ReportsControllersTests
     }
 
     [Test]
-    public async Task AdminReportsController_ListReports_ForwardsQueryAndReturns200()
+    public async Task AdminReportsController_ListReports_ForwardsStatusTargetTypeReasonAndReturns200()
     {
         var listUseCase = Substitute.For<IListReportsUseCase>();
+        var detailUseCase = Substitute.For<IGetReportDetailUseCase>();
         var resolveUseCase = Substitute.For<IResolveReportUseCase>();
         var expected = new PagedResult<ReportDto>(Array.Empty<ReportDto>(), 0, 1, 50);
         listUseCase.ExecuteAsync(Arg.Any<ListReportsQuery>(), Arg.Any<CancellationToken>())
             .Returns(expected);
 
-        var controller = new AdminReportsController(listUseCase, resolveUseCase)
+        var controller = new AdminReportsController(listUseCase, detailUseCase, resolveUseCase)
         {
             ControllerContext = CreateContext("admin-1", "Admin")
         };
 
-        var actionResult = await controller.ListReports("Open", targetType: "User", pageNumber: 1, pageSize: 50);
+        var actionResult = await controller.ListReports("Open", targetType: "User", reason: "Harassment", pageNumber: 1, pageSize: 50);
 
         var okResult = actionResult.Result as OkObjectResult;
         Assert.Multiple(() =>
@@ -72,30 +73,77 @@ public class ReportsControllersTests
         });
 
         await listUseCase.Received(1).ExecuteAsync(
-            new ListReportsQuery("Open", 1, 50, "User"),
+            new ListReportsQuery("Open", 1, 50, "User", "Harassment"),
             Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task AdminReportsController_ListReports_EmptyStatusQueryKey_ForwardsEmptyString()
+    public async Task AdminReportsController_ListReports_EmptyQueryKeys_ForwardsEmptyStrings()
     {
         var listUseCase = Substitute.For<IListReportsUseCase>();
+        var detailUseCase = Substitute.For<IGetReportDetailUseCase>();
         var resolveUseCase = Substitute.For<IResolveReportUseCase>();
         listUseCase.ExecuteAsync(Arg.Any<ListReportsQuery>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(Array.Empty<ReportDto>(), 0, 1, 20));
 
         var context = CreateContext("admin-1", "Admin");
-        context.HttpContext.Request.QueryString = new QueryString("?status=");
-        var controller = new AdminReportsController(listUseCase, resolveUseCase)
+        context.HttpContext.Request.QueryString = new QueryString("?status=&reason=");
+        var controller = new AdminReportsController(listUseCase, detailUseCase, resolveUseCase)
         {
             ControllerContext = context
         };
 
-        await controller.ListReports(status: null, targetType: null, pageNumber: 1, pageSize: 20);
+        await controller.ListReports(status: null, targetType: null, reason: null, pageNumber: 1, pageSize: 20);
 
         await listUseCase.Received(1).ExecuteAsync(
-            new ListReportsQuery(string.Empty, 1, 20, null),
+            new ListReportsQuery(string.Empty, 1, 20, null, string.Empty),
             Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AdminReportsController_GetReportDetail_Returns200WithStrongEtag()
+    {
+        var listUseCase = Substitute.For<IListReportsUseCase>();
+        var detailUseCase = Substitute.For<IGetReportDetailUseCase>();
+        var resolveUseCase = Substitute.For<IResolveReportUseCase>();
+        var expected = new ReportDetailDto(
+            Id: "rpt-1",
+            TargetType: ReportTargetType.Listing,
+            Reason: ReportReason.Scam,
+            Note: "Suspicious",
+            Status: ReportStatus.Open,
+            IsHighPriority: true,
+            ViolationHistoryCount: 2,
+            OpenReportsCount: 3,
+            Reporter: new ReportReporterContextDto("stu-1", "Student", "stu@example.com", UserRole.Student),
+            Listing: null,
+            TargetUser: null,
+            ChatSnippet: null,
+            ResolvedByUserId: null,
+            ResolvedByUserName: null,
+            EnforcementAction: null,
+            ResolutionNote: null,
+            CreatedAtUtc: Now,
+            ResolvedAtUtc: null,
+            Version: 4);
+        detailUseCase.ExecuteAsync("rpt-1", Arg.Any<CancellationToken>()).Returns(expected);
+
+        var context = CreateContext("admin-1", "Admin");
+        var controller = new AdminReportsController(listUseCase, detailUseCase, resolveUseCase)
+        {
+            ControllerContext = context
+        };
+
+        var actionResult = await controller.GetReportDetail("rpt-1");
+
+        var okResult = actionResult.Result as OkObjectResult;
+        Assert.Multiple(() =>
+        {
+            Assert.That(okResult, Is.Not.Null);
+            Assert.That(okResult!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(okResult.Value, Is.EqualTo(expected));
+            Assert.That(context.HttpContext.Response.Headers.ETag.ToString(), Is.EqualTo("\"4\""));
+        });
     }
 
     [Test]
@@ -111,7 +159,7 @@ public class ReportsControllersTests
             ControllerContext = CreateContext("student-42", "Student")
         };
 
-        var request = new CreateReportRequest(ReportReason.Harassment, "Abusive chat");
+        var request = new CreateReportRequest(ReportReason.Harassment, "Abusive chat", "conv-1");
         var actionResult = await controller.ReportUser("landlord-9", request);
 
         var objectResult = actionResult.Result as ObjectResult;
@@ -161,9 +209,10 @@ public class ReportsControllersTests
     }
 
     [Test]
-    public async Task AdminReportsController_ResolveReport_ForwardsAdminUserAndReturns200()
+    public async Task AdminReportsController_ResolveReport_ForwardsIfMatchAndSetsUpdatedEtag()
     {
         var listUseCase = Substitute.For<IListReportsUseCase>();
+        var detailUseCase = Substitute.For<IGetReportDetailUseCase>();
         var resolveUseCase = Substitute.For<IResolveReportUseCase>();
         var dto = new ReportDto(
             Id: "rpt-1",
@@ -178,17 +227,22 @@ public class ReportsControllersTests
             IsHighPriority: false,
             CreatedAtUtc: Now.AddHours(-1),
             ResolvedAtUtc: Now,
-            ResolutionNote: "Suspended listing.");
+            ResolutionNote: "Suspended listing.",
+            TargetType: ReportTargetType.Listing,
+            EnforcementAction: ReportEnforcementAction.SuspendListing,
+            Version: 2);
 
         resolveUseCase.ExecuteAsync(Arg.Any<ResolveReportCommand>(), Arg.Any<CancellationToken>())
             .Returns(dto);
 
-        var controller = new AdminReportsController(listUseCase, resolveUseCase)
+        var context = CreateContext("admin-9", "Admin");
+        context.HttpContext.Request.Headers.IfMatch = "\"1\"";
+        var controller = new AdminReportsController(listUseCase, detailUseCase, resolveUseCase)
         {
-            ControllerContext = CreateContext("admin-9", "Admin")
+            ControllerContext = context
         };
 
-        var request = new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended listing.", SuspendListing: true);
+        var request = new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspended listing.");
         var actionResult = await controller.ResolveReport("rpt-1", request);
 
         var okResult = actionResult.Result as OkObjectResult;
@@ -197,12 +251,14 @@ public class ReportsControllersTests
             Assert.That(okResult, Is.Not.Null);
             Assert.That(okResult!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
             Assert.That(okResult.Value, Is.EqualTo(dto));
+            Assert.That(context.HttpContext.Response.Headers.ETag.ToString(), Is.EqualTo("\"2\""));
         });
 
         await resolveUseCase.Received(1).ExecuteAsync(
             Arg.Is<ResolveReportCommand>(c =>
                 c.AdminUserId == "admin-9" &&
                 c.ReportId == "rpt-1" &&
+                c.IfMatch == "\"1\"" &&
                 c.Request == request),
             Arg.Any<CancellationToken>());
     }
