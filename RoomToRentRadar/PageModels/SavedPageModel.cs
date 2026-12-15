@@ -82,6 +82,7 @@ public partial class SavedPageModel : BasePageModel
     public string SearchesTabText => AppResources.GetString("Saved_Tab_Searches");
     public string EmptyTitle => AppResources.GetString("Saved_EmptyTitle");
     public string EmptyMessage => AppResources.GetString("Saved_EmptyMessage");
+    public string EmptyActionText => AppResources.GetString("Saved_EmptyAction");
     public string PromptTitle => AppResources.GetString("Prompt_SignIn_Title");
     public string PromptMessage => AppResources.GetString("Prompt_SignIn_SavedMessage");
     public string PromptSignInText => AppResources.GetString("Prompt_SignIn_Button");
@@ -339,6 +340,10 @@ public partial class SavedPageModel : BasePageModel
         _navigation.GoToAsync(AppRoutes.Compare);
 
     [RelayCommand]
+    private Task ExploreAsync() =>
+        _navigation.GoToTabAsync(AppRoutes.Explore);
+
+    [RelayCommand]
     private Task SignInAsync() =>
         _navigation.RequireSignInAsync("//" + AppRoutes.Saved);
 
@@ -363,6 +368,7 @@ public partial class SavedPageModel : BasePageModel
         OnPropertyChanged(nameof(SearchesTabText));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(EmptyActionText));
         OnPropertyChanged(nameof(PromptTitle));
         OnPropertyChanged(nameof(PromptMessage));
         OnPropertyChanged(nameof(PromptSignInText));

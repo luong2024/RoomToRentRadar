@@ -42,6 +42,10 @@ public sealed record FavouriteRoomItemModel
         }
     }
 
+    public string AccessibilityText => IsUnavailable && !string.IsNullOrWhiteSpace(AvailabilityBadgeText)
+        ? $"{AvailabilityBadgeText}. {Card.AccessibilityText}"
+        : Card.AccessibilityText;
+
     public string RemoveDescription => string.Format(
         AppResources.Culture ?? CultureInfo.CurrentCulture,
         AppResources.GetString("Fav_RemoveDescription"),
