@@ -2389,6 +2389,165 @@
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>Xem chi tiết tin đăng: {0}</value>
   </data>
+  <data name="AdminReport_OpenUser_Description" xml:space="preserve">
+    <value>Xem chi tiết tài khoản: {0}</value>
+  </data>
+  <data name="AdminReport_CallSubject_Description" xml:space="preserve">
+    <value>Gọi cho {0}</value>
+  </data>
+  <data name="AdminReport_Section_TargetListing" xml:space="preserve">
+    <value>Tin đăng bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_Landlord" xml:space="preserve">
+    <value>Chủ trọ đăng tin</value>
+  </data>
+  <data name="AdminReport_Section_TargetUser" xml:space="preserve">
+    <value>Tài khoản bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ReportDetails" xml:space="preserve">
+    <value>Chi tiết báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ChatSnippet" xml:space="preserve">
+    <value>Bằng chứng cuộc trò chuyện</value>
+  </data>
+  <data name="AdminReport_Section_ResolutionSummary" xml:space="preserve">
+    <value>Kết quả xử lý</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_One" xml:space="preserve">
+    <value>1 báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_Many" xml:space="preserve">
+    <value>{0} báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Zero" xml:space="preserve">
+    <value>0 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_One" xml:space="preserve">
+    <value>1 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Many" xml:space="preserve">
+    <value>{0} vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_MemberSinceFormat" xml:space="preserve">
+    <value>Thành viên từ {0}</value>
+  </data>
+  <data name="AdminReport_NoNote" xml:space="preserve">
+    <value>Người báo cáo không để lại ghi chú.</value>
+  </data>
+  <data name="AdminReport_Chat_RoomContextFormat" xml:space="preserve">
+    <value>Tin đăng: {0}</value>
+  </data>
+  <data name="AdminReport_Chat_ReportedUserTag" xml:space="preserve">
+    <value>Người bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ReporterTag" xml:space="preserve">
+    <value>Người báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ViewRoom" xml:space="preserve">
+    <value>Xem tin đăng</value>
+  </data>
+  <data name="AdminReport_Chat_EmptyMessages" xml:space="preserve">
+    <value>Không có tin nhắn nào trước thời điểm báo cáo.</value>
+  </data>
+  <data name="AdminReport_Enforcement_Heading" xml:space="preserve">
+    <value>Biện pháp xử lý</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord" xml:space="preserve">
+    <value>Cảnh báo chủ trọ</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing" xml:space="preserve">
+    <value>Tạm ngưng tin đăng</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing_Desc" xml:space="preserve">
+    <value>Ẩn ngay tin đăng này khỏi kết quả tìm kiếm.</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser" xml:space="preserve">
+    <value>Cảnh báo người dùng</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến tài khoản này.</value>
+  </data>
+  <data name="AdminReport_Action_LockUser" xml:space="preserve">
+    <value>Khóa tài khoản người dùng</value>
+  </data>
+  <data name="AdminReport_Action_LockUser_Desc" xml:space="preserve">
+    <value>Khóa tài khoản và thu hồi toàn bộ phiên đăng nhập.</value>
+  </data>
+  <data name="AdminReport_Action_RequiredError" xml:space="preserve">
+    <value>Vui lòng chọn biện pháp xử lý.</value>
+  </data>
+  <data name="AdminReport_Impact_Suspend" xml:space="preserve">
+    <value>Tạm ngưng sẽ ẩn tin đăng ngay lập tức và gửi lý do đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Impact_Lock" xml:space="preserve">
+    <value>Khóa tài khoản sẽ chặn đăng nhập ngay lập tức, thu hồi mọi phiên và thông báo cho người dùng.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadySuspended" xml:space="preserve">
+    <value>Tin đăng này đã bị tạm ngưng trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadyLocked" xml:space="preserve">
+    <value>Tài khoản này đã bị quản trị viên khóa trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Note_OptionalLabel" xml:space="preserve">
+    <value>Ghi chú xử lý (tùy chọn)</value>
+  </data>
+  <data name="AdminReport_Note_RequiredLabel" xml:space="preserve">
+    <value>Lý do xử lý (bắt buộc)</value>
+  </data>
+  <data name="AdminReport_Note_OptionalPlaceholder" xml:space="preserve">
+    <value>Nhập ghi chú bổ sung khi bỏ qua báo cáo (không bắt buộc)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do vi phạm và biện pháp xử lý...</value>
+  </data>
+  <data name="AdminReport_Note_SuspendPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do tạm ngưng tin đăng (tối thiểu 5 ký tự)...</value>
+  </data>
+  <data name="AdminReport_Note_MinSuspendError" xml:space="preserve">
+    <value>Lý do tạm ngưng tin đăng phải có ít nhất 5 ký tự.</value>
+  </data>
+  <data name="AdminReport_Button_Dismiss" xml:space="preserve">
+    <value>Bỏ qua báo cáo</value>
+  </data>
+  <data name="AdminReport_Button_Warn" xml:space="preserve">
+    <value>Cảnh báo &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Suspend" xml:space="preserve">
+    <value>Tạm ngưng tin &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Lock" xml:space="preserve">
+    <value>Khóa tài khoản &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Toast_Dismissed" xml:space="preserve">
+    <value>Đã bỏ qua báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Warned" xml:space="preserve">
+    <value>Đã gửi cảnh báo và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Suspended" xml:space="preserve">
+    <value>Đã tạm ngưng tin đăng và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Locked" xml:space="preserve">
+    <value>Đã khóa tài khoản và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_ResolvedByFormat" xml:space="preserve">
+    <value>Xử lý bởi {0} · {1}</value>
+  </data>
+  <data name="AdminReport_ResolvedOnFormat" xml:space="preserve">
+    <value>Xử lý lúc {0}</value>
+  </data>
+  <data name="AdminReport_ResolutionNote_Label" xml:space="preserve">
+    <value>Ghi chú quản trị viên</value>
+  </data>
+  <data name="AdminReport_NotFound_Title" xml:space="preserve">
+    <value>Không tìm thấy báo cáo</value>
+  </data>
+  <data name="AdminReport_NotFound_Message" xml:space="preserve">
+    <value>Không thể tải báo cáo này hoặc báo cáo không còn tồn tại.</value>
+  </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Đăng tin phòng</value>
   </data>

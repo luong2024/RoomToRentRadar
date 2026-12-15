@@ -2,9 +2,10 @@ using RoomToRentRadar.PageModels;
 
 namespace RoomToRentRadar.Pages;
 
-public partial class AdminReportDetailPage : ContentPage
+public partial class AdminReportDetailPage : ContentPage, IQueryAttributable
 {
     private readonly AdminReportDetailPageModel _viewModel;
+    private string? _pendingReportId;
     private bool _initialized;
 
     public AdminReportDetailPage(AdminReportDetailPageModel viewModel)
@@ -12,6 +13,24 @@ public partial class AdminReportDetailPage : ContentPage
         InitializeComponent();
         _viewModel = viewModel;
         BindingContext = _viewModel;
+    }
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("roomId", out var rawRoomId) && rawRoomId is string roomId)
+        {
+            _viewModel.RoomId = Uri.UnescapeDataString(roomId);
+        }
+
+        if (query.TryGetValue("reportId", out var rawReportId) && rawReportId is string reportId)
+        {
+            var decoded = Uri.UnescapeDataString(reportId);
+            if (!string.Equals(_pendingReportId, decoded, StringComparison.Ordinal))
+            {
+                _pendingReportId = decoded;
+                _initialized = false;
+            }
+        }
     }
 
     protected override void OnHandlerChanged()
@@ -33,7 +52,14 @@ public partial class AdminReportDetailPage : ContentPage
         _initialized = true;
         try
         {
-            await _viewModel.InitializeAsync();
+            if (_pendingReportId is not null)
+            {
+                await _viewModel.InitializeAsync(_pendingReportId);
+            }
+            else
+            {
+                await _viewModel.InitializeAsync();
+            }
         }
         catch (Exception ex)
         {
