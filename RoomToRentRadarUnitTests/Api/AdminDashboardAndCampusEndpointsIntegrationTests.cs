@@ -134,6 +134,51 @@ public class AdminDashboardAndCampusEndpointsIntegrationTests
     }
 
     [Test]
+    public async Task AdminCampuses_ListCampuses_Returns200WithOrderedAdminCampusDtos()
+    {
+        var adminToken = await LoginAsync(AdminEmail, AdminPassword);
+
+        using var response = await SendAsync(HttpMethod.Get, "/api/admin/campuses", adminToken);
+        var payload = await response.Content.ReadAsStringAsync();
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), payload);
+
+        using var doc = JsonDocument.Parse(payload);
+        var items = doc.RootElement.EnumerateArray().ToList();
+        Assert.That(items.Count, Is.EqualTo(8), payload);
+
+        var first = items[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("id").GetString(), Is.EqualTo("ICTU"));
+            Assert.That(first.GetProperty("isDefault").GetBoolean(), Is.True);
+            Assert.That(first.TryGetProperty("name", out _), Is.True);
+            Assert.That(first.TryGetProperty("shortName", out _), Is.True);
+            Assert.That(first.TryGetProperty("address", out _), Is.True);
+            Assert.That(first.TryGetProperty("latitude", out _), Is.True);
+            Assert.That(first.TryGetProperty("longitude", out _), Is.True);
+            Assert.That(first.TryGetProperty("isCoordinatesVerified", out _), Is.True);
+            Assert.That(first.TryGetProperty("sortOrder", out _), Is.True);
+            Assert.That(first.TryGetProperty("updatedAtUtc", out _), Is.True);
+            Assert.That(first.GetProperty("version").GetInt64(), Is.GreaterThanOrEqualTo(1));
+        });
+
+        var sortKeys = items
+            .Select(e => (
+                IsDefault: e.GetProperty("isDefault").GetBoolean(),
+                SortOrder: e.GetProperty("sortOrder").GetInt32(),
+                Id: e.GetProperty("id").GetString()!))
+            .ToList();
+
+        var expectedOrder = sortKeys
+            .OrderByDescending(k => k.IsDefault)
+            .ThenBy(k => k.SortOrder)
+            .ThenBy(k => k.Id, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.That(sortKeys, Is.EqualTo(expectedOrder));
+    }
+
+    [Test]
     public async Task AdminCampuses_UpdateAndConcurrencyAndPublicReflection_WorksEndToEnd()
     {
         var adminToken = await LoginAsync(AdminEmail, AdminPassword);

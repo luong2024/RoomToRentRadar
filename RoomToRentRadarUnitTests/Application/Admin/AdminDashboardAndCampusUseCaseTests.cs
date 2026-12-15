@@ -35,6 +35,50 @@ public class AdminDashboardAndCampusUseCaseTests
     }
 
     [Test]
+    public async Task ListAdminCampusesUseCase_OrdersDefaultFirstThenSortOrderAndId_AndMapsAllFields()
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        var campuses = new List<Campus>
+        {
+            new("TNUS", "ĐH Khoa học", "TNUS", 21.5887, 105.8098, isDefault: false, sortOrder: 2, address: "Tân Thịnh", isCoordinatesVerified: false, updatedAtUtc: null, version: 1),
+            new("SFL", "Trường Ngoại ngữ", "SFL", 21.5912, 105.8074, isDefault: false, sortOrder: 2, address: null, isCoordinatesVerified: false, updatedAtUtc: null, version: 1),
+            new("ICTU", "ĐH CNTT & TT", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1, address: "Quyết Thắng", isCoordinatesVerified: true, updatedAtUtc: FixedNow, version: 3)
+        };
+        readRepo.GetAllAsync(Arg.Any<CancellationToken>()).Returns(campuses);
+
+        var sut = new ListAdminCampusesUseCase(readRepo);
+        var result = await sut.ExecuteAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Count, Is.EqualTo(3));
+            Assert.That(result.Select(c => c.Id).ToArray(), Is.EqualTo(new[] { "ICTU", "SFL", "TNUS" }));
+            Assert.That(result[0].Name, Is.EqualTo("ĐH CNTT & TT"));
+            Assert.That(result[0].ShortName, Is.EqualTo("ICTU"));
+            Assert.That(result[0].Address, Is.EqualTo("Quyết Thắng"));
+            Assert.That(result[0].Latitude, Is.EqualTo(21.5851));
+            Assert.That(result[0].Longitude, Is.EqualTo(105.8066));
+            Assert.That(result[0].IsCoordinatesVerified, Is.True);
+            Assert.That(result[0].IsDefault, Is.True);
+            Assert.That(result[0].SortOrder, Is.EqualTo(1));
+            Assert.That(result[0].UpdatedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(result[0].Version, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task ListAdminCampusesUseCase_WhenEmpty_ReturnsEmptyList()
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        readRepo.GetAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<Campus>());
+
+        var sut = new ListAdminCampusesUseCase(readRepo);
+        var result = await sut.ExecuteAsync();
+
+        Assert.That(result, Is.Empty);
+    }
+
+    [Test]
     public async Task GetAdminCampusUseCase_WhenCampusMissing_ThrowsEntityNotFoundException()
     {
         var readRepo = Substitute.For<ICampusRepository>();
