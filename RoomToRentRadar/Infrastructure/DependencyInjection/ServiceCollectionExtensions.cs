@@ -16,6 +16,7 @@ using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.ViewModels.Viewings;
 using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
@@ -70,6 +71,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IConversationService, ConversationService>();
+        services.AddSingleton<IMessageService, MessageService>();
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
