@@ -50,7 +50,11 @@ internal static class LandlordListingMapper
         PhotoCount: room.ImageUrls.Count,
         CreatedAtUtc: room.CreatedAt,
         LastUpdatedUtc: room.LastUpdatedDate,
-        Location: room.GetLocation());
+        Location: room.GetLocation(),
+        CanPublish: !room.IsDisplayable &&
+                    !room.IsVerified &&
+                    room.ModerationStatus != ModerationStatus.Rejected &&
+                    !room.RequiresAdminApproval);
 
     public static LandlordListingDetail ToDetail(
         Room room,

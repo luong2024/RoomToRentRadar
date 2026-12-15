@@ -57,8 +57,8 @@ public sealed class LandlordListingsIntegrationTests
             Assert.That(result.IsPublished, Is.True);
             Assert.That(result.IsVerified, Is.False);
             Assert.That(result.IsPubliclyVisible, Is.True);
-            Assert.That(result.Latitude, Is.Null);
-            Assert.That(result.Longitude, Is.Null);
+            Assert.That(result.Latitude, Is.EqualTo(21.5855));
+            Assert.That(result.Longitude, Is.EqualTo(105.8075));
             Assert.That(created, Is.Not.Null);
             Assert.That(created!.LandlordId, Is.EqualTo(landlord.UserId));
             Assert.That(created.Status, Is.EqualTo(RoomStatus.Available));
@@ -79,7 +79,7 @@ public sealed class LandlordListingsIntegrationTests
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var create = CreateForm(3);
+        using var create = CreateForm(3, includeCoordinates: false);
         create.Add(new StringContent(" 21.5944123456789 "), "latitude");
         create.Add(new StringContent("1.058482123456789e2"), "longitude");
         create.Add(new StringContent(Guid.NewGuid().ToString("D")), "ownerId");
@@ -90,19 +90,19 @@ public sealed class LandlordListingsIntegrationTests
         var created = (await createdResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
         var path = $"/api/v1/landlord/listings/{created.ListingId}";
 
-        using var replace = CreateForm(0);
+        using var replace = CreateForm(0, includeExtended: false, includeCoordinates: false);
         replace.Add(new StringContent("0"), "latitude");
         replace.Add(new StringContent("-180"), "longitude");
         using var replacedResponse = await _client.PutAsync(path, replace);
         Assert.That(replacedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var replaced = (await replacedResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
 
-        using var omitted = CreateForm(0);
+        using var omitted = CreateForm(0, includeExtended: false, includeCoordinates: false);
         using var omittedResponse = await _client.PutAsync(path, omitted);
         Assert.That(omittedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var omittedResult = (await omittedResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
 
-        using var blank = CreateForm(0);
+        using var blank = CreateForm(0, includeExtended: false, includeCoordinates: false);
         blank.Add(new StringContent("  "), "latitude");
         blank.Add(new StringContent(""), "longitude");
         using var blankResponse = await _client.PutAsync(path, blank);
@@ -154,7 +154,7 @@ public sealed class LandlordListingsIntegrationTests
         before.SetLocation(originalLocation);
         var originalImages = before.ImageUrls.ToArray();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var form = CreateForm(1, "Do not save this title");
+        using var form = CreateForm(1, "Do not save this title", includeExtended: false, includeCoordinates: false);
         form.Add(new StringContent(latitude), "latitude");
         if (longitude is not null) form.Add(new StringContent(longitude), "longitude");
         if (duplicateLatitude) form.Add(new StringContent(latitude), "LATITUDE");
@@ -179,7 +179,8 @@ public sealed class LandlordListingsIntegrationTests
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var form = CreateForm(3);
+        using var form = CreateForm(0, includeCoordinates: false);
+        form.Add(new StringContent("false"), "publishImmediately");
         form.Add(new StringContent(""), "latitude");
         form.Add(new StringContent("  "), "longitude");
 
@@ -190,6 +191,7 @@ public sealed class LandlordListingsIntegrationTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(listing.IsPublished, Is.False);
             Assert.That(listing.Latitude, Is.Null);
             Assert.That(listing.Longitude, Is.Null);
             Assert.That(room.GetLocation(), Is.Null);
@@ -238,8 +240,8 @@ public sealed class LandlordListingsIntegrationTests
             Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(wrongOwner.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-            Assert.That(existing.Latitude, Is.Null);
-            Assert.That(existing.Longitude, Is.Null);
+            Assert.That(existing.Latitude, Is.EqualTo(21.5855));
+            Assert.That(existing.Longitude, Is.EqualTo(105.8075));
         });
     }
 
@@ -464,16 +466,35 @@ public sealed class LandlordListingsIntegrationTests
         return (await response.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
     }
 
-    private static MultipartFormDataContent CreateForm(int photoCount, string title = "Integration listing")
+    private static MultipartFormDataContent CreateForm(
+        int photoCount,
+        string title = "Integration listing",
+        bool includeExtended = true,
+        bool includeCoordinates = true)
     {
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(title), "title");
-        content.Add(new StringContent("1 Test Street"), "address");
         content.Add(new StringContent("2500000"), "monthlyRentVnd");
         content.Add(new StringContent("0"), "depositVnd");
         content.Add(new StringContent("22"), "areaM2");
         content.Add(new StringContent("BoardingRoom"), "roomType");
         content.Add(new StringContent("Test description"), "description");
+        if (includeCoordinates)
+        {
+            content.Add(new StringContent("21.5855"), "latitude");
+            content.Add(new StringContent("105.8075"), "longitude");
+        }
+        if (includeExtended)
+        {
+            content.Add(new StringContent("2"), "availableRoomCount");
+            content.Add(new StringContent("2"), "maxOccupants");
+            content.Add(new StringContent("19"), "provinceCode");
+            content.Add(new StringContent("01840"), "wardCode");
+            content.Add(new StringContent("1 Test Street"), "streetAddress");
+            content.Add(new StringContent("""{"contactName":"Owner A","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation");
+            content.Add(new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities");
+            content.Add(new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules");
+        }
         for (var i = 0; i < photoCount; i++)
         {
             var photo = new ByteArrayContent([1, 2, 3]);

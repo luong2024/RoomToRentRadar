@@ -245,7 +245,7 @@
                                             <Label
                                                 FontFamily="OpenSansSemibold"
                                                 FontSize="11"
-                                                Text="Live &amp; Verified"
+                                                Text="Live / Published"
                                                 TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}" />
                                         </VerticalStackLayout>
                                     </Border>
@@ -266,7 +266,7 @@
                                             <Label
                                                 FontFamily="OpenSansSemibold"
                                                 FontSize="11"
-                                                Text="Review / Hidden"
+                                                Text="Hidden / Draft"
                                                 TextColor="{AppThemeBinding Light=#92400E, Dark=#FDE68A}" />
                                         </VerticalStackLayout>
                                     </Border>
@@ -680,6 +680,44 @@
                                                             InputTransparent="True"
                                                             Text="Unpublish"
                                                             TextColor="{AppThemeBinding Light=#DC2626, Dark=#FCA5A5}"
+                                                            VerticalOptions="Center" />
+                                                    </HorizontalStackLayout>
+                                                </Border>
+
+                                                <Border
+                                                    Grid.Column="2"
+                                                    Padding="14,10"
+                                                    BackgroundColor="{AppThemeBinding Light=#DCFCE7, Dark=#14532D}"
+                                                    IsVisible="{Binding CanPublish}"
+                                                    MinimumHeightRequest="42"
+                                                    Stroke="{AppThemeBinding Light=#86EFAC, Dark=#166534}"
+                                                    StrokeShape="RoundRectangle 12"
+                                                    StrokeThickness="1">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding Source={x:Reference MyListingsRoot}, Path=BindingContext.PublishListingCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <HorizontalStackLayout
+                                                        CascadeInputTransparent="True"
+                                                        HorizontalOptions="Center"
+                                                        InputTransparent="True"
+                                                        Spacing="5"
+                                                        VerticalOptions="Center">
+                                                        <Label
+                                                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                            FontSize="16"
+                                                            InputTransparent="True"
+                                                            Text="{x:Static f:FluentUI.eye_16_regular}"
+                                                            TextColor="{AppThemeBinding Light=#166534, Dark=#86EFAC}"
+                                                            VerticalOptions="Center" />
+                                                        <Label
+                                                            FontAttributes="Bold"
+                                                            FontFamily="OpenSansSemibold"
+                                                            FontSize="13"
+                                                            InputTransparent="True"
+                                                            Text="Publish"
+                                                            TextColor="{AppThemeBinding Light=#166534, Dark=#86EFAC}"
                                                             VerticalOptions="Center" />
                                                     </HorizontalStackLayout>
                                                 </Border>

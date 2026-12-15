@@ -76,10 +76,10 @@ public sealed class RoomDetailsMapper
             MaxOccupants = room.MaxOccupants,
             AvailableFrom = room.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             RentalFees = ListingDetailDtoMapper.ToDto(room.RentalFees),
-            AdministrativeAddress = isAvailable
+            AdministrativeAddress = isPubliclyVisible
                 ? ListingDetailDtoMapper.ToDto(room.AdministrativeAddress, _divisionCatalog)
                 : null,
-            ContactInformation = ListingDetailDtoMapper.ToPublicMaskedDto(room.ContactInformation, isAvailable, isUserVerified),
+            ContactInformation = ListingDetailDtoMapper.ToPublicMaskedDto(room.ContactInformation, isPubliclyVisible, isUserVerified),
             Facilities = ListingDetailDtoMapper.ToDto(room.Facilities),
             RentalRules = ListingDetailDtoMapper.ToDto(room.RentalRules)
         };

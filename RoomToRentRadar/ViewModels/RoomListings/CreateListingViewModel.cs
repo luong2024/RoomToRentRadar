@@ -33,7 +33,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private long? _submissionSessionEpoch;
     private CancellationTokenSource? _submissionCancellation;
     private string? _createdDraftListingId;
+    private string? _draftIdempotencyKey;
     private string? _lastSyncedDraftSignature;
+    private bool _hasUnconfirmedDraftCreate;
     private bool _hasUnconfirmedDraftUpdate;
     private bool _hasUnconfirmedPublish;
     private bool _isConfirmedLocationSaved;
@@ -145,6 +147,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             SetConfirmedLocation(null, _sessionService?.SessionEpoch, saved: false);
             HasLocationSubmissionError = false;
             HasLocationResponseWarning = false;
+            _draftIdempotencyKey = null;
+            _hasUnconfirmedDraftCreate = false;
         }
     }
 
@@ -307,7 +311,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             Photos[0].IsCover = true;
         }
 
-        if (Photos.Count >= MinPhotosCount && Photos.Count <= MaxPhotosCount)
+        if (Photos.Count >= MinPhotosCount && Photos.Count + PanoramaPhotos.Count <= MaxPhotosCount)
         {
             PhotosError = null;
         }
@@ -409,11 +413,13 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 return;
             }
 
+            var hadSelectionError = false;
             foreach (var photo in pickedPhotos)
             {
                 if (Photos.Count + PanoramaPhotos.Count >= MaxPhotosCount)
                 {
                     PhotosError = $"You can select up to {MaxPhotosCount} photos.";
+                    hadSelectionError = true;
                     break;
                 }
 
@@ -422,6 +428,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 if (ext is not ".jpg" and not ".jpeg" and not ".png")
                 {
                     PhotosError = $"Photo '{photo.FileName}' must be in JPG or PNG format.";
+                    hadSelectionError = true;
                     continue;
                 }
 
@@ -429,6 +436,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 if (photo.FileSizeBytes > MaxPhotoSizeBytes)
                 {
                     PhotosError = $"Photo '{photo.FileName}' exceeds the maximum allowed size (10 MB).";
+                    hadSelectionError = true;
                     continue;
                 }
 
@@ -440,13 +448,16 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
             }
 
-            if (Photos.Count >= MinPhotosCount && Photos.Count <= MaxPhotosCount)
+            if (!hadSelectionError)
             {
-                PhotosError = null;
-            }
-            else if (Photos.Count < MinPhotosCount)
-            {
-                PhotosError = $"Please select at least {MinPhotosCount} room photos.";
+                if (Photos.Count >= MinPhotosCount && Photos.Count + PanoramaPhotos.Count <= MaxPhotosCount)
+                {
+                    PhotosError = null;
+                }
+                else if (Photos.Count < MinPhotosCount)
+                {
+                    PhotosError = $"Please select at least {MinPhotosCount} room photos.";
+                }
             }
         }
         catch (OperationCanceledException)
@@ -481,7 +492,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         {
             PhotosError = $"Please select at least {MinPhotosCount} room photos.";
         }
-        else if (Photos.Count <= MaxPhotosCount)
+        else if (Photos.Count + PanoramaPhotos.Count <= MaxPhotosCount)
         {
             PhotosError = null;
         }
@@ -508,20 +519,20 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 {
                     PanoramaPhotosError = PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount
                         ? $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed."
-                        : $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
+                        : $"Total standard and 360° photos cannot exceed {MaxPhotosCount} photos.";
                     break;
                 }
 
                 var ext = Path.GetExtension(photo.FileName)?.ToLowerInvariant();
                 if (ext is not ".jpg" and not ".jpeg" and not ".png")
                 {
-                    PanoramaPhotosError = $"Ảnh 360° '{photo.FileName}' không đúng định dạng JPG hoặc PNG.";
+                    PanoramaPhotosError = $"360° photo '{photo.FileName}' must be in JPG or PNG format.";
                     continue;
                 }
 
                 if (photo.FileSizeBytes > MaxPhotoSizeBytes)
                 {
-                    PanoramaPhotosError = $"Ảnh 360° '{photo.FileName}' vượt quá dung lượng tối đa 10 MB.";
+                    PanoramaPhotosError = $"360° photo '{photo.FileName}' exceeds the maximum allowed size (10 MB).";
                     continue;
                 }
 
@@ -539,7 +550,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
         catch (Exception ex)
         {
-            PanoramaPhotosError = $"Không thể tải ảnh 360°: {ex.Message}";
+            PanoramaPhotosError = $"Unable to load 360° photos: {ex.Message}";
         }
     }
 
@@ -652,7 +663,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                     Location = ConfirmedLocation,
                     ExtendedPayload = ListingExtendedRequestMapper.BuildCreatePayload(Extended),
                     PanoramaPhotos = PanoramaPhotos.ToList(),
-                    CoverPhotoIndex = selectedCoverIndex >= 0 ? selectedCoverIndex : null
+                    CoverPhotoIndex = selectedCoverIndex >= 0 ? selectedCoverIndex : null,
+                    IdempotencyKey = _draftIdempotencyKey ??= Guid.NewGuid().ToString("N")
                 };
 
                 var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
@@ -663,6 +675,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
                 if (result.IsSuccess)
                 {
+                    _draftIdempotencyKey = null;
                     HasLocationResponseWarning = result.HasLocationResponseWarning;
                     if (result.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
                     {
@@ -694,26 +707,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
                 else
                 {
-                    HasError = true;
-                    HasLocationSubmissionError = result.HasLocationError;
-                    ApplyApiValidationFields(result.ValidationErrorFields);
-
-                    var (earliestStep, firstError) = ResolveEarliestValidationError();
-                    if (earliestStep.HasValue)
-                    {
-                        Extended.CurrentStep = earliestStep.Value;
-                        ScrollToValidationErrorHandler?.Invoke();
-                    }
-
-                    var baseError = result.HasLocationError
-                        ? AppResources.GetString("ListingSubmit_InvalidForm")
-                        : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
-                    ErrorMessage = !result.HasLocationError && !string.IsNullOrWhiteSpace(firstError) &&
-                                   !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
-                        ? $"{baseError} ({firstError})"
-                        : baseError;
+                    var errorText = ApplyFailureValidationState(
+                        result.HasLocationError,
+                        result.ValidationErrorFields,
+                        result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed"));
                     popupTitle = "Submission Failed";
-                    popupMessage = ErrorMessage;
+                    popupMessage = errorText;
                     popupIsSuccess = false;
                 }
             }
@@ -779,6 +778,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             IsUploadProgressVisible = false;
             HasLocationSubmissionError = true;
             HasError = true;
+            Extended.CurrentStep = 2;
+            ScrollToValidationErrorHandler?.Invoke();
             ErrorMessage = "Please pick a location on the map before publishing your room.";
             return new StagedSubmitOutcome("Location Required", ErrorMessage, false, false);
         }
@@ -792,6 +793,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         if (string.IsNullOrWhiteSpace(_createdDraftListingId))
         {
             UploadProgressText = "Saving listing details...";
+            var isRetryAfterUnconfirmedDraftCreate = _hasUnconfirmedDraftCreate;
             var draftRequest = new CreateListingRequest(
                 Title: Title.Trim(),
                 Address: effectiveAddress,
@@ -805,9 +807,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 Location = ConfirmedLocation,
                 ExtendedPayload = ListingExtendedRequestMapper.BuildCreatePayload(Extended),
                 PanoramaPhotos = [],
-                PublishImmediately = false
+                PublishImmediately = false,
+                IdempotencyKey = _draftIdempotencyKey ??= Guid.NewGuid().ToString("N")
             };
 
+            _hasUnconfirmedDraftCreate = true;
             var draftResult = await _createListingService.CreateListingAsync(draftRequest, cancellationToken).WaitAsync(cancellationToken);
             if (sessionEpoch != _sessionService?.SessionEpoch)
             {
@@ -816,22 +820,42 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             if (!draftResult.IsSuccess || string.IsNullOrWhiteSpace(draftResult.ListingId))
             {
+                // If the initial create attempt was deterministically rejected by server validation (HTTP 400),
+                // no draft was persisted; otherwise (timeout/5xx/network loss), the server may have already saved it.
+                if (!isRetryAfterUnconfirmedDraftCreate &&
+                    (draftResult.HasLocationError || draftResult.ValidationErrorFields is { Count: > 0 }))
+                {
+                    _hasUnconfirmedDraftCreate = false;
+                }
+
                 IsUploadProgressVisible = false;
-                HasError = true;
-                HasLocationSubmissionError = draftResult.HasLocationError;
-                ErrorMessage = draftResult.HasLocationError
-                    ? AppResources.GetString("ListingSubmit_InvalidForm")
-                    : draftResult.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
-                return new StagedSubmitOutcome("Submission Failed", ErrorMessage, false, false);
+                var errorText = ApplyFailureValidationState(
+                    draftResult.HasLocationError,
+                    draftResult.ValidationErrorFields,
+                    draftResult.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed"));
+                return new StagedSubmitOutcome("Submission Failed", errorText, false, false);
             }
 
+            _hasUnconfirmedDraftCreate = false;
             _createdDraftListingId = draftResult.ListingId;
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
-            HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
-            if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+            if (isRetryAfterUnconfirmedDraftCreate)
             {
-                SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+                // Idempotency replay may have returned an earlier server draft saved before the lost response.
+                // Force a reload + PUT sync before publishing, keep the user's current ConfirmedLocation intact,
+                // and capture the synced snapshot only after PUT succeeds.
+                _lastSyncedDraftSignature = null;
+                _hasUnconfirmedDraftUpdate = true;
+            }
+            else
+            {
+                HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
+                if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+                {
+                    SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+                }
+
+                _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+                Extended.CaptureSnapshot(ConfirmedLocation);
             }
         }
 
@@ -1059,7 +1083,13 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 return new StagedSubmitOutcome(null, null, false, false);
             }
 
-            if (latestDetail is not null && !hasExtendedChanges)
+            if (latestDetail is not null)
+            {
+                Extended.ApplyServerBaselineSnapshot(latestDetail);
+                extendedPatch = ListingExtendedRequestMapper.BuildUpdatePayload(Extended);
+                hasExtendedChanges = extendedPatch.Fields.Count > 0;
+            }
+            else if (!hasExtendedChanges)
             {
                 extendedPatch = ListingExtendedRequestMapper.BuildCreatePayload(Extended);
             }
@@ -1103,20 +1133,23 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             if (!syncResult.IsSuccess)
             {
-                HasError = true;
-                HasLocationSubmissionError = syncResult.HasLocationError;
-                ErrorMessage = syncResult.ErrorMessage ?? "Could not update draft details before publishing. Please try again.";
                 UploadProgressText = "Draft update failed";
-                return new StagedSubmitOutcome("Update Failed", ErrorMessage, false, false);
+                var errorText = ApplyFailureValidationState(
+                    syncResult.HasLocationError,
+                    syncResult.ValidationErrorFields,
+                    syncResult.ErrorMessage ?? "Could not update draft details before publishing. Please try again.");
+                return new StagedSubmitOutcome("Update Failed", errorText, false, false);
             }
 
             _hasUnconfirmedDraftUpdate = false;
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
             if (syncResult.PersistedLocation is { } updatedLocation && ListingLocation.IsValid(updatedLocation))
             {
                 SetConfirmedLocation(updatedLocation, sessionEpoch, saved: true);
+                HasLocationResponseWarning = false;
             }
+
+            _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+            Extended.CaptureSnapshot(ConfirmedLocation);
         }
 
         UploadProgressText = "Publishing listing...";
@@ -1129,10 +1162,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (!publishResult.IsSuccess)
         {
-            HasError = true;
-            ErrorMessage = publishResult.ErrorMessage ?? "Could not publish listing. Tap submit to retry publishing.";
             UploadProgressText = "Photos uploaded — publish pending";
-            return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
+            var errorText = ApplyFailureValidationState(
+                publishResult.HasLocationError,
+                publishResult.ValidationErrorFields,
+                publishResult.ErrorMessage ?? "Could not publish listing. Tap submit to retry publishing.");
+            return new StagedSubmitOutcome("Publish Failed", errorText, false, false);
         }
 
         ResetAfterSuccessfulPublish();
@@ -1177,7 +1212,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 var newIndex = newStandardPhotos.IndexOf(selectedCover);
                 if (newIndex >= 0)
                 {
-                    coverPhotoIndex = retainedStandardUrls.Count + newIndex;
+                    // Backend coverPhotoIndex indexes into newly uploaded standard photos only.
+                    coverPhotoIndex = newIndex;
                 }
             }
         }
@@ -1225,23 +1261,26 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             if (!updateResult.IsSuccess)
             {
-                HasError = true;
-                HasLocationSubmissionError = updateResult.HasLocationError;
-                ErrorMessage = updateResult.ErrorMessage ?? "Could not update listing photos. Please try again.";
                 UploadProgressText = "Listing update failed";
-                return new StagedSubmitOutcome("Update Failed", ErrorMessage, false, false);
+                var errorText = ApplyFailureValidationState(
+                    updateResult.HasLocationError,
+                    updateResult.ValidationErrorFields,
+                    updateResult.ErrorMessage ?? "Could not update listing photos. Please try again.");
+                return new StagedSubmitOutcome("Update Failed", errorText, false, false);
             }
 
             _hasUnconfirmedDraftUpdate = false;
             _pendingDeletedUploadedPhotoIds.Clear();
             _removedUnconfirmedClientUploadIds.Clear();
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
 
             if (updateResult.PersistedLocation is { } updatedLocation && ListingLocation.IsValid(updatedLocation))
             {
                 SetConfirmedLocation(updatedLocation, sessionEpoch, saved: true);
+                HasLocationResponseWarning = false;
             }
+
+            _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+            Extended.CaptureSnapshot(ConfirmedLocation);
 
             if (!string.IsNullOrWhiteSpace(updateResult.CoverImageId))
             {
@@ -1289,10 +1328,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (!publishResult.IsSuccess)
         {
-            HasError = true;
-            ErrorMessage = publishResult.ErrorMessage ?? "Could not finish publishing listing. Tap submit to retry.";
             UploadProgressText = "Photos updated — publish sync pending";
-            return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
+            var errorText = ApplyFailureValidationState(
+                publishResult.HasLocationError,
+                publishResult.ValidationErrorFields,
+                publishResult.ErrorMessage ?? "Could not finish publishing listing. Tap submit to retry.");
+            return new StagedSubmitOutcome("Publish Failed", errorText, false, false);
         }
 
         ResetAfterSuccessfulPublish();
@@ -1309,7 +1350,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private void ResetAfterSuccessfulPublish()
     {
         _createdDraftListingId = null;
+        _draftIdempotencyKey = null;
         _lastSyncedDraftSignature = null;
+        _hasUnconfirmedDraftCreate = false;
         _hasUnconfirmedDraftUpdate = false;
         _hasUnconfirmedPublish = false;
         _pendingDeletedUploadedPhotoIds.Clear();
@@ -1574,13 +1617,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             DepositError = null;
         }
 
-        // 7. Photos validation (Min 3, Max 20, <= 10MB each, BR-MED-01..02)
-        if (Photos.Count + PanoramaPhotos.Count > MaxPhotosCount)
-        {
-            PhotosError = $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
-            isValid = false;
-        }
-
+        // 7. Photos validation (Min 3 standard, Max 12 total, Max 3 360°, <= 10MB each, BR-MED-01..02)
         if (PanoramaPhotos.Count > ListingFormValidator.MaxPanoramaPhotosCount)
         {
             PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
@@ -1588,7 +1625,16 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
         else
         {
-            PanoramaPhotosError = null;
+            var oversizedPanorama = PanoramaPhotos.FirstOrDefault(p => p.FileSizeBytes > MaxPhotoSizeBytes);
+            if (oversizedPanorama != null)
+            {
+                PanoramaPhotosError = $"360° photo '{oversizedPanorama.FileName}' exceeds the maximum allowed size (10 MB).";
+                isValid = false;
+            }
+            else
+            {
+                PanoramaPhotosError = null;
+            }
         }
 
         if (Photos.Count < MinPhotosCount)
@@ -1599,6 +1645,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         else if (Photos.Count > MaxPhotosCount)
         {
             PhotosError = $"You can select up to {MaxPhotosCount} room photos.";
+            isValid = false;
+        }
+        else if (Photos.Count + PanoramaPhotos.Count > MaxPhotosCount)
+        {
+            PhotosError = $"Total standard and 360° photos cannot exceed {MaxPhotosCount} photos.";
             isValid = false;
         }
         else
@@ -1626,13 +1677,41 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             DescriptionError = null;
         }
 
-        // 9. Extended fields validation (when supplied)
-        if (!Extended.ValidateExtendedFields(ConfirmedLocation))
+        // 9. Official extended fields validation (strictly required on Create)
+        if (!Extended.ValidateExtendedFields(ConfirmedLocation, requireExtendedFieldsOnCreate: true))
         {
             isValid = false;
         }
 
         return isValid;
+    }
+
+    private string ApplyFailureValidationState(
+        bool hasLocationError,
+        IReadOnlyCollection<string>? validationErrorFields,
+        string fallbackErrorMessage)
+    {
+        HasError = true;
+        HasLocationSubmissionError = hasLocationError;
+        ApplyApiValidationFields(validationErrorFields);
+
+        var (earliestStep, firstError) = ResolveEarliestValidationError();
+        if (earliestStep.HasValue)
+        {
+            Extended.CurrentStep = earliestStep.Value;
+            ScrollToValidationErrorHandler?.Invoke();
+        }
+
+        var baseError = hasLocationError
+            ? AppResources.GetString("ListingSubmit_InvalidForm")
+            : fallbackErrorMessage;
+        ErrorMessage = !hasLocationError &&
+                       !string.IsNullOrWhiteSpace(firstError) &&
+                       !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
+            ? $"{baseError} ({firstError})"
+            : baseError;
+
+        return ErrorMessage;
     }
 
     private void ApplyApiValidationFields(IReadOnlyCollection<string>? fields)
@@ -1689,8 +1768,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                     break;
                 case "photos":
                 case "photourls":
+                case "coverimageid":
                 case "coverphotoindex":
                 case "panoramaphotos":
+                case "images":
                     PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
                     break;
             }
@@ -1714,6 +1795,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         if (extStep == 2) return (2, extError);
         if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
         if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
+
+        // Step 3: Amenities & Facilities
+        if (extStep == 3) return (3, extError);
 
         // Step 4: Contact, Rules & Photos
         if (extStep == 4) return (4, extError);
