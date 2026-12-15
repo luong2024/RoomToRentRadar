@@ -132,14 +132,13 @@ public class UserReportsClientApiFlowTests
             Assert.That(myReportsOpenVm.Reports[0].CanOpenListing, Is.False);
         });
 
-        // 4. Admin resolves the user report via real IAdminGateway (ActionTaken without lock).
         var resolved = await admin.Admin.ResolveReportAsync(
             createdReportId,
             new ResolveReportRequest(
                 ReportResolution.ActionTaken,
-                "Formal warning issued to landlord.",
-                SuspendListing: false,
-                LockUser: false));
+                ReportEnforcementAction.WarnUser,
+                "Formal warning issued to landlord."),
+            expectedVersion: 1);
         Assert.That(resolved.Status, Is.EqualTo(ReportStatus.ActionTaken));
 
         // 5. Student opens SCR-NOTI-01 (NotificationsPageModel) backed by real HttpNotificationGateway and taps ReportResolved notification.

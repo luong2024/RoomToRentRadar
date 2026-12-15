@@ -204,30 +204,40 @@ public sealed class ListingFormValidatorTests
     }
 
     [Test]
-    public void ValidateLocationStep_WardTooLong_IsInvalid()
+    public void ValidateLocationStep_MissingProvinceId_IsProvinceError()
     {
         var form = CreateValidForm();
-        form.Ward = new string('a', 101);
+        form.ProvinceId = null;
 
-        Assert.That(ListingFormValidator.ValidateLocationStep(form).GetError(ListingFormFields.Ward), Is.EqualTo("ListingEditor_Err_Ward"));
+        Assert.That(ListingFormValidator.ValidateLocationStep(form).GetError(ListingFormFields.ProvinceId), Is.EqualTo("ListingEditor_Err_Province"));
     }
 
     [Test]
-    public void ValidateLocationStep_EmptyDistrict_IsInvalid()
+    public void ValidateLocationStep_MissingWardId_IsWardSelectionError()
     {
         var form = CreateValidForm();
-        form.District = "  ";
+        form.WardId = "  ";
 
-        Assert.That(ListingFormValidator.ValidateLocationStep(form).GetError(ListingFormFields.District), Is.EqualTo("ListingEditor_Err_District"));
+        Assert.That(ListingFormValidator.ValidateLocationStep(form).GetError(ListingFormFields.WardId), Is.EqualTo("ListingEditor_Err_WardSelection"));
     }
 
     [Test]
-    public void ValidateLocationStep_DistrictTooLong_IsInvalid()
+    public void ValidateLocationStep_EmptyHamletId_IsValid()
     {
         var form = CreateValidForm();
-        form.District = new string('a', 101);
+        form.HamletId = null;
 
-        Assert.That(ListingFormValidator.ValidateLocationStep(form).GetError(ListingFormFields.District), Is.EqualTo("ListingEditor_Err_District"));
+        Assert.That(ListingFormValidator.ValidateLocationStep(form).IsValid, Is.True);
+    }
+
+    [Test]
+    public void ValidateLocationStep_CatalogIdsWithEmptyLegacyWardAndDistrict_IsValid()
+    {
+        var form = CreateValidForm();
+        form.Ward = string.Empty;
+        form.District = string.Empty;
+
+        Assert.That(ListingFormValidator.ValidateLocationStep(form).IsValid, Is.True);
     }
 
     [Test]
@@ -540,6 +550,10 @@ public sealed class ListingFormValidatorTests
         AreaM2 = 25,
         MaxOccupants = 2,
         AddressLine = "12 Chu Văn An",
+        ProvinceId = "19",
+        ProvinceName = "Thái Nguyên",
+        WardId = "W1",
+        WardName = "Tân Thịnh",
         Ward = "Tân Thịnh",
         District = ListingEditorFormState.DefaultDistrict,
         Latitude = 21.5851,

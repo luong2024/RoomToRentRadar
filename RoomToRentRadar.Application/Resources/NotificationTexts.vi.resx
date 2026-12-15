@@ -118,4 +118,10 @@
   <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
     <value>Một báo cáo liên quan đến tài khoản của bạn đã được xác nhận. Ghi chú: {0}</value>
   </data>
+  <data name="ReportResolved_UserLocked_Title" xml:space="preserve">
+    <value>Tài khoản đã bị khóa</value>
+  </data>
+  <data name="ReportResolved_UserLocked_Body" xml:space="preserve">
+    <value>Tài khoản của bạn đã bị khóa sau khi xem xét báo cáo vi phạm. Lý do: {0}</value>
+  </data>
 </root>

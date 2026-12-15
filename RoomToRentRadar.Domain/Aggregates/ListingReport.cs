@@ -49,7 +49,9 @@ public sealed class ListingReport
     public string? Note { get; private set; }
     public ReportStatus Status { get; private set; }
     public string? ResolvedByUserId { get; private set; }
+    public ReportEnforcementAction? EnforcementAction { get; private set; }
     public string? ResolutionNote { get; private set; }
+    public string? ConversationId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? ResolvedAtUtc { get; private set; }
     public int Version { get; private set; }
@@ -70,7 +72,9 @@ public sealed class ListingReport
         string? note,
         ReportStatus status,
         string? resolvedByUserId,
+        ReportEnforcementAction? enforcementAction,
         string? resolutionNote,
+        string? conversationId,
         DateTime createdAtUtc,
         DateTime? resolvedAtUtc,
         int version)
@@ -84,7 +88,9 @@ public sealed class ListingReport
         Note = note;
         Status = status;
         ResolvedByUserId = resolvedByUserId;
+        EnforcementAction = enforcementAction;
         ResolutionNote = resolutionNote;
+        ConversationId = conversationId;
         CreatedAtUtc = createdAtUtc;
         ResolvedAtUtc = resolvedAtUtc;
         Version = version;
@@ -126,26 +132,27 @@ public sealed class ListingReport
             note: normalizedNote,
             status: ReportStatus.Open,
             resolvedByUserId: null,
+            enforcementAction: null,
             resolutionNote: null,
+            conversationId: null,
             createdAtUtc: createdAtUtc,
             resolvedAtUtc: null,
             version: 1);
     }
 
-    /// <summary>Creates a new Open report targeting a user account (US18 AC1–AC2, BR-RPT-01..03, BR-RPT-06).</summary>
     public static ListingReport CreateForUser(
         string id,
         string targetUserId,
         string reporterUserId,
         ReportReason reason,
         string? note,
-        DateTime utcNow)
+        DateTime utcNow,
+        string? conversationId = null)
     {
         var normalizedId = RequireNonEmpty(id, "Report id is required.");
         var normalizedTargetUserId = RequireNonEmpty(targetUserId, "Target user id is required.");
         var normalizedReporterId = RequireNonEmpty(reporterUserId, "Reporter user id is required.");
 
-        // US18 AC2 / BR-RPT-06: users cannot report themselves.
         if (string.Equals(normalizedTargetUserId, normalizedReporterId, StringComparison.Ordinal))
         {
             throw new DomainValidationException(
@@ -155,6 +162,7 @@ public sealed class ListingReport
 
         ValidateReasonForTarget(ReportTargetType.User, reason);
         var normalizedNote = ValidateReportNote(reason, note);
+        var normalizedConversationId = string.IsNullOrWhiteSpace(conversationId) ? null : conversationId.Trim();
         var createdAtUtc = EnsureUtc(utcNow);
 
         return new ListingReport(
@@ -167,7 +175,9 @@ public sealed class ListingReport
             note: normalizedNote,
             status: ReportStatus.Open,
             resolvedByUserId: null,
+            enforcementAction: null,
             resolutionNote: null,
+            conversationId: normalizedConversationId,
             createdAtUtc: createdAtUtc,
             resolvedAtUtc: null,
             version: 1);
@@ -186,7 +196,9 @@ public sealed class ListingReport
         DateTime? resolvedAtUtc,
         int version,
         ReportTargetType targetType = ReportTargetType.Listing,
-        string? targetUserId = null)
+        string? targetUserId = null,
+        ReportEnforcementAction? enforcementAction = null,
+        string? conversationId = null)
     {
         var normalizedId = RequireNonEmpty(id, "Report id is required.");
         var normalizedReporterId = RequireNonEmpty(reporterUserId, "Reporter user id is required.");
@@ -200,6 +212,7 @@ public sealed class ListingReport
 
         var trimmedRoomId = string.IsNullOrWhiteSpace(roomId) ? null : roomId.Trim();
         var trimmedTargetUserId = string.IsNullOrWhiteSpace(targetUserId) ? null : targetUserId.Trim();
+        var trimmedConversationId = string.IsNullOrWhiteSpace(conversationId) ? null : conversationId.Trim();
 
         if (targetType == ReportTargetType.Listing)
         {
@@ -211,6 +224,11 @@ public sealed class ListingReport
             if (trimmedTargetUserId is not null)
             {
                 throw new DomainValidationException("Listing reports cannot specify a target user id.", "VALIDATION_FAILED");
+            }
+
+            if (trimmedConversationId is not null)
+            {
+                throw new DomainValidationException("Listing reports cannot specify a conversation id.", "VALIDATION_FAILED");
             }
         }
         else
@@ -238,6 +256,30 @@ public sealed class ListingReport
             throw new DomainValidationException($"Report status '{(int)status}' is not valid.", "VALIDATION_FAILED");
         }
 
+        if (enforcementAction.HasValue)
+        {
+            if (!Enum.IsDefined(enforcementAction.Value))
+            {
+                throw new DomainValidationException(
+                    $"Enforcement action '{(int)enforcementAction.Value}' is not valid.",
+                    "VALIDATION_FAILED");
+            }
+
+            if (status != ReportStatus.ActionTaken)
+            {
+                throw new DomainValidationException(
+                    "Enforcement action is only valid when report status is ActionTaken.",
+                    "VALIDATION_FAILED");
+            }
+
+            if (!IsEnforcementActionAllowedForTarget(targetType, enforcementAction.Value))
+            {
+                throw new DomainValidationException(
+                    $"Enforcement action '{enforcementAction.Value}' is not valid for target type '{targetType}'.",
+                    "VALIDATION_FAILED");
+            }
+        }
+
         if (version < 1)
         {
             throw new DomainValidationException("Report version must be at least 1.", "VALIDATION_FAILED");
@@ -252,7 +294,7 @@ public sealed class ListingReport
         }
 
         var normalizedResolver = string.IsNullOrWhiteSpace(resolvedByUserId) ? null : resolvedByUserId.Trim();
-        var normalizedResolutionNote = string.IsNullOrWhiteSpace(resolutionNote) ? null : resolutionNote.Trim();
+        var normalizedResolutionNote = ValidateOptionalResolutionNote(resolutionNote);
 
         return new ListingReport(
             id: normalizedId,
@@ -264,13 +306,14 @@ public sealed class ListingReport
             note: normalizedNote,
             status: status,
             resolvedByUserId: normalizedResolver,
+            enforcementAction: enforcementAction,
             resolutionNote: normalizedResolutionNote,
+            conversationId: trimmedConversationId,
             createdAtUtc: EnsureUtc(createdAtUtc),
             resolvedAtUtc: resolvedAtUtc.HasValue ? EnsureUtc(resolvedAtUtc.Value) : null,
             version: version);
     }
 
-    /// <summary>Returns whether <paramref name="reason"/> is permitted for <paramref name="targetType"/> (BR-RPT-01).</summary>
     public static bool IsReasonAllowedForTarget(ReportTargetType targetType, ReportReason reason) =>
         targetType switch
         {
@@ -279,14 +322,23 @@ public sealed class ListingReport
             _ => false
         };
 
-    /// <summary>
-    /// Transitions an <see cref="ReportStatus.Open"/> report to <see cref="ReportStatus.Dismissed"/>
-    /// or <see cref="ReportStatus.ActionTaken"/> (BR-RPT-04, BR-RPT-08, UC-42).
-    /// </summary>
+    public static bool IsEnforcementActionAllowedForTarget(
+        ReportTargetType targetType,
+        ReportEnforcementAction action) =>
+        (targetType, action) switch
+        {
+            (ReportTargetType.Listing, ReportEnforcementAction.SuspendListing) => true,
+            (ReportTargetType.Listing, ReportEnforcementAction.WarnUser) => true,
+            (ReportTargetType.User, ReportEnforcementAction.WarnUser) => true,
+            (ReportTargetType.User, ReportEnforcementAction.LockUser) => true,
+            _ => false
+        };
+
     public void Resolve(
         string adminUserId,
         ReportResolution resolution,
-        string note,
+        ReportEnforcementAction? action,
+        string? note,
         DateTime utcNow)
     {
         if (Status != ReportStatus.Open)
@@ -303,13 +355,48 @@ public sealed class ListingReport
                 "VALIDATION_FAILED");
         }
 
-        var normalizedNote = ValidateResolutionNote(note);
+        if (resolution == ReportResolution.Dismissed)
+        {
+            if (action.HasValue)
+            {
+                throw new DomainValidationException(
+                    "Enforcement action cannot be specified when dismissing a report.",
+                    "VALIDATION_FAILED");
+            }
 
-        Status = resolution == ReportResolution.ActionTaken
-            ? ReportStatus.ActionTaken
-            : ReportStatus.Dismissed;
+            Status = ReportStatus.Dismissed;
+            EnforcementAction = null;
+            ResolutionNote = ValidateOptionalResolutionNote(note);
+        }
+        else
+        {
+            if (!action.HasValue)
+            {
+                throw new DomainValidationException(
+                    "Enforcement action is required when taking action on a report.",
+                    "VALIDATION_FAILED");
+            }
+
+            if (!Enum.IsDefined(action.Value))
+            {
+                throw new DomainValidationException(
+                    $"Enforcement action '{(int)action.Value}' is not valid.",
+                    "VALIDATION_FAILED");
+            }
+
+            if (!IsEnforcementActionAllowedForTarget(TargetType, action.Value))
+            {
+                throw new DomainValidationException(
+                    $"Enforcement action '{action.Value}' is not valid for target type '{TargetType}'.",
+                    "VALIDATION_FAILED");
+            }
+
+            Status = ReportStatus.ActionTaken;
+            EnforcementAction = action.Value;
+            ResolutionNote = ValidateResolutionNote(note);
+        }
+
         ResolvedByUserId = normalizedAdminId;
-        ResolutionNote = normalizedNote;
         ResolvedAtUtc = EnsureUtc(utcNow);
     }
 
@@ -342,6 +429,19 @@ public sealed class ListingReport
         }
 
         if (trimmed.Length > MaxResolutionNoteLength)
+        {
+            throw new DomainValidationException(
+                $"Resolution note must not exceed {MaxResolutionNoteLength} characters.",
+                "VALIDATION_FAILED");
+        }
+
+        return trimmed;
+    }
+
+    public static string? ValidateOptionalResolutionNote(string? note)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (trimmed is not null && trimmed.Length > MaxResolutionNoteLength)
         {
             throw new DomainValidationException(
                 $"Resolution note must not exceed {MaxResolutionNoteLength} characters.",

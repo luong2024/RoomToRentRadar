@@ -7,14 +7,13 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Listings.Core;
 
-/// <summary>The five self-service transitions a landlord can trigger on SCR-LL-01 (UC-33).</summary>
+/// <summary>The four self-service transitions a landlord can trigger on SCR-LL-01 (UC-33).</summary>
 public enum MyListingTransitionAction
 {
     MarkRented,
     MarkAvailable,
     Unpublish,
-    Republish,
-    Resubmit
+    Republish
 }
 
 /// <summary>Profile load state of SCR-LL-01 (BR-AUTH-03); a network failure is never "unverified".</summary>
@@ -43,15 +42,13 @@ public static class MyListingStateRules
             ListingStatus.Available => action is MyListingTransitionAction.MarkRented or MyListingTransitionAction.Unpublish,
             ListingStatus.Rented => action is MyListingTransitionAction.MarkAvailable or MyListingTransitionAction.Unpublish,
             ListingStatus.Unpublished => action == MyListingTransitionAction.Republish,
-            ListingStatus.Rejected => action == MyListingTransitionAction.Resubmit,
-            ListingStatus.Suspended => action == MyListingTransitionAction.Resubmit,
             _ => false
         };
     }
 
-    /// <summary>Republish and Resubmit require <c>VerifiedLandlordPolicy</c> (BR-AUTH-03).</summary>
+    /// <summary>Republish and MarkAvailable require <c>VerifiedLandlordPolicy</c> (BR-AUTH-03, BR-LST-06, ADR-011 §1).</summary>
     public static bool RequiresVerifiedLandlord(MyListingTransitionAction action) =>
-        action is MyListingTransitionAction.Republish or MyListingTransitionAction.Resubmit;
+        action is MyListingTransitionAction.Republish or MyListingTransitionAction.MarkAvailable;
 
     /// <summary>
     /// "All" chip count. Sums every status count when the server supplied them; otherwise falls back to
@@ -138,7 +135,6 @@ public sealed partial class MyListingCardItem : ObservableObject
     private bool _isActionBusy;
 
     private string _statusLabel = string.Empty;
-    private string _needsReReviewText = string.Empty;
     private string _priceText = string.Empty;
     private string _updatedText = string.Empty;
     private string _statusReasonText = string.Empty;
@@ -170,10 +166,6 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public string StatusLabel => _statusLabel;
 
-    public bool NeedsReReview => _dto.NeedsReReview;
-
-    public string NeedsReReviewText => _needsReReviewText;
-
     public string PriceText => _priceText;
 
     public string UpdatedText => _updatedText;
@@ -192,20 +184,23 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public bool CanRepublish => MyListingStateRules.CanApply(Status, MyListingTransitionAction.Republish);
 
-    public bool CanResubmit => MyListingStateRules.CanApply(Status, MyListingTransitionAction.Resubmit);
+    /// <summary>True when the status allows at least one self-service transition; hides the empty action row.</summary>
+    public bool HasAnyAction => CanMarkRented || CanMarkAvailable || CanUnpublish || CanRepublish;
 
     /// <summary>Account verification, never the listing's own <c>IsVerified</c> flag.</summary>
     public bool IsLandlordVerified => _isLandlordVerified;
 
     public bool IsMarkRentedEnabled => CanMarkRented && !IsActionBusy;
 
-    public bool IsMarkAvailableEnabled => CanMarkAvailable && !IsActionBusy;
+    public bool IsMarkAvailableEnabled => CanMarkAvailable && !IsActionBusy && IsLandlordVerified;
 
     public bool IsUnpublishEnabled => CanUnpublish && !IsActionBusy;
 
     public bool IsRepublishEnabled => CanRepublish && !IsActionBusy && IsLandlordVerified;
 
-    public bool IsResubmitEnabled => CanResubmit && !IsActionBusy && IsLandlordVerified;
+    /// <summary>Shows the verification hint when a visible action is locked (BR-AUTH-03).</summary>
+    public bool ShowRequiresVerifiedHint =>
+        !IsLandlordVerified && (CanRepublish || CanMarkAvailable);
 
     /// <summary>True while this card's transition is running; disables every action on the card.</summary>
     public bool IsActionBusy
@@ -219,7 +214,6 @@ public sealed partial class MyListingCardItem : ObservableObject
                 OnPropertyChanged(nameof(IsMarkAvailableEnabled));
                 OnPropertyChanged(nameof(IsUnpublishEnabled));
                 OnPropertyChanged(nameof(IsRepublishEnabled));
-                OnPropertyChanged(nameof(IsResubmitEnabled));
             }
         }
     }
@@ -236,8 +230,9 @@ public sealed partial class MyListingCardItem : ObservableObject
 
         _isLandlordVerified = value;
         OnPropertyChanged(nameof(IsLandlordVerified));
+        OnPropertyChanged(nameof(IsMarkAvailableEnabled));
         OnPropertyChanged(nameof(IsRepublishEnabled));
-        OnPropertyChanged(nameof(IsResubmitEnabled));
+        OnPropertyChanged(nameof(ShowRequiresVerifiedHint));
     }
 
     public void RefreshLocalized(CultureInfo? culture = null)
@@ -245,7 +240,6 @@ public sealed partial class MyListingCardItem : ObservableObject
         var effective = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
 
         _statusLabel = AppResources.GetString(MyListingStateRules.StatusLabelKey(Status), effective);
-        _needsReReviewText = AppResources.GetString("MyListings_NeedsReReview", effective);
         _priceText = CultureFormatting.FormatMonthlyPrice(_dto.MonthlyRentVnd, effective);
 
         var updatedLocal = DateTime.SpecifyKind(_dto.LastUpdatedAtUtc, DateTimeKind.Utc).ToLocalTime();
@@ -269,7 +263,6 @@ public sealed partial class MyListingCardItem : ObservableObject
             _priceText);
 
         OnPropertyChanged(nameof(StatusLabel));
-        OnPropertyChanged(nameof(NeedsReReviewText));
         OnPropertyChanged(nameof(PriceText));
         OnPropertyChanged(nameof(UpdatedText));
         OnPropertyChanged(nameof(StatusReasonText));

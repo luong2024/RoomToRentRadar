@@ -90,8 +90,8 @@ public class HttpReportAndAdminReportRealApiTests
             HttpStatusCode.Conflict,
             ProblemCodes.AlreadyReported);
 
-        // 3. T12.3 HttpAdminGateway.ListReportsAsync (exact pageSize=50 used by AdminReportDetailPageModel)
-        var openPage = await admin.Admin.ListReportsAsync(ReportStatus.Open, pageNumber: 1, pageSize: 50);
+        var openPage = await admin.Admin.ListReportsAsync(ReportStatus.Open, pageNumber: 1, pageSize: 50, reason: ReportReason.Scam);
+        var detailBefore = await admin.Admin.GetReportDetailAsync(created1.Id);
 
         Assert.Multiple(() =>
         {
@@ -101,24 +101,29 @@ public class HttpReportAndAdminReportRealApiTests
             Assert.That(openPage.Items[0].RoomTitle, Is.EqualTo("Phong tro gan ICTU"));
             Assert.That(openPage.Items[0].RoomStatus, Is.EqualTo(ListingStatus.Available));
             Assert.That(openPage.Items[0].ReporterName, Is.EqualTo("Sinh Vien 1"));
+            Assert.That(detailBefore.Id, Is.EqualTo(created1.Id));
+            Assert.That(detailBefore.OpenReportsCount, Is.EqualTo(3));
+            Assert.That(detailBefore.ViolationHistoryCount, Is.EqualTo(0));
+            Assert.That(detailBefore.Version, Is.EqualTo(1));
         });
 
-        // 4. T12.3 HttpAdminGateway.ResolveReportAsync (ActionTaken + SuspendListing = true)
         var resolved = await admin.Admin.ResolveReportAsync(
             created1.Id,
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scam, listing suspended.", SuspendListing: true));
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam, listing suspended."),
+            detailBefore.Version);
 
         Assert.Multiple(() =>
         {
             Assert.That(resolved.Id, Is.EqualTo(created1.Id));
             Assert.That(resolved.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(resolved.EnforcementAction, Is.EqualTo(ReportEnforcementAction.SuspendListing));
+            Assert.That(resolved.Version, Is.EqualTo(2));
             Assert.That(resolved.RoomStatus, Is.EqualTo(ListingStatus.Suspended));
             Assert.That(resolved.IsHighPriority, Is.False);
             Assert.That(resolved.ResolutionNote, Is.EqualTo("Confirmed scam, listing suspended."));
             Assert.That(resolved.ResolvedAtUtc, Is.Not.Null);
         });
 
-        // 5. Filtering by ActionTaken returns the resolved item; Open queue now has 2 non-high-priority items
         var actionTakenPage = await admin.Admin.ListReportsAsync(ReportStatus.ActionTaken, pageNumber: 1, pageSize: 20);
         var remainingOpenPage = await admin.Admin.ListReportsAsync(ReportStatus.Open, pageNumber: 1, pageSize: 50);
 
@@ -130,11 +135,19 @@ public class HttpReportAndAdminReportRealApiTests
             Assert.That(remainingOpenPage.Items.All(r => !r.IsHighPriority), Is.True);
         });
 
-        // 6. Double-resolving through HttpAdminGateway propagates 409 INVALID_STATE_TRANSITION
         await AssertApiErrorAsync(
             () => admin.Admin.ResolveReportAsync(
                 created1.Id,
-                new ResolveReportRequest(ReportResolution.Dismissed, "Second resolve attempt", SuspendListing: false)),
+                new ResolveReportRequest(ReportResolution.Dismissed, null, "Second resolve attempt"),
+                expectedVersion: 1),
+            HttpStatusCode.PreconditionFailed,
+            ProblemCodes.EtagMismatch);
+
+        await AssertApiErrorAsync(
+            () => admin.Admin.ResolveReportAsync(
+                created1.Id,
+                new ResolveReportRequest(ReportResolution.Dismissed, null, "Second resolve attempt"),
+                expectedVersion: resolved.Version),
             HttpStatusCode.Conflict,
             ProblemCodes.InvalidStateTransition);
     }
@@ -245,15 +258,16 @@ public class HttpReportAndAdminReportRealApiTests
             Assert.That(adminUserQueue.Items[0].RoomId, Is.Null);
         });
 
-        // 5. Admin resolves userRpt1 with ActionTaken + LockUser = true.
         var resolved = await admin.Admin.ResolveReportAsync(
             userRpt1.Id,
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scammer, account locked.", SuspendListing: false, LockUser: true));
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Confirmed scammer, account locked."),
+            expectedVersion: 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(resolved.Status, Is.EqualTo(ReportStatus.ActionTaken));
             Assert.That(resolved.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(resolved.EnforcementAction, Is.EqualTo(ReportEnforcementAction.LockUser));
             Assert.That(resolved.ResolutionNote, Is.EqualTo("Confirmed scammer, account locked."));
             Assert.That(userRpt3.Id, Is.Not.Empty);
         });

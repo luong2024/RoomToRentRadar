@@ -80,9 +80,12 @@ public class CompareEndpointOracleIntegrationTests
                 Assert.That(actual.SafetyScore, Is.EqualTo(expected.SafetyScore), "BR-LST-08 safety score");
                 Assert.That(actual.IsSafetyVerified, Is.EqualTo(expected.IsSafetyVerified));
                 Assert.That(actual.EstimatedMonthlyTotalVnd, Is.EqualTo(expected.EstimatedMonthlyTotalVnd), "BR-LST-03 utility estimate");
+                Assert.That(actual.ValueMetrics, Is.EqualTo(expected.ValueMetrics), "BR-CPR-04 value metrics");
                 Assert.That(actual.DistanceKm, Is.EqualTo(detail!.DistanceKm));
                 Assert.That(actual.SafetyScore, Is.EqualTo(detail.Safety.Score));
                 Assert.That(actual.EstimatedMonthlyTotalVnd, Is.EqualTo(detail.Utilities.EstimatedMonthlyTotalVnd));
+                Assert.That(actual.ValueMetrics!.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd,
+                    Is.EqualTo(detail.Utilities.EstimatedMonthlyTotalVnd), "BR-CPR-04 breakdown total parity");
             });
         }
 
@@ -93,6 +96,120 @@ public class CompareEndpointOracleIntegrationTests
             Assert.That(body, Does.Not.Contain("0988111222"));
             Assert.That(body, Does.Not.Contain("owner@compare.local"));
         });
+    }
+
+    [Test]
+    public async Task CompareRooms_SupplementalGoldenRooms_PreservesNullVsZeroTrimmedNoteAndMatchesOracleBestValue()
+    {
+        // BR-CPR-04 / BR-LST-03: isolated factory seeded only with the value-metrics golden rooms so the
+        // null-vs-zero breakdown semantics and Best Value eligibility can be asserted on their own.
+        var ictu = CompareDatasetSeeder.Campus("ICTU");
+        var supplemental = CompareDatasetSeeder.CreateValueMetricsSupplementalRooms();
+        var seedById = supplemental.ToDictionary(room => room.Id);
+
+        using var factory = new CompareTestFactory();
+        factory.Seed(supplemental);
+
+        var incompleteFirstOrder = new[]
+        {
+            CompareDatasetSeeder.ValueIncompleteNoteId,
+            CompareDatasetSeeder.ValueFullGoldenId,
+            CompareDatasetSeeder.ValuePerPersonRoundId
+        };
+        var perPersonFirstOrder = new[]
+        {
+            CompareDatasetSeeder.ValuePerPersonRoundId,
+            CompareDatasetSeeder.ValueIncompleteNoteId,
+            CompareDatasetSeeder.ValueFullGoldenId
+        };
+
+        // Token-level JSON assertions (camelCase) on the incomplete-first order.
+        var firstResponse = await factory.GetAsAsync($"/api/rooms/compare?ids={string.Join(",", incompleteFirstOrder)}");
+        var firstBody = await firstResponse.Content.ReadAsStringAsync();
+        Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), firstBody);
+
+        using (var doc = JsonDocument.Parse(firstBody))
+        {
+            var rooms = doc.RootElement.GetProperty("rooms");
+            var incompleteBreakdown = rooms.EnumerateArray()
+                .Single(r => r.GetProperty("id").GetString() == CompareDatasetSeeder.ValueIncompleteNoteId)
+                .GetProperty("valueMetrics")
+                .GetProperty("monthlyCostBreakdown");
+            var fullBreakdown = rooms.EnumerateArray()
+                .Single(r => r.GetProperty("id").GetString() == CompareDatasetSeeder.ValueFullGoldenId)
+                .GetProperty("valueMetrics")
+                .GetProperty("monthlyCostBreakdown");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(incompleteBreakdown.GetProperty("estimatedElectricityVnd").ValueKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(incompleteBreakdown.GetProperty("internetFeeVnd").ValueKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(incompleteBreakdown.GetProperty("estimatedWaterVnd").GetInt64(), Is.Zero,
+                    "Included water is 0, not null (BR-CPR-04).");
+                Assert.That(incompleteBreakdown.GetProperty("parkingFeeVnd").GetInt64(), Is.Zero,
+                    "Declared free parking is 0, not null (BR-CPR-04).");
+                Assert.That(incompleteBreakdown.GetProperty("waterPriceUnit").GetString(), Is.EqualTo("Included"));
+                Assert.That(incompleteBreakdown.GetProperty("otherFeesNote").GetString(), Is.EqualTo("Phí rác theo hợp đồng"));
+
+                Assert.That(fullBreakdown.GetProperty("estimatedElectricityVnd").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(fullBreakdown.GetProperty("estimatedWaterVnd").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(fullBreakdown.GetProperty("internetFeeVnd").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(fullBreakdown.GetProperty("parkingFeeVnd").GetInt64(), Is.EqualTo(50_000));
+            });
+        }
+
+        // DTO equality plus Best Value winners must hold in every requested id order.
+        foreach (var order in new[] { incompleteFirstOrder, perPersonFirstOrder })
+        {
+            var response = await factory.GetAsAsync($"/api/rooms/compare?ids={string.Join(",", order)}");
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+
+            var comparison = JsonSerializer.Deserialize<ComparisonDto>(body, CompareTestFactory.JsonOptions);
+            Assert.That(comparison, Is.Not.Null);
+            Assert.That(comparison!.Rooms.Select(r => r.Id), Is.EqualTo(order));
+
+            var expectedRooms = order
+                .Select(id => CompareDatasetSeeder.ToExpectedCompareDto(seedById[id], ictu, CompareTestFactory.MediaPublicBaseUrl))
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                for (var i = 0; i < order.Length; i++)
+                {
+                    Assert.That(comparison.Rooms[i].EstimatedMonthlyTotalVnd,
+                        Is.EqualTo(expectedRooms[i].EstimatedMonthlyTotalVnd), $"{order[i]} BR-LST-03 total");
+                    Assert.That(comparison.Rooms[i].ValueMetrics,
+                        Is.EqualTo(expectedRooms[i].ValueMetrics), $"{order[i]} BR-CPR-04 value metrics");
+                }
+            });
+
+            var bestValue = CompareOracle.EvaluateValueMetricsBestValue(expectedRooms);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    bestValue.WinningRoomIds(CompareValueMetricRow.RentPerM2, expectedRooms),
+                    Is.EquivalentTo(new[] { CompareDatasetSeeder.ValueIncompleteNoteId, CompareDatasetSeeder.ValueFullGoldenId }),
+                    "Incomplete and full-golden rooms tie at 100,000 VND/m² rent.");
+
+                Assert.That(
+                    bestValue.WinningRoomIds(CompareValueMetricRow.EstimatedMonthlyCostPerM2, expectedRooms),
+                    Is.EqualTo(new[] { CompareDatasetSeeder.ValuePerPersonRoundId }),
+                    "Only the complete-utility per-person room can win estimated cost per m² (105,001 vs 121,200).");
+
+                Assert.That(
+                    bestValue.WinningRoomIds(CompareValueMetricRow.EstimatedMoveInCost, expectedRooms),
+                    Is.EqualTo(new[] { CompareDatasetSeeder.ValuePerPersonRoundId }),
+                    "Lowest move-in cost is the per-person room (1,500,005 vs 2,000,000 / 3,500,000).");
+
+                var incompleteIndex = Array.IndexOf(order, CompareDatasetSeeder.ValueIncompleteNoteId);
+                Assert.That(bestValue.WinningColumns(CompareValueMetricRow.EstimatedMonthlyCostPerM2),
+                    Does.Not.Contain(incompleteIndex),
+                    "Incomplete utility pricing is excluded from cost per m² even at 100,000 VND/m².");
+                Assert.That(bestValue.IsBestValue(CompareValueMetricRow.EstimatedMonthlyCostPerM2, incompleteIndex), Is.False);
+            });
+        }
     }
 
     [Test]

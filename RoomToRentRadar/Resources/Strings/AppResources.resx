@@ -226,7 +226,10 @@
     <value>No Saved Rooms Yet</value>
   </data>
   <data name="Saved_EmptyMessage" xml:space="preserve">
-    <value>Tap the heart icon on any room listing in Explore to save it here for quick access, price updates, and room comparison (US10).</value>
+    <value>Tap the heart icon on any room listing in Explore to save it here for quick access, price updates, and room comparison.</value>
+  </data>
+  <data name="Saved_EmptyAction" xml:space="preserve">
+    <value>Explore rooms</value>
   </data>
 
   <!-- Guest sign-in prompt (Saved / Messages tabs, BR-AUTH-07) -->
@@ -234,7 +237,7 @@
     <value>Sign in to continue</value>
   </data>
   <data name="Prompt_SignIn_SavedMessage" xml:space="preserve">
-    <value>Sign in to save favorite rooms, track price changes and compare rooms (US10).</value>
+    <value>Sign in to save favorite rooms, track price changes and compare rooms.</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
     <value>Sign in to chat with verified landlords about rooms.</value>
@@ -2404,7 +2407,7 @@
     <value>Review your listing</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Listing submitted</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Draft saved</value>
@@ -2434,10 +2437,10 @@
     <value>Continue</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Submit for review</value>
+    <value>Publish listing</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Sending…</value>
+    <value>Publishing…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Edit</value>
@@ -2560,13 +2563,25 @@
     <value>Address line</value>
   </data>
   <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
-    <value>House number and street</value>
+    <value>House number, alley or landmark</value>
+  </data>
+  <data name="ListingEditor_Location_Province" xml:space="preserve">
+    <value>Province / city</value>
+  </data>
+  <data name="ListingEditor_Location_ProvincePlaceholder" xml:space="preserve">
+    <value>Select province</value>
   </data>
   <data name="ListingEditor_Location_Ward" xml:space="preserve">
-    <value>Ward</value>
+    <value>Ward / commune</value>
   </data>
   <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
-    <value>e.g. Tân Thịnh</value>
+    <value>Select ward</value>
+  </data>
+  <data name="ListingEditor_Location_Hamlet" xml:space="preserve">
+    <value>Hamlet / street (optional)</value>
+  </data>
+  <data name="ListingEditor_Location_HamletPlaceholder" xml:space="preserve">
+    <value>Select hamlet or street</value>
   </data>
   <data name="ListingEditor_Location_District" xml:space="preserve">
     <value>District / city</value>
@@ -2665,16 +2680,16 @@
     <value>{0} standard photos, {1} photos 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Your listing is sent for review and is usually approved within 24 hours.</value>
+    <value>Your listing will be published immediately once you confirm.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Will be sent for review</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Ready to publish</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Listing submitted for review</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Your listing is pending review (usually under 24 hours). It will appear in My listings.</value>
+    <value>Your listing is now live. Manage it in My listings.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Sign in to post a listing.</value>
@@ -2686,7 +2701,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>You can prepare the form, but uploading and submitting unlock after our team verifies your account.</value>
+    <value>You can prepare the form, but photo uploads and publishing unlock after our team verifies your account.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Checking your account…</value>
@@ -2797,10 +2812,10 @@
     <value>No internet connection. Your draft is safe; please try again.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Your session expired. Your draft is safe – sign in again to submit.</value>
+    <value>Your session expired. Your draft is safe – sign in again to publish.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Could not submit the listing. Please try again.</value>
+    <value>Could not publish the listing. Please try again.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>The file is larger than 10 MB.</value>
@@ -2908,9 +2923,6 @@
   <data name="MyListings_Status_Suspended" xml:space="preserve">
     <value>Suspended</value>
   </data>
-  <data name="MyListings_NeedsReReview" xml:space="preserve">
-    <value>Changes under review</value>
-  </data>
   <data name="MyListings_UpdatedFormat" xml:space="preserve">
     <value>Updated {0}</value>
   </data>
@@ -2945,7 +2957,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>You can check your contact details and prepare room photos now. Posting, republishing and resubmitting stay locked until an admin verifies your account.</value>
+    <value>You can check your contact details and prepare room photos now. Posting, republishing and marking a room as available stay locked until an admin verifies your account.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Check my contact details</value>
@@ -2980,9 +2992,6 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Republish</value>
   </data>
-  <data name="MyListings_Action_Resubmit" xml:space="preserve">
-    <value>Resubmit</value>
-  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Requires a verified account</value>
   </data>
@@ -3015,15 +3024,6 @@
   </data>
   <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
     <value>The listing will become available to students again.</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
-    <value>Resubmit for review?</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
-    <value>Your listing will be sent back to the moderation queue.</value>
-  </data>
-  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
-    <value>Reason from the reviewer: {0}</value>
   </data>
   <data name="HouseRulesEditor_Title" xml:space="preserve">
     <value>House rules</value>
@@ -3730,6 +3730,57 @@
   </data>
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Unrated</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleProvince" xml:space="preserve">
+    <value>Select province</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleWard" xml:space="preserve">
+    <value>Select ward</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleHamlet" xml:space="preserve">
+    <value>Select hamlet or street</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Search" xml:space="preserve">
+    <value>Search by name</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Loading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
+    <value>No matching places.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Hamlet" xml:space="preserve">
+    <value>Hamlet</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Street" xml:space="preserve">
+    <value>Street</value>
+  </data>
+  <data name="ListingEditor_Location_ReselectArea" xml:space="preserve">
+    <value>Please select your area again.</value>
+  </data>
+  <data name="ListingEditor_Err_Province" xml:space="preserve">
+    <value>Select a province.</value>
+  </data>
+  <data name="ListingEditor_Err_WardSelection" xml:space="preserve">
+    <value>Select a ward.</value>
+  </data>
+  <data name="ListingEditor_Err_AddressLoad" xml:space="preserve">
+    <value>Could not load the address list. Please try again.</value>
+  </data>
+  <data name="ListingEditor_Err_InvalidAddressSelection" xml:space="preserve">
+    <value>That address selection is not valid. Please choose again.</value>
+  </data>
+  <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
+    <value>Listings can only be posted in Thái Nguyên.</value>
   </data>
   <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
     <value>Map of the room’s location. Tap to open it on the map.</value>

@@ -44,6 +44,36 @@ public class RoomValueMetricsCalculatorTests
         Assert.That(result, Is.Null);
     }
 
+    [TestCase(long.MaxValue, 0.5d)]
+    [TestCase(long.MaxValue, 0.01d)]
+    public void CalculatePerSquareMeterVnd_QuotientExceedsLongMaxValue_ReturnsNull(long amountVnd, double areaM2)
+    {
+        var result = RoomValueMetricsCalculator.CalculatePerSquareMeterVnd(amountVnd, areaM2);
+
+        Assert.That(result, Is.Null);
+    }
+
+    [TestCase(0L, 20d, 0L)]
+    [TestCase(2_500_000L, 17.5d, 142_857L)]
+    public void CalculatePerSquareMeterVnd_ZeroAmountAndFractionalArea_ReturnsExpectedWholeVnd(long amountVnd, double areaM2, long expected)
+    {
+        var result = RoomValueMetricsCalculator.CalculatePerSquareMeterVnd(amountVnd, areaM2);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    [TestCase(100_005L, 10d, 10_001L)]
+    [TestCase(100_015L, 10d, 10_002L)]
+    [TestCase(1_000_004L, 10d, 100_000L)]
+    [TestCase(1_999_999L, 20d, 100_000L)]
+    [TestCase(1_999_989L, 20d, 99_999L)]
+    public void CalculatePerSquareMeterVnd_MidpointParityAndNearMidpoint_UsesAwayFromZeroNotToEven(long amountVnd, double areaM2, long expected)
+    {
+        var result = RoomValueMetricsCalculator.CalculatePerSquareMeterVnd(amountVnd, areaM2);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
     // ---------- CalculateEstimatedMoveInCostVnd ----------
 
     [TestCase(1_200_000L, 0L, 1_200_000L)]
@@ -124,6 +154,91 @@ public class RoomValueMetricsCalculatorTests
             Assert.That(metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(0L));
             Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.True);
             Assert.That(metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000L));
+        });
+    }
+
+    [Test]
+    public void Calculate_OnlyElectricityPriceMissing_IncompleteAndElectricityEstimateNull()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_000_000L,
+            depositVnd: 1_000_000L,
+            areaM2: 20d,
+            electricityPriceVndPerKwh: null,
+            waterPriceVnd: 25_000L,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: 100_000L,
+            parkingFeeVnd: 50_000L,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+        });
+    }
+
+    [TestCase(WaterPriceUnit.PerCubicMeter)]
+    [TestCase(WaterPriceUnit.PerPerson)]
+    public void Calculate_OnlyWaterPriceMissing_IncompleteAndWaterEstimateNull(WaterPriceUnit waterPriceUnit)
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_000_000L,
+            depositVnd: 1_000_000L,
+            areaM2: 20d,
+            electricityPriceVndPerKwh: 3_500L,
+            waterPriceVnd: null,
+            waterPriceUnit: waterPriceUnit,
+            internetFeeVnd: 100_000L,
+            parkingFeeVnd: 50_000L,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+        });
+    }
+
+    [Test]
+    public void Calculate_OnlyInternetFeeMissing_IncompleteAndInternetFeeNull()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_000_000L,
+            depositVnd: 1_000_000L,
+            areaM2: 20d,
+            electricityPriceVndPerKwh: 3_500L,
+            waterPriceVnd: 25_000L,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: null,
+            parkingFeeVnd: 50_000L,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.MonthlyCostBreakdown.InternetFeeVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+        });
+    }
+
+    [Test]
+    public void Calculate_OnlyParkingFeeMissing_IncompleteAndParkingFeeNull()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_000_000L,
+            depositVnd: 1_000_000L,
+            areaM2: 20d,
+            electricityPriceVndPerKwh: 3_500L,
+            waterPriceVnd: 25_000L,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: 100_000L,
+            parkingFeeVnd: null,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
         });
     }
 
@@ -240,6 +355,7 @@ public class RoomValueMetricsCalculatorTests
     // ---------- otherFeesNote ----------
 
     [TestCase(null)]
+    [TestCase("")]
     [TestCase("   ")]
     public void Calculate_NullOrWhitespaceOtherFeesNote_ReturnsNullAndHasOtherFeesNoteFalse(string? otherFeesNote)
     {
@@ -373,6 +489,117 @@ public class RoomValueMetricsCalculatorTests
             Assert.That(metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(4_000_000L));
             Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.True);
             Assert.That(metrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.False);
+        });
+    }
+
+    [Test]
+    public void Calculate_FullFeesGoldenFixture_ReturnsAllBreakdownFieldsAndMetrics()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_500_000L,
+            depositVnd: 1_000_000L,
+            areaM2: 25d,
+            electricityPriceVndPerKwh: 3_000L,
+            waterPriceVnd: 20_000L,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: 100_000L,
+            parkingFeeVnd: 50_000L,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.RentPerM2Vnd, Is.EqualTo(100_000L));
+            Assert.That(metrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(121_200L));
+            Assert.That(metrics.EstimatedMoveInCostVnd, Is.EqualTo(3_500_000L));
+
+            Assert.That(metrics.MonthlyCostBreakdown.MonthlyRentVnd, Is.EqualTo(2_500_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.ElectricityPriceVndPerKwh, Is.EqualTo(3_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedElectricityKwh, Is.EqualTo(100L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.EqualTo(300_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceVnd, Is.EqualTo(20_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceUnit, Is.EqualTo(WaterPriceUnit.PerCubicMeter));
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedWaterCubicMeters, Is.EqualTo(4L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(80_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.InternetFeeVnd, Is.EqualTo(100_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.EqualTo(50_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.OtherFeesNote, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.False);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.True);
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(3_030_000L));
+        });
+    }
+
+    [Test]
+    public void Calculate_UndeclaredVersusFreeGoldenFixture_PreservesNullsZerosAndNote()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 2_000_000L,
+            depositVnd: 0L,
+            areaM2: 20d,
+            electricityPriceVndPerKwh: null,
+            waterPriceVnd: null,
+            waterPriceUnit: WaterPriceUnit.Included,
+            internetFeeVnd: null,
+            parkingFeeVnd: 0L,
+            otherFeesNote: "Phí rác theo hợp đồng");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.RentPerM2Vnd, Is.EqualTo(100_000L));
+            Assert.That(metrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(100_000L));
+            Assert.That(metrics.EstimatedMoveInCostVnd, Is.EqualTo(2_000_000L));
+
+            Assert.That(metrics.MonthlyCostBreakdown.MonthlyRentVnd, Is.EqualTo(2_000_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.ElectricityPriceVndPerKwh, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedElectricityKwh, Is.EqualTo(100L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceUnit, Is.EqualTo(WaterPriceUnit.Included));
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedWaterCubicMeters, Is.EqualTo(4L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.InternetFeeVnd, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.OtherFeesNote, Is.EqualTo("Phí rác theo hợp đồng"));
+            Assert.That(metrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.True);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.False);
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(2_000_000L));
+        });
+    }
+
+    [Test]
+    public void Calculate_PerPersonWaterAndMidpointGoldenFixture_RoundsMetricsAndTotals()
+    {
+        var metrics = RoomValueMetricsCalculator.Calculate(
+            monthlyRentVnd: 1_000_005L,
+            depositVnd: 500_000L,
+            areaM2: 10d,
+            electricityPriceVndPerKwh: 0L,
+            waterPriceVnd: 50_000L,
+            waterPriceUnit: WaterPriceUnit.PerPerson,
+            internetFeeVnd: 0L,
+            parkingFeeVnd: 0L,
+            otherFeesNote: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.RentPerM2Vnd, Is.EqualTo(100_001L));
+            Assert.That(metrics.EstimatedMonthlyCostPerM2Vnd, Is.EqualTo(105_001L));
+            Assert.That(metrics.EstimatedMoveInCostVnd, Is.EqualTo(1_500_005L));
+
+            Assert.That(metrics.MonthlyCostBreakdown.MonthlyRentVnd, Is.EqualTo(1_000_005L));
+            Assert.That(metrics.MonthlyCostBreakdown.ElectricityPriceVndPerKwh, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedElectricityKwh, Is.EqualTo(100L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedElectricityVnd, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceVnd, Is.EqualTo(50_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.WaterPriceUnit, Is.EqualTo(WaterPriceUnit.PerPerson));
+            Assert.That(metrics.MonthlyCostBreakdown.AssumedWaterCubicMeters, Is.EqualTo(4L));
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedWaterVnd, Is.EqualTo(50_000L));
+            Assert.That(metrics.MonthlyCostBreakdown.InternetFeeVnd, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.ParkingFeeVnd, Is.EqualTo(0L));
+            Assert.That(metrics.MonthlyCostBreakdown.OtherFeesNote, Is.Null);
+            Assert.That(metrics.MonthlyCostBreakdown.HasOtherFeesNote, Is.False);
+            Assert.That(metrics.MonthlyCostBreakdown.IsUtilityPricingComplete, Is.True);
+            Assert.That(metrics.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, Is.EqualTo(1_050_005L));
         });
     }
 
