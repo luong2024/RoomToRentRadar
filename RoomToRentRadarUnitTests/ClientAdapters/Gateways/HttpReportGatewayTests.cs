@@ -61,7 +61,7 @@ public class HttpReportGatewayTests
         {
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Path, Is.EqualTo("/api/rooms/room-abc-123/reports"));
-            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"IncorrectInformation","note":"Rent differs from phone call."}"""));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"IncorrectInformation","note":"Rent differs from phone call.","conversationId":null}"""));
             Assert.That(recorded.Authorization, Is.Null, "AuthTokenHandler attaches Bearer, not the gateway.");
             Assert.That(result.Id, Is.EqualTo("rpt-42"));
             Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
@@ -92,7 +92,7 @@ public class HttpReportGatewayTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Id, Is.EqualTo("rpt-null-note"));
-            Assert.That(stub.Requests.Single().BodyAsString, Is.EqualTo("""{"reason":"AlreadyRented","note":null}"""));
+            Assert.That(stub.Requests.Single().BodyAsString, Is.EqualTo("""{"reason":"AlreadyRented","note":null,"conversationId":null}"""));
         });
     }
 
@@ -182,10 +182,25 @@ public class HttpReportGatewayTests
         {
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Uri.AbsolutePath, Is.EqualTo("/api/users/user%2Fwith%20space/reports"));
-            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"Harassment","note":"Abusive messages."}"""));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"Harassment","note":"Abusive messages.","conversationId":null}"""));
             Assert.That(result.Id, Is.EqualTo("rpt-u1"));
             Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
         });
+    }
+
+    [Test]
+    public async Task ReportUserAsync_WithConversationId_SerializesConversationId()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport("rpt-u2"));
+        using var _ = client;
+
+        await gateway.ReportUserAsync(
+            "user-9",
+            new CreateReportRequest(ReportReason.Harassment, "Chat abuse.", "conv-55"));
+
+        Assert.That(
+            stub.Requests.Single().BodyAsString,
+            Is.EqualTo("""{"reason":"Harassment","note":"Chat abuse.","conversationId":"conv-55"}"""));
     }
 
     [Test]
@@ -228,5 +243,129 @@ public class HttpReportGatewayTests
             Assert.That(result.TotalCount, Is.EqualTo(1));
             Assert.That(result.Items[0], Is.EqualTo(expectedItem));
         });
+    }
+
+    // ----------------------------------------------------------------- T18.4 / US18 Extended Gateway Tests
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task ReportUserAsync_BlankUserId_ThrowsArgumentExceptionWithoutSendingRequest(string userId)
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport());
+        using var _ = client;
+
+        Assert.ThrowsAsync<ArgumentException>(async () =>
+            await gateway.ReportUserAsync(userId, new CreateReportRequest(ReportReason.Harassment, null)));
+        Assert.That(stub.Requests, Is.Empty);
+
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task ReportUserAsync_NullRequest_ThrowsArgumentNullExceptionWithoutSendingRequest()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport());
+        using var _ = client;
+
+        Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await gateway.ReportUserAsync("user-1", null!));
+        Assert.That(stub.Requests, Is.Empty);
+
+        await Task.CompletedTask;
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed)]
+    [TestCase(HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized)]
+    [TestCase(HttpStatusCode.NotFound, ProblemCodes.NotFound)]
+    [TestCase(HttpStatusCode.Conflict, ProblemCodes.AlreadyReported)]
+    [TestCase(HttpStatusCode.TooManyRequests, ProblemCodes.RateLimited)]
+    public async Task ReportUserAsync_ProblemDetailsError_ThrowsApiExceptionWithStatusAndErrorCode(
+        HttpStatusCode status,
+        string errorCode)
+    {
+        var (gateway, _, client) = Create(_ => Problem(status, errorCode, """{"note":["Required"]}"""));
+        using var __ = client;
+
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportUserAsync("user-1", new CreateReportRequest(ReportReason.Other, null)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.StatusCode, Is.EqualTo(status));
+            Assert.That(ex.ErrorCode, Is.EqualTo(errorCode));
+            Assert.That(ex.ValidationErrors, Does.ContainKey("note"));
+        });
+
+        await Task.CompletedTask;
+    }
+
+    [TestCase(null, null, 1, 20, "?pageNumber=1&pageSize=20")]
+    [TestCase(ReportStatus.Open, null, 1, 20, "?status=Open&pageNumber=1&pageSize=20")]
+    [TestCase(null, ReportTargetType.Listing, 3, 15, "?targetType=Listing&pageNumber=3&pageSize=15")]
+    public async Task ListMyReportsAsync_FilterCombinations_BuildsExpectedQueryString(
+        ReportStatus? status,
+        ReportTargetType? targetType,
+        int pageNumber,
+        int pageSize,
+        string expectedQuery)
+    {
+        var payload = new PagedResult<MyReportDto>([], 0, pageNumber, pageSize);
+        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(payload, ApiResponseReader.JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        });
+        using var _ = client;
+
+        var result = await gateway.ListMyReportsAsync(status, targetType, pageNumber, pageSize);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Path, Is.EqualTo("/api/me/reports"));
+            Assert.That(recorded.Uri.Query, Is.EqualTo(expectedQuery));
+            Assert.That(result.Items, Is.Empty);
+        });
+    }
+
+    [TestCase(0, 20)]
+    [TestCase(1, 0)]
+    [TestCase(-1, 10)]
+    public async Task ListMyReportsAsync_OutOfRangePaging_ThrowsArgumentOutOfRangeWithoutSendingRequest(
+        int pageNumber,
+        int pageSize)
+    {
+        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var _ = client;
+
+        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await gateway.ListMyReportsAsync(pageNumber: pageNumber, pageSize: pageSize));
+        Assert.That(stub.Requests, Is.Empty);
+
+        await Task.CompletedTask;
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed)]
+    [TestCase(HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized)]
+    public async Task ListMyReportsAsync_ProblemDetailsError_ThrowsApiExceptionWithStatusAndErrorCode(
+        HttpStatusCode status,
+        string errorCode)
+    {
+        var (gateway, _, client) = Create(_ => Problem(status, errorCode));
+        using var __ = client;
+
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ListMyReportsAsync(ReportStatus.Open, ReportTargetType.User));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.StatusCode, Is.EqualTo(status));
+            Assert.That(ex.ErrorCode, Is.EqualTo(errorCode));
+        });
+
+        await Task.CompletedTask;
     }
 }

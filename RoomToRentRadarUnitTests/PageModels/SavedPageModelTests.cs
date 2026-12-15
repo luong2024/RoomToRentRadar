@@ -477,6 +477,82 @@ public class SavedPageModelTests
         });
     }
 
+    [Test]
+    public void SavedStrings_ShouldNotContainUs10Leak_InEnglishAndVietnamese()
+    {
+        try
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sut.EmptyMessage, Does.Not.Contain("US10"));
+                Assert.That(_sut.PromptMessage, Does.Not.Contain("US10"));
+            });
+
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sut.EmptyMessage, Does.Not.Contain("US10"));
+                Assert.That(_sut.PromptMessage, Does.Not.Contain("US10"));
+            });
+        }
+        finally
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+        }
+    }
+
+    [Test]
+    public void EmptyActionText_ReturnsLocalizedLabel_AndUpdatesOnLanguageChange()
+    {
+        var changed = new List<string?>();
+        _sut.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        try
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+            Assert.That(_sut.EmptyActionText, Is.EqualTo("Explore rooms"));
+
+            changed.Clear();
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+            Assert.That(_sut.EmptyActionText, Is.EqualTo("Khám phá phòng"));
+            Assert.That(changed, Does.Contain(nameof(SavedPageModel.EmptyActionText)));
+        }
+        finally
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+        }
+    }
+
+    [Test]
+    public async Task ExploreCommand_NavigatesToExploreTab()
+    {
+        await _sut.ExploreCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToTabAsync(AppRoutes.Explore);
+    }
+
+    [Test]
+    public async Task FavouriteRoomItemModel_AccessibilityText_IncludesAvailabilityWhenUnavailable()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-avail", 2_500_000, ListingStatus.Available),
+                CreateFavourite("room-rented", 1_800_000, ListingStatus.Rented)
+            ], 2, 1, 20));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Favourites[0].AccessibilityText, Is.EqualTo(_sut.Favourites[0].Card.AccessibilityText));
+            Assert.That(_sut.Favourites[1].AccessibilityText, Does.StartWith("Rented."));
+            Assert.That(_sut.Favourites[1].AccessibilityText, Does.Contain(_sut.Favourites[1].Card.AccessibilityText));
+        });
+    }
+
     private async Task<SavedPageModel> CreateOfflineSutAsync(string[] cachedRoomIds)
     {
         var cacheReader = Substitute.For<ICachedFavouritesReader>();

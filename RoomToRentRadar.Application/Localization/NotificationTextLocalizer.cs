@@ -177,6 +177,22 @@ internal static class NotificationTextLocalizer
             string.Format(culture, bodyTemplate, note));
     }
 
+    public static (string Title, string Body) FormatReportUserLocked(
+        string? preferredLanguage,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_UserLocked_Title", culture)
+            ?? "Account locked";
+        var bodyTemplate = ResourceManager.GetString("ReportResolved_UserLocked_Body", culture)
+            ?? "Your account was locked following a moderation report. Reason: {0}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, reason));
+    }
+
     public static (string Title, string Body) FormatReportActionForLandlord(
         string? preferredLanguage,
         string roomTitle,

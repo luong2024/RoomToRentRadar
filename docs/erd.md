@@ -410,12 +410,14 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | Note | TEXT | | ≤ 500; required for `Other` |
 | Status | TEXT | NN | `Open`·`Dismissed`·`ActionTaken` |
 | ResolvedByUserId | TEXT | FK→Users | |
-| ResolutionNote | TEXT | | |
+| EnforcementAction | TEXT | NULL | `SuspendListing`·`WarnUser`·`LockUser` (migration 0019, US20; NULL when `Open`/`Dismissed`) |
+| ResolutionNote | TEXT | | optional ≤ 500 when `Dismissed`; required when `ActionTaken` |
+| ConversationId | TEXT | FK→Conversations, NULL | optional chat context on `TargetType = 'User'` reports (migration 0019, US20, BR-CHT-02) |
 | CreatedAtUtc | TEXT | NN | |
 | ResolvedAtUtc | TEXT | | |
 | Version | INTEGER | NN | |
 
-CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`.
+CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`, CHECK `(ConversationId IS NULL OR TargetType = 'User')`, CHECK `(EnforcementAction IS NULL OR Status = 'ActionTaken')`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(Reason, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`, `(ConversationId) WHERE ConversationId IS NOT NULL`.
 
 ### 4.15 `TravelTimeEstimates` (cache)
 | Column | Type | Constraints | Notes |
@@ -528,6 +530,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
 | 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
 | 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
+| 0019 | `0019_report_moderation_context.sql` | `ListingReports.EnforcementAction`, `ListingReports.ConversationId`, CHECK constraints + reason/conversation indexes | T20.1 | Thien |
 
 Rules:
 

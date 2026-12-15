@@ -40,6 +40,10 @@ public sealed class ListReportsUseCase : IListReportsUseCase
             ? ReportFilterParser.ParseTargetType(query.TargetType)
             : null;
 
+        ReportReason? reasonFilter = query.Reason is not null
+            ? ReportFilterParser.ParseReason(query.Reason)
+            : null;
+
         if (query.PageNumber < 1)
         {
             throw new DomainValidationException(
@@ -55,7 +59,7 @@ public sealed class ListReportsUseCase : IListReportsUseCase
         }
 
         var rows = await _reportRepository
-            .ListQueueAsync(statusFilter, targetTypeFilter, query.PageNumber, query.PageSize, ct)
+            .ListQueueAsync(statusFilter, targetTypeFilter, reasonFilter, query.PageNumber, query.PageSize, ct)
             .ConfigureAwait(false);
 
         var items = rows.Items

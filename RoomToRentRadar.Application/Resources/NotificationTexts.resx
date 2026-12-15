@@ -118,4 +118,10 @@
   <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
     <value>A report regarding your account was upheld. Note: {0}</value>
   </data>
+  <data name="ReportResolved_UserLocked_Title" xml:space="preserve">
+    <value>Account locked</value>
+  </data>
+  <data name="ReportResolved_UserLocked_Body" xml:space="preserve">
+    <value>Your account was locked following a moderation report. Reason: {0}</value>
+  </data>
 </root>

@@ -223,7 +223,10 @@
     <value>Chưa có phòng nào được lưu</value>
   </data>
   <data name="Saved_EmptyMessage" xml:space="preserve">
-    <value>Nhấn vào biểu tượng trái tim trên bất kỳ phòng nào tại trang Khám phá để lưu lại, theo dõi biến động giá và so sánh phòng (US10).</value>
+    <value>Nhấn vào biểu tượng trái tim trên bất kỳ phòng nào tại trang Khám phá để lưu lại, theo dõi biến động giá và so sánh phòng.</value>
+  </data>
+  <data name="Saved_EmptyAction" xml:space="preserve">
+    <value>Khám phá phòng</value>
   </data>
 
   <!-- Guest sign-in prompt (Saved / Messages tabs, BR-AUTH-07) -->
@@ -231,7 +234,7 @@
     <value>Đăng nhập để tiếp tục</value>
   </data>
   <data name="Prompt_SignIn_SavedMessage" xml:space="preserve">
-    <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng (US10).</value>
+    <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng.</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
     <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh về các phòng.</value>

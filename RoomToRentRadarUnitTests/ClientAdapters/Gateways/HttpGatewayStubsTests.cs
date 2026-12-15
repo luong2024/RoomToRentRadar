@@ -55,7 +55,7 @@ public class HttpGatewayStubsTests
     private static readonly string[] RealOperationIds =
     [
         "searchRooms", "searchRoomsInArea", "compareRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
-        "getRoomDirections", "updateMyProfile", "reportRoom", "reportUser", "listMyReports", "listReports", "resolveReport",
+        "getRoomDirections", "updateMyProfile", "reportRoom", "reportUser", "listMyReports", "listReports", "getReportDetail", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
@@ -105,7 +105,7 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(67));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(68));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
@@ -159,12 +159,19 @@ public class HttpGatewayStubsTests
                 "2")),
             "/api/rooms/room-1/reviews/rev-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
+            "/api/admin/reports/rpt-1" => Json(new ReportDetailDto(
+                "rpt-1", ReportTargetType.Listing, ReportReason.Scam, null, ReportStatus.Open, true, 1, 2,
+                new ReportReporterContextDto("u-1", "Reporter", "u1@example.com", UserRole.Student),
+                new ReportListingContextDto("room-1", "Room", ListingStatus.Available, 2_000_000, "12 Z115", null, "ll-1", "Landlord", "ll@example.com", "0912345678", true, false),
+                null, null, null, null, null, null,
+                new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc), null, 1)),
             "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
                 "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
                 ReportReason.Scam, null, ReportStatus.ActionTaken, true,
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc),
-                "Suspended")),
+                "Suspended", ReportTargetType.Listing, null, null, null,
+                ReportEnforcementAction.SuspendListing, null, 2)),
             "/api/landlord/photos" => Json(SamplePhotoUpload(), HttpStatusCode.Created),
             "/api/landlord/photos/photo-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/landlord/rooms" when request.Method == HttpMethod.Get => Json(
@@ -226,9 +233,11 @@ public class HttpGatewayStubsTests
         var myReports = await reportGateway.ListMyReportsAsync();
         var adminGateway = new HttpAdminGateway(client);
         var adminReports = await adminGateway.ListReportsAsync();
+        var adminReportDetail = await adminGateway.GetReportDetailAsync("rpt-1");
         var resolvedReport = await adminGateway.ResolveReportAsync(
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspended"),
+            1);
         var pendingLandlords = await adminGateway.ListPendingLandlordsAsync();
         var approvedLandlord = await adminGateway.ApproveLandlordAdminAsync("u-1", 1);
         var rejectedLandlord = await adminGateway.RejectLandlordAsync("u-1", new ReasonRequest("Invalid"), 1);
@@ -304,6 +313,7 @@ public class HttpGatewayStubsTests
         Assert.That(userReport.Id, Is.EqualTo("rpt-u1"));
         Assert.That(myReports.TotalCount, Is.EqualTo(0));
         Assert.That(adminReports.TotalCount, Is.EqualTo(0));
+        Assert.That(adminReportDetail.Id, Is.EqualTo("rpt-1"));
         Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(pendingLandlords.TotalCount, Is.EqualTo(0));
         Assert.That(approvedLandlord.Id, Is.EqualTo("u-1"));
