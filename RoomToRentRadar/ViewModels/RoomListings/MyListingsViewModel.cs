@@ -20,6 +20,7 @@ public partial class MyListingsViewModel : ObservableObject
     private long _mutationVersion;
     private long? _loadedSessionEpoch;
     private string? _unpublishingListingId;
+    private string? _publishingListingId;
     private int _isNavigatingToEdit;
 
     public MyListingsViewModel(
@@ -36,6 +37,8 @@ public partial class MyListingsViewModel : ObservableObject
 
     public Func<LandlordListingSummaryModel, Task<bool>>? ConfirmUnpublishHandler { get; set; }
 
+    public Func<LandlordListingSummaryModel, Task<bool>>? ConfirmPublishHandler { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(IsInitialLoading))]
@@ -49,6 +52,10 @@ public partial class MyListingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanInteract))]
     public partial bool IsUnpublishing { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInteract))]
+    public partial bool IsPublishing { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -75,7 +82,7 @@ public partial class MyListingsViewModel : ObservableObject
 
     public int PendingListingsCount => Listings.Count(l => !l.IsPubliclyVisible);
 
-    public bool CanInteract => !IsLoading && !IsUnpublishing;
+    public bool CanInteract => !IsLoading && !IsUnpublishing && !IsPublishing;
 
     public void ResetIfSessionChanged()
     {
@@ -113,6 +120,7 @@ public partial class MyListingsViewModel : ObservableObject
             if (loadVersion != _loadVersion ||
                 mutationVersion != Interlocked.Read(ref _mutationVersion) ||
                 IsUnpublishing ||
+                IsPublishing ||
                 sessionEpoch != _sessionState?.SessionEpoch)
             {
                 return;
@@ -135,6 +143,7 @@ public partial class MyListingsViewModel : ObservableObject
             if (loadVersion == _loadVersion &&
                 mutationVersion == Interlocked.Read(ref _mutationVersion) &&
                 !IsUnpublishing &&
+                !IsPublishing &&
                 sessionEpoch == _sessionState?.SessionEpoch)
             {
                 HasError = true;
@@ -170,7 +179,7 @@ public partial class MyListingsViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task EditListingAsync(LandlordListingSummaryModel? listing)
     {
-        if (listing is null || IsUnpublishing || string.IsNullOrWhiteSpace(listing.ListingId))
+        if (listing is null || IsUnpublishing || IsPublishing || string.IsNullOrWhiteSpace(listing.ListingId))
         {
             return;
         }
@@ -247,7 +256,7 @@ public partial class MyListingsViewModel : ObservableObject
                 Listings[index] = Listings[index] with
                 {
                     Status = "Pending",
-                    ModerationState = "PendingReview",
+                    ModerationState = "Unpublished",
                     IsVerified = false,
                     IsPubliclyVisible = false,
                     LastUpdatedUtc = DateTime.UtcNow
@@ -275,6 +284,94 @@ public partial class MyListingsViewModel : ObservableObject
             {
                 _unpublishingListingId = null;
                 IsUnpublishing = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    public async Task PublishListingAsync(LandlordListingSummaryModel? listing, CancellationToken cancellationToken = default)
+    {
+        if (listing is null || !CanInteract || !listing.CanPublish || string.IsNullOrWhiteSpace(listing.ListingId))
+        {
+            return;
+        }
+
+        if (ConfirmPublishHandler is not null)
+        {
+            var confirmed = await ConfirmPublishHandler(listing);
+            if (!confirmed || !CanInteract)
+            {
+                return;
+            }
+        }
+
+        var sessionEpoch = _sessionState?.SessionEpoch;
+        _publishingListingId = listing.ListingId;
+        IsPublishing = true;
+        Interlocked.Increment(ref _mutationVersion);
+        HasError = false;
+        ErrorMessage = null;
+        StatusMessage = null;
+
+        try
+        {
+            var result = await _listingManagementService.PublishListingAsync(listing.ListingId, coverImageId: null, cancellationToken);
+            if (sessionEpoch != _sessionState?.SessionEpoch)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess)
+            {
+                HasError = true;
+                ErrorMessage = result.ErrorMessage ?? "Could not publish the listing.";
+                return;
+            }
+
+            Interlocked.Increment(ref _mutationVersion);
+            var index = -1;
+            for (var i = 0; i < Listings.Count; i++)
+            {
+                if (string.Equals(Listings[i].ListingId, listing.ListingId, StringComparison.Ordinal))
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            if (index >= 0)
+            {
+                Listings[index] = Listings[index] with
+                {
+                    Status = "Available",
+                    ModerationState = "Published",
+                    IsVerified = false,
+                    IsPubliclyVisible = true,
+                    LastUpdatedUtc = DateTime.UtcNow
+                };
+                NotifyListingSummaryChanged();
+            }
+
+            StatusMessage = $"\"{listing.Title}\" is now published and visible on Explore.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            if (sessionEpoch == _sessionState?.SessionEpoch)
+            {
+                HasError = true;
+                ErrorMessage = "Could not publish the listing. Please try again.";
+            }
+        }
+        finally
+        {
+            if (string.Equals(_publishingListingId, listing.ListingId, StringComparison.Ordinal))
+            {
+                _publishingListingId = null;
+                IsPublishing = false;
             }
         }
     }

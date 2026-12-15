@@ -131,7 +131,75 @@ public sealed class MyListingsViewModelTests
         {
             Assert.That(_viewModel.HasError, Is.False);
             Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
-            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("PendingReview"));
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(_viewModel.Listings[0].StatusDisplayText, Is.EqualTo("Hidden / Draft"));
+            Assert.That(_viewModel.Listings[0].CanUnpublish, Is.False);
+            Assert.That(_viewModel.Listings[0].CanPublish, Is.True);
+            Assert.That(_viewModel.HasStatusMessage, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_RepublishesHiddenListingAndHandlesConfirmationFailureAndRejectedState()
+    {
+        var hidden = CreateSummary("listing-hidden", isVerified: false, isPubliclyVisible: false) with
+        {
+            ModerationState = "Unpublished"
+        };
+        var rejected = CreateSummary("listing-rejected", isVerified: false, isPubliclyVisible: false) with
+        {
+            ModerationState = "Rejected"
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hidden.CanPublish, Is.True);
+            Assert.That(hidden.StatusDisplayText, Is.EqualTo("Hidden / Draft"));
+            Assert.That(rejected.CanPublish, Is.False);
+            Assert.That(rejected.StatusDisplayText, Is.EqualTo("Rejected"));
+            Assert.That(rejected.StatusBadgeBackgroundHex, Is.EqualTo("#FEE2E2"));
+        });
+
+        _viewModel.Listings.Add(hidden);
+        _viewModel.Listings.Add(rejected);
+
+        // Rejected listing cannot be published via MyListingsViewModel
+        await _viewModel.PublishListingAsync(rejected);
+        _mockService.Verify(s => s.PublishListingAsync("listing-rejected", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // Cancelled confirmation does not invoke API
+        _viewModel.ConfirmPublishHandler = _ => Task.FromResult(false);
+        await _viewModel.PublishListingAsync(hidden);
+        _mockService.Verify(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // Confirmed publish failure retains hidden state and shows error
+        _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
+        _mockService
+            .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure("At least 3 photos are required."));
+        await _viewModel.PublishListingAsync(hidden);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Does.Contain("3 photos"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+        });
+
+        // Confirmed publish success updates card to Published & visible
+        _mockService
+            .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("listing-hidden", isPublished: true));
+        await _viewModel.PublishListingAsync(hidden);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.False);
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.True);
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Published"));
+            Assert.That(_viewModel.Listings[0].Status, Is.EqualTo("Available"));
+            Assert.That(_viewModel.Listings[0].StatusDisplayText, Is.EqualTo("Published"));
+            Assert.That(_viewModel.Listings[0].CanUnpublish, Is.True);
+            Assert.That(_viewModel.Listings[0].CanPublish, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(1));
             Assert.That(_viewModel.HasStatusMessage, Is.True);
         });
     }

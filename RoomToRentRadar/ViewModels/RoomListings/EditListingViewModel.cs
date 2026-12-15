@@ -28,6 +28,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long? _loadedSessionEpoch;
     private long? _submissionSessionEpoch;
     private string? _loadedListingId;
+    private string? _loadedModerationState;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private long _loadVersion;
@@ -380,8 +381,11 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         AreaText = detail.AreaM2.ToString("0.##", CultureInfo.InvariantCulture);
         SelectedRoomType = detail.RoomType;
         Description = detail.Description;
+        _loadedModerationState = detail.ModerationState;
         CurrentStatusSummary = detail.IsPubliclyVisible
-            ? "Currently Published & Verified (editing will submit it for review again)"
+            ? (detail.IsVerified
+                ? "Currently Published & Verified (content edits reset verification badge; listing stays live)"
+                : "Currently Published (changes update immediately on Explore)")
             : $"Current status: {detail.ModerationState}";
 
         Photos.Clear();
@@ -464,6 +468,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private void InvalidateLoadedDetail()
     {
         _loadedListingId = null;
+        _loadedModerationState = null;
         _loadedSessionEpoch = null;
         HasLoadedDetail = false;
         OnPropertyChanged(nameof(CanSubmit));
@@ -823,9 +828,19 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
                 if (result.Images is { Count: > 0 })
                 {
+                    var orderedImages = result.Images
+                        .Where(i => !string.IsNullOrWhiteSpace(i.Url))
+                        .OrderBy(i => i.DisplayOrder)
+                        .ToList();
+                    var standardImages = orderedImages.Where(i => !i.Is360).ToList();
+                    var hasExplicitCover = standardImages.Any(i =>
+                        i.IsCover ||
+                        (!string.IsNullOrWhiteSpace(result.CoverImageId) &&
+                         string.Equals(i.Id, result.CoverImageId, StringComparison.Ordinal)));
+
                     Photos.Clear();
                     PanoramaPhotos.Clear();
-                    foreach (var img in result.Images.Where(i => !string.IsNullOrWhiteSpace(i.Url)).OrderBy(i => i.DisplayOrder))
+                    foreach (var img in orderedImages)
                     {
                         if (img.Is360)
                         {
@@ -837,6 +852,22 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                                 (!string.IsNullOrWhiteSpace(result.CoverImageId) &&
                                  string.Equals(img.Id, result.CoverImageId, StringComparison.Ordinal));
                             Photos.Add(EditListingPhotoItem.FromRemoteUrl(img.Url, is360: false, remotePhotoId: img.Id, isCover: isCover));
+                        }
+                    }
+
+                    if (hasExplicitCover && Photos.Count > 0)
+                    {
+                        // Normalize to a single cover photo because CollectionChanged defaults Photos[0] when index 0 is added first.
+                        var matchedCover = Photos.FirstOrDefault(p =>
+                            (!string.IsNullOrWhiteSpace(result.CoverImageId) &&
+                             string.Equals(p.RemotePhotoId, result.CoverImageId, StringComparison.Ordinal)) ||
+                            standardImages.Any(i => i.IsCover && string.Equals(i.Url, p.RemoteUrl, StringComparison.Ordinal)));
+                        if (matchedCover is not null)
+                        {
+                            foreach (var item in Photos)
+                            {
+                                item.IsCover = ReferenceEquals(item, matchedCover);
+                            }
                         }
                     }
                 }
@@ -860,6 +891,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 IsSuccess = true;
                 if (result.IsPublished)
                 {
+                    _loadedModerationState = "Published";
                     CurrentStatusSummary = "Current status: Published";
                     UploadProgressText = "Published";
                     SuccessMessage = "Listing updated and published on Explore.";
@@ -869,7 +901,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 }
                 else
                 {
-                    CurrentStatusSummary = "Current status: PendingReview";
+                    var stateLabel = string.IsNullOrWhiteSpace(_loadedModerationState)
+                        ? "Unpublished"
+                        : _loadedModerationState;
+                    CurrentStatusSummary = $"Current status: {stateLabel}";
                     UploadProgressText = "Saved";
                     SuccessMessage = "Your listing changes have been saved successfully.";
                     popupTitle = "Success";
