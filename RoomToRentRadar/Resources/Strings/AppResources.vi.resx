@@ -3762,9 +3762,6 @@
   <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
     <value>Không có địa điểm phù hợp.</value>
   </data>
-  <data name="ListingEditor_AddressPicker_Error" xml:space="preserve">
-    <value>Không thể tải danh sách này. Vui lòng thử lại.</value>
-  </data>
   <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
     <value>Thử lại</value>
   </data>

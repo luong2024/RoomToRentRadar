@@ -34,7 +34,7 @@
                 Padding="22,0,22,18"
                 StrokeThickness="0"
                 Shadow="{StaticResource Elevation2Shadow}"
-                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}">
             <Border.StrokeShape>
                 <RoundRectangle CornerRadius="16,16,0,0" />
             </Border.StrokeShape>
@@ -166,18 +166,12 @@
                                          Spacing="8"
                                          VerticalOptions="Center"
                                          HorizontalOptions="Fill">
-                        <Label Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Error}"
+                        <Label Text="{Binding Source={x:Reference RootPicker}, Path=ErrorMessage}"
                                TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                FontSize="{StaticResource FontSizeBodyMedium}"
-                               HorizontalTextAlignment="Center" />
-                        <Label Text="{Binding Source={x:Reference RootPicker}, Path=ErrorMessage}"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                               FontFamily="{StaticResource FontFamilyRegular}"
-                               FontSize="{StaticResource FontSizeCaption}"
                                HorizontalTextAlignment="Center"
-                               LineBreakMode="WordWrap"
-                               IsVisible="{Binding Source={x:Reference RootPicker}, Path=ErrorMessage, Converter={StaticResource HasTextConverter}}" />
+                               LineBreakMode="WordWrap" />
                         <Button Text="{loc:LocalizedStrings ListingEditor_AddressPicker_Retry}"
                                 Style="{StaticResource PrimaryButton}"
                                 HeightRequest="{StaticResource Space48}"

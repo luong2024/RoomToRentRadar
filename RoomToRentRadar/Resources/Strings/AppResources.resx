@@ -3761,9 +3761,6 @@
   <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
     <value>No matching places.</value>
   </data>
-  <data name="ListingEditor_AddressPicker_Error" xml:space="preserve">
-    <value>Could not load this list. Please try again.</value>
-  </data>
   <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
     <value>Retry</value>
   </data>
