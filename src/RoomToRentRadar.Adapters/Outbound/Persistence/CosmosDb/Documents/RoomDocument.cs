@@ -320,18 +320,19 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     };
 
     /// <summary>
-    /// Copies unmapped non-system JSON properties from an existing Cosmos DB document onto this replacement document.
+    /// Copies unmapped non-system JSON properties and untouched legacy/unsupported sub-documents
+    /// from an existing Cosmos DB document onto this replacement document without resurrecting
+    /// fee slots that the caller explicitly cleared or replaced.
     /// </summary>
-    internal void PreserveUnmappedPropertiesFrom(RoomDocument existing)
+    internal void PreserveUnmappedPropertiesFrom(
+        RoomDocument existing,
+        RentalFeeFieldMask modifiedFeeFields = RentalFeeFieldMask.None)
     {
         ArgumentNullException.ThrowIfNull(existing);
 
         AdditionalProperties = CloneNonSystemProperties(existing.AdditionalProperties);
 
-        if (RentalFees is not null && existing.RentalFees is not null)
-        {
-            RentalFees.AdditionalProperties = CloneNonSystemProperties(existing.RentalFees.AdditionalProperties);
-        }
+        PreserveLegacyRentalFees(existing.RentalFees, modifiedFeeFields);
 
         if (AdministrativeAddress is not null && existing.AdministrativeAddress is not null)
         {
@@ -342,16 +343,231 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         {
             ContactInformation.AdditionalProperties = CloneNonSystemProperties(existing.ContactInformation.AdditionalProperties);
         }
-
-        if (Facilities is not null && existing.Facilities is not null)
+        else if (ContactInformation is null &&
+                 existing.ContactInformation is not null &&
+                 !TryParseEnum<LandlordType>(existing.ContactInformation.LandlordType, out _))
         {
-            Facilities.AdditionalProperties = CloneNonSystemProperties(existing.Facilities.AdditionalProperties);
+            ContactInformation = new ContactInformationDocument
+            {
+                ContactName = existing.ContactInformation.ContactName,
+                ContactPhone = existing.ContactInformation.ContactPhone,
+                ContactZalo = existing.ContactInformation.ContactZalo,
+                LandlordType = existing.ContactInformation.LandlordType,
+                AdditionalProperties = CloneNonSystemProperties(existing.ContactInformation.AdditionalProperties)
+            };
         }
+
+        PreserveLegacyFacilities(existing.Facilities);
 
         if (RentalRules is not null && existing.RentalRules is not null)
         {
             RentalRules.AdditionalProperties = CloneNonSystemProperties(existing.RentalRules.AdditionalProperties);
         }
+    }
+
+    private void PreserveLegacyRentalFees(RentalFeesDocument? existingFees, RentalFeeFieldMask modifiedFeeFields)
+    {
+        if (existingFees is null)
+        {
+            return;
+        }
+
+        var electricity = PreserveUtilityFeeSlot(
+            RentalFees?.ElectricityFee,
+            existingFees.ElectricityFee,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.Electricity));
+        var water = PreserveUtilityFeeSlot(
+            RentalFees?.WaterFee,
+            existingFees.WaterFee,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.Water));
+        var garbage = PreserveUtilityFeeSlot(
+            RentalFees?.GarbageFee,
+            existingFees.GarbageFee,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.Garbage));
+        var internet = PreserveUtilityFeeSlot(
+            RentalFees?.InternetFee,
+            existingFees.InternetFee,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.Internet));
+        var parking = PreserveUtilityFeeSlot(
+            RentalFees?.ParkingFee,
+            existingFees.ParkingFee,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.Parking));
+        var otherFees = PreserveOtherFees(
+            RentalFees?.OtherFees,
+            existingFees.OtherFees,
+            modifiedFeeFields.HasFlag(RentalFeeFieldMask.OtherFees));
+        var containerAdditional = CloneNonSystemProperties(existingFees.AdditionalProperties);
+
+        var hasAnyFeeContent =
+            electricity is not null ||
+            water is not null ||
+            garbage is not null ||
+            internet is not null ||
+            parking is not null ||
+            (otherFees is { Count: > 0 }) ||
+            (containerAdditional is { Count: > 0 } && !modifiedFeeFields.HasFlag(RentalFeeFieldMask.All));
+
+        if (!hasAnyFeeContent)
+        {
+            return;
+        }
+
+        RentalFees ??= new RentalFeesDocument();
+        RentalFees.ElectricityFee = electricity;
+        RentalFees.WaterFee = water;
+        RentalFees.GarbageFee = garbage;
+        RentalFees.InternetFee = internet;
+        RentalFees.ParkingFee = parking;
+        RentalFees.OtherFees = otherFees is { Count: > 0 } ? otherFees : null;
+        RentalFees.AdditionalProperties = containerAdditional;
+    }
+
+    private static UtilityFeeDocument? PreserveUtilityFeeSlot(
+        UtilityFeeDocument? current,
+        UtilityFeeDocument? existing,
+        bool wasExplicitlyModified)
+    {
+        if (existing is null)
+        {
+            return current;
+        }
+
+        if (current is not null)
+        {
+            current.AdditionalProperties = CloneNonSystemProperties(existing.AdditionalProperties);
+            return current;
+        }
+
+        // Preserve untouched legacy fee entries whose BillingType could not be parsed into FeeBillingType.
+        if (!wasExplicitlyModified && !TryParseEnum<FeeBillingType>(existing.BillingType, out _))
+        {
+            return new UtilityFeeDocument
+            {
+                Amount = existing.Amount,
+                BillingType = existing.BillingType,
+                AdditionalProperties = CloneNonSystemProperties(existing.AdditionalProperties)
+            };
+        }
+
+        return null;
+    }
+
+    private static List<AdditionalFeeDocument>? PreserveOtherFees(
+        List<AdditionalFeeDocument>? current,
+        List<AdditionalFeeDocument>? existing,
+        bool wasExplicitlyModified)
+    {
+        if (existing is null || existing.Count == 0)
+        {
+            return current;
+        }
+
+        var result = current is null ? new List<AdditionalFeeDocument>() : new List<AdditionalFeeDocument>(current);
+        var matchedExistingIndices = new HashSet<int>();
+
+        foreach (var item in result)
+        {
+            var matchIndex = FindMatchingAdditionalFeeIndex(existing, item, matchedExistingIndices);
+            if (matchIndex >= 0)
+            {
+                matchedExistingIndices.Add(matchIndex);
+                item.AdditionalProperties = CloneNonSystemProperties(existing[matchIndex].AdditionalProperties);
+            }
+        }
+
+        // If the caller did not replace/clear otherFees, preserve unparseable legacy entries intact.
+        if (!wasExplicitlyModified)
+        {
+            for (var i = 0; i < existing.Count; i++)
+            {
+                var legacyItem = existing[i];
+                if (legacyItem is null || matchedExistingIndices.Contains(i))
+                {
+                    continue;
+                }
+
+                if (!TryParseEnum<FeeBillingType>(legacyItem.BillingType, out _))
+                {
+                    result.Add(new AdditionalFeeDocument
+                    {
+                        Name = legacyItem.Name,
+                        Amount = legacyItem.Amount,
+                        BillingType = legacyItem.BillingType,
+                        AdditionalProperties = CloneNonSystemProperties(legacyItem.AdditionalProperties)
+                    });
+                }
+            }
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    private static int FindMatchingAdditionalFeeIndex(
+        List<AdditionalFeeDocument> existing,
+        AdditionalFeeDocument target,
+        HashSet<int> usedIndices)
+    {
+        // Prefer exact match on (Name, BillingType, Amount) before falling back to (Name, BillingType).
+        for (var i = 0; i < existing.Count; i++)
+        {
+            if (usedIndices.Contains(i) || existing[i] is null) continue;
+            if (string.Equals(existing[i].Name?.Trim(), target.Name?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(existing[i].BillingType?.Trim(), target.BillingType?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                existing[i].Amount == target.Amount)
+            {
+                return i;
+            }
+        }
+
+        for (var i = 0; i < existing.Count; i++)
+        {
+            if (usedIndices.Contains(i) || existing[i] is null) continue;
+            if (string.Equals(existing[i].Name?.Trim(), target.Name?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(existing[i].BillingType?.Trim(), target.BillingType?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void PreserveLegacyFacilities(RoomFacilitiesDocument? existingFacilities)
+    {
+        if (existingFacilities is null)
+        {
+            return;
+        }
+
+        var washing = PreserveLegacyFacilityValue(Facilities?.WashingMachineType, existingFacilities.WashingMachineType);
+        var bathroom = PreserveLegacyFacilityValue(Facilities?.BathroomType, existingFacilities.BathroomType);
+        var kitchen = PreserveLegacyFacilityValue(Facilities?.KitchenType, existingFacilities.KitchenType);
+        var parking = PreserveLegacyFacilityValue(Facilities?.ParkingType, existingFacilities.ParkingType);
+        var additional = CloneNonSystemProperties(existingFacilities.AdditionalProperties);
+
+        if (washing is null && bathroom is null && kitchen is null && parking is null && additional is not { Count: > 0 })
+        {
+            return;
+        }
+
+        Facilities ??= new RoomFacilitiesDocument();
+        Facilities.WashingMachineType = washing;
+        Facilities.BathroomType = bathroom;
+        Facilities.KitchenType = kitchen;
+        Facilities.ParkingType = parking;
+        Facilities.AdditionalProperties = additional;
+    }
+
+    private static string? PreserveLegacyFacilityValue(string? current, string? existing)
+    {
+        if (!string.IsNullOrWhiteSpace(current))
+        {
+            return current;
+        }
+
+        return !string.IsNullOrWhiteSpace(existing) && !TryParseEnum<FacilityAccessType>(existing, out _)
+            ? existing
+            : null;
     }
 
     private static Dictionary<string, JToken>? CloneNonSystemProperties(Dictionary<string, JToken>? source)

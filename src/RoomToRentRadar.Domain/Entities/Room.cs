@@ -156,9 +156,16 @@ public class Room
         AvailableFrom = availableFrom;
     }
 
-    public void UpdateRentalFees(RentalFees? rentalFees)
+    /// <summary>
+    /// Tracks which rental fee slots were explicitly modified or cleared on this instance during an update.
+    /// Defaults to <see cref="RentalFeeFieldMask.None"/> on freshly rehydrated entities so untouched legacy fees are preserved.
+    /// </summary>
+    public RentalFeeFieldMask ModifiedRentalFeeFields { get; private set; } = RentalFeeFieldMask.None;
+
+    public void UpdateRentalFees(RentalFees? rentalFees, RentalFeeFieldMask modifiedFields = RentalFeeFieldMask.All)
     {
         RentalFees = rentalFees is { IsEmpty: true } ? null : rentalFees;
+        ModifiedRentalFeeFields |= modifiedFields;
     }
 
     public void UpdateAdministrativeAddress(AdministrativeAddress? administrativeAddress, string resolvedDisplayAddress)

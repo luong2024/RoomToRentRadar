@@ -64,7 +64,7 @@ public class CosmosRoomRepository : IRoomRepository, ILandlordRoomReader
         }
 
         var document = RoomDocument.FromDomain(room);
-        document.PreserveUnmappedPropertiesFrom(existing);
+        document.PreserveUnmappedPropertiesFrom(existing, room.ModifiedRentalFeeFields);
         if (locationUpdate is { } location)
         {
             document.SetLocation(location);

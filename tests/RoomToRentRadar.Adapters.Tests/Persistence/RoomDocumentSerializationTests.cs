@@ -362,4 +362,169 @@ public sealed class RoomDocumentSerializationTests
             Assert.That(serialized.ContainsKey("_attachments"), Is.False);
         });
     }
+
+    [Test]
+    public async Task CosmosRoomRepositoryUpdateAsync_PreservesLegacyUnknownFeeUnitAndNestedAdditionalPropertiesOnTitleOnlyEdit()
+    {
+        const string storedJson = """
+            {
+              "id": "legacy-fee-preserve-1",
+              "campusId": "campus-ictu",
+              "title": "Original legacy title",
+              "description": "Original desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "rentalFees": {
+                "electricityFee": { "amount": 3500, "billingType": "PerKwh", "tariffCode": "EVN-T1" },
+                "waterFee": { "amount": 100000, "billingType": "UnknownLegacyUnit", "meterNumber": "WM-01", "legacySplit": true },
+                "otherFees": [
+                  { "name": "Service", "amount": 50000, "billingType": "PerMonth", "legacyTag": "svc-v1" },
+                  { "name": "Elevator", "amount": 30000, "billingType": "UnknownLegacyUnit", "customFlag": true }
+                ],
+                "feeSchemaVersion": 1
+              },
+              "facilities": {
+                "washingMachineType": "Shared",
+                "parkingType": "LegacyUnsupported"
+              },
+              "_etag": "\"etag-1\"",
+              "_ts": 1700000000
+            }
+            """;
+
+        var storedDocument = JsonConvert.DeserializeObject<RoomDocument>(storedJson)!;
+        var domainRoom = storedDocument.ToDomain();
+        // Title-only edit (ModifiedRentalFeeFields remains RentalFeeFieldMask.None)
+        domainRoom.Title = "Updated title only";
+
+        var replacedDocument = await RunCosmosUpdateAsync("legacy-fee-preserve-1", storedDocument, domainRoom);
+        var serialized = JObject.Parse(JsonConvert.SerializeObject(replacedDocument));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serialized["title"], Is.EqualTo("Updated title only"));
+            Assert.That((int?)serialized["rentalFees"]?["feeSchemaVersion"], Is.EqualTo(1));
+
+            // Known utility fee preserves nested AdditionalProperties
+            Assert.That((decimal?)serialized["rentalFees"]?["electricityFee"]?["amount"], Is.EqualTo(3500m));
+            Assert.That((string?)serialized["rentalFees"]?["electricityFee"]?["tariffCode"], Is.EqualTo("EVN-T1"));
+
+            // Unrecognized legacy utility fee and its nested AdditionalProperties are preserved intact
+            Assert.That((decimal?)serialized["rentalFees"]?["waterFee"]?["amount"], Is.EqualTo(100000m));
+            Assert.That((string?)serialized["rentalFees"]?["waterFee"]?["billingType"], Is.EqualTo("UnknownLegacyUnit"));
+            Assert.That((string?)serialized["rentalFees"]?["waterFee"]?["meterNumber"], Is.EqualTo("WM-01"));
+            Assert.That((bool?)serialized["rentalFees"]?["waterFee"]?["legacySplit"], Is.True);
+
+            // Both known and legacy unrecognized OtherFees entries preserve their custom AdditionalProperties
+            var otherFees = (JArray?)serialized["rentalFees"]?["otherFees"];
+            Assert.That(otherFees, Is.Not.Null.And.Count.EqualTo(2));
+            Assert.That((string?)otherFees![0]?["name"], Is.EqualTo("Service"));
+            Assert.That((string?)otherFees[0]?["legacyTag"], Is.EqualTo("svc-v1"));
+            Assert.That((string?)otherFees[1]?["name"], Is.EqualTo("Elevator"));
+            Assert.That((string?)otherFees[1]?["billingType"], Is.EqualTo("UnknownLegacyUnit"));
+            Assert.That((bool?)otherFees[1]?["customFlag"], Is.True);
+
+            // Unrecognized legacy facility value is also preserved
+            Assert.That((string?)serialized["facilities"]?["parkingType"], Is.EqualTo("LegacyUnsupported"));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomRepositoryUpdateAsync_ExplicitlyClearingLegacyFeeRemovesItWhilePreservingUntouchedSiblings()
+    {
+        const string storedJson = """
+            {
+              "id": "legacy-fee-clear-1",
+              "campusId": "campus-ictu",
+              "title": "Legacy room",
+              "description": "Desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "rentalFees": {
+                "electricityFee": { "amount": 3500, "billingType": "PerKwh", "tariffCode": "EVN-T1" },
+                "waterFee": { "amount": 100000, "billingType": "UnknownLegacyUnit", "meterNumber": "WM-01" },
+                "otherFees": [
+                  { "name": "Elevator", "amount": 30000, "billingType": "UnknownLegacyUnit", "customFlag": true }
+                ]
+              },
+              "_etag": "\"etag-1\""
+            }
+            """;
+
+        var storedDocument = JsonConvert.DeserializeObject<RoomDocument>(storedJson)!;
+        var domainRoom = storedDocument.ToDomain();
+        // User explicitly clears waterFee (RentalFeeFieldMask.Water), without touching electricityFee or otherFees
+        domainRoom.UpdateRentalFees(domainRoom.RentalFees, RentalFeeFieldMask.Water);
+
+        var afterWaterClear = await RunCosmosUpdateAsync("legacy-fee-clear-1", storedDocument, domainRoom);
+        var serializedWaterClear = JObject.Parse(JsonConvert.SerializeObject(afterWaterClear));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(serializedWaterClear["rentalFees"]?["waterFee"], Is.Null, "Explicitly cleared legacy waterFee must not be resurrected.");
+            Assert.That((string?)serializedWaterClear["rentalFees"]?["electricityFee"]?["tariffCode"], Is.EqualTo("EVN-T1"));
+            var otherFees = (JArray?)serializedWaterClear["rentalFees"]?["otherFees"];
+            Assert.That(otherFees, Is.Not.Null.And.Count.EqualTo(1));
+            Assert.That((string?)otherFees![0]?["billingType"], Is.EqualTo("UnknownLegacyUnit"));
+        });
+
+        // User now explicitly clears otherFees (RentalFeeFieldMask.OtherFees)
+        var domainRoom2 = storedDocument.ToDomain();
+        domainRoom2.UpdateRentalFees(
+            RentalFees.Create(electricityFee: domainRoom2.RentalFees?.ElectricityFee, otherFees: []),
+            RentalFeeFieldMask.OtherFees);
+        var afterOtherClear = await RunCosmosUpdateAsync("legacy-fee-clear-1", storedDocument, domainRoom2);
+        var serializedOtherClear = JObject.Parse(JsonConvert.SerializeObject(afterOtherClear));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(serializedOtherClear["rentalFees"]?["otherFees"], Is.Null, "Explicitly cleared legacy otherFees must not be resurrected.");
+            Assert.That((string?)serializedOtherClear["rentalFees"]?["waterFee"]?["billingType"], Is.EqualTo("UnknownLegacyUnit"), "Untouched sibling waterFee remains preserved.");
+        });
+    }
+
+    private static async Task<RoomDocument> RunCosmosUpdateAsync(string id, RoomDocument storedDocument, Room domainRoom)
+    {
+        RoomDocument? replacedDocument = null;
+        var readResponse = new Mock<ItemResponse<RoomDocument>>();
+        readResponse.Setup(r => r.Resource).Returns(storedDocument);
+        readResponse.Setup(r => r.ETag).Returns(storedDocument.ETag ?? "\"etag-1\"");
+
+        var replaceResponse = new Mock<ItemResponse<RoomDocument>>();
+        replaceResponse.Setup(r => r.ETag).Returns("\"etag-2\"");
+        replaceResponse.Setup(r => r.Resource).Returns(() => replacedDocument!);
+
+        var container = new Mock<Container>();
+        container
+            .Setup(c => c.ReadItemAsync<RoomDocument>(id, new PartitionKey(id), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(readResponse.Object);
+        container
+            .Setup(c => c.ReplaceItemAsync(
+                It.IsAny<RoomDocument>(),
+                id,
+                new PartitionKey(id),
+                It.IsAny<ItemRequestOptions>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<RoomDocument, string, PartitionKey?, ItemRequestOptions?, CancellationToken>((doc, _, _, _, _) => replacedDocument = doc)
+            .ReturnsAsync(replaceResponse.Object);
+
+        var repository = new CosmosRoomRepository(container.Object);
+        await repository.UpdateAsync(domainRoom);
+        Assert.That(replacedDocument, Is.Not.Null);
+        return replacedDocument!;
+    }
 }

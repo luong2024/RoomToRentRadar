@@ -12,6 +12,24 @@ public enum UtilityFeeKind
     Parking = 5
 }
 
+/// <summary>
+/// Tracks which fee slots were explicitly modified or cleared during an update so persistence adapters
+/// can preserve untouched legacy/unrecognized fee entries without resurrecting explicitly removed fees.
+/// </summary>
+[Flags]
+public enum RentalFeeFieldMask
+{
+    None = 0,
+    Electricity = 1 << 0,
+    Water = 1 << 1,
+    Garbage = 1 << 2,
+    Internet = 1 << 3,
+    Parking = 1 << 4,
+    OtherFees = 1 << 5,
+    AllUtilityFees = Electricity | Water | Garbage | Internet | Parking,
+    All = AllUtilityFees | OtherFees
+}
+
 internal static class FeeValidationHelper
 {
     public const decimal MaxFeeAmountVnd = 100_000_000m;
