@@ -146,7 +146,9 @@ public class HttpAddressCatalogGatewayTests
     {
         var (gateway, stub) = CreateGateway(_ => JsonResponse(HttpStatusCode.OK, Array.Empty<AddressWardDto>()));
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await gateway.ListWardsAsync(" "));
+        await Assert.ThatAsync(
+            async () => await gateway.ListWardsAsync(" "),
+            Throws.TypeOf<ArgumentException>());
 
         Assert.That(stub.Requests, Is.Empty);
     }
@@ -156,8 +158,9 @@ public class HttpAddressCatalogGatewayTests
     {
         var (gateway, stub) = CreateGateway(_ => JsonResponse(HttpStatusCode.OK, Array.Empty<AddressHamletDto>()));
 
-        Assert.ThrowsAsync<ArgumentException>(
-            async () => await gateway.ListHamletsAsync(string.Empty, AddressSubdivisionKind.Street));
+        await Assert.ThatAsync(
+            async () => await gateway.ListHamletsAsync(string.Empty, AddressSubdivisionKind.Street),
+            Throws.TypeOf<ArgumentException>());
 
         Assert.That(stub.Requests, Is.Empty);
     }
@@ -171,8 +174,9 @@ public class HttpAddressCatalogGatewayTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        Assert.CatchAsync<OperationCanceledException>(
-            async () => await gateway.GetCatalogVersionAsync(cts.Token));
+        await Assert.ThatAsync(
+            async () => await gateway.GetCatalogVersionAsync(cts.Token),
+            Throws.InstanceOf<OperationCanceledException>());
     }
 
     private static (HttpAddressCatalogGateway Gateway, StubHttpMessageHandler Stub) CreateGateway(
