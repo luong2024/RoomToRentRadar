@@ -41,7 +41,7 @@ Listings publish directly without blocking on Admin review:
 ### 3.1. List My Listings
 - **Endpoint:** `GET /api/v1/landlord/listings`
 - **Response `200 OK`:** `LandlordListingSummaryResponse[]`
-  - `listingId`, `title`, `address`, `monthlyRentVnd`, `depositVnd`, `areaM2`, `roomType`, `status`, `moderationState` (`Published` | `Verified` | `Unpublished` | `Rejected` | `Rented` | `UnderMaintenance`), `isVerified`, `isPubliclyVisible`, `thumbnailUrl`, `photoCount`, `createdAtUtc`, `lastUpdatedUtc`, `latitude`, `longitude`.
+  - `listingId`, `title`, `address`, `monthlyRentVnd`, `depositVnd`, `areaM2`, `roomType`, `status`, `moderationState` (`Published` | `Verified` | `Unpublished` | `PendingReview` | `Rejected` | `Rented` | `UnderMaintenance`), `isVerified`, `isPubliclyVisible`, `canPublish` (`true` only when the landlord may directly publish/re-publish without admin approval), `thumbnailUrl`, `photoCount`, `createdAtUtc`, `lastUpdatedUtc`, `latitude`, `longitude`.
 
 ### 3.2. Get Owned Listing Detail
 - **Endpoint:** `GET /api/v1/landlord/listings/{listingId}/detail`

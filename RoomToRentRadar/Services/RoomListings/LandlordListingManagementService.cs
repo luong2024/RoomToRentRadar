@@ -341,7 +341,9 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         HttpStatusCode.Forbidden => ListingManagementOperationResult.Failure($"Your account does not have permission to {action} this listing."),
         HttpStatusCode.NotFound => ListingManagementOperationResult.Failure("This listing was not found or is no longer available to your account."),
         HttpStatusCode.Conflict => ListingManagementOperationResult.Failure(
-            "This listing was updated elsewhere. Reload it before saving again.",
+            string.Equals(action, "publish", StringComparison.OrdinalIgnoreCase)
+                ? "This listing cannot be published right now (it may require administrator approval or was updated elsewhere). Refresh My Listings and check its status."
+                : "This listing was updated elsewhere. Reload it before saving again.",
             hasConflictError: true),
         _ when (int)status >= 500 => ListingManagementOperationResult.Failure(
             string.Format(CultureInfo.InvariantCulture, "Server error ({0}). Please try again.", (int)status)),

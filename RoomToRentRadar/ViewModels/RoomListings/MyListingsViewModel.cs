@@ -259,6 +259,7 @@ public partial class MyListingsViewModel : ObservableObject
                     ModerationState = "Unpublished",
                     IsVerified = false,
                     IsPubliclyVisible = false,
+                    ServerCanPublish = true,
                     LastUpdatedUtc = DateTime.UtcNow
                 };
                 NotifyListingSummaryChanged();
@@ -347,6 +348,7 @@ public partial class MyListingsViewModel : ObservableObject
                     ModerationState = "Published",
                     IsVerified = false,
                     IsPubliclyVisible = true,
+                    ServerCanPublish = false,
                     LastUpdatedUtc = DateTime.UtcNow
                 };
                 NotifyListingSummaryChanged();

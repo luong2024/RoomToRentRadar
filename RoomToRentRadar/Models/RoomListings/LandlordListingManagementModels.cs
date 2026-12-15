@@ -25,7 +25,8 @@ public sealed record LandlordListingSummaryModel(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude)
+    double? Longitude,
+    [property: JsonPropertyName("canPublish")] bool? ServerCanPublish = null)
 {
     public string? DisplayThumbnailUrl => MediaUrlResolver.ResolveImageUrl(ThumbnailUrl);
 
@@ -72,9 +73,12 @@ public sealed record LandlordListingSummaryModel(
 
     public bool CanUnpublish => IsPubliclyVisible || IsVerified;
 
+    [JsonIgnore]
     public bool CanPublish =>
-        !CanUnpublish &&
-        !string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase);
+        ServerCanPublish ?? (
+            !CanUnpublish &&
+            !string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(ModerationState, "PendingReview", StringComparison.OrdinalIgnoreCase));
 
     public string LastUpdatedDisplay =>
         $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";

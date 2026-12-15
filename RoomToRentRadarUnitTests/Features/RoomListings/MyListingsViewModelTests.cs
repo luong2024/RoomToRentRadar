@@ -144,11 +144,18 @@ public sealed class MyListingsViewModelTests
     {
         var hidden = CreateSummary("listing-hidden", isVerified: false, isPubliclyVisible: false) with
         {
-            ModerationState = "Unpublished"
+            ModerationState = "Unpublished",
+            ServerCanPublish = true
         };
         var rejected = CreateSummary("listing-rejected", isVerified: false, isPubliclyVisible: false) with
         {
-            ModerationState = "Rejected"
+            ModerationState = "Rejected",
+            ServerCanPublish = false
+        };
+        var resubmittedPendingAdmin = CreateSummary("listing-pending-admin", isVerified: false, isPubliclyVisible: false) with
+        {
+            ModerationState = "PendingReview",
+            ServerCanPublish = false
         };
 
         Assert.Multiple(() =>
@@ -158,14 +165,19 @@ public sealed class MyListingsViewModelTests
             Assert.That(rejected.CanPublish, Is.False);
             Assert.That(rejected.StatusDisplayText, Is.EqualTo("Rejected"));
             Assert.That(rejected.StatusBadgeBackgroundHex, Is.EqualTo("#FEE2E2"));
+            Assert.That(resubmittedPendingAdmin.CanPublish, Is.False);
+            Assert.That(resubmittedPendingAdmin.StatusDisplayText, Is.EqualTo("Pending Review / Hidden"));
         });
 
         _viewModel.Listings.Add(hidden);
         _viewModel.Listings.Add(rejected);
+        _viewModel.Listings.Add(resubmittedPendingAdmin);
 
-        // Rejected listing cannot be published via MyListingsViewModel
+        // Rejected and resubmitted PendingReview (RequiresAdminApproval) listings cannot be published via MyListingsViewModel
         await _viewModel.PublishListingAsync(rejected);
+        await _viewModel.PublishListingAsync(resubmittedPendingAdmin);
         _mockService.Verify(s => s.PublishListingAsync("listing-rejected", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mockService.Verify(s => s.PublishListingAsync("listing-pending-admin", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
         // Cancelled confirmation does not invoke API
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(false);
