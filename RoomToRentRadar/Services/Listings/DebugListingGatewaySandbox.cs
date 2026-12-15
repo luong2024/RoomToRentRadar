@@ -1,6 +1,8 @@
 #if DEBUG
+using System.Net;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
@@ -66,7 +68,11 @@ internal sealed class DebugListingGatewaySandbox : IMyListingGateway
         Task.FromResult(Detail(roomId, DummyRequest()));
 
     public Task<MyListingDetailDto> ResubmitListingAsync(string roomId, long expectedVersion, CancellationToken ct = default) =>
-        Task.FromResult(Detail(roomId, DummyRequest()));
+        Task.FromException<MyListingDetailDto>(
+            new ApiException(
+                "Debug sandbox: resubmitListing is deprecated.",
+                HttpStatusCode.Conflict,
+                ProblemCodes.InvalidStateTransition));
 
     public Task<HouseRulesDto> UpdateHouseRulesAsync(
         string roomId, UpdateHouseRulesRequest request, CancellationToken ct = default) =>
@@ -79,9 +85,12 @@ internal sealed class DebugListingGatewaySandbox : IMyListingGateway
         string roomId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<HouseRulesDto>>([]);
 
-    private static MyListingDetailDto Detail(string roomId, UpsertListingRequest request) =>
-        new(roomId, ListingStatus.Available, null, false, true, false, 1, request, [], null,
-            DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow);
+    private static MyListingDetailDto Detail(string roomId, UpsertListingRequest request)
+    {
+        var now = DateTime.UtcNow;
+        return new(roomId, ListingStatus.Available, null, false, true, false, 1, request, [], null,
+            now, now, now);
+    }
 
     private static UpsertListingRequest DummyRequest() => new(
         "Debug listing", null, RoomType.BoardingRoom, 1_000_000, 0, 20, null, Furnishing.Unfurnished, null,
