@@ -2074,6 +2074,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Reporting {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Up to 10 recent messages from this conversation will be shared with moderators for review.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">

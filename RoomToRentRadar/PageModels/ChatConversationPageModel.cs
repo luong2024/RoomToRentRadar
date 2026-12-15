@@ -313,6 +313,15 @@ public partial class ChatConversationPageModel : BasePageModel
 
         route += $"&targetRole={Uri.EscapeDataString(other.Role.ToString())}";
 
+        // US20 AC2, BR-RPT-06, BR-CHT-02: attach conversationId so admins can inspect the relevant chat snippet.
+        var conversationId = !string.IsNullOrWhiteSpace(Conversation.Id)
+            ? Conversation.Id.Trim()
+            : ConversationId?.Trim();
+        if (!string.IsNullOrWhiteSpace(conversationId))
+        {
+            route += $"&conversationId={Uri.EscapeDataString(conversationId)}";
+        }
+
         _isNavigatingToReport = true;
         try
         {

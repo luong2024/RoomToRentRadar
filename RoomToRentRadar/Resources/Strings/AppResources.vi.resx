@@ -2075,6 +2075,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Đang báo cáo {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Tối đa 10 tin nhắn gần nhất trong cuộc trò chuyện này sẽ được gửi kèm để quản trị viên xem xét.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
