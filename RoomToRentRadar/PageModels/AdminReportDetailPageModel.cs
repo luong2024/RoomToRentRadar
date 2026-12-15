@@ -146,7 +146,9 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     private string? _noteErrorKey;
     private string? _actionErrorKey;
     private string? _errorResourceKey;
+    private string? _submitErrorResourceKey;
     private Exception? _lastSubmitException;
+    private bool _isNavigating;
 
     [ObservableProperty]
     public partial string RoomId { get; set; } = string.Empty;
@@ -165,6 +167,8 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsListingTarget))]
     [NotifyPropertyChangedFor(nameof(IsUserTarget))]
     [NotifyPropertyChangedFor(nameof(TargetTypeGlyph))]
+    [NotifyPropertyChangedFor(nameof(SubjectUserAccessibilityText))]
+    [NotifyPropertyChangedFor(nameof(CallSubjectAccessibilityText))]
     public partial ReportTargetType TargetType { get; set; } = ReportTargetType.Listing;
 
     [ObservableProperty]
@@ -174,6 +178,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsStatusDismissed))]
     [NotifyPropertyChangedFor(nameof(ShowStickyResolveBar))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(IsDestructiveSubmitEnabled))]
     public partial ReportStatus Status { get; set; } = ReportStatus.Open;
 
     [ObservableProperty]
@@ -218,6 +223,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SubjectUserAccessibilityText))]
+    [NotifyPropertyChangedFor(nameof(CallSubjectAccessibilityText))]
     public partial string LandlordName { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -238,14 +244,17 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial string LandlordStatusLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLandlordVerifiedBadge))]
     public partial bool IsLandlordLocked { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLandlordVerifiedBadge))]
     public partial bool IsLandlordVerified { get; set; }
 
     // User target context (AC2)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SubjectUserAccessibilityText))]
+    [NotifyPropertyChangedFor(nameof(CallSubjectAccessibilityText))]
     public partial string TargetUserName { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -269,6 +278,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial string TargetUserStatusLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTargetUserVerifiedBadge))]
     public partial bool IsTargetUserLocked { get; set; }
 
     [ObservableProperty]
@@ -277,6 +287,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial bool IsTargetUserLockedByAdmin { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTargetUserVerifiedBadge))]
     public partial bool IsTargetUserVerified { get; set; }
 
     [ObservableProperty]
@@ -315,8 +326,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial bool HasChatSnippet { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasChatMessages))]
-    public partial bool ChatMessagesLoaded { get; set; }
+    public partial bool HasChatMessages { get; set; }
 
     [ObservableProperty]
     public partial string ChatRoomContextText { get; set; } = string.Empty;
@@ -330,6 +340,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial string ResolvedActionLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasResolvedByText))]
     public partial string ResolvedByText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -341,6 +352,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsDismissSelected))]
     [NotifyPropertyChangedFor(nameof(IsTakeActionSelected))]
     [NotifyPropertyChangedFor(nameof(IsDestructiveActionSelected))]
+    [NotifyPropertyChangedFor(nameof(IsDestructiveSubmitEnabled))]
     [NotifyPropertyChangedFor(nameof(ShowImpactWarning))]
     [NotifyPropertyChangedFor(nameof(ImpactWarningText))]
     [NotifyPropertyChangedFor(nameof(IdempotentHintText))]
@@ -348,6 +360,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(NoteLabelText))]
     [NotifyPropertyChangedFor(nameof(NotePlaceholderText))]
     [NotifyPropertyChangedFor(nameof(ResolveButtonText))]
+    [NotifyPropertyChangedFor(nameof(ResolveButtonAccessibilityText))]
     [NotifyPropertyChangedFor(nameof(DismissAccessibilityText))]
     [NotifyPropertyChangedFor(nameof(TakeActionAccessibilityText))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
@@ -355,6 +368,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDestructiveActionSelected))]
+    [NotifyPropertyChangedFor(nameof(IsDestructiveSubmitEnabled))]
     [NotifyPropertyChangedFor(nameof(ShowImpactWarning))]
     [NotifyPropertyChangedFor(nameof(ImpactWarningText))]
     [NotifyPropertyChangedFor(nameof(IdempotentHintText))]
@@ -362,6 +376,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(NoteLabelText))]
     [NotifyPropertyChangedFor(nameof(NotePlaceholderText))]
     [NotifyPropertyChangedFor(nameof(ResolveButtonText))]
+    [NotifyPropertyChangedFor(nameof(ResolveButtonAccessibilityText))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
     public partial ReportEnforcementAction? SelectedEnforcementAction { get; set; }
 
@@ -370,6 +385,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsNoteOverLimit))]
     [NotifyPropertyChangedFor(nameof(NoteLengthText))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(IsDestructiveSubmitEnabled))]
     public partial string ResolutionNote { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -387,6 +403,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotSubmitting))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(IsDestructiveSubmitEnabled))]
     [NotifyPropertyChangedFor(nameof(ResolveButtonText))]
     public partial bool IsSubmitting { get; set; }
 
@@ -403,12 +420,14 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public bool HasPriorViolations => ViolationHistoryCount > 0;
     public bool HasListingAddress => !string.IsNullOrWhiteSpace(ListingAddress);
     public bool HasListingThumbnail => !string.IsNullOrWhiteSpace(ListingThumbnailUrl);
+    public bool IsLandlordVerifiedBadge => !IsLandlordLocked && IsLandlordVerified;
+    public bool IsTargetUserVerifiedBadge => !IsTargetUserLocked && IsTargetUserVerified;
     public bool HasLandlordPhone => !string.IsNullOrWhiteSpace(LandlordPhoneNumber);
     public bool HasTargetUserPhone => !string.IsNullOrWhiteSpace(TargetUserPhoneNumber);
     public bool HasTargetUserLockReason => !string.IsNullOrWhiteSpace(TargetUserLockReason);
     public bool HasReportNote => !string.IsNullOrWhiteSpace(ReportNote);
-    public bool HasChatMessages => ChatMessages.Count > 0;
     public bool HasResolvedAction => !string.IsNullOrWhiteSpace(ResolvedActionLabel);
+    public bool HasResolvedByText => !string.IsNullOrWhiteSpace(ResolvedByText);
     public bool HasResolvedNote => !string.IsNullOrWhiteSpace(ResolvedNote);
 
     public bool IsDismissSelected => SelectedResolution == ReportResolution.Dismissed;
@@ -416,6 +435,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public bool IsDestructiveActionSelected =>
         SelectedResolution == ReportResolution.ActionTaken
         && SelectedEnforcementAction is ReportEnforcementAction.SuspendListing or ReportEnforcementAction.LockUser;
+    public bool IsDestructiveSubmitEnabled => IsDestructiveActionSelected && CanSubmit;
     public bool ShowImpactWarning => IsDestructiveActionSelected;
     public bool IsNotSubmitting => !IsSubmitting;
     public int NoteLength => (ResolutionNote ?? string.Empty).Length;
@@ -497,15 +517,12 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         _ => AppResources.GetString("AdminReport_Note_Placeholder")
     };
 
-    public string ResolveButtonText
+    public string ResolveButtonText => IsSubmitting ? string.Empty : ResolveButtonAccessibilityText;
+
+    public string ResolveButtonAccessibilityText
     {
         get
         {
-            if (IsSubmitting)
-            {
-                return string.Empty;
-            }
-
             if (SelectedResolution == ReportResolution.Dismissed)
             {
                 return AppResources.GetString("AdminReport_Button_Dismiss");
@@ -580,8 +597,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         {
             if (e.PropertyName is nameof(State) or nameof(HasContent))
             {
-                OnPropertyChanged(nameof(ShowStickyResolveBar));
-                OnPropertyChanged(nameof(CanSubmit));
+                NotifyStickyAndSubmitState();
             }
         };
     }
@@ -600,8 +616,27 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             ErrorMessage = AppResources.GetString(_errorResourceKey);
         }
 
-        OnPropertyChanged(nameof(ShowStickyResolveBar));
-        OnPropertyChanged(nameof(CanSubmit));
+        NotifyStickyAndSubmitState();
+    }
+
+    /// <summary>
+    /// Refreshes report detail silently on page re-appear (e.g., returning from AdminUserDetail or RoomDetail)
+    /// without clearing an open resolution draft or showing a blocking spinner.
+    /// </summary>
+    public async Task RefreshSilentlyAsync(CancellationToken ct = default)
+    {
+        if (IsSubmitting || IsLoading || IsRefreshing || string.IsNullOrWhiteSpace(ReportId))
+        {
+            return;
+        }
+
+        await RunAsync(() => LoadCoreAsync(resetForm: false, ct), isRefresh: true, showSpinner: false);
+        if (_errorResourceKey is not null)
+        {
+            ErrorMessage = AppResources.GetString(_errorResourceKey);
+        }
+
+        NotifyStickyAndSubmitState();
     }
 
     public new IAsyncRelayCommand RetryCommand => RetryLoadCommand;
@@ -624,8 +659,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             ErrorMessage = AppResources.GetString(_errorResourceKey);
         }
 
-        OnPropertyChanged(nameof(ShowStickyResolveBar));
-        OnPropertyChanged(nameof(CanSubmit));
+        NotifyStickyAndSubmitState();
     }
 
     [RelayCommand]
@@ -653,6 +687,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
         SelectedResolution = ReportResolution.ActionTaken;
         ClearSubmitErrors();
+        RevalidateNoteLengthIfNeeded();
     }
 
     [RelayCommand]
@@ -751,8 +786,20 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
         catch (ApiException ex)
         {
-            _lastSubmitException = ex;
-            SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
+            if (ex.StatusCode == HttpStatusCode.Unauthorized
+                || string.Equals(ex.ErrorCode, "UNAUTHORIZED", StringComparison.Ordinal)
+                || string.Equals(ex.ErrorCode, "INVALID_TOKEN", StringComparison.Ordinal))
+            {
+                _lastSubmitException = null;
+                _submitErrorResourceKey = "AdminReport_SessionExpired";
+                SubmitErrorMessage = AppResources.GetString(_submitErrorResourceKey);
+            }
+            else
+            {
+                _submitErrorResourceKey = null;
+                _lastSubmitException = ex;
+                SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
+            }
 
             if (AdminFormatting.IsConcurrencyOrStateError(ex))
             {
@@ -761,6 +808,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
         catch (Exception ex)
         {
+            _submitErrorResourceKey = null;
             _lastSubmitException = ex;
             SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
         }
@@ -771,55 +819,95 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     }
 
     [RelayCommand]
-    private Task BackAsync() => _navigation.GoBackAsync();
+    private async Task BackAsync()
+    {
+        if (_isNavigating)
+        {
+            return;
+        }
+
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoBackAsync();
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
+    }
 
     [RelayCommand]
-    private Task OpenListingDetailAsync()
+    private async Task OpenListingDetailAsync()
     {
         var roomId = _detail?.Listing?.RoomId;
-        if (string.IsNullOrWhiteSpace(roomId))
+        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(roomId))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        return _navigation.GoToAsync(
-            AppRoutes.RoomDetail,
-            new Dictionary<string, object> { ["roomId"] = roomId });
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoToAsync(
+                AppRoutes.RoomDetail,
+                new Dictionary<string, object> { ["roomId"] = roomId });
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     [RelayCommand]
-    private Task OpenChatRoomAsync()
+    private async Task OpenChatRoomAsync()
     {
         var roomId = _detail?.ChatSnippet?.RoomId;
-        if (string.IsNullOrWhiteSpace(roomId))
+        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(roomId))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        return _navigation.GoToAsync(
-            AppRoutes.RoomDetail,
-            new Dictionary<string, object> { ["roomId"] = roomId });
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoToAsync(
+                AppRoutes.RoomDetail,
+                new Dictionary<string, object> { ["roomId"] = roomId });
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     [RelayCommand]
-    private Task OpenSubjectUserDetailAsync()
+    private async Task OpenSubjectUserDetailAsync()
     {
         var userId = IsUserTarget
             ? _detail?.TargetUser?.UserId
             : _detail?.Listing?.LandlordId;
 
-        if (string.IsNullOrWhiteSpace(userId))
+        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(userId))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        return _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(userId)}");
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(userId)}");
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     [RelayCommand]
     private async Task CallSubjectPhoneAsync()
     {
-        if (_deviceActions is null)
+        if (IsSubmitting || _isNavigating || _deviceActions is null)
         {
             return;
         }
@@ -833,7 +921,15 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             return;
         }
 
-        await _deviceActions.DialPhoneAsync(phone.Trim());
+        _isNavigating = true;
+        try
+        {
+            await _deviceActions.DialPhoneAsync(phone.Trim());
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     partial void OnResolutionNoteChanged(string value)
@@ -867,6 +963,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         OnPropertyChanged(nameof(NoteLabelText));
         OnPropertyChanged(nameof(NotePlaceholderText));
         OnPropertyChanged(nameof(ResolveButtonText));
+        OnPropertyChanged(nameof(ResolveButtonAccessibilityText));
         OnPropertyChanged(nameof(ListingSummaryAccessibilityText));
         OnPropertyChanged(nameof(SubjectUserAccessibilityText));
         OnPropertyChanged(nameof(CallSubjectAccessibilityText));
@@ -888,7 +985,11 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             NoteErrorMessage = AppResources.GetString(_noteErrorKey);
         }
 
-        if (_lastSubmitException is not null)
+        if (_submitErrorResourceKey is not null)
+        {
+            SubmitErrorMessage = AppResources.GetString(_submitErrorResourceKey);
+        }
+        else if (_lastSubmitException is not null)
         {
             SubmitErrorMessage = ErrorMessageMapper.Map(_lastSubmitException, AppResources.Culture);
         }
@@ -930,6 +1031,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         {
             _detail = null;
             ChatMessages.Clear();
+            HasChatMessages = false;
             EnforcementOptions.Clear();
             return false;
         }
@@ -949,6 +1051,17 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             ApplyDetail(refreshed, resetForm: shouldResetForm);
             HasContent = true;
             State = ViewState.Content;
+        }
+        catch (ApiException ex) when (
+            ex.StatusCode == HttpStatusCode.NotFound
+            || string.Equals(ex.ErrorCode, ProblemCodes.NotFound, StringComparison.Ordinal))
+        {
+            _detail = null;
+            ChatMessages.Clear();
+            HasChatMessages = false;
+            EnforcementOptions.Clear();
+            HasContent = false;
+            State = ViewState.Empty;
         }
         catch (OperationCanceledException)
         {
@@ -1051,12 +1164,14 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             HasChatRoomLink = false;
         }
 
-        ChatMessagesLoaded = ChatMessages.Count > 0;
-        OnPropertyChanged(nameof(HasChatMessages));
+        HasChatMessages = ChatMessages.Count > 0;
 
         ResolvedNote = detail.ResolutionNote ?? string.Empty;
 
-        if (resetForm || !string.Equals(previousId, detail.Id, StringComparison.Ordinal) || previousTargetType != detail.TargetType)
+        if (resetForm
+            || detail.Status != ReportStatus.Open
+            || !string.Equals(previousId, detail.Id, StringComparison.Ordinal)
+            || previousTargetType != detail.TargetType)
         {
             SelectedResolution = null;
             SelectedEnforcementAction = null;
@@ -1142,9 +1257,16 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             var resolvedAtText = detail.ResolvedAtUtc.HasValue
                 ? AdminFormatting.FormatDateTime(detail.ResolvedAtUtc.Value)
                 : string.Empty;
-            ResolvedByText = !string.IsNullOrWhiteSpace(detail.ResolvedByUserName)
-                ? string.Format(culture, AppResources.GetString("AdminReport_ResolvedByFormat"), detail.ResolvedByUserName, resolvedAtText)
-                : string.Format(culture, AppResources.GetString("AdminReport_ResolvedOnFormat"), resolvedAtText);
+            var hasResolvedBy = !string.IsNullOrWhiteSpace(detail.ResolvedByUserName);
+            var hasResolvedAt = !string.IsNullOrEmpty(resolvedAtText);
+
+            ResolvedByText = (hasResolvedBy, hasResolvedAt) switch
+            {
+                (true, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedByFormat"), detail.ResolvedByUserName, resolvedAtText),
+                (true, false) => detail.ResolvedByUserName!,
+                (false, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedOnFormat"), resolvedAtText),
+                (false, false) => string.Empty
+            };
         }
         else
         {
@@ -1189,6 +1311,15 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             return;
         }
 
+        // BR-LST-04 / BR-RPT-04: provide live feedback when SuspendListing reason is between 1 and 4 characters.
+        if (SelectedResolution == ReportResolution.ActionTaken
+            && SelectedEnforcementAction == ReportEnforcementAction.SuspendListing
+            && trimmed.Length is > 0 and < MinSuspendReasonLength)
+        {
+            SetNoteError("AdminReport_Note_MinSuspendError");
+            return;
+        }
+
         if (_noteErrorKey == "AdminReport_Note_TooLongError")
         {
             ClearNoteError();
@@ -1199,10 +1330,20 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             ClearNoteError();
         }
         else if (_noteErrorKey == "AdminReport_Note_MinSuspendError"
-            && (SelectedEnforcementAction != ReportEnforcementAction.SuspendListing || trimmed.Length >= MinSuspendReasonLength))
+            && (SelectedResolution != ReportResolution.ActionTaken
+                || SelectedEnforcementAction != ReportEnforcementAction.SuspendListing
+                || trimmed.Length == 0
+                || trimmed.Length >= MinSuspendReasonLength))
         {
             ClearNoteError();
         }
+    }
+
+    private void NotifyStickyAndSubmitState()
+    {
+        OnPropertyChanged(nameof(ShowStickyResolveBar));
+        OnPropertyChanged(nameof(CanSubmit));
+        OnPropertyChanged(nameof(IsDestructiveSubmitEnabled));
     }
 
     private static bool IsEnforcementActionAllowedForTarget(ReportTargetType targetType, ReportEnforcementAction action) =>
@@ -1240,8 +1381,12 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     private void ClearSensitiveData()
     {
         _detail = null;
+        _errorResourceKey = null;
+        IsOffline = false;
         RoomId = string.Empty;
         ReportId = string.Empty;
+        TargetType = ReportTargetType.Listing;
+        Status = ReportStatus.Open;
         IsHighPriority = false;
         OpenReportsCount = 0;
         ViolationHistoryCount = 0;
@@ -1283,7 +1428,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         HasChatRoomLink = false;
         ChatRoomContextText = string.Empty;
         ChatMessages.Clear();
-        ChatMessagesLoaded = false;
+        HasChatMessages = false;
         EnforcementOptions.Clear();
         ResolvedActionLabel = string.Empty;
         ResolvedByText = string.Empty;
@@ -1324,6 +1469,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     {
         ClearActionError();
         ClearNoteError();
+        _submitErrorResourceKey = null;
         _lastSubmitException = null;
         SubmitErrorMessage = string.Empty;
     }

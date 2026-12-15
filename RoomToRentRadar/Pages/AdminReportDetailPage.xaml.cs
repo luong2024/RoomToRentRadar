@@ -46,6 +46,15 @@ public partial class AdminReportDetailPage : ContentPage, IQueryAttributable
 
         if (_initialized)
         {
+            try
+            {
+                await _viewModel.RefreshSilentlyAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AdminReportDetailPage] RefreshSilentlyAsync failed: {ex.Message}");
+            }
+
             return;
         }
 

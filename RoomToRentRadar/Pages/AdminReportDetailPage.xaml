@@ -378,7 +378,7 @@
                                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
                                                 <Border.Triggers>
-                                                    <DataTrigger TargetType="Border" Binding="{Binding IsLandlordVerified}" Value="True">
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsLandlordVerifiedBadge}" Value="True">
                                                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
                                                         <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
                                                     </DataTrigger>
@@ -389,7 +389,16 @@
                                                 </Border.Triggers>
                                                 <Label Text="{Binding LandlordStatusLabel}"
                                                        Style="{StaticResource TextBadgeLabel}"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsLandlordVerifiedBadge}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsLandlordLocked}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
                                             </Border>
                                         </HorizontalStackLayout>
                                     </VerticalStackLayout>
@@ -504,7 +513,7 @@
                                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
                                                 <Border.Triggers>
-                                                    <DataTrigger TargetType="Border" Binding="{Binding IsTargetUserVerified}" Value="True">
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsTargetUserVerifiedBadge}" Value="True">
                                                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
                                                         <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
                                                     </DataTrigger>
@@ -515,7 +524,16 @@
                                                 </Border.Triggers>
                                                 <Label Text="{Binding TargetUserStatusLabel}"
                                                        Style="{StaticResource TextBadgeLabel}"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsTargetUserVerifiedBadge}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsTargetUserLocked}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
                                             </Border>
                                         </HorizontalStackLayout>
                                     </VerticalStackLayout>
@@ -709,7 +727,7 @@
                             </Border>
 
                             <!-- Chronological Chat Messages -->
-                            <VerticalStackLayout IsVisible="{Binding ChatMessagesLoaded}"
+                            <VerticalStackLayout IsVisible="{Binding HasChatMessages}"
                                                  BindableLayout.ItemsSource="{Binding ChatMessages}"
                                                  Spacing="8">
                                 <BindableLayout.ItemTemplate>
@@ -727,14 +745,18 @@
                                             </Border.Triggers>
                                             <VerticalStackLayout Spacing="4">
                                                 <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
-                                                    <HorizontalStackLayout Grid.Column="0" Spacing="6" VerticalOptions="Center">
-                                                        <Label Text="{Binding SenderName}"
+                                                    <Grid Grid.Column="0" ColumnDefinitions="*, Auto" ColumnSpacing="6" VerticalOptions="Center">
+                                                        <Label Grid.Column="0"
+                                                               Text="{Binding SenderName}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
                                                                FontSize="13"
+                                                               VerticalOptions="Center"
                                                                LineBreakMode="TailTruncation"
                                                                MaxLines="1"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                                        <Border StrokeShape="RoundRectangle 9999"
+                                                        <Border Grid.Column="1"
+                                                                VerticalOptions="Center"
+                                                                StrokeShape="RoundRectangle 9999"
                                                                 StrokeThickness="0"
                                                                 Padding="8,2"
                                                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceElevatedDark}}">
@@ -754,7 +776,7 @@
                                                                 </Label.Triggers>
                                                             </Label>
                                                         </Border>
-                                                    </HorizontalStackLayout>
+                                                    </Grid>
 
                                                     <Label Grid.Column="1"
                                                            Text="{Binding SentAtText}"
@@ -774,7 +796,7 @@
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
 
-                            <Label IsVisible="{Binding ChatMessagesLoaded, Converter={StaticResource InvertedBoolConverter}}"
+                            <Label IsVisible="{Binding HasChatMessages, Converter={StaticResource InvertedBoolConverter}}"
                                    Text="{loc:LocalizedStrings Key=AdminReport_Chat_EmptyMessages}"
                                    FontSize="13"
                                    LineBreakMode="WordWrap"
@@ -786,9 +808,14 @@
                     <Border IsVisible="{Binding IsResolved}"
                             StrokeShape="RoundRectangle 16"
                             StrokeThickness="1"
-                            Stroke="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="16">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsStatusActionTaken}" Value="True">
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
                         <VerticalStackLayout Spacing="10">
                             <Label Text="{loc:LocalizedStrings Key=AdminReport_Section_ResolutionSummary}"
                                    Style="{StaticResource TextH3}"
@@ -800,10 +827,21 @@
                                         StrokeThickness="0"
                                         HeightRequest="{StaticResource BadgeHeight}"
                                         Padding="10,0"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsStatusActionTaken}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
                                     <Label Text="{Binding StatusLabel}"
                                            Style="{StaticResource TextBadgeLabel}"
-                                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsStatusActionTaken}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
                                 </Border>
 
                                 <Border IsVisible="{Binding HasResolvedAction}"
@@ -820,7 +858,8 @@
                                 </Border>
                             </FlexLayout>
 
-                            <Label Text="{Binding ResolvedByText}"
+                            <Label IsVisible="{Binding HasResolvedByText}"
+                                   Text="{Binding ResolvedByText}"
                                    FontSize="13"
                                    LineBreakMode="WordWrap"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
@@ -851,7 +890,8 @@
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="16">
-                        <VerticalStackLayout Spacing="10">
+                        <VerticalStackLayout Spacing="10"
+                                             InputTransparent="{Binding IsSubmitting}">
                             <Label Text="{loc:LocalizedStrings Key=AdminReport_Resolution_Heading}"
                                    Style="{StaticResource TextH3}"
                                    SemanticProperties.HeadingLevel="Level2" />
@@ -1042,6 +1082,7 @@
                                     Padding="12,8">
                                 <Editor x:Name="NoteEditor"
                                         Text="{Binding ResolutionNote}"
+                                        IsEnabled="{Binding IsNotSubmitting}"
                                         Placeholder="{Binding NotePlaceholderText}"
                                         PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
@@ -1065,7 +1106,13 @@
                                 <Label Grid.Column="1"
                                        Text="{Binding NoteLengthText}"
                                        FontSize="12"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsNoteOverLimit}" Value="True">
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
                             </Grid>
                         </VerticalStackLayout>
                     </Border>
@@ -1087,9 +1134,9 @@
                         HeightRequest="50"
                         CornerRadius="12"
                         FontSize="15"
-                        SemanticProperties.Description="{Binding ResolveButtonText}">
+                        SemanticProperties.Description="{Binding ResolveButtonAccessibilityText}">
                     <Button.Triggers>
-                        <DataTrigger TargetType="Button" Binding="{Binding IsDestructiveActionSelected}" Value="True">
+                        <DataTrigger TargetType="Button" Binding="{Binding IsDestructiveSubmitEnabled}" Value="True">
                             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
                             <Setter Property="TextColor" Value="{StaticResource White}" />
                         </DataTrigger>
@@ -1103,7 +1150,7 @@
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
                                    InputTransparent="True"
-                                   Color="{StaticResource White}" />
+                                   Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
             </Grid>
         </Grid>
     </Grid>

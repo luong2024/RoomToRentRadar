@@ -643,7 +643,321 @@ public class AdminReportDetailPageModelTests
             Assert.That(vm.TargetUserEmail, Is.Empty);
             Assert.That(vm.ReporterEmail, Is.Empty);
             Assert.That(vm.ChatMessages, Is.Empty);
+            Assert.That(vm.HasChatMessages, Is.False);
             Assert.That(vm.EnforcementOptions, Is.Empty);
+            Assert.That(vm.IsOffline, Is.False);
+            Assert.That(vm.Status, Is.EqualTo(ReportStatus.Open));
+        });
+    }
+
+    [Test]
+    public async Task SuspendListing_LiveMin5CharValidation_ShowsErrorFor1To4CharsAndClearsOn5OrSwitch()
+    {
+        await _sut.InitializeAsync("rpt-listing-1");
+        var suspendOption = _sut.EnforcementOptions.Single(o => o.Action == ReportEnforcementAction.SuspendListing);
+        var warnOption = _sut.EnforcementOptions.Single(o => o.Action == ReportEnforcementAction.WarnUser);
+
+        _sut.SelectEnforcementActionCommand.Execute(suspendOption);
+        Assert.That(_sut.HasNoteError, Is.False);
+
+        _sut.ResolutionNote = "Scam"; // 4 chars
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasNoteError, Is.True);
+            Assert.That(_sut.NoteErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_Note_MinSuspendError")));
+            Assert.That(_sut.CanSubmit, Is.False);
+            Assert.That(_sut.IsDestructiveSubmitEnabled, Is.False);
+        });
+
+        _sut.ResolutionNote = "  ab  "; // 2 trimmed chars
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasNoteError, Is.True);
+            Assert.That(_sut.CanSubmit, Is.False);
+        });
+
+        _sut.ResolutionNote = "  abcde  "; // 5 trimmed chars -> valid
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasNoteError, Is.False);
+            Assert.That(_sut.CanSubmit, Is.True);
+            Assert.That(_sut.IsDestructiveSubmitEnabled, Is.True);
+        });
+
+        // Switching to WarnUser clears SuspendListing min-5 error even for short text.
+        _sut.ResolutionNote = "Warn";
+        Assert.That(_sut.HasNoteError, Is.True);
+        _sut.SelectEnforcementActionCommand.Execute(warnOption);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasNoteError, Is.False);
+            Assert.That(_sut.CanSubmit, Is.True);
+            Assert.That(_sut.IsDestructiveSubmitEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ResolutionNote_Exact500TrimmedChars_IsAllowedAnd501IsRejected()
+    {
+        await _sut.InitializeAsync("rpt-listing-1");
+        var warnOption = _sut.EnforcementOptions.Single(o => o.Action == ReportEnforcementAction.WarnUser);
+        _sut.SelectEnforcementActionCommand.Execute(warnOption);
+
+        _sut.ResolutionNote = "  " + new string('a', 500) + "  ";
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsNoteOverLimit, Is.False);
+            Assert.That(_sut.HasNoteError, Is.False);
+            Assert.That(_sut.CanSubmit, Is.True);
+        });
+
+        _sut.ResolutionNote = new string('a', 501);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsNoteOverLimit, Is.True);
+            Assert.That(_sut.HasNoteError, Is.True);
+            Assert.That(_sut.CanSubmit, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task VerifiedBadgeFlags_AreMutuallyExclusiveWhenAccountIsLocked()
+    {
+        var lockedVerifiedListing = CreateListingReportDetail() with
+        {
+            Listing = CreateListingReportDetail().Listing! with
+            {
+                LandlordIsVerified = true,
+                LandlordIsLocked = true
+            }
+        };
+        _adminGateway.GetReportDetailAsync("rpt-listing-1", Arg.Any<CancellationToken>())
+            .Returns(lockedVerifiedListing);
+
+        await _sut.InitializeAsync("rpt-listing-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsLandlordLocked, Is.True);
+            Assert.That(_sut.IsLandlordVerified, Is.True);
+            Assert.That(_sut.IsLandlordVerifiedBadge, Is.False);
+        });
+
+        var lockedVerifiedUser = CreateUserReportDetailWithChat() with
+        {
+            TargetUser = CreateUserReportDetailWithChat().TargetUser! with
+            {
+                IsVerified = true,
+                IsLocked = true,
+                IsLockedByAdmin = true
+            }
+        };
+        _adminGateway.GetReportDetailAsync("rpt-user-1", Arg.Any<CancellationToken>())
+            .Returns(lockedVerifiedUser);
+
+        await _sut.InitializeAsync("rpt-user-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsTargetUserLocked, Is.True);
+            Assert.That(_sut.IsTargetUserVerified, Is.True);
+            Assert.That(_sut.IsTargetUserVerifiedBadge, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RefreshSilentlyAsync_ReloadsLiveTargetStateWhilePreservingOpenDraft()
+    {
+        var initial = CreateUserReportDetailWithChat(version: 2);
+        var afterManualLock = initial with
+        {
+            TargetUser = initial.TargetUser! with
+            {
+                IsLocked = true,
+                IsLockedByAdmin = true,
+                AdminLockReason = "Locked on AdminUserDetail"
+            },
+            Version = 3
+        };
+        _adminGateway.GetReportDetailAsync("rpt-user-1", Arg.Any<CancellationToken>())
+            .Returns(initial, afterManualLock);
+
+        await _sut.InitializeAsync("rpt-user-1");
+        var lockOption = _sut.EnforcementOptions.Single(o => o.Action == ReportEnforcementAction.LockUser);
+        _sut.SelectEnforcementActionCommand.Execute(lockOption);
+        _sut.ResolutionNote = "Draft note kept on return";
+
+        Assert.That(_sut.HasIdempotentHint, Is.False);
+
+        await _sut.RefreshSilentlyAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsTargetUserLockedByAdmin, Is.True);
+            Assert.That(_sut.HasIdempotentHint, Is.True);
+            Assert.That(_sut.SelectedEnforcementAction, Is.EqualTo(ReportEnforcementAction.LockUser));
+            Assert.That(_sut.ResolutionNote, Is.EqualTo("Draft note kept on return"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveReportCommand_On412FollowedBy404Reload_TransitionsToEmptyState()
+    {
+        var initial = CreateListingReportDetail(version: 3);
+        _adminGateway.GetReportDetailAsync("rpt-listing-1", Arg.Any<CancellationToken>())
+            .Returns(
+                _ => Task.FromResult(initial),
+                _ => throw new ApiException("Not found", HttpStatusCode.NotFound, ProblemCodes.NotFound));
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), 3, Arg.Any<CancellationToken>())
+            .Returns<ReportDto>(_ => throw new ApiException("Stale ETag", HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch));
+
+        await _sut.InitializeAsync("rpt-listing-1");
+        _sut.SelectDismissCommand.Execute(null);
+        await _sut.ResolveReportCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
+            Assert.That(_sut.HasContent, Is.False);
+            Assert.That(_sut.ShowStickyResolveBar, Is.False);
+            Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("Error_ETAG_MISMATCH")));
+        });
+    }
+
+    [Test]
+    public async Task ResolveReportCommand_On401Unauthorized_ShowsLocalizedSessionExpiredAndReLocalizes()
+    {
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns<ReportDto>(_ => throw new ApiException("Unauthorized", HttpStatusCode.Unauthorized, "UNAUTHORIZED"));
+
+        await _sut.InitializeAsync("rpt-listing-1");
+        _sut.SelectDismissCommand.Execute(null);
+        await _sut.ResolveReportCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasSubmitError, Is.True);
+            Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_SessionExpired")));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_SessionExpired")));
+    }
+
+    [Test]
+    public async Task ChatSnippet_WithEmptyMessages_ShowsSnippetCardAndEmptyFallbackState()
+    {
+        var detailWithEmptyChat = CreateUserReportDetailWithChat() with
+        {
+            ChatSnippet = new ReportChatSnippetDto("conv-empty", "room-chat-9", "Room Title", [])
+        };
+        _adminGateway.GetReportDetailAsync("rpt-user-1", Arg.Any<CancellationToken>())
+            .Returns(detailWithEmptyChat);
+
+        await _sut.InitializeAsync("rpt-user-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasChatSnippet, Is.True);
+            Assert.That(_sut.HasChatMessages, Is.False);
+            Assert.That(_sut.ChatMessages, Is.Empty);
+            Assert.That(_sut.HasChatRoomLink, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task DismissedReport_WithMissingResolvedMetadata_FormatsWithoutTrailingSeparator()
+    {
+        var onlyAdminName = CreateListingReportDetail() with
+        {
+            Status = ReportStatus.Dismissed,
+            ResolvedByUserName = "Admin One",
+            ResolvedAtUtc = null,
+            ResolutionNote = null
+        };
+        _adminGateway.GetReportDetailAsync("rpt-listing-1", Arg.Any<CancellationToken>())
+            .Returns(onlyAdminName);
+
+        await _sut.InitializeAsync("rpt-listing-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsStatusDismissed, Is.True);
+            Assert.That(_sut.IsStatusActionTaken, Is.False);
+            Assert.That(_sut.ResolvedByText, Is.EqualTo("Admin One"));
+            Assert.That(_sut.HasResolvedByText, Is.True);
+            Assert.That(_sut.HasResolvedNote, Is.False);
+            Assert.That(_sut.HasResolvedAction, Is.False);
+        });
+
+        var noMetadata = onlyAdminName with { ResolvedByUserName = null, ResolvedAtUtc = null };
+        _adminGateway.GetReportDetailAsync("rpt-listing-1", Arg.Any<CancellationToken>())
+            .Returns(noMetadata);
+
+        await _sut.InitializeAsync("rpt-listing-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ResolvedByText, Is.Empty);
+            Assert.That(_sut.HasResolvedByText, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task DrillDownCommands_ConcurrentDoubleTapAndMidSubmit_AreBlocked()
+    {
+        await _sut.InitializeAsync("rpt-listing-1");
+
+        var navGate = new TaskCompletionSource();
+        _navigation.GoToAsync(AppRoutes.RoomDetail, Arg.Any<IDictionary<string, object>?>())
+            .Returns(_ => navGate.Task);
+
+        var tap1 = _sut.OpenListingDetailCommand.ExecuteAsync(null);
+        var tap2 = _sut.OpenListingDetailCommand.ExecuteAsync(null);
+        navGate.SetResult();
+        await Task.WhenAll(tap1, tap2);
+
+        await _navigation.Received(1).GoToAsync(AppRoutes.RoomDetail, Arg.Any<IDictionary<string, object>?>());
+
+        var submitGate = new TaskCompletionSource<ReportDto>();
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(_ => submitGate.Task);
+
+        _sut.SelectDismissCommand.Execute(null);
+        var resolveTask = _sut.ResolveReportCommand.ExecuteAsync(null);
+
+        await _sut.OpenSubjectUserDetailCommand.ExecuteAsync(null);
+        await _sut.CallSubjectPhoneCommand.ExecuteAsync(null);
+
+        await _navigation.DidNotReceive().GoToAsync($"{AppRoutes.AdminUser}?userId=ll-1");
+        await _deviceActions.DidNotReceive().DialPhoneAsync(Arg.Any<string>());
+
+        submitGate.SetResult(new ReportDto(
+            "rpt-listing-1", "room-1", "Cheap room near ICTU", ListingStatus.Available,
+            "stu-1", "Lê Minh", ReportReason.Scam, "Note", ReportStatus.Dismissed,
+            false, FixedNowUtc.AddHours(-2), FixedNowUtc, null,
+            ReportTargetType.Listing, Version: 4));
+        await resolveTask;
+    }
+
+    [Test]
+    public async Task TargetTypeChange_NotifiesSubjectAndCallAccessibilityProperties()
+    {
+        await _sut.InitializeAsync("rpt-listing-1");
+
+        var notified = new List<string>();
+        _sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not null)
+            {
+                notified.Add(e.PropertyName);
+            }
+        };
+
+        await _sut.InitializeAsync("rpt-user-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(notified, Does.Contain(nameof(AdminReportDetailPageModel.SubjectUserAccessibilityText)));
+            Assert.That(notified, Does.Contain(nameof(AdminReportDetailPageModel.CallSubjectAccessibilityText)));
+            Assert.That(_sut.SubjectUserAccessibilityText, Does.Contain("Nguyễn Văn X"));
+            Assert.That(_sut.CallSubjectAccessibilityText, Does.Contain("Nguyễn Văn X"));
         });
     }
 

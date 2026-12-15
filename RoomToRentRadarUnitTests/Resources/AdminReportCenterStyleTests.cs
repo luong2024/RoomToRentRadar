@@ -104,6 +104,63 @@ public class AdminReportCenterStyleTests
     }
 
     [Test]
+    public void AdminModerationPage_ReportsInteractiveTargets_Meet48DpAndDeclareAccessibilityDescriptions()
+    {
+        var doc = LoadXml("RoomToRentRadar", "Pages", "AdminModerationPage.xaml");
+
+        string[] reportCommands =
+        [
+            "FilterReportStatusCommand",
+            "FilterReportTargetTypeCommand",
+            "SelectReportReasonCommand",
+            "OpenReportDetailCommand"
+        ];
+
+        var reportTapTargets = doc.Descendants(MauiNs + "TapGestureRecognizer")
+            .Where(t => reportCommands.Any(cmd => ((string?)t.Attribute("Command") ?? string.Empty).Contains(cmd, StringComparison.Ordinal)))
+            .Select(t => t.Parent?.Parent)
+            .OfType<XElement>()
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reportTapTargets, Has.Count.GreaterThanOrEqualTo(9));
+            foreach (var target in reportTapTargets)
+            {
+                var height = (string?)target.Attribute("HeightRequest") ?? (string?)target.Attribute("MinimumHeightRequest");
+                Assert.That(
+                    AllowedMinTouchHeights,
+                    Does.Contain(height),
+                    $"Report tap target <{target.Name.LocalName}> in AdminModerationPage.xaml must be >= 48dp (was '{height ?? "<unset>"}').");
+
+                var semDesc = target.Attributes()
+                    .FirstOrDefault(a => a.Name.LocalName == "SemanticProperties.Description")?.Value;
+                Assert.That(
+                    semDesc,
+                    Is.Not.Null.And.Not.Empty,
+                    $"Report tap target <{target.Name.LocalName}> in AdminModerationPage.xaml must declare SemanticProperties.Description.");
+            }
+        });
+    }
+
+    [Test]
+    public void AdminReportDetailPage_UsesMutuallyExclusiveBadgesAndSafeDestructiveSubmitBinding()
+    {
+        var doc = LoadXml("RoomToRentRadar", "Pages", "AdminReportDetailPage.xaml");
+        var raw = doc.ToString();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw, Does.Contain("IsDestructiveSubmitEnabled"));
+            Assert.That(raw, Does.Contain("IsLandlordVerifiedBadge"));
+            Assert.That(raw, Does.Contain("IsTargetUserVerifiedBadge"));
+            Assert.That(raw, Does.Contain("HasChatMessages"));
+            Assert.That(raw, Does.Not.Contain("ChatMessagesLoaded"));
+            Assert.That(raw, Does.Not.Contain("Binding=\"{Binding IsDestructiveActionSelected}\""));
+        });
+    }
+
+    [Test]
     public void Us20AppResources_AllAdminReportCenterKeysExistAndAreNonEmptyInEnglishAndVietnamese()
     {
         var appEn = LoadXml("RoomToRentRadar", "Resources", "Strings", "AppResources.resx");
