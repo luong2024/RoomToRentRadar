@@ -84,6 +84,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
 | E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
+| E5 Trust | **US21** | Admin dashboard summary, campus master-data management & audit log viewer | 5 | Must |
 
 > **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 / US20 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
 
@@ -248,6 +249,15 @@ Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is reje
 - AC4: Resolving a report notifies both the reporter and (when action is taken) the affected user/landlord, and logs to `AuditLogs`.
 
 Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CHT-02`, `ADR-012`); target-scoped enforcement (`Listing` → `SuspendListing` or `WarnUser`; `User` → `WarnUser` or `LockUser`); `violationHistoryCount` counts prior `ActionTaken` reports across the subject account (user reports + landlord's listing reports, excluding the current report); `chatSnippet` is included only when a user report attaches a verified `conversationId` (`BR-CHT-02`).
+
+### US21 — Admin Dashboard, Master-Data Management & Audit Log Viewer
+*As an admin, I want an administration dashboard, master-data management, and audit log viewer, so that I can monitor platform health and trace administrative actions.*
+- AC1: Admin Dashboard displays key real-time counters: total users by role, pending landlords, active/suspended listings, open reports, and low-rated (< 2.5★) flagged listings.
+- AC2: Admin can view/update reference campus data (name, address, verified coordinates) without redeploying the server.
+- AC3: Admin can browse and filter `AuditLogs` by actor, action type, and date range with pagination.
+- AC4: All dashboard/master-data/audit endpoints enforce `AdminPolicy` and return standard `ProblemDetails` on errors.
+
+Clarifications: `T21.1` delivers the backend APIs (`BR-ADM-05..07`, `BR-AUD-01..02`, `BR-CMP-01`, `ADR-012`): `getAdminDashboardSummary` queries real-time counts from `Users`, `Rooms`, `ListingReports`, and `RoomReviews` (`AVG(Rating) < 2.5`); campus updates persist to SQLite with strong `If-Match`/`ETag` optimistic concurrency and immediately reflect in public `listCampuses`; `getAuditLogs` extends `AuditLogsController` with `actor` filtering and validation. Admin UI screens belong to `T21.2`.
 
 ## 7. Non-functional requirements
 
