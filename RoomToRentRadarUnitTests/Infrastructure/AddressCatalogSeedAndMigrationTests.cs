@@ -30,7 +30,8 @@ public class AddressCatalogSeedAndMigrationTests
     public void Migrate_0018_CreatesCatalogTablesIndexesAndRoomColumns()
     {
         using var connection = OpenMemoryConnection();
-        var applied = SqliteMigrator.Migrate(connection);
+        var upTo18 = SqliteMigrator.LoadEmbedded().Where(script => script.Version <= 18).ToList();
+        var applied = SqliteMigrator.Migrate(connection, upTo18);
 
         Assert.Multiple(() =>
         {
@@ -158,7 +159,8 @@ public class AddressCatalogSeedAndMigrationTests
         InsertLegacyLandlord(connection, "legacy-landlord");
         InsertLegacyRoom(connection, "legacy-room", "legacy-landlord", "TP. Thái Nguyên", "Quyết Thắng");
 
-        var applied = SqliteMigrator.Migrate(connection);
+        var upTo18 = SqliteMigrator.LoadEmbedded().Where(script => script.Version <= 18).ToList();
+        var applied = SqliteMigrator.Migrate(connection, upTo18);
         AddressCatalogSeeder.Seed(connection);
         var mapped = AddressCatalogSeeder.BackfillLegacyRoomAddresses(connection);
 

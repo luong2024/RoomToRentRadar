@@ -1,5 +1,6 @@
 using RoomToRentRadar.Application.UseCases.Reports;
 using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -10,9 +11,6 @@ using RoomToRentRadarUnitTests.Application.Admin;
 
 namespace RoomToRentRadarUnitTests.Application.Reports;
 
-/// <summary>
-/// US18 / UC-19 / BR-RPT-01..03 / BR-RPT-06: unit tests for <see cref="ReportUserUseCase"/>.
-/// </summary>
 [TestFixture]
 public class ReportUserUseCaseTests
 {
@@ -20,6 +18,7 @@ public class ReportUserUseCaseTests
 
     private IUserRepository _users = null!;
     private IListingReportRepository _reports = null!;
+    private IConversationRepository _conversations = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private IClock _clock = null!;
     private ReportUserUseCase _useCase = null!;
@@ -29,6 +28,7 @@ public class ReportUserUseCaseTests
     {
         _users = Substitute.For<IUserRepository>();
         _reports = Substitute.For<IListingReportRepository>();
+        _conversations = Substitute.For<IConversationRepository>();
         _unitOfWork = new InlineUnitOfWork();
         _clock = Substitute.For<IClock>();
 
@@ -44,7 +44,7 @@ public class ReportUserUseCaseTests
         _reports.CountByReporterInWindowAsync(Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(0);
 
-        _useCase = new ReportUserUseCase(_users, _reports, _unitOfWork, _clock);
+        _useCase = new ReportUserUseCase(_users, _reports, _conversations, _unitOfWork, _clock);
     }
 
     [TestCase("landlord-1", ReportReason.Harassment)]
@@ -172,7 +172,53 @@ public class ReportUserUseCaseTests
         await _reports.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
-    // ----------------------------------------------------------------- T18.4 / US18 Extended Unit Tests
+    [Test]
+    public async Task ExecuteAsync_WithValidParticipantConversationId_PersistsConversationId()
+    {
+        var conversation = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", Now.AddHours(-1));
+        _conversations.GetByIdForParticipantAsync("conv-1", "student-1", Arg.Any<CancellationToken>())
+            .Returns(conversation);
+
+        ListingReport? persisted = null;
+        _reports.AddAsync(Arg.Do<ListingReport>(r => persisted = r), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await _useCase.ExecuteAsync(new ReportUserCommand(
+            "student-1",
+            "landlord-1",
+            new CreateReportRequest(ReportReason.Harassment, "Abusive chat", ConversationId: "conv-1")));
+
+        Assert.That(persisted, Is.Not.Null);
+        Assert.That(persisted!.ConversationId, Is.EqualTo("conv-1"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WithUnrelatedOrMissingConversationId_ThrowsValidationFailed()
+    {
+        var otherConversation = Conversation.Reconstitute("conv-other", "room-1", "student-1", "landlord-99", Now.AddHours(-1));
+        _conversations.GetByIdForParticipantAsync("conv-other", "student-1", Arg.Any<CancellationToken>())
+            .Returns(otherConversation);
+        _conversations.GetByIdForParticipantAsync("conv-missing", "student-1", Arg.Any<CancellationToken>())
+            .Returns((Conversation?)null);
+
+        var exWrongParty = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ReportUserCommand(
+                "student-1",
+                "landlord-1",
+                new CreateReportRequest(ReportReason.Harassment, null, ConversationId: "conv-other"))));
+        var exMissing = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ReportUserCommand(
+                "student-1",
+                "landlord-1",
+                new CreateReportRequest(ReportReason.Harassment, null, ConversationId: "conv-missing"))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exWrongParty!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(exMissing!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        });
+        await _reports.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 
     [TestCase("landlord-1", "student-2", ReportReason.Harassment, "Abusive tenant messages")]
     [TestCase("admin-1", "landlord-1", ReportReason.Other, "Repeated scam reports from offline calls")]
@@ -228,7 +274,6 @@ public class ReportUserUseCaseTests
     [Test]
     public async Task ExecuteAsync_QuotaWindowCheck_ForwardsExactVietnamCalendarDayBoundaryUtc()
     {
-        // BR-RPT-02: 16:59:59 UTC == 23:59:59 UTC+7 -> [Dec 7 17:00Z, Dec 8 17:00Z)
         var beforeMidnightVn = new DateTime(2026, 12, 8, 16, 59, 59, DateTimeKind.Utc);
         _clock.UtcNow.Returns(beforeMidnightVn);
 
@@ -241,7 +286,6 @@ public class ReportUserUseCaseTests
             new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc),
             Arg.Any<CancellationToken>());
 
-        // 17:00:00 UTC == 00:00:00 UTC+7 next day -> [Dec 8 17:00Z, Dec 9 17:00Z)
         var atMidnightVn = new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc);
         _clock.UtcNow.Returns(atMidnightVn);
 

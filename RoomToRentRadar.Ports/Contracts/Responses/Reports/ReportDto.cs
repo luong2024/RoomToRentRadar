@@ -20,5 +20,8 @@ public sealed record ReportDto(
     ReportTargetType TargetType = ReportTargetType.Listing,
     string? TargetUserId = null,
     string? TargetUserName = null,
-    UserRole? TargetUserRole = null
+    UserRole? TargetUserRole = null,
+    ReportEnforcementAction? EnforcementAction = null,
+    string? ConversationId = null,
+    int Version = 1
 );

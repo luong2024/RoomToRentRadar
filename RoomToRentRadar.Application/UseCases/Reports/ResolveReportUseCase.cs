@@ -16,12 +16,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Reports;
 
-/// <summary>
-/// <c>operationId: resolveReport</c> (US12, US18, UC-42, BR-RPT-04, BR-RPT-08, BR-AUD-01, BR-I18N-04).
-/// Resolves a single Open listing or user report, optionally suspending the listing or locking the
-/// reported user in the same unit-of-work transaction, then writes audit log(s) and dispatches
-/// localized post-commit notifications.
-/// </summary>
 public sealed class ResolveReportUseCase : IResolveReportUseCase
 {
     private readonly IListingReportRepository _reportRepository;
@@ -94,22 +88,38 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 ProblemCodes.ValidationFailed);
         }
 
-        var trimmedNote = ListingReport.ValidateResolutionNote(command.Request.Note);
-
-        // BR-RPT-04 / BR-RPT-08: destructive action flags are only permitted with ActionTaken.
-        if (command.Request.Resolution == ReportResolution.Dismissed && command.Request.SuspendListing)
+        string? normalizedNote;
+        if (command.Request.Resolution == ReportResolution.Dismissed)
         {
-            throw new DomainValidationException(
-                "Cannot suspend a listing when dismissing a report.",
-                ProblemCodes.ValidationFailed);
+            if (command.Request.Action.HasValue)
+            {
+                throw new DomainValidationException(
+                    "Enforcement action cannot be specified when dismissing a report.",
+                    ProblemCodes.ValidationFailed);
+            }
+
+            normalizedNote = ListingReport.ValidateOptionalResolutionNote(command.Request.Note);
+        }
+        else
+        {
+            if (!command.Request.Action.HasValue)
+            {
+                throw new DomainValidationException(
+                    "Enforcement action is required when taking action on a report.",
+                    ProblemCodes.ValidationFailed);
+            }
+
+            if (!Enum.IsDefined(command.Request.Action.Value))
+            {
+                throw new DomainValidationException(
+                    $"Enforcement action '{(int)command.Request.Action.Value}' is not valid.",
+                    ProblemCodes.ValidationFailed);
+            }
+
+            normalizedNote = ListingReport.ValidateResolutionNote(command.Request.Note);
         }
 
-        if (command.Request.Resolution == ReportResolution.Dismissed && command.Request.LockUser)
-        {
-            throw new DomainValidationException(
-                "Cannot lock a user when dismissing a report.",
-                ProblemCodes.ValidationFailed);
-        }
+        var expectedVersion = StrongIfMatchParser.ParseRequiredVersion(command.IfMatch);
 
         var normalizedReportId = command.ReportId.Trim();
         var normalizedAdminId = command.AdminUserId.Trim();
@@ -121,6 +131,12 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 ProblemCodes.NotFound,
                 $"Report '{normalizedReportId}' was not found.");
 
+        if (report.Version != expectedVersion)
+        {
+            throw new EtagMismatchException(
+                $"If-Match '\"{expectedVersion}\"' does not match the current report version {report.Version}.");
+        }
+
         if (report.Status != ReportStatus.Open)
         {
             throw new InvalidStateTransitionException(
@@ -128,21 +144,22 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         }
 
         return report.TargetType == ReportTargetType.Listing
-            ? await ResolveListingReportAsync(report, normalizedAdminId, command.Request, trimmedNote, ct).ConfigureAwait(false)
-            : await ResolveUserReportAsync(report, normalizedAdminId, command.Request, trimmedNote, ct).ConfigureAwait(false);
+            ? await ResolveListingReportAsync(report, normalizedAdminId, command.Request, normalizedNote, ct).ConfigureAwait(false)
+            : await ResolveUserReportAsync(report, normalizedAdminId, command.Request, normalizedNote, ct).ConfigureAwait(false);
     }
 
     private async Task<ReportDto> ResolveListingReportAsync(
         ListingReport report,
         string normalizedAdminId,
         ResolveReportRequest request,
-        string trimmedNote,
+        string? normalizedNote,
         CancellationToken ct)
     {
-        if (request.LockUser)
+        if (request.Action.HasValue
+            && !ListingReport.IsEnforcementActionAllowedForTarget(ReportTargetType.Listing, request.Action.Value))
         {
             throw new DomainValidationException(
-                "Cannot lock a user when resolving a listing report.",
+                $"Enforcement action '{request.Action.Value}' is not valid for target type 'Listing'.",
                 ProblemCodes.ValidationFailed);
         }
 
@@ -158,17 +175,16 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         var previousNeedsReReview = room.NeedsReReview;
         var didSuspendRoom = false;
 
-        if (request.Resolution == ReportResolution.ActionTaken && request.SuspendListing)
+        if (request.Resolution == ReportResolution.ActionTaken
+            && request.Action == ReportEnforcementAction.SuspendListing)
         {
             if (room.Status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished)
             {
-                // Enforces Room.StatusReasonMinLength (5..500 chars) and transitions to Suspended.
-                room.Suspend(trimmedNote, now);
+                room.Suspend(normalizedNote!, now);
                 didSuspendRoom = true;
             }
             else if (room.Status == ListingStatus.Suspended)
             {
-                // Idempotent: listing is already suspended; resolve the report without re-suspending.
                 didSuspendRoom = false;
             }
             else
@@ -178,7 +194,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             }
         }
 
-        report.Resolve(normalizedAdminId, request.Resolution, trimmedNote, now);
+        report.Resolve(normalizedAdminId, request.Resolution, request.Action, normalizedNote, now);
 
         await _unitOfWork.ExecuteAsync(
             async innerCt =>
@@ -216,9 +232,9 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 await NotifyLandlordSuspendedAsync(room, room.StatusReason!, now, ct)
                     .ConfigureAwait(false);
             }
-            else if (!request.SuspendListing)
+            else if (request.Action == ReportEnforcementAction.WarnUser)
             {
-                await NotifyLandlordActionRequiredAsync(room, trimmedNote, now, ct)
+                await NotifyLandlordActionRequiredAsync(room, normalizedNote!, now, ct)
                     .ConfigureAwait(false);
             }
         }
@@ -246,20 +262,24 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             CreatedAtUtc: report.CreatedAtUtc,
             ResolvedAtUtc: report.ResolvedAtUtc,
             ResolutionNote: report.ResolutionNote,
-            TargetType: ReportTargetType.Listing);
+            TargetType: ReportTargetType.Listing,
+            EnforcementAction: report.EnforcementAction,
+            ConversationId: report.ConversationId,
+            Version: report.Version);
     }
 
     private async Task<ReportDto> ResolveUserReportAsync(
         ListingReport report,
         string normalizedAdminId,
         ResolveReportRequest request,
-        string trimmedNote,
+        string? normalizedNote,
         CancellationToken ct)
     {
-        if (request.SuspendListing)
+        if (request.Action.HasValue
+            && !ListingReport.IsEnforcementActionAllowedForTarget(ReportTargetType.User, request.Action.Value))
         {
             throw new DomainValidationException(
-                "Cannot suspend a listing when resolving a user report.",
+                $"Enforcement action '{request.Action.Value}' is not valid for target type 'User'.",
                 ProblemCodes.ValidationFailed);
         }
 
@@ -271,22 +291,21 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         var now = _clock.UtcNow;
         var didLockUser = false;
 
-        if (request.Resolution == ReportResolution.ActionTaken && request.LockUser)
+        if (request.Resolution == ReportResolution.ActionTaken
+            && request.Action == ReportEnforcementAction.LockUser)
         {
             if (!targetUser.IsLockedByAdmin)
             {
-                // BR-RPT-08 / BR-ADM-02: forbids self-lock & locking Admin (403) and revokes refresh tokens.
-                targetUser.LockByAdmin(normalizedAdminId, trimmedNote, now);
+                targetUser.LockByAdmin(normalizedAdminId, normalizedNote!, now);
                 didLockUser = true;
             }
             else
             {
-                // Idempotent: target user is already admin-locked; resolve the report without error.
                 didLockUser = false;
             }
         }
 
-        report.Resolve(normalizedAdminId, request.Resolution, trimmedNote, now);
+        report.Resolve(normalizedAdminId, request.Resolution, request.Action, normalizedNote, now);
 
         await _unitOfWork.ExecuteAsync(
             async innerCt =>
@@ -315,11 +334,18 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             now,
             ct).ConfigureAwait(false);
 
-        // BR-RPT-08: warn reported user on ActionTaken without lock; locked users have tokens revoked (matches US19).
-        if (request.Resolution == ReportResolution.ActionTaken && !request.LockUser)
+        if (request.Resolution == ReportResolution.ActionTaken)
         {
-            await NotifyReportedUserWarningAsync(targetUser, trimmedNote, now, ct)
-                .ConfigureAwait(false);
+            if (request.Action == ReportEnforcementAction.WarnUser)
+            {
+                await NotifyReportedUserWarningAsync(targetUser, normalizedNote!, now, ct)
+                    .ConfigureAwait(false);
+            }
+            else if (didLockUser)
+            {
+                await NotifyReportedUserLockedAsync(targetUser, targetUser.AdminLockReason!, now, ct)
+                    .ConfigureAwait(false);
+            }
         }
 
         var detailRow = await _reportRepository
@@ -348,7 +374,10 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             TargetType: ReportTargetType.User,
             TargetUserId: targetUser.Id,
             TargetUserName: targetUser.FullName,
-            TargetUserRole: targetUser.Role);
+            TargetUserRole: targetUser.Role,
+            EnforcementAction: report.EnforcementAction,
+            ConversationId: report.ConversationId,
+            Version: report.Version);
     }
 
     private async Task WriteListingAuditLogsAsync(
@@ -369,7 +398,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             reporterUserId = report.ReporterUserId,
             reason = report.Reason.ToString(),
             resolution = request.Resolution.ToString(),
-            suspendListing = request.SuspendListing,
+            enforcementAction = report.EnforcementAction?.ToString(),
             didSuspendRoom,
             note = report.ResolutionNote
         });
@@ -405,6 +434,28 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 detailsJson: suspendDetailsJson,
                 ct: ct).ConfigureAwait(false);
         }
+        else if (request.Resolution == ReportResolution.ActionTaken
+            && request.Action == ReportEnforcementAction.WarnUser)
+        {
+            var warnDetailsJson = JsonSerializer.Serialize(new
+            {
+                adminUserId,
+                targetUserId = room.LandlordId,
+                roomId = room.Id,
+                targetType = report.TargetType.ToString(),
+                reason = report.ResolutionNote,
+                reportId = report.Id
+            });
+
+            await AdminUserAuditWriter.WriteAsync(
+                _auditLogRepository,
+                action: "USER_WARNED",
+                adminUserId: adminUserId,
+                targetUserId: room.LandlordId,
+                utcNow: now,
+                detailsJson: warnDetailsJson,
+                ct: ct).ConfigureAwait(false);
+        }
     }
 
     private async Task WriteUserReportAuditLogsAsync(
@@ -423,7 +474,7 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             reporterUserId = report.ReporterUserId,
             reason = report.Reason.ToString(),
             resolution = request.Resolution.ToString(),
-            lockUser = request.LockUser,
+            enforcementAction = report.EnforcementAction?.ToString(),
             didLockUser,
             note = report.ResolutionNote
         });
@@ -438,7 +489,28 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
             detailsJson: reportDetailsJson,
             ct: ct).ConfigureAwait(false);
 
-        if (didLockUser)
+        if (request.Resolution == ReportResolution.ActionTaken
+            && request.Action == ReportEnforcementAction.WarnUser)
+        {
+            var warnDetailsJson = JsonSerializer.Serialize(new
+            {
+                adminUserId,
+                targetUserId = targetUser.Id,
+                targetType = report.TargetType.ToString(),
+                reason = report.ResolutionNote,
+                reportId = report.Id
+            });
+
+            await AdminUserAuditWriter.WriteAsync(
+                _auditLogRepository,
+                action: "USER_WARNED",
+                adminUserId: adminUserId,
+                targetUserId: targetUser.Id,
+                utcNow: now,
+                detailsJson: warnDetailsJson,
+                ct: ct).ConfigureAwait(false);
+        }
+        else if (didLockUser)
         {
             var lockDetailsJson = JsonSerializer.Serialize(new
             {
@@ -483,7 +555,6 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
                 resolution,
                 report.TargetType);
 
-            // US18 AC4 / BR-RPT-08: reporter notification always points at NotificationTargetType.Report + report.Id.
             await ModerationNotificationDispatcher.DispatchAsync(
                 _notificationRepository,
                 _deviceRepository,
@@ -545,6 +616,43 @@ public sealed class ResolveReportUseCase : IResolveReportUseCase
         {
             Trace.TraceWarning(
                 "Notifying reported user '{0}' about upheld report failed: {1}",
+                targetUser.Id, ex.GetType().Name);
+        }
+    }
+
+    private async Task NotifyReportedUserLockedAsync(
+        User targetUser,
+        string reason,
+        DateTime now,
+        CancellationToken ct)
+    {
+        try
+        {
+            var (title, body) = NotificationTextLocalizer.FormatReportUserLocked(
+                targetUser.PreferredLanguage,
+                reason);
+
+            await ModerationNotificationDispatcher.DispatchAsync(
+                _notificationRepository,
+                _deviceRepository,
+                _pushPort,
+                targetUser.Id,
+                NotificationType.ReportResolved,
+                title,
+                body,
+                targetType: null,
+                targetId: null,
+                now,
+                ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning(
+                "Notifying locked user '{0}' about report enforcement failed: {1}",
                 targetUser.Id, ex.GetType().Name);
         }
     }

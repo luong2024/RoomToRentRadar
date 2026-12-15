@@ -20,9 +20,9 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 namespace RoomToRentRadar.PageModels;
 
 /// <summary>
-/// Read-only lifecycle of <c>SCR-LL-01</c> (US08, UC-30..UC-33): cached profile plus
-/// <c>GET /api/auth/me</c>, 7 status chips, server-side filter, paging and language switching.
-/// Transitions are intentionally handled by a later unit.
+/// Lifecycle of <c>SCR-LL-01</c> (US08, UC-30..UC-33, ADR-011): cached profile plus
+/// <c>GET /api/auth/me</c>, 5 status chips, server-side filter, paging, 4 self-service transitions
+/// and language switching.
 /// </summary>
 public partial class MyListingsPageModel : BasePageModel
 {
@@ -59,9 +59,7 @@ public partial class MyListingsPageModel : BasePageModel
         [
             new MyListingStatusChipItem(null),
             new MyListingStatusChipItem(ListingStatus.Available),
-            new MyListingStatusChipItem(ListingStatus.PendingReview),
             new MyListingStatusChipItem(ListingStatus.Rented),
-            new MyListingStatusChipItem(ListingStatus.Rejected),
             new MyListingStatusChipItem(ListingStatus.Unpublished),
             new MyListingStatusChipItem(ListingStatus.Suspended)
         ];
@@ -349,10 +347,6 @@ public partial class MyListingsPageModel : BasePageModel
         RunTransitionAsync(card, MyListingTransitionAction.Republish);
 
     [RelayCommand]
-    private Task ResubmitAsync(MyListingCardItem card) =>
-        RunTransitionAsync(card, MyListingTransitionAction.Resubmit);
-
-    [RelayCommand]
     private Task SignInAsync()
     {
         _signInRequested = true;
@@ -516,7 +510,7 @@ public partial class MyListingsPageModel : BasePageModel
     }
 
     /// <summary>
-    /// Runs one of the five self-service transitions (UC-33, BR-LST-04/07): guard, latest GET for the
+    /// Runs one of the four self-service transitions (UC-33, BR-LST-04/07): guard, latest GET for the
     /// <c>Version</c>, confirmation, exactly one <c>If-Match</c> call, then a list+counts reload (UC-33, BR-LST-04/07, ADR-011/012).
     /// </summary>
     private async Task RunTransitionAsync(MyListingCardItem? card, MyListingTransitionAction action)
@@ -554,7 +548,7 @@ public partial class MyListingsPageModel : BasePageModel
             }
 
             var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
-            var message = BuildConfirmationMessage(action, detail.StatusReason, culture);
+            var message = BuildConfirmationMessage(action, culture);
             if (!await ConfirmTransitionAsync(action, message))
             {
                 return;
@@ -579,7 +573,7 @@ public partial class MyListingsPageModel : BasePageModel
         }
     }
 
-    /// <summary>One gateway switch for the five transitions; never retries on its own.</summary>
+    /// <summary>One gateway switch for the four transitions; never retries on its own.</summary>
     private Task<MyListingDetailDto> SendTransitionAsync(
         MyListingTransitionAction action,
         string roomId,
@@ -589,7 +583,6 @@ public partial class MyListingsPageModel : BasePageModel
         MyListingTransitionAction.MarkAvailable => _listingGateway.MarkListingAvailableAsync(roomId, expectedVersion),
         MyListingTransitionAction.Unpublish => _listingGateway.UnpublishListingAsync(roomId, expectedVersion),
         MyListingTransitionAction.Republish => _listingGateway.RepublishListingAsync(roomId, expectedVersion),
-        MyListingTransitionAction.Resubmit => _listingGateway.ResubmitListingAsync(roomId, expectedVersion),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, null)
     };
 
@@ -713,20 +706,8 @@ public partial class MyListingsPageModel : BasePageModel
 
     private static string BuildConfirmationMessage(
         MyListingTransitionAction action,
-        string? statusReason,
-        CultureInfo culture)
-    {
-        var message = AppResources.GetString($"MyListings_Confirm_{action}_Message", culture);
-        if (action == MyListingTransitionAction.Resubmit && !string.IsNullOrWhiteSpace(statusReason))
-        {
-            message += "\n\n" + string.Format(
-                culture,
-                AppResources.GetString("MyListings_Confirm_ResubmitReasonFormat", culture),
-                statusReason);
-        }
-
-        return message;
-    }
+        CultureInfo culture) =>
+        AppResources.GetString($"MyListings_Confirm_{action}_Message", culture);
 
     private Task ReloadCurrentFilterAsync() =>
         RunAsync(LoadFirstPageAsync, isRefresh: true, showSpinner: false);
