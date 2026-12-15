@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -7,6 +8,7 @@ using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
@@ -67,6 +69,7 @@ public sealed class ListingEditorDirectPublishTests
     private IListingPhotoPickerService _photoPicker = null!;
     private ICampusSelectionService _campusSelection = null!;
     private INavigationService _navigation = null!;
+    private IAddressCatalogGateway _addressCatalog = null!;
     private FileListingDraftStore _draftStore = null!;
     private FixedTimeProvider _time = null!;
     private ListingEditorPageModel _sut = null!;
@@ -93,6 +96,13 @@ public sealed class ListingEditorDirectPublishTests
         _photoPicker = Substitute.For<IListingPhotoPickerService>();
         _campusSelection = Substitute.For<ICampusSelectionService>();
         _navigation = Substitute.For<INavigationService>();
+        _addressCatalog = Substitute.For<IAddressCatalogGateway>();
+        _addressCatalog.ListProvincesAsync(true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressProvinceDto>>(
+                [new AddressProvinceDto("19", "Thái Nguyên", "Thái Nguyên", "Province", true, true, 0)]));
+        _addressCatalog.ListWardsAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AddressWardDto>>(
+                [new AddressWardDto("W1", "19", "Tân Thịnh", "Ward", true, 0)]));
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
         _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(CreateProfile());
@@ -501,7 +511,7 @@ public sealed class ListingEditorDirectPublishTests
     }
 
     private ListingEditorPageModel CreateSut() =>
-        new(_gateway, _sessionStore, _draftStore, _photoPicker, _campusSelection, _navigation, _time);
+        new(_gateway, _sessionStore, _draftStore, _photoPicker, _campusSelection, _navigation, _addressCatalog, _time);
 
     private static UserProfileDto CreateProfile(string role = "Landlord", bool isVerified = true) => new(
         "user-1", "landlord@ictu.edu.vn", "Nguyễn Văn Chủ Trọ", role, "Password", null, null, isVerified,
@@ -560,8 +570,8 @@ public sealed class ListingEditorDirectPublishTests
         await _sut.ContinueCommand.ExecuteAsync(null);
 
         _sut.AddressLine = "12 Chu Văn An";
-        _sut.Ward = "Tân Thịnh";
-        _sut.District = "TP. Thái Nguyên";
+        await SelectAddressAsync(_sut.OpenProvincePickerCommand, "19");
+        await SelectAddressAsync(_sut.OpenWardPickerCommand, "W1");
         _sut.TapMapCommand.Execute(new MapTap(new GeoPoint(21.5851, 105.8066), 50));
         _sut.ConfirmPinCommand.Execute(null);
         await _sut.ContinueCommand.ExecuteAsync(null);
@@ -571,6 +581,13 @@ public sealed class ListingEditorDirectPublishTests
         _sut.InternetText = "100000";
         _sut.ParkingText = "50000";
         await _sut.ContinueCommand.ExecuteAsync(null);
+    }
+
+    private async Task SelectAddressAsync(IAsyncRelayCommand openPicker, string optionId)
+    {
+        await openPicker.ExecuteAsync(null);
+        var option = _sut.AddressPickerOptions.First(item => item.Id == optionId);
+        await _sut.SelectAddressPickerOptionCommand.ExecuteAsync(option);
     }
 
     private sealed record ExpectedCopy(
