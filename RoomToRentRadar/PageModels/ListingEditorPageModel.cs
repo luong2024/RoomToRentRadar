@@ -518,7 +518,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string ReviewLocationLabel => GetString("ListingEditor_Review_Location");
     public string ReviewAmenitiesLabel => GetString("ListingEditor_Review_Amenities");
     public string ReviewSubmitHintText => GetString("ListingEditor_Review_SubmitHint");
-    public string ReviewStatusPendingText => GetString("ListingEditor_Review_StatusPending");
+    public string ReviewPublishStatusText => GetString("ListingEditor_Review_PublishStatus");
     public string EditText => GetString("ListingEditor_Edit");
     public string DoneText => GetString("ListingEditor_Done");
     public string CloseText => GetString("ListingEditor_Close");
