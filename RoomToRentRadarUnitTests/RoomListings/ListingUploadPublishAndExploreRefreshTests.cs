@@ -2225,6 +2225,156 @@ public class ListingUploadPublishAndExploreRefreshTests
         });
     }
 
+    [Test]
+    public async Task CreateListing_DraftSavedAtLocationAThenTimedOut_UserChangesLocationToBAndRetries_PutAndPublishUseLocationB()
+    {
+        var locationA = new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5852, 105.8073);
+        var locationB = new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5999, 105.8222);
+
+        var draftsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        RoomToRentRadar.Models.MapSearch.GeoCoordinate? serverLocation = null;
+        RoomToRentRadar.Models.MapSearch.GeoCoordinate? putLocation = null;
+        RoomToRentRadar.Models.MapSearch.GeoCoordinate? publishedLocation = null;
+        var putCount = 0;
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CreateListingRequest req, CancellationToken _) =>
+            {
+                var key = req.IdempotencyKey ?? string.Empty;
+                if (!draftsByKey.TryGetValue(key, out var existingId))
+                {
+                    existingId = $"draft-loc-{draftsByKey.Count + 1}";
+                    draftsByKey[key] = existingId;
+                    serverLocation = req.Location;
+                    // Simulate backend persisting draft at location A before network timeout drops response
+                    return CreateListingResult.Failure("Request timed out after server saved draft.");
+                }
+
+                // Idempotent replay returns the earlier server draft with persisted location A
+                return CreateListingResult.Success(existingId) with { PersistedLocation = serverLocation };
+            });
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                It.IsAny<string>(),
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string roomId, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
+                RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
+                {
+                    Id = $"srv-{Path.GetFileNameWithoutExtension(fileName)}",
+                    RoomId = roomId,
+                    Url = $"https://cdn.test/{fileName}",
+                    RawUrl = $"https://cdn.test/{fileName}",
+                    Is360 = is360
+                }));
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.GetListingDetailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string id, CancellationToken _) => new LandlordListingDetailModel(
+                ListingId: id,
+                Title: "Location Retry Sync Room",
+                Address: "10 Z115 Street",
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 2_500_000,
+                AreaM2: 25,
+                RoomType: "MiniApartment",
+                Description: "Desc",
+                Status: "Pending",
+                ModerationState: "Unpublished",
+                IsVerified: false,
+                IsPubliclyVisible: false,
+                ImageUrls: ["https://cdn.test/std1.jpg", "https://cdn.test/std2.jpg", "https://cdn.test/std3.jpg"],
+                CreatedAtUtc: DateTime.UtcNow,
+                LastUpdatedUtc: DateTime.UtcNow,
+                Latitude: serverLocation?.Latitude,
+                Longitude: serverLocation?.Longitude,
+                AvailableRoomCount: 2,
+                MaxOccupants: 3,
+                AdministrativeAddress: new AdministrativeAddressDto("19", "Tỉnh Thái Nguyên", "05437", "Xã Quyết Thắng", "10 Z115 Street"),
+                ContactInformation: new ContactInformationDto("Nguyen Van A", "0912345678", null, "Owner"),
+                Facilities: new RoomFacilitiesDto("Shared", "Private", "Private", "Shared"),
+                RentalRules: new RentalRulesDto("Unrestricted", null, false, false, true, "Allowed", null, "Any", 6, 1, true)));
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UpdateListingRequest req, CancellationToken _) =>
+            {
+                putCount++;
+                putLocation = req.Location;
+                serverLocation = req.Location;
+                return ListingManagementOperationResult.Success(req.ListingId, persistedLocation: req.Location);
+            });
+        managementService
+            .Setup(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string id, string? cover, CancellationToken _) =>
+            {
+                publishedLocation = serverLocation;
+                return ListingManagementOperationResult.Success(id, isPublished: true, coverImageId: cover);
+            });
+
+        var nextPickedLocation = locationA;
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object)
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(
+                ListingLocationPickerOutcome.Confirmed,
+                nextPickedLocation)),
+            Title = "Location Retry Sync Room",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2500000",
+            DepositText = "2500000",
+            Description = "Desc"
+        };
+
+        FillRequiredExtendedFields(vm.Extended);
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        vm.Photos.Add(CreatePhoto("std1.jpg", false));
+        vm.Photos.Add(CreatePhoto("std2.jpg", false));
+        vm.Photos.Add(CreatePhoto("std3.jpg", false));
+
+        // 1. Attempt 1 saves draft at location A then times out
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.False);
+            Assert.That(draftsByKey, Has.Count.EqualTo(1));
+            Assert.That(serverLocation, Is.EqualTo(locationA));
+        });
+
+        // 2. User moves pin to location B and retries submission
+        nextPickedLocation = locationB;
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        Assert.That(vm.ConfirmedLocation, Is.EqualTo(locationB));
+
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(draftsByKey, Has.Count.EqualTo(1), "Must create only a single draft via Idempotency-Key.");
+            Assert.That(putCount, Is.EqualTo(1), "Must force PUT sync after unconfirmed draft create replay.");
+            Assert.That(putLocation, Is.EqualTo(locationB), "PUT sync request must send the user's updated location B rather than replayed location A.");
+            Assert.That(publishedLocation, Is.EqualTo(locationB), "Published listing must persist location B.");
+        });
+    }
+
     private static void FillRequiredExtendedFields(ListingExtendedFormState extended)
     {
         extended.GeocodeDebounceDelay = TimeSpan.FromMinutes(10);

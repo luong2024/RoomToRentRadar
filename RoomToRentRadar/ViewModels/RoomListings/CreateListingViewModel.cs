@@ -841,20 +841,21 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             if (isRetryAfterUnconfirmedDraftCreate)
             {
                 // Idempotency replay may have returned an earlier server draft saved before the lost response.
-                // Force a reload + PUT sync before publishing and capture the synced snapshot only after PUT succeeds.
+                // Force a reload + PUT sync before publishing, keep the user's current ConfirmedLocation intact,
+                // and capture the synced snapshot only after PUT succeeds.
                 _lastSyncedDraftSignature = null;
                 _hasUnconfirmedDraftUpdate = true;
             }
             else
             {
-                _lastSyncedDraftSignature = currentSignature;
-                Extended.CaptureSnapshot(ConfirmedLocation);
-            }
+                HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
+                if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+                {
+                    SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+                }
 
-            HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
-            if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
-            {
-                SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+                _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+                Extended.CaptureSnapshot(ConfirmedLocation);
             }
         }
 
@@ -1141,12 +1142,14 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             }
 
             _hasUnconfirmedDraftUpdate = false;
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
             if (syncResult.PersistedLocation is { } updatedLocation && ListingLocation.IsValid(updatedLocation))
             {
                 SetConfirmedLocation(updatedLocation, sessionEpoch, saved: true);
+                HasLocationResponseWarning = false;
             }
+
+            _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+            Extended.CaptureSnapshot(ConfirmedLocation);
         }
 
         UploadProgressText = "Publishing listing...";
@@ -1269,13 +1272,15 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             _hasUnconfirmedDraftUpdate = false;
             _pendingDeletedUploadedPhotoIds.Clear();
             _removedUnconfirmedClientUploadIds.Clear();
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
 
             if (updateResult.PersistedLocation is { } updatedLocation && ListingLocation.IsValid(updatedLocation))
             {
                 SetConfirmedLocation(updatedLocation, sessionEpoch, saved: true);
+                HasLocationResponseWarning = false;
             }
+
+            _lastSyncedDraftSignature = BuildDraftSignature(effectiveAddress, price, deposit, area);
+            Extended.CaptureSnapshot(ConfirmedLocation);
 
             if (!string.IsNullOrWhiteSpace(updateResult.CoverImageId))
             {
