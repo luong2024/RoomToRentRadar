@@ -66,7 +66,7 @@ public sealed class UpdateAdminCampusUseCase : IUpdateAdminCampusUseCase
         var campusId = command.CampusId.Trim();
 
         var campus = await _campusRepository.GetByIdAsync(campusId, ct).ConfigureAwait(false)
-            ?? throw new EntityNotFoundException($"Campus '{campusId}' was not found.", ProblemCodes.NotFound);
+            ?? throw new EntityNotFoundException(ProblemCodes.NotFound, $"Campus '{campusId}' was not found.");
 
         if (campus.Version != expectedVersion)
         {

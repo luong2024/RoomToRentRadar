@@ -27,7 +27,7 @@ public sealed class GetAdminCampusUseCase : IGetAdminCampusUseCase
         }
 
         var campus = await _campusRepository.GetByIdAsync(campusId.Trim(), ct).ConfigureAwait(false)
-            ?? throw new EntityNotFoundException($"Campus '{campusId.Trim()}' was not found.", ProblemCodes.NotFound);
+            ?? throw new EntityNotFoundException(ProblemCodes.NotFound, $"Campus '{campusId.Trim()}' was not found.");
 
         return ListAdminCampusesUseCase.MapToDto(campus);
     }

@@ -79,7 +79,7 @@ public class AdminDashboardAndCampusUseCaseTests
     }
 
     [Test]
-    public async Task GetAdminCampusUseCase_WhenCampusMissing_ThrowsEntityNotFoundException()
+    public void GetAdminCampusUseCase_WhenCampusMissing_ThrowsEntityNotFoundException()
     {
         var readRepo = Substitute.For<ICampusRepository>();
         readRepo.GetByIdAsync("UNKNOWN", Arg.Any<CancellationToken>()).Returns((Campus?)null);
@@ -90,7 +90,7 @@ public class AdminDashboardAndCampusUseCaseTests
     }
 
     [Test]
-    public async Task UpdateAdminCampusUseCase_WhenIfMatchMissing_ThrowsIfMatchRequiredException()
+    public void UpdateAdminCampusUseCase_WhenIfMatchMissing_ThrowsIfMatchRequiredException()
     {
         var readRepo = Substitute.For<ICampusRepository>();
         var writeRepo = Substitute.For<ICampusWriteRepository>();
@@ -162,7 +162,7 @@ public class AdminDashboardAndCampusUseCaseTests
     }
 
     [Test]
-    public async Task GetAuditLogsUseCase_WhenDateRangeReversedOrPagingInvalid_ThrowsDomainValidationException()
+    public void GetAuditLogsUseCase_WhenDateRangeReversedOrPagingInvalid_ThrowsDomainValidationException()
     {
         var repo = Substitute.For<IAuditLogRepository>();
         var sut = new GetAuditLogsUseCase(repo);

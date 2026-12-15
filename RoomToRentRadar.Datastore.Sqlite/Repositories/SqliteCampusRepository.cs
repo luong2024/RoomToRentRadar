@@ -133,7 +133,7 @@ public sealed class SqliteCampusRepository : ICampusRepository, ICampusWriteRepo
             var exists = Convert.ToInt64(await existsCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) > 0;
             if (!exists)
             {
-                throw new EntityNotFoundException($"Campus '{campus.Id}' was not found.", ProblemCodes.NotFound);
+                throw new EntityNotFoundException(ProblemCodes.NotFound, $"Campus '{campus.Id}' was not found.");
             }
 
             throw new ConcurrencyConflictException($"Campus '{campus.Id}' was modified by another request.");

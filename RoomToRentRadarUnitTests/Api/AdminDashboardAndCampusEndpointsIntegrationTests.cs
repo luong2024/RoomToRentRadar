@@ -242,6 +242,61 @@ public class AdminDashboardAndCampusEndpointsIntegrationTests
     }
 
     [Test]
+    public async Task AdminCampuses_UnknownCampusId_Returns404ProblemDetails()
+    {
+        var adminToken = await LoginAsync(AdminEmail, AdminPassword);
+
+        using var getRes = await SendAsync(HttpMethod.Get, "/api/admin/campuses/UNKNOWN", adminToken);
+        await AssertProblemAsync(getRes, HttpStatusCode.NotFound, ProblemCodes.NotFound);
+
+        var body = new UpdateAdminCampusRequest("Unknown", "UNK", null, 21.5, 105.8, false);
+        using var putRes = await SendAsync(HttpMethod.Put, "/api/admin/campuses/UNKNOWN", adminToken, body, ifMatch: "\"1\"");
+        await AssertProblemAsync(putRes, HttpStatusCode.NotFound, ProblemCodes.NotFound);
+    }
+
+    [Test]
+    public async Task AdminAuditLogs_FilterByActor_ReturnsMatchingEntries()
+    {
+        var adminToken = await LoginAsync(AdminEmail, AdminPassword);
+
+        var updateBody = new UpdateAdminCampusRequest(
+            Name: "Trường ĐH CNTT & TT",
+            ShortName: "ICTU",
+            Address: "Quyết Thắng, Thái Nguyên",
+            Latitude: 21.5851,
+            Longitude: 105.8066,
+            IsCoordinatesVerified: true);
+
+        using var updateRes = await SendAsync(
+            HttpMethod.Put,
+            "/api/admin/campuses/ICTU",
+            adminToken,
+            updateBody,
+            ifMatch: "\"1\"");
+        Assert.That(updateRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var matchRes = await SendAsync(
+            HttpMethod.Get,
+            $"/api/admin/audit-logs?actor={Uri.EscapeDataString(AdminEmail)}&pageNumber=1&pageSize=10",
+            adminToken);
+        var matchPayload = await matchRes.Content.ReadAsStringAsync();
+        Assert.That(matchRes.StatusCode, Is.EqualTo(HttpStatusCode.OK), matchPayload);
+
+        using var matchDoc = JsonDocument.Parse(matchPayload);
+        Assert.That(matchDoc.RootElement.GetProperty("totalCount").GetInt32(), Is.GreaterThanOrEqualTo(1));
+
+        using var noMatchRes = await SendAsync(
+            HttpMethod.Get,
+            "/api/admin/audit-logs?actor=nonexistent-actor-xyz&pageNumber=1&pageSize=10",
+            adminToken);
+        var noMatchPayload = await noMatchRes.Content.ReadAsStringAsync();
+        Assert.That(noMatchRes.StatusCode, Is.EqualTo(HttpStatusCode.OK), noMatchPayload);
+
+        using var noMatchDoc = JsonDocument.Parse(noMatchPayload);
+        Assert.That(noMatchDoc.RootElement.GetProperty("totalCount").GetInt32(), Is.Zero);
+    }
+
+    [Test]
     public async Task AdminAuditLogs_InvalidDateRange_Returns400ProblemDetails()
     {
         var adminToken = await LoginAsync(AdminEmail, AdminPassword);
