@@ -2795,7 +2795,7 @@
     <value>Không có kết nối mạng. Bản nháp vẫn an toàn; vui lòng thử lại.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
+    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để đăng tin.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
     <value>Không đăng được tin. Vui lòng thử lại.</value>
@@ -2940,7 +2940,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin và đăng lại sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
+    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và đánh dấu phòng còn trống sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Kiểm tra thông tin liên hệ</value>

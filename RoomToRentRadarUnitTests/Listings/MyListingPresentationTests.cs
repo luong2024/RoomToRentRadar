@@ -56,10 +56,10 @@ public sealed class MyListingPresentationTests
     }
 
     [TestCase(MyListingTransitionAction.MarkRented, false)]
-    [TestCase(MyListingTransitionAction.MarkAvailable, false)]
+    [TestCase(MyListingTransitionAction.MarkAvailable, true)]
     [TestCase(MyListingTransitionAction.Unpublish, false)]
     [TestCase(MyListingTransitionAction.Republish, true)]
-    public void RequiresVerifiedLandlord_OnlyForRepublish(
+    public void RequiresVerifiedLandlord_ForRepublishAndMarkAvailable(
         MyListingTransitionAction action,
         bool expected)
     {
@@ -226,6 +226,8 @@ public sealed class MyListingPresentationTests
         Assert.That(card.CanUnpublish, Is.True);
         Assert.That(card.CanMarkAvailable, Is.False);
         Assert.That(card.CanRepublish, Is.False);
+        Assert.That(card.HasAnyAction, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
         Assert.That(card.Status, Is.EqualTo(ListingStatus.Available));
         Assert.That(card.StatusReasonText, Is.EqualTo("Reason: Photos need to be clearer"));
         Assert.That(card.HasStatusReason, Is.True);
@@ -312,8 +314,32 @@ public sealed class MyListingPresentationTests
         Assert.That(card.CanUnpublish, Is.True);
         Assert.That(card.CanMarkRented, Is.False);
         Assert.That(card.CanRepublish, Is.False);
+        Assert.That(card.HasAnyAction, Is.True);
         Assert.That(card.IsMarkAvailableEnabled, Is.True);
         Assert.That(card.IsUnpublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
+    }
+
+    [Test]
+    public void Card_Rented_UnverifiedLandlord_MarkAvailableLockedAndHintShown()
+    {
+        AppResources.Culture = English;
+        var card = new MyListingCardItem(CreateDto(ListingStatus.Rented), isLandlordVerified: false, culture: English);
+        var raised = new List<string?>();
+        card.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        Assert.That(card.CanMarkAvailable, Is.True);
+        Assert.That(card.IsMarkAvailableEnabled, Is.False);
+        Assert.That(card.CanUnpublish, Is.True);
+        Assert.That(card.IsUnpublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.True);
+
+        card.SetLandlordVerified(true);
+
+        Assert.That(card.IsMarkAvailableEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsMarkAvailableEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.ShowRequiresVerifiedHint)));
     }
 
     // ── Listing card: verification-gated actions ───────────────────────────────
@@ -327,7 +353,9 @@ public sealed class MyListingPresentationTests
 
         Assert.That(unverified.CanRepublish, Is.True);
         Assert.That(unverified.IsRepublishEnabled, Is.False);
+        Assert.That(unverified.ShowRequiresVerifiedHint, Is.True);
         Assert.That(verified.IsRepublishEnabled, Is.True);
+        Assert.That(verified.ShowRequiresVerifiedHint, Is.False);
     }
 
     [Test]
@@ -415,8 +443,10 @@ public sealed class MyListingPresentationTests
 
         Assert.That(card.IsLandlordVerified, Is.True);
         Assert.That(card.IsRepublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsLandlordVerified)));
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsRepublishEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.ShowRequiresVerifiedHint)));
     }
 
     // ── Live language switch ───────────────────────────────────────────────────
@@ -459,6 +489,8 @@ public sealed class MyListingPresentationTests
         Assert.That(card.IsMarkAvailableEnabled, Is.False);
         Assert.That(card.IsUnpublishEnabled, Is.False);
         Assert.That(card.IsRepublishEnabled, Is.False);
+        Assert.That(card.HasAnyAction, Is.False);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
     }
 
     // ── Resource vocabulary completeness ───────────────────────────────────────
@@ -556,8 +588,10 @@ public sealed class MyListingPresentationTests
         var vietnamese = viValues["MyListings_Pending_Message"];
 
         Assert.That(english, Does.Contain("verifies your account"));
+        Assert.That(english, Does.Contain("marking a room as available"));
         Assert.That(english, Does.Not.Contain("resubmit").IgnoreCase);
         Assert.That(vietnamese, Does.Contain("xác minh tài khoản"));
+        Assert.That(vietnamese, Does.Contain("còn trống"));
         Assert.That(vietnamese, Does.Not.Contain("gửi duyệt lại").IgnoreCase);
     }
 

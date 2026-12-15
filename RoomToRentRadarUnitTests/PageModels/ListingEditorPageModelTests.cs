@@ -1109,7 +1109,7 @@ public sealed class ListingEditorPageModelTests
         {
             Assert.That(_sut.IsSubmitted, Is.False);
             Assert.That(_sut.TitleText, Is.EqualTo("Phòng sạch gần ICTU mới"));
-            Assert.That(_sut.SubmitErrorMessage, Is.EqualTo("Your session expired. Your draft is safe – sign in again to submit."));
+            Assert.That(_sut.SubmitErrorMessage, Is.EqualTo("Your session expired. Your draft is safe – sign in again to publish."));
             Assert.That(draft, Is.Not.Null);
             Assert.That(draft!.Form.TitleText, Is.EqualTo("Phòng sạch gần ICTU mới"));
         });

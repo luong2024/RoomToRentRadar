@@ -46,9 +46,9 @@ public static class MyListingStateRules
         };
     }
 
-    /// <summary>Republish requires <c>VerifiedLandlordPolicy</c> (BR-AUTH-03).</summary>
+    /// <summary>Republish and MarkAvailable require <c>VerifiedLandlordPolicy</c> (BR-AUTH-03, BR-LST-06, ADR-011 §1).</summary>
     public static bool RequiresVerifiedLandlord(MyListingTransitionAction action) =>
-        action == MyListingTransitionAction.Republish;
+        action is MyListingTransitionAction.Republish or MyListingTransitionAction.MarkAvailable;
 
     /// <summary>
     /// "All" chip count. Sums every status count when the server supplied them; otherwise falls back to
@@ -184,16 +184,23 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public bool CanRepublish => MyListingStateRules.CanApply(Status, MyListingTransitionAction.Republish);
 
+    /// <summary>True when the status allows at least one self-service transition; hides the empty action row.</summary>
+    public bool HasAnyAction => CanMarkRented || CanMarkAvailable || CanUnpublish || CanRepublish;
+
     /// <summary>Account verification, never the listing's own <c>IsVerified</c> flag.</summary>
     public bool IsLandlordVerified => _isLandlordVerified;
 
     public bool IsMarkRentedEnabled => CanMarkRented && !IsActionBusy;
 
-    public bool IsMarkAvailableEnabled => CanMarkAvailable && !IsActionBusy;
+    public bool IsMarkAvailableEnabled => CanMarkAvailable && !IsActionBusy && IsLandlordVerified;
 
     public bool IsUnpublishEnabled => CanUnpublish && !IsActionBusy;
 
     public bool IsRepublishEnabled => CanRepublish && !IsActionBusy && IsLandlordVerified;
+
+    /// <summary>Shows the verification hint when a visible action is locked (BR-AUTH-03).</summary>
+    public bool ShowRequiresVerifiedHint =>
+        !IsLandlordVerified && (CanRepublish || CanMarkAvailable);
 
     /// <summary>True while this card's transition is running; disables every action on the card.</summary>
     public bool IsActionBusy
@@ -223,7 +230,9 @@ public sealed partial class MyListingCardItem : ObservableObject
 
         _isLandlordVerified = value;
         OnPropertyChanged(nameof(IsLandlordVerified));
+        OnPropertyChanged(nameof(IsMarkAvailableEnabled));
         OnPropertyChanged(nameof(IsRepublishEnabled));
+        OnPropertyChanged(nameof(ShowRequiresVerifiedHint));
     }
 
     public void RefreshLocalized(CultureInfo? culture = null)

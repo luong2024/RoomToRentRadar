@@ -38,7 +38,9 @@ public class DirectPublishXamlAndResourceGuardTests
         "pending review",
         "Submit for review",
         "resubmitting",
-        "gửi duyệt"
+        "gửi duyệt",
+        "chờ duyệt",
+        "kiểm duyệt"
     ];
 
     [Test]

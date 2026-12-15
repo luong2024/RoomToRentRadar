@@ -2794,7 +2794,7 @@
     <value>No internet connection. Your draft is safe; please try again.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Your session expired. Your draft is safe – sign in again to submit.</value>
+    <value>Your session expired. Your draft is safe – sign in again to publish.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
     <value>Could not publish the listing. Please try again.</value>
@@ -2939,7 +2939,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>You can check your contact details and prepare room photos now. Posting and republishing stay locked until an admin verifies your account.</value>
+    <value>You can check your contact details and prepare room photos now. Posting, republishing and marking a room as available stay locked until an admin verifies your account.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Check my contact details</value>

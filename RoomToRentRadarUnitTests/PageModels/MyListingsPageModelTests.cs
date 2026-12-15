@@ -129,6 +129,7 @@ public class MyListingsPageModelTests
 
         var counts = Counts(
             (ListingStatus.Available, 1),
+            (ListingStatus.Rented, 1),
             (ListingStatus.Unpublished, 1),
             (ListingStatus.Rejected, 1),
             (ListingStatus.Suspended, 1));
@@ -137,23 +138,31 @@ public class MyListingsPageModelTests
             .Returns(new PagedMyListings(
             [
                 Listing("room-a", ListingStatus.Available),
+                Listing("room-t", ListingStatus.Rented),
                 Listing("room-u", ListingStatus.Unpublished),
                 Listing("room-r", ListingStatus.Rejected),
                 Listing("room-s", ListingStatus.Suspended)
-            ], 4, 1, MyListingsPageModel.PageSize, counts));
+            ], 5, 1, MyListingsPageModel.PageSize, counts));
 
         await _sut.AppearAsync();
 
         Assert.That(_sut.ShowVerificationBanner, Is.True);
         Assert.That(_sut.CanPostListing, Is.False);
         Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
-        Assert.That(_sut.Items, Has.Count.EqualTo(4));
+        Assert.That(_sut.Items, Has.Count.EqualTo(5));
 
         var available = _sut.Items.Single(item => item.Status == ListingStatus.Available);
         Assert.That(available.CanMarkRented, Is.True);
         Assert.That(available.IsMarkRentedEnabled, Is.True);
         Assert.That(available.CanUnpublish, Is.True);
         Assert.That(available.IsUnpublishEnabled, Is.True);
+
+        var rented = _sut.Items.Single(item => item.Status == ListingStatus.Rented);
+        Assert.That(rented.CanMarkAvailable, Is.True);
+        Assert.That(rented.IsMarkAvailableEnabled, Is.False);
+        Assert.That(rented.ShowRequiresVerifiedHint, Is.True);
+        Assert.That(rented.CanUnpublish, Is.True);
+        Assert.That(rented.IsUnpublishEnabled, Is.True);
 
         var unpublished = _sut.Items.Single(item => item.Status == ListingStatus.Unpublished);
         Assert.That(unpublished.CanRepublish, Is.True);
@@ -215,12 +224,13 @@ public class MyListingsPageModelTests
     {
         SetupLandlord(cachedVerified: true, latestVerified: true);
 
-        var allPage = Page([Listing("room-all", ListingStatus.Available)], 6,
+        var allPage = Page([Listing("room-all", ListingStatus.Available)], 7,
             Counts(
                 (ListingStatus.Available, 3),
                 (ListingStatus.PendingReview, 1),
                 (ListingStatus.Rented, 1),
-                (ListingStatus.Rejected, 1)));
+                (ListingStatus.Rejected, 1),
+                (ListingStatus.Suspended, 1)));
         var availablePage = Page(
             [Listing("room-a", ListingStatus.Available)], 3, allPage.CountsByStatus);
         var suspendedPage = Page(
@@ -245,7 +255,7 @@ public class MyListingsPageModelTests
         Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Suspended));
         Assert.That(_sut.Items, Has.Count.EqualTo(1));
         Assert.That(_sut.Items[0].Status, Is.EqualTo(ListingStatus.Suspended));
-        Assert.That(_sut.AllCount, Is.EqualTo(6));
+        Assert.That(_sut.AllCount, Is.EqualTo(7));
         Assert.That(Chip(ListingStatus.Suspended).IsSelected, Is.True);
         Assert.That(Chip(ListingStatus.Available).IsSelected, Is.False);
         Assert.That(Chip(null).IsSelected, Is.False);
@@ -783,7 +793,7 @@ public class MyListingsPageModelTests
     }
 
     [Test]
-    public async Task ML17_UnverifiedLandlord_RepublishBlockedBeforeAnyServerCallAndLegacyHaveNoActions()
+    public async Task ML17_UnverifiedLandlord_VerifiedActionsBlockedBeforeAnyServerCallAndLegacyHaveNoActions()
     {
         SetupLandlord(cachedVerified: false, latestVerified: false);
         _listingGateway.ListMyListingsAsync(
@@ -791,15 +801,18 @@ public class MyListingsPageModelTests
             .Returns(Page(
             [
                 Listing("room-u", ListingStatus.Unpublished),
+                Listing("room-t", ListingStatus.Rented),
                 Listing("room-r", ListingStatus.Rejected),
                 Listing("room-s", ListingStatus.Suspended)
-            ], 3, Counts(
+            ], 4, Counts(
                 (ListingStatus.Unpublished, 1),
+                (ListingStatus.Rented, 1),
                 (ListingStatus.Rejected, 1),
                 (ListingStatus.Suspended, 1))));
 
         await _sut.AppearAsync();
         var unpublished = _sut.Items.Single(item => item.Status == ListingStatus.Unpublished);
+        var rented = _sut.Items.Single(item => item.Status == ListingStatus.Rented);
         var rejected = _sut.Items.Single(item => item.Status == ListingStatus.Rejected);
         var suspended = _sut.Items.Single(item => item.Status == ListingStatus.Suspended);
         _listingGateway.ClearReceivedCalls();
@@ -807,6 +820,7 @@ public class MyListingsPageModelTests
         _sut.ShowAlertOverride = _ => Task.CompletedTask;
 
         await _sut.RepublishCommand.ExecuteAsync(unpublished);
+        await _sut.MarkAvailableCommand.ExecuteAsync(rented);
         foreach (var card in new[] { rejected, suspended })
         {
             await _sut.MarkRentedCommand.ExecuteAsync(card);
@@ -817,9 +831,14 @@ public class MyListingsPageModelTests
 
         Assert.That(unpublished.CanRepublish, Is.True);
         Assert.That(unpublished.IsRepublishEnabled, Is.False);
+        Assert.That(unpublished.ShowRequiresVerifiedHint, Is.True);
+        Assert.That(rented.CanMarkAvailable, Is.True);
+        Assert.That(rented.IsMarkAvailableEnabled, Is.False);
+        Assert.That(rented.ShowRequiresVerifiedHint, Is.True);
         Assert.That(rejected.CanRepublish, Is.False);
         Assert.That(suspended.CanRepublish, Is.False);
         Assert.That(unpublished.IsActionBusy, Is.False);
+        Assert.That(rented.IsActionBusy, Is.False);
         Assert.That(rejected.IsActionBusy, Is.False);
         Assert.That(suspended.IsActionBusy, Is.False);
         await _listingGateway.DidNotReceive().GetMyListingAsync(
@@ -1067,6 +1086,57 @@ public class MyListingsPageModelTests
         await _authGateway.Received(1).RefreshTokenAsync(
             Arg.Any<RefreshTokenRequest>(), Arg.Any<CancellationToken>());
         await _sessionStore.Received(1).SaveSessionAsync(tokens, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MarkAvailable_LandlordNotApproved_RefreshesOnceLocksActionAndAlerts()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-r", ListingStatus.Rented)], 1,
+                Counts((ListingStatus.Rented, 1))));
+
+        await _sut.AppearAsync();
+        var card = _sut.Items.Single();
+        Assert.That(card.IsMarkAvailableEnabled, Is.True);
+        _listingGateway.ClearReceivedCalls();
+
+        var unverified = Profile("Landlord", isVerified: false);
+        var tokens = new AuthTokensDto(
+            "new-access", "new-refresh",
+            DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddDays(7), unverified);
+        _sessionStore.GetRefreshTokenAsync().Returns("refresh-token");
+        _authGateway.RefreshTokenAsync(
+                Arg.Any<RefreshTokenRequest>(), Arg.Any<CancellationToken>())
+            .Returns(tokens);
+        _sessionStore.SaveSessionAsync(tokens, Arg.Any<CancellationToken>()).Returns(true);
+
+        var alerts = new List<string>();
+        _sut.ShowAlertOverride = message =>
+        {
+            alerts.Add(message);
+            return Task.CompletedTask;
+        };
+        _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
+        _listingGateway.GetMyListingAsync("room-r", Arg.Any<CancellationToken>())
+            .Returns(Detail("room-r", ListingStatus.Rented, version: 3));
+        _listingGateway.MarkListingAvailableAsync(
+                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("pending", HttpStatusCode.Forbidden, ProblemCodes.LandlordNotApproved)));
+
+        await _sut.MarkAvailableCommand.ExecuteAsync(card);
+
+        Assert.That(alerts, Is.EqualTo(new[] { AppResources.GetString("Error_LANDLORD_NOT_APPROVED") }));
+        Assert.That(_sut.IsLandlordVerified, Is.False);
+        Assert.That(card.IsLandlordVerified, Is.False);
+        Assert.That(card.IsMarkAvailableEnabled, Is.False);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.True);
+        Assert.That(card.IsActionBusy, Is.False);
+        await _authGateway.Received(1).RefreshTokenAsync(
+            Arg.Any<RefreshTokenRequest>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceiveWithAnyArgs().ListMyListingsAsync();
     }
 
     [Test]
