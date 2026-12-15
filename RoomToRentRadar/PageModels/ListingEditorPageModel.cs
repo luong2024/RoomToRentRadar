@@ -1497,7 +1497,32 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         AddressPickerState = ViewState.Loading;
         AddressPickerErrorMessage = string.Empty;
         await AddressSelection.RetryAsync(AddressPickerLevel);
+        await ReconcileSelectionAfterRetryAsync();
+        NotifyAddressProperties();
         RefreshAddressPickerOptions();
+    }
+
+    /// <summary>
+    /// ADD-10 / ADD-11 / H1: once a failed level finally loads, reconnect the selection the draft kept;
+    /// a province load matches the preserved id, or auto-selects the only supported province.
+    /// </summary>
+    private async Task ReconcileSelectionAfterRetryAsync()
+    {
+        if (AddressPickerLevel == AddressLevel.Province &&
+            AddressSelection.ProvinceState is AddressLoadState.Loaded or AddressLoadState.Empty &&
+            AddressSelection.SelectedProvince is null)
+        {
+            var province = !string.IsNullOrEmpty(Form.ProvinceId)
+                ? AddressSelection.Provinces.FirstOrDefault(p =>
+                    string.Equals(p.ProvinceId, Form.ProvinceId, StringComparison.Ordinal))
+                : AddressSelection.Provinces.Count == 1 ? AddressSelection.Provinces[0] : null;
+            if (province is not null)
+            {
+                await AddressSelection.SelectProvinceAsync(province);
+            }
+        }
+
+        await ReconcileFormSelectionAsync();
     }
 
     [RelayCommand]

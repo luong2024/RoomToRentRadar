@@ -203,7 +203,11 @@ public sealed class AddressSelectionController : IDisposable
         {
             case AddressLevel.Province:
                 _provinceCache = null;
-                await LoadProvincesAsync(ct, useCache: false);
+                if (await LoadProvincesAsync(ct, useCache: false))
+                {
+                    IsInitialized = true;
+                }
+
                 break;
             case AddressLevel.Ward when SelectedProvince is not null:
                 _wardCache.Remove(SelectedProvince.ProvinceId);
