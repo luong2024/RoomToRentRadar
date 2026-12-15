@@ -52,6 +52,16 @@ public sealed record RoomFacilities
         return new RoomFacilities(washingMachineType, bathroomType, kitchenType, parkingType);
     }
 
+    /// <summary>
+    /// Rehydrates previously persisted room facilities without fabricating defaults for unknown values.
+    /// </summary>
+    public static RoomFacilities Rehydrate(
+        FacilityAccessType? washingMachineType = null,
+        FacilityAccessType? bathroomType = null,
+        FacilityAccessType? kitchenType = null,
+        FacilityAccessType? parkingType = null) =>
+        new(washingMachineType, bathroomType, kitchenType, parkingType);
+
     private static void ValidateOptional(FacilityAccessType? value, string fieldName)
     {
         if (value.HasValue && !Enum.IsDefined(value.Value))

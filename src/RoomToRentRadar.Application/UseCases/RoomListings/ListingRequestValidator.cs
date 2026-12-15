@@ -7,16 +7,21 @@ using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
 /// <summary>
-/// Validates scalar listing fields, photos, coordinates, and transitional strict-mode requirements.
+/// Validates scalar listing fields, photos, coordinates, and official US08 creation requirements.
 /// </summary>
 internal static class ListingRequestValidator
 {
     public const string DefaultCampusId = "campus-ictu";
-    public const int MaxTitleLength = 200;
+    public const int MinTitleLength = 10;
+    public const int MaxTitleLength = 100;
     public const int MaxAddressLength = 500;
-    public const int MaxDescriptionLength = 4000;
-    public const decimal MaxMonthlyRentVnd = 1_000_000_000m;
-    public const decimal MaxDepositVnd = 10_000_000_000m;
+    public const int MaxDescriptionLength = 2000;
+    public const double MinAreaM2 = 5.0;
+    public const double MaxAreaM2 = 200.0;
+    public const decimal MinMonthlyRentVnd = 100_000m;
+    public const decimal MaxMonthlyRentVnd = 50_000_000m;
+    public const decimal MaxDepositMultiplier = 3m;
+    public const decimal MaxDepositVnd = MaxMonthlyRentVnd * MaxDepositMultiplier;
 
     private static readonly HashSet<string> RoomTypes = new(StringComparer.Ordinal)
     {
@@ -59,22 +64,33 @@ internal static class ListingRequestValidator
         {
             errors["title"] = ["title is required."];
         }
-        else if (title.Trim().Length > MaxTitleLength)
+        else
         {
-            errors["title"] = [$"title must not exceed {MaxTitleLength} characters."];
+            var trimmedLength = title.Trim().Length;
+            if (trimmedLength < MinTitleLength || trimmedLength > MaxTitleLength)
+            {
+                errors["title"] = [$"title must be between {MinTitleLength} and {MaxTitleLength} characters."];
+            }
         }
     }
 
     private static void ValidateCosts(decimal monthlyRentVnd, decimal depositVnd, IDictionary<string, string[]> errors)
     {
-        if (monthlyRentVnd <= 0 || monthlyRentVnd > MaxMonthlyRentVnd || decimal.Truncate(monthlyRentVnd) != monthlyRentVnd)
+        var rentIsValid = monthlyRentVnd >= MinMonthlyRentVnd &&
+                          monthlyRentVnd <= MaxMonthlyRentVnd &&
+                          decimal.Truncate(monthlyRentVnd) == monthlyRentVnd;
+        if (!rentIsValid)
         {
-            errors["monthlyRentVnd"] = [$"Rent must be a whole VND amount greater than zero and at most {MaxMonthlyRentVnd:N0} VND."];
+            errors["monthlyRentVnd"] = [$"Rent must be a whole VND amount between {MinMonthlyRentVnd:N0} and {MaxMonthlyRentVnd:N0} VND."];
         }
 
         if (depositVnd < 0 || depositVnd > MaxDepositVnd || decimal.Truncate(depositVnd) != depositVnd)
         {
             errors["depositVnd"] = [$"Deposit must be a whole VND amount between 0 and {MaxDepositVnd:N0} VND."];
+        }
+        else if (rentIsValid && depositVnd > monthlyRentVnd * MaxDepositMultiplier)
+        {
+            errors["depositVnd"] = [$"Deposit cannot exceed {MaxDepositMultiplier:0} times the monthly rent."];
         }
     }
 
@@ -84,9 +100,9 @@ internal static class ListingRequestValidator
         string? description,
         IDictionary<string, string[]> errors)
     {
-        if (!double.IsFinite(areaM2) || areaM2 <= 0)
+        if (!double.IsFinite(areaM2) || areaM2 < MinAreaM2 || areaM2 > MaxAreaM2)
         {
-            errors["areaM2"] = ["Area must be a finite number greater than zero."];
+            errors["areaM2"] = [$"Area must be a finite number between {MinAreaM2:0.#} and {MaxAreaM2:0.#} m²."];
         }
 
         if (string.IsNullOrWhiteSpace(roomType) || !RoomTypes.Contains(roomType))

@@ -169,7 +169,8 @@ public sealed record LandlordListingSummary(
     int PhotoCount,
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
-    GeoLocation? Location);
+    GeoLocation? Location,
+    bool CanPublish = false);
 
 public sealed record LandlordListingDetail(
     string ListingId,

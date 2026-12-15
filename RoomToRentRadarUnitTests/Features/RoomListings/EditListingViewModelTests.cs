@@ -398,6 +398,61 @@ public sealed class EditListingViewModelTests
         _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
     }
 
+    [Test]
+    public async Task SaveListingAsync_WhenServerReturnsCoverAtNonZeroIndex_NormalizesToSingleCoverAndAccurateStatus()
+    {
+        var publishedDetail = CreateSampleDetail() with
+        {
+            Status = "Available",
+            ModerationState = "Published",
+            IsVerified = false,
+            IsPubliclyVisible = true
+        };
+        _viewModel.ApplyDetail(publishedDetail, _sessionState.SessionEpoch);
+        Assert.That(_viewModel.CurrentStatusSummary, Does.Contain("Currently Published").And.Not.Contain("review again"));
+
+        var verifiedDetail = publishedDetail with { IsVerified = true, ModerationState = "Verified" };
+        _viewModel.ApplyDetail(verifiedDetail, _sessionState.SessionEpoch);
+        Assert.That(_viewModel.CurrentStatusSummary, Does.Contain("Published & Verified").And.Contain("stays live"));
+
+        var unpublishedDetail = CreateSampleDetail() with
+        {
+            Status = "Pending",
+            ModerationState = "Unpublished",
+            IsVerified = false,
+            IsPubliclyVisible = false
+        };
+        _viewModel.ApplyDetail(unpublishedDetail, _sessionState.SessionEpoch);
+        Assert.That(_viewModel.CurrentStatusSummary, Is.EqualTo("Current status: Unpublished"));
+
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success(
+                "listing-1",
+                ["https://cdn.test/1.jpg", "https://cdn.test/2.jpg", "https://cdn.test/3.jpg"],
+                isPublished: false,
+                coverImageId: "img-2",
+                images:
+                [
+                    new ListingImageModel("img-1", "https://cdn.test/1.jpg", Is360: false, IsCover: false, DisplayOrder: 0),
+                    new ListingImageModel("img-2", "https://cdn.test/2.jpg", Is360: false, IsCover: true, DisplayOrder: 1),
+                    new ListingImageModel("img-3", "https://cdn.test/3.jpg", Is360: false, IsCover: false, DisplayOrder: 2)
+                ]));
+
+        await _viewModel.SaveListingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSuccess, Is.True);
+            Assert.That(_viewModel.Photos, Has.Count.EqualTo(3));
+            Assert.That(_viewModel.Photos.Count(p => p.IsCover), Is.EqualTo(1));
+            Assert.That(_viewModel.Photos[0].IsCover, Is.False);
+            Assert.That(_viewModel.Photos[1].IsCover, Is.True);
+            Assert.That(_viewModel.Photos[2].IsCover, Is.False);
+            Assert.That(_viewModel.CurrentStatusSummary, Is.EqualTo("Current status: Unpublished"));
+        });
+    }
+
     private static LandlordListingDetailModel CreateSampleDetail() => new(
         "listing-1",
         "Bright Studio Near ICTU",

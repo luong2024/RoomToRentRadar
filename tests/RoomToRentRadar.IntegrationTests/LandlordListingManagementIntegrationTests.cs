@@ -101,7 +101,7 @@ public sealed class LandlordListingManagementIntegrationTests
         });
 
         // Edit keeping 2 existing images + adding 1 new image while preserving coordinates and hidden status
-        using var editForm = CreateForm(1, "Updated Unpublished Studio");
+        using var editForm = CreateForm(1, "Updated Unpublished Studio", includeExtended: false);
         foreach (var retained in detail!.ImageUrls.Take(2))
         {
             editForm.Add(new StringContent(retained), "imageUrlsToRetain");
@@ -167,11 +167,10 @@ public sealed class LandlordListingManagementIntegrationTests
         string accessToken, string title, double? latitude = null, double? longitude = null, bool? publishImmediately = null)
     {
         using var form = CreateForm(3, title);
-        if (latitude.HasValue && longitude.HasValue)
-        {
-            form.Add(new StringContent(latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), "latitude");
-            form.Add(new StringContent(longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), "longitude");
-        }
+        var effectiveLat = latitude ?? 21.5855;
+        var effectiveLon = longitude ?? 105.8075;
+        form.Add(new StringContent(effectiveLat.ToString(System.Globalization.CultureInfo.InvariantCulture)), "latitude");
+        form.Add(new StringContent(effectiveLon.ToString(System.Globalization.CultureInfo.InvariantCulture)), "longitude");
         if (publishImmediately.HasValue)
         {
             form.Add(new StringContent(publishImmediately.Value ? "true" : "false"), "publishImmediately");
@@ -183,16 +182,26 @@ public sealed class LandlordListingManagementIntegrationTests
         return (await response.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
     }
 
-    private static MultipartFormDataContent CreateForm(int photoCount, string title)
+    private static MultipartFormDataContent CreateForm(int photoCount, string title, bool includeExtended = true)
     {
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(title), "title");
-        content.Add(new StringContent("10 Campus Street"), "address");
         content.Add(new StringContent("2500000"), "monthlyRentVnd");
         content.Add(new StringContent("1000000"), "depositVnd");
         content.Add(new StringContent("22"), "areaM2");
         content.Add(new StringContent("BoardingRoom"), "roomType");
         content.Add(new StringContent("Test description"), "description");
+        if (includeExtended)
+        {
+            content.Add(new StringContent("2"), "availableRoomCount");
+            content.Add(new StringContent("2"), "maxOccupants");
+            content.Add(new StringContent("19"), "provinceCode");
+            content.Add(new StringContent("01840"), "wardCode");
+            content.Add(new StringContent("10 Campus Street"), "streetAddress");
+            content.Add(new StringContent("""{"contactName":"Owner A","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation");
+            content.Add(new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities");
+            content.Add(new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules");
+        }
         for (var i = 0; i < photoCount; i++)
         {
             var photo = new ByteArrayContent([1, 2, 3]);

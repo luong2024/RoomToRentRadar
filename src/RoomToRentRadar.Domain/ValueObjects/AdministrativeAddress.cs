@@ -31,6 +31,12 @@ public sealed record AdministrativeAddress
         return new AdministrativeAddress(normalizedProvince, normalizedWard, normalizedStreet);
     }
 
+    /// <summary>
+    /// Rehydrates a previously persisted administrative address without rejecting incomplete legacy values.
+    /// </summary>
+    public static AdministrativeAddress Rehydrate(string? provinceCode, string? wardCode, string? streetAddress) =>
+        new((provinceCode ?? string.Empty).Trim(), (wardCode ?? string.Empty).Trim(), (streetAddress ?? string.Empty).Trim());
+
     public string FormatFullAddress(string provinceName, string wardName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provinceName);

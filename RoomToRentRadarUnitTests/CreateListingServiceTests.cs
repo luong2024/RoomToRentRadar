@@ -765,6 +765,42 @@ public class CreateListingServiceTests
         });
     }
 
+    [Test]
+    public async Task CreateListingAsync_WithIdempotencyKey_SendsIdempotencyKeyHeaderToBackend()
+    {
+        string? seenIdempotencyKey = null;
+        var handler = new CapturingResponseHandler(req =>
+        {
+            if (req.Headers.TryGetValues("Idempotency-Key", out var values))
+            {
+                seenIdempotencyKey = values.FirstOrDefault();
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent("""{"listingId":"listing-idem-1","isPublished":false}""", Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://listing.example.test/") };
+        var service = new CreateListingService(new ApiClient(http));
+
+        var result = await service.CreateListingAsync(
+            CreateSampleRequest() with { IdempotencyKey = "draft-key-001", PublishImmediately = false });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.ListingId, Is.EqualTo("listing-idem-1"));
+            Assert.That(seenIdempotencyKey, Is.EqualTo("draft-key-001"));
+        });
+    }
+
+    private sealed class CapturingResponseHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
+
     private static async Task<CreateListingApiResponse?> DeleteAsResponseAsync(ApiClient client, CancellationToken token)
     {
         await client.DeleteAsync("api/v1/rooms/1", token);

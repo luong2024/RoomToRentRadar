@@ -219,6 +219,164 @@ public sealed class LandlordListingManagementServiceTests
         });
     }
 
+    [Test]
+    public async Task GetListingDetailAsync_DeserializesIsCoverImageFromBackendContractJson()
+    {
+        const string backendJson = """
+        {
+            "listingId": "room-cover-1",
+            "title": "Cover Test Room",
+            "address": "12 Z115 Street",
+            "monthlyRentVnd": 2500000,
+            "depositVnd": 1000000,
+            "areaM2": 22,
+            "roomType": "BoardingRoom",
+            "description": "Nice room",
+            "status": "Available",
+            "moderationState": "Published",
+            "isVerified": false,
+            "isPubliclyVisible": true,
+            "imageUrls": ["https://cdn.test/1.jpg", "https://cdn.test/2.jpg"],
+            "createdAtUtc": "2026-04-01T00:00:00Z",
+            "coverImageId": "img-2",
+            "images": [
+                { "id": "img-1", "url": "https://cdn.test/1.jpg", "thumbnailUrl": "https://cdn.test/t1.jpg", "imageType": "Standard", "is360": false, "isCoverImage": false, "displayOrder": 0 },
+                { "id": "img-2", "url": "https://cdn.test/2.jpg", "thumbnailUrl": "https://cdn.test/t2.jpg", "imageType": "Standard", "is360": false, "isCoverImage": true, "displayOrder": 1 }
+            ]
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(backendJson, Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var detail = await service.GetListingDetailAsync("room-cover-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail, Is.Not.Null);
+            Assert.That(detail!.Images, Has.Count.EqualTo(2));
+            Assert.That(detail.Images![0].IsCover, Is.False);
+            Assert.That(detail.Images[1].IsCover, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_WhenBackendReturnsValidationProblemDetails_ReturnsValidationErrorFields()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(
+                """{"errors":{"photos":["At least 3 standard photos are required."],"coordinates":["Valid coordinates are required."]}}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var result = await service.PublishListingAsync("room-pub-400");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.HasLocationError, Is.True);
+            Assert.That(result.ValidationErrorFields, Is.Not.Null);
+            Assert.That(result.ValidationErrorFields, Does.Contain("photos"));
+            Assert.That(result.ValidationErrorFields, Does.Contain("coordinates"));
+        });
+    }
+
+    [Test]
+    public async Task GetMyListingsAsync_DeserializesAuthoritativeCanPublishFromBackendSummaryJson()
+    {
+        const string backendJson = """
+        [
+          {
+            "listingId": "pending-admin-1",
+            "title": "Resubmitted Rejected Listing",
+            "address": "10 Z115 Street",
+            "monthlyRentVnd": 2500000,
+            "depositVnd": 1000000,
+            "areaM2": 22,
+            "roomType": "BoardingRoom",
+            "status": "Pending",
+            "moderationState": "PendingReview",
+            "isVerified": false,
+            "isPubliclyVisible": false,
+            "canPublish": false,
+            "thumbnailUrl": "https://cdn.test/1.jpg",
+            "photoCount": 3,
+            "createdAtUtc": "2026-04-01T00:00:00Z"
+          },
+          {
+            "listingId": "unpublished-1",
+            "title": "Hidden By Owner Listing",
+            "address": "12 Z115 Street",
+            "monthlyRentVnd": 2500000,
+            "depositVnd": 1000000,
+            "areaM2": 22,
+            "roomType": "BoardingRoom",
+            "status": "Pending",
+            "moderationState": "Unpublished",
+            "isVerified": false,
+            "isPubliclyVisible": false,
+            "canPublish": true,
+            "thumbnailUrl": "https://cdn.test/2.jpg",
+            "photoCount": 3,
+            "createdAtUtc": "2026-04-01T00:00:00Z"
+          }
+        ]
+        """;
+
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(backendJson, Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var items = await service.GetMyListingsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items, Has.Count.EqualTo(2));
+            Assert.That(items[0].ModerationState, Is.EqualTo("PendingReview"));
+            Assert.That(items[0].CanPublish, Is.False);
+            Assert.That(items[1].ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(items[1].CanPublish, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_WhenBackendReturns409Conflict_ReturnsAccurateAdminApprovalOrStateConflictMessage()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"title":"Invalid Moderation Transition","detail":"Rejected listings require administrator approval."}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var result = await service.PublishListingAsync("pending-admin-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.HasConflictError, Is.True);
+            Assert.That(result.ErrorMessage, Does.Contain("administrator approval"));
+        });
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
