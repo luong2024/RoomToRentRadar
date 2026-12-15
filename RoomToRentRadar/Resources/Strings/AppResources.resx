@@ -2401,7 +2401,7 @@
     <value>Review your listing</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Listing submitted</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Draft saved</value>
@@ -2431,10 +2431,10 @@
     <value>Continue</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Submit for review</value>
+    <value>Publish listing</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Sending…</value>
+    <value>Publishing…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Edit</value>
@@ -2662,16 +2662,16 @@
     <value>{0} standard photos, {1} photos 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Your listing is sent for review and is usually approved within 24 hours.</value>
+    <value>Your listing will be published immediately once you confirm.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Will be sent for review</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Ready to publish</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Listing submitted for review</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Your listing is pending review (usually under 24 hours). It will appear in My listings.</value>
+    <value>Your listing is now live. Manage it in My listings.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Sign in to post a listing.</value>
@@ -2683,7 +2683,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>You can prepare the form, but uploading and submitting unlock after our team verifies your account.</value>
+    <value>You can prepare the form, but photo uploads and publishing unlock after our team verifies your account.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Checking your account…</value>
@@ -2797,7 +2797,7 @@
     <value>Your session expired. Your draft is safe – sign in again to submit.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Could not submit the listing. Please try again.</value>
+    <value>Could not publish the listing. Please try again.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>The file is larger than 10 MB.</value>

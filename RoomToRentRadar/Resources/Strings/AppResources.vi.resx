@@ -2402,7 +2402,7 @@
     <value>Xem lại tin đăng</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Đã gửi tin</value>
+    <value>Đã đăng tin</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Đã lưu nháp</value>
@@ -2432,10 +2432,10 @@
     <value>Tiếp tục</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Gửi duyệt</value>
+    <value>Đăng tin</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Đang gửi…</value>
+    <value>Đang đăng tin…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Sửa</value>
@@ -2663,16 +2663,16 @@
     <value>{0} ảnh thường, {1} ảnh 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Tin đăng sẽ được gửi duyệt và thường được duyệt trong vòng 24 giờ.</value>
+    <value>Tin của bạn sẽ được đăng công khai ngay sau khi xác nhận.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Sẽ được gửi duyệt</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Sẵn sàng đăng tin</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Đã gửi tin để duyệt</value>
+    <value>Đăng tin thành công</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Tin của bạn đang chờ duyệt (thường dưới 24 giờ). Tin sẽ hiển thị trong mục Phòng của tôi.</value>
+    <value>Tin của bạn đã được hiển thị công khai. Quản lý tin trong mục Tin đăng của tôi.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Đăng nhập để đăng tin phòng.</value>
@@ -2684,7 +2684,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và gửi duyệt được sau khi tài khoản được xác minh.</value>
+    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và đăng tin được sau khi tài khoản được xác minh.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Đang kiểm tra tài khoản…</value>
@@ -2798,7 +2798,7 @@
     <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Không gửi được tin đăng. Vui lòng thử lại.</value>
+    <value>Không đăng được tin. Vui lòng thử lại.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>Tệp lớn hơn 10 MB.</value>

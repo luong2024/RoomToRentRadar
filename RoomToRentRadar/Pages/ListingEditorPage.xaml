@@ -12,7 +12,7 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
-    <!-- SCR-LL-02 listing editor (US08 / T08.1, UC-30): 4 steps, review and the PendingReview confirmation. -->
+    <!-- SCR-LL-02 listing editor (US08 / T08.1, UC-30): 4 steps, review and direct-publish confirmation (ADR-011). -->
     <ContentPage.Resources>
         <ResourceDictionary>
             <editor:InvertedBoolConverter x:Key="Invert" />
@@ -253,7 +253,7 @@
                     <editor:AmenitiesStepView IsVisible="{Binding IsAmenitiesStep}" />
                     <editor:ReviewStepView IsVisible="{Binding IsReviewStep}" />
 
-                    <!-- Confirmation: the listing is pending review, never "published" (UC-30). -->
+                    <!-- Confirmation: the listing is published directly as Available (UC-30 / ADR-011). -->
                     <ScrollView IsVisible="{Binding IsSubmittedStep}">
                         <VerticalStackLayout Padding="24,32,24,24" Spacing="16" MaximumWidthRequest="520">
                             <Label Text="{x:Static fonts:FluentUI.checkmark_circle_24_regular}"
