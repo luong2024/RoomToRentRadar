@@ -8,6 +8,7 @@
     xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
     xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
     xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+    xmlns:alerts="clr-namespace:RoomToRentRadar.Features.Alerts"
     Shell.FlyoutBehavior="Flyout"
     Title="RoomToRentRadar - ICTU">
 
@@ -49,6 +50,14 @@
     <!-- [ZONE 3: PHAM THI THUY - T13.2 ReportListingModalPage] -->
 
     <!-- [ZONE 4: LIEU HAI NAM - T01.2 LoginPage, T08.2 SearchAlertsPage] -->
+    <!-- T08.2: route "search-alerts-menu" because "search-alerts" is registered in AlertsFeatureModule. -->
+    <ShellContent
+        x:Name="AlertsMenuItem"
+        Title="Cảnh báo tin mới"
+        Icon="{StaticResource IconMeta}"
+        ContentTemplate="{DataTemplate alerts:SearchAlertsPage}"
+        Route="search-alerts-menu"
+        SemanticProperties.Description="Tìm kiếm đã lưu và cảnh báo tin mới"/>
     <ShellContent
         Title="Chào mừng"
         Icon="{StaticResource IconMeta}"
