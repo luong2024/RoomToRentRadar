@@ -35,6 +35,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private string? _createdDraftListingId;
     private string? _draftIdempotencyKey;
     private string? _lastSyncedDraftSignature;
+    private bool _hasUnconfirmedDraftCreate;
     private bool _hasUnconfirmedDraftUpdate;
     private bool _hasUnconfirmedPublish;
     private bool _isConfirmedLocationSaved;
@@ -147,6 +148,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             HasLocationSubmissionError = false;
             HasLocationResponseWarning = false;
             _draftIdempotencyKey = null;
+            _hasUnconfirmedDraftCreate = false;
         }
     }
 
@@ -791,6 +793,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         if (string.IsNullOrWhiteSpace(_createdDraftListingId))
         {
             UploadProgressText = "Saving listing details...";
+            var isRetryAfterUnconfirmedDraftCreate = _hasUnconfirmedDraftCreate;
             var draftRequest = new CreateListingRequest(
                 Title: Title.Trim(),
                 Address: effectiveAddress,
@@ -808,6 +811,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 IdempotencyKey = _draftIdempotencyKey ??= Guid.NewGuid().ToString("N")
             };
 
+            _hasUnconfirmedDraftCreate = true;
             var draftResult = await _createListingService.CreateListingAsync(draftRequest, cancellationToken).WaitAsync(cancellationToken);
             if (sessionEpoch != _sessionService?.SessionEpoch)
             {
@@ -816,6 +820,14 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             if (!draftResult.IsSuccess || string.IsNullOrWhiteSpace(draftResult.ListingId))
             {
+                // If the initial create attempt was deterministically rejected by server validation (HTTP 400),
+                // no draft was persisted; otherwise (timeout/5xx/network loss), the server may have already saved it.
+                if (!isRetryAfterUnconfirmedDraftCreate &&
+                    (draftResult.HasLocationError || draftResult.ValidationErrorFields is { Count: > 0 }))
+                {
+                    _hasUnconfirmedDraftCreate = false;
+                }
+
                 IsUploadProgressVisible = false;
                 var errorText = ApplyFailureValidationState(
                     draftResult.HasLocationError,
@@ -824,9 +836,21 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 return new StagedSubmitOutcome("Submission Failed", errorText, false, false);
             }
 
+            _hasUnconfirmedDraftCreate = false;
             _createdDraftListingId = draftResult.ListingId;
-            _lastSyncedDraftSignature = currentSignature;
-            Extended.CaptureSnapshot(ConfirmedLocation);
+            if (isRetryAfterUnconfirmedDraftCreate)
+            {
+                // Idempotency replay may have returned an earlier server draft saved before the lost response.
+                // Force a reload + PUT sync before publishing and capture the synced snapshot only after PUT succeeds.
+                _lastSyncedDraftSignature = null;
+                _hasUnconfirmedDraftUpdate = true;
+            }
+            else
+            {
+                _lastSyncedDraftSignature = currentSignature;
+                Extended.CaptureSnapshot(ConfirmedLocation);
+            }
+
             HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
             if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
             {
@@ -1058,7 +1082,13 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 return new StagedSubmitOutcome(null, null, false, false);
             }
 
-            if (latestDetail is not null && !hasExtendedChanges)
+            if (latestDetail is not null)
+            {
+                Extended.ApplyServerBaselineSnapshot(latestDetail);
+                extendedPatch = ListingExtendedRequestMapper.BuildUpdatePayload(Extended);
+                hasExtendedChanges = extendedPatch.Fields.Count > 0;
+            }
+            else if (!hasExtendedChanges)
             {
                 extendedPatch = ListingExtendedRequestMapper.BuildCreatePayload(Extended);
             }
@@ -1317,6 +1347,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         _createdDraftListingId = null;
         _draftIdempotencyKey = null;
         _lastSyncedDraftSignature = null;
+        _hasUnconfirmedDraftCreate = false;
         _hasUnconfirmedDraftUpdate = false;
         _hasUnconfirmedPublish = false;
         _pendingDeletedUploadedPhotoIds.Clear();

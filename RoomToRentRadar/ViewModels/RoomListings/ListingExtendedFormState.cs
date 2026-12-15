@@ -1502,6 +1502,96 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         OriginalSnapshot = BuildCurrentSnapshot(savedLocation);
     }
 
+    /// <summary>
+    /// Sets <see cref="OriginalSnapshot"/> from an authoritative server detail payload without overwriting
+    /// the user's current form edits, allowing <see cref="ListingExtendedRequestMapper.BuildUpdatePayload"/>
+    /// to emit exact diff patches (including explicit nulls and empty arrays for cleared fields).
+    /// </summary>
+    public void ApplyServerBaselineSnapshot(LandlordListingDetailModel detail)
+    {
+        ArgumentNullException.ThrowIfNull(detail);
+
+        DateOnly? availableFrom = null;
+        if (!string.IsNullOrWhiteSpace(detail.AvailableFrom) &&
+            DateOnly.TryParseExact(detail.AvailableFrom.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+        {
+            availableFrom = parsedDate;
+        }
+
+        var otherFees = detail.RentalFees?.OtherFees is { Count: > 0 } serverOtherFees
+            ? serverOtherFees
+                .Select(f => new AdditionalFeeDto(
+                    f.Name?.Trim() ?? string.Empty,
+                    f.Amount,
+                    f.BillingType?.Trim() ?? string.Empty))
+                .ToList()
+            : new List<AdditionalFeeDto>();
+
+        var amenities = new List<string>();
+        if (detail.Amenities is { Count: > 0 })
+        {
+            foreach (var raw in detail.Amenities)
+            {
+                if (ListingAmenityCatalog.TryNormalize(raw, out var canonical) &&
+                    !amenities.Contains(canonical, StringComparer.Ordinal))
+                {
+                    amenities.Add(canonical);
+                }
+            }
+        }
+
+        string? normalizedCurfew = null;
+        if (string.Equals(detail.RentalRules?.AccessHoursType, "Curfew", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(detail.RentalRules?.CurfewTime))
+        {
+            normalizedCurfew = TimeOnly.TryParse(detail.RentalRules.CurfewTime.Trim(), CultureInfo.InvariantCulture, out var parsedTime)
+                ? parsedTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+                : detail.RentalRules.CurfewTime.Trim();
+        }
+
+        OriginalSnapshot = new ListingExtendedSnapshot(
+            detail.AvailableRoomCount,
+            detail.MaxOccupants,
+            availableFrom,
+            string.IsNullOrWhiteSpace(detail.AdministrativeAddress?.ProvinceCode) ? null : detail.AdministrativeAddress.ProvinceCode.Trim(),
+            string.IsNullOrWhiteSpace(detail.AdministrativeAddress?.WardCode) ? null : detail.AdministrativeAddress.WardCode.Trim(),
+            string.IsNullOrWhiteSpace(detail.AdministrativeAddress?.StreetAddress) ? null : detail.AdministrativeAddress.StreetAddress.Trim(),
+            detail.RentalFees?.ElectricityFee?.BillingType,
+            detail.RentalFees?.ElectricityFee?.Amount,
+            detail.RentalFees?.WaterFee?.BillingType,
+            detail.RentalFees?.WaterFee?.Amount,
+            detail.RentalFees?.GarbageFee?.BillingType,
+            detail.RentalFees?.GarbageFee?.Amount,
+            detail.RentalFees?.InternetFee?.BillingType,
+            detail.RentalFees?.InternetFee?.Amount,
+            detail.RentalFees?.ParkingFee?.BillingType,
+            detail.RentalFees?.ParkingFee?.Amount,
+            otherFees,
+            string.IsNullOrWhiteSpace(detail.ContactInformation?.ContactName) ? null : detail.ContactInformation.ContactName.Trim(),
+            string.IsNullOrWhiteSpace(detail.ContactInformation?.ContactPhone) ? null : detail.ContactInformation.ContactPhone.Trim(),
+            string.IsNullOrWhiteSpace(detail.ContactInformation?.ContactZalo) ? null : detail.ContactInformation.ContactZalo.Trim(),
+            string.IsNullOrWhiteSpace(detail.ContactInformation?.LandlordType) ? null : detail.ContactInformation.LandlordType.Trim(),
+            amenities,
+            detail.Facilities?.WashingMachineType,
+            detail.Facilities?.BathroomType,
+            detail.Facilities?.KitchenType,
+            detail.Facilities?.ParkingType,
+            detail.RentalRules?.AccessHoursType,
+            normalizedCurfew,
+            detail.RentalRules?.LivesWithLandlord,
+            detail.RentalRules?.AllowsPets,
+            detail.RentalRules?.AllowsCooking,
+            detail.RentalRules?.VisitorPolicy,
+            string.Equals(detail.RentalRules?.VisitorPolicy, "Conditional", StringComparison.OrdinalIgnoreCase)
+                ? (string.IsNullOrWhiteSpace(detail.RentalRules?.VisitorConditions) ? null : detail.RentalRules.VisitorConditions.Trim())
+                : null,
+            detail.RentalRules?.TenantGenderPreference,
+            detail.RentalRules?.MinimumLeaseMonths,
+            detail.RentalRules?.PaymentCycleMonths,
+            detail.RentalRules?.HasRentalContract,
+            detail.Location);
+    }
+
     public bool HasUnsavedChanges(GeoCoordinate? currentLocation)
     {
         if (OriginalSnapshot is null)

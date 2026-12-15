@@ -1993,6 +1993,10 @@ public class ListingUploadPublishAndExploreRefreshTests
 
         var managementService = new Mock<ILandlordListingManagementService>();
         managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UpdateListingRequest req, CancellationToken _) =>
+                ListingManagementOperationResult.Success(req.ListingId));
+        managementService
             .Setup(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string id, string? cover, CancellationToken _) =>
                 ListingManagementOperationResult.Success(id, isPublished: true, coverImageId: cover));
@@ -2040,6 +2044,184 @@ public class ListingUploadPublishAndExploreRefreshTests
             Assert.That(observedKeys[0], Is.Not.Null.And.Not.Empty);
             Assert.That(observedKeys[1], Is.EqualTo(observedKeys[0]));
             Assert.That(observedKeys[2], Is.Not.Null.And.Not.EqualTo(observedKeys[0]));
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_DraftSavedOnServerButTimedOut_UserEditsPricePhoneAndClearsZalo_RetrySyncsNewDataAndPublishesOnlyOneDraft()
+    {
+        // Simulate server state with idempotent draft creation:
+        // Attempt 1 saves the draft with old price/phone/Zalo, then loses response on the network.
+        // Attempt 2 replays the same Idempotency-Key; backend returns the existing draft WITHOUT overwriting it.
+        var draftsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        decimal serverPrice = 0m;
+        string serverPhone = string.Empty;
+        string? serverZalo = null;
+        decimal publishedPrice = 0m;
+        string publishedPhone = string.Empty;
+        string? publishedZalo = "not-published";
+        var putCount = 0;
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CreateListingRequest req, CancellationToken _) =>
+            {
+                var key = req.IdempotencyKey ?? Guid.NewGuid().ToString("N");
+                if (!draftsByKey.TryGetValue(key, out var existingId))
+                {
+                    existingId = $"draft-single-{draftsByKey.Count + 1}";
+                    draftsByKey[key] = existingId;
+                    serverPrice = req.MonthlyRentVnd;
+                    if (req.ExtendedPayload?.Fields.TryGetValue("contactInformation", out var contactJson) == true)
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(contactJson);
+                        serverPhone = doc.RootElement.GetProperty("contactPhone").GetString() ?? string.Empty;
+                        serverZalo = doc.RootElement.TryGetProperty("contactZalo", out var z) ? z.GetString() : null;
+                    }
+
+                    // Drop response after server persisted the draft
+                    return CreateListingResult.Failure("Connection timed out after server created draft.");
+                }
+
+                // Idempotent replay: returns the earlier draft ID without mutating stored server fields
+                return CreateListingResult.Success(existingId);
+            });
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                It.IsAny<string>(),
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string roomId, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
+                RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
+                {
+                    Id = $"srv-{Path.GetFileNameWithoutExtension(fileName)}",
+                    RoomId = roomId,
+                    Url = $"https://cdn.test/{fileName}",
+                    RawUrl = $"https://cdn.test/{fileName}",
+                    Is360 = is360
+                }));
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.GetListingDetailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string id, CancellationToken _) => new LandlordListingDetailModel(
+                ListingId: id,
+                Title: "Idempotent Edit Sync Room",
+                Address: "10 Z115 Street",
+                MonthlyRentVnd: serverPrice,
+                DepositVnd: 2_500_000,
+                AreaM2: 25,
+                RoomType: "MiniApartment",
+                Description: "Desc",
+                Status: "Pending",
+                ModerationState: "Unpublished",
+                IsVerified: false,
+                IsPubliclyVisible: false,
+                ImageUrls: ["https://cdn.test/std1.jpg", "https://cdn.test/std2.jpg", "https://cdn.test/std3.jpg"],
+                CreatedAtUtc: DateTime.UtcNow,
+                LastUpdatedUtc: DateTime.UtcNow,
+                Latitude: 21.5852,
+                Longitude: 105.8073,
+                AvailableRoomCount: 2,
+                MaxOccupants: 3,
+                AdministrativeAddress: new AdministrativeAddressDto("19", "Tỉnh Thái Nguyên", "05437", "Xã Quyết Thắng", "10 Z115 Street"),
+                ContactInformation: new ContactInformationDto("Nguyen Van A", serverPhone, serverZalo, "Owner"),
+                Facilities: new RoomFacilitiesDto("Shared", "Private", "Private", "Shared"),
+                RentalRules: new RentalRulesDto("Unrestricted", null, false, false, true, "Allowed", null, "Any", 6, 1, true)));
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UpdateListingRequest req, CancellationToken _) =>
+            {
+                putCount++;
+                serverPrice = req.MonthlyRentVnd;
+                if (req.ExtendedPayload?.Fields.TryGetValue("contactInformation", out var contactJson) == true)
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(contactJson);
+                    if (doc.RootElement.TryGetProperty("contactPhone", out var phoneProp) && phoneProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        serverPhone = phoneProp.GetString()!;
+                    }
+                    if (doc.RootElement.TryGetProperty("contactZalo", out var zaloProp))
+                    {
+                        serverZalo = zaloProp.ValueKind == System.Text.Json.JsonValueKind.Null ? null : zaloProp.GetString();
+                    }
+                }
+
+                return ListingManagementOperationResult.Success(req.ListingId);
+            });
+        managementService
+            .Setup(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string id, string? cover, CancellationToken _) =>
+            {
+                publishedPrice = serverPrice;
+                publishedPhone = serverPhone;
+                publishedZalo = serverZalo;
+                return ListingManagementOperationResult.Success(id, isPublished: true, coverImageId: cover);
+            });
+
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object)
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(
+                ListingLocationPickerOutcome.Confirmed,
+                new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5852, 105.8073))),
+            Title = "Idempotent Edit Sync Room",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2500000",
+            DepositText = "2500000",
+            Description = "Desc"
+        };
+
+        FillRequiredExtendedFields(vm.Extended);
+        vm.Extended.ContactPhone = "0911111111";
+        vm.Extended.ContactZalo = "0911111111";
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        vm.Photos.Add(CreatePhoto("std1.jpg", false));
+        vm.Photos.Add(CreatePhoto("std2.jpg", false));
+        vm.Photos.Add(CreatePhoto("std3.jpg", false));
+
+        // 1. Attempt 1 persists draft with old price/phone/Zalo then times out
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.False);
+            Assert.That(draftsByKey, Has.Count.EqualTo(1));
+            Assert.That(serverPrice, Is.EqualTo(2_500_000m));
+            Assert.That(serverPhone, Is.EqualTo("0911111111"));
+            Assert.That(serverZalo, Is.EqualTo("0911111111"));
+        });
+
+        // 2. User edits price, edits phone, and clears Zalo before retrying
+        vm.PriceText = "3200000";
+        vm.Extended.ContactPhone = "0988888888";
+        vm.Extended.ContactZalo = string.Empty;
+
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(draftsByKey, Has.Count.EqualTo(1), "Must create only a single draft via Idempotency-Key.");
+            Assert.That(putCount, Is.EqualTo(1), "Must force PUT sync after unconfirmed draft create replay.");
+            Assert.That(publishedPrice, Is.EqualTo(3_200_000m), "Must publish the user's edited price.");
+            Assert.That(publishedPhone, Is.EqualTo("0988888888"), "Must publish the user's edited contact phone.");
+            Assert.That(publishedZalo, Is.Null, "Must publish cleared Zalo after diffing against reloaded server draft.");
         });
     }
 
