@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:inputs="clr-namespace:RoomToRentRadar.Pages.Controls.Inputs"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.Inputs.SelectorField"
+             x:DataType="inputs:SelectorField"
+             x:Name="RootSelector">
+
+    <VerticalStackLayout x:Name="FieldContainer" Spacing="4">
+        <!-- Field label (hidden when no label text is supplied) -->
+        <Label x:Name="FieldLabel"
+               Text="{Binding Source={x:Reference RootSelector}, Path=LabelText}"
+               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+               FontFamily="{StaticResource FontFamilySemibold}"
+               FontSize="{StaticResource FontSizeCaption}" />
+
+        <!-- Tappable 48dp field border -->
+        <Border x:Name="FieldBorder"
+                StrokeShape="RoundRectangle 8"
+                StrokeThickness="1.5"
+                MinimumHeightRequest="{StaticResource Space48}"
+                HeightRequest="{StaticResource InputHeight}"
+                Padding="12,0,4,0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Tapped="FieldBorder_Tapped" />
+            </Border.GestureRecognizers>
+
+            <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
+                <!-- Selected value -->
+                <Label x:Name="ValueLabel"
+                       Grid.Column="0"
+                       Text="{Binding Source={x:Reference RootSelector}, Path=ValueText}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="{StaticResource FontSizeBodyMedium}"
+                       LineBreakMode="TailTruncation"
+                       VerticalOptions="Center" />
+
+                <!-- Placeholder shown only while the value is empty -->
+                <Label x:Name="PlaceholderLabel"
+                       Grid.Column="0"
+                       Text="{Binding Source={x:Reference RootSelector}, Path=PlaceholderText}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="{StaticResource FontSizeBodyMedium}"
+                       LineBreakMode="TailTruncation"
+                       VerticalOptions="Center" />
+
+                <!-- Opens the picker -->
+                <Label Grid.Column="1"
+                       Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="{StaticResource FontSizeH2}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+            </Grid>
+        </Border>
+
+        <!-- Inline validation row (hidden until an error message exists) -->
+        <Grid x:Name="ErrorLayout"
+              ColumnDefinitions="Auto, *"
+              ColumnSpacing="6">
+            <Label Grid.Column="0"
+                   Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                   FontSize="{StaticResource FontSizeBodyMedium}"
+                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                   VerticalTextAlignment="Start"
+                   Margin="0,2,0,0"
+                   AutomationProperties.IsInAccessibleTree="False" />
+            <Label x:Name="ErrorLabel"
+                   Grid.Column="1"
+                   Text="{Binding Source={x:Reference RootSelector}, Path=ErrorMessage}"
+                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                   FontFamily="{StaticResource FontFamilyRegular}"
+                   FontSize="{StaticResource FontSizeCaption}"
+                   LineBreakMode="WordWrap"
+                   VerticalTextAlignment="Center" />
+        </Grid>
+    </VerticalStackLayout>
+</ContentView>

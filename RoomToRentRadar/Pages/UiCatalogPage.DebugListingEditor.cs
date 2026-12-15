@@ -67,7 +67,8 @@ public partial class UiCatalogPage
                 services.GetRequiredService<IListingDraftStore>(),
                 new DebugListingPhotoPickerService(includePanorama),
                 services.GetRequiredService<ICampusSelectionService>(),
-                services.GetRequiredService<INavigationService>());
+                services.GetRequiredService<INavigationService>(),
+                services.GetRequiredService<IAddressCatalogGateway>());
 
             await Shell.Current.Navigation.PushAsync(new ListingEditorPage(model));
         }
