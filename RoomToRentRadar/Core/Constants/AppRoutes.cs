@@ -25,6 +25,8 @@ public static class AppRoutes
     public const string RoomDetails = "rooms/details";
     public const string Booking = "booking";
     public const string ViewingAppointments = "viewings";
+    public const string Conversations = "conversations";
+    public const string Conversation = "conversation";
     public const string RoommateMatching = "roommates";
     public const string Profile = "profile";
     public const string Login = "auth/login";

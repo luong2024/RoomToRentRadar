@@ -17,6 +17,8 @@ using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Viewings;
 using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.ViewModels.Chat;
+using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.ViewModels.Viewings;
 using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
@@ -158,6 +160,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonPage>();
         services.AddTransient<ViewingAppointmentsViewModel>();
         services.AddTransient<ViewingAppointmentsPage>();
+        services.AddTransient<ConversationsViewModel>();
+        services.AddTransient<ConversationsPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();

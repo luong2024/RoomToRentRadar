@@ -1,0 +1,217 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Models.Chat;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.Shared.Services;
+
+namespace RoomToRentRadar.ViewModels.Chat;
+
+/// <summary>Owns the paged conversation inbox and foreground refresh lifecycle.</summary>
+public sealed partial class ConversationsViewModel : ObservableObject
+{
+    private const int PageSize = 20;
+    private readonly IConversationService _conversationService;
+    private readonly IConversationMetadataResolver _metadataResolver;
+    private readonly IChatRealtimeClient _realtimeClient;
+    private readonly IAuthenticationSessionService _sessionService;
+    private readonly INavigationService _navigationService;
+    private CancellationTokenSource? _loadCts;
+    private DateTimeOffset? _nextBeforeUpdatedAt;
+    private string? _nextBeforeId;
+    private bool _isActive;
+
+    public ConversationsViewModel(
+        IConversationService conversationService,
+        IConversationMetadataResolver metadataResolver,
+        IChatRealtimeClient realtimeClient,
+        IAuthenticationSessionService sessionService,
+        INavigationService navigationService)
+    {
+        _conversationService = conversationService ?? throw new ArgumentNullException(nameof(conversationService));
+        _metadataResolver = metadataResolver ?? throw new ArgumentNullException(nameof(metadataResolver));
+        _realtimeClient = realtimeClient ?? throw new ArgumentNullException(nameof(realtimeClient));
+        _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+        _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
+    }
+
+    public ObservableCollection<ConversationListItem> Conversations { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRefreshing { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string ErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConversations))]
+    public partial bool IsEmpty { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMore))]
+    public partial bool HasMore { get; set; }
+
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+    public bool HasConversations => Conversations.Count > 0;
+    public bool CanLoadMore => HasMore && !IsBusy;
+
+    public async Task ActivateAsync()
+    {
+        if (_isActive)
+        {
+            return;
+        }
+
+        _isActive = true;
+        _realtimeClient.SyncTickReceived += OnSyncTickReceived;
+        await _realtimeClient.StartAsync();
+        await LoadAsync();
+    }
+
+    public async Task DeactivateAsync()
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        _isActive = false;
+        _realtimeClient.SyncTickReceived -= OnSyncTickReceived;
+        Interlocked.Exchange(ref _loadCts, null)?.Cancel();
+        await _realtimeClient.StopAsync();
+    }
+
+    [RelayCommand]
+    public Task LoadAsync() => LoadPageAsync(reset: true);
+
+    [RelayCommand]
+    public async Task RefreshAsync()
+    {
+        IsRefreshing = true;
+        try
+        {
+            await LoadPageAsync(reset: true);
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+    }
+
+    [RelayCommand]
+    public Task LoadMoreAsync() => CanLoadMore ? LoadPageAsync(reset: false) : Task.CompletedTask;
+
+    [RelayCommand]
+    private async Task OpenConversationAsync(ConversationListItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await _navigationService.GoToAsync($"{AppRoutes.Conversation}?id={Uri.EscapeDataString(item.ConversationId)}");
+    }
+
+    private async Task LoadPageAsync(bool reset)
+    {
+        if (!_sessionService.IsAuthenticated)
+        {
+            Conversations.Clear();
+            IsEmpty = true;
+            HasMore = false;
+            ErrorMessage = "Please sign in to view messages.";
+            OnPropertyChanged(nameof(HasConversations));
+            return;
+        }
+
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _loadCts, currentCts)?.Cancel();
+        IsBusy = true;
+        ErrorMessage = string.Empty;
+        try
+        {
+            var result = await _conversationService.GetConversationsAsync(
+                PageSize,
+                reset ? null : _nextBeforeUpdatedAt,
+                reset ? null : _nextBeforeId,
+                currentCts.Token);
+            if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                ErrorMessage = result.ErrorMessage ?? "Unable to load conversations.";
+                if (reset)
+                {
+                    Conversations.Clear();
+                    IsEmpty = true;
+                    HasMore = false;
+                    OnPropertyChanged(nameof(HasConversations));
+                }
+                return;
+            }
+
+            var rows = await Task.WhenAll(result.Data.Items.Select(async conversation =>
+                new ConversationListItem(conversation, await _metadataResolver.ResolveAsync(conversation.RoomId, currentCts.Token))));
+            if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+            {
+                return;
+            }
+
+            if (reset)
+            {
+                Conversations.Clear();
+            }
+
+            foreach (var row in rows)
+            {
+                Conversations.Add(row);
+            }
+
+            _nextBeforeUpdatedAt = result.Data.NextBeforeUpdatedAt;
+            _nextBeforeId = result.Data.NextBeforeId;
+            HasMore = result.Data.HasMore;
+            IsEmpty = Conversations.Count == 0;
+            OnPropertyChanged(nameof(HasConversations));
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by a newer request or navigation away from this page.
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, currentCts))
+            {
+                _loadCts = null;
+                IsBusy = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    private void OnSyncTickReceived(object? sender, EventArgs eventArgs)
+    {
+#if ANDROID || IOS || MACCATALYST || WINDOWS
+        MainThread.BeginInvokeOnMainThread(RefreshAfterSyncAsync);
+#else
+        RefreshAfterSyncAsync();
+#endif
+    }
+
+    private async void RefreshAfterSyncAsync()
+    {
+        if (_isActive && !IsBusy && !IsRefreshing)
+        {
+            await RefreshAsync();
+        }
+    }
+}
