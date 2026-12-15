@@ -223,7 +223,7 @@ public class AdminModerationPageModelTests
         });
 
         await _sut.OpenReportDetailCommand.ExecuteAsync(_sut.Reports[0]);
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.AdminReport}?roomId=room-99&reportId=rep-1");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.AdminReport}?reportId=rep-1");
     }
 
     [Test]
@@ -604,6 +604,200 @@ public class AdminModerationPageModelTests
             Assert.That(tabNames, Is.EqualTo(new[] { "Users", "Reports" }));
         });
     }
+
+    [Test]
+    public async Task ReportsTab_ThreeWayFilters_QueryGatewayPreserveOpenKpiAndNarrowReasons()
+    {
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleReport("rep-open-1", "room-1", isHighPriority: true)],
+                TotalCount: 7, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.ActionTaken, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 2, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.ActionTaken, 1, AdminModerationPageModel.DefaultPageSize, ReportTargetType.User, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.ActionTaken, 1, AdminModerationPageModel.DefaultPageSize, ReportTargetType.User, ReportReason.Harassment, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleUserReport("rep-u1", "ll-1", ReportReason.Harassment, ReportStatus.ActionTaken, ReportEnforcementAction.LockUser, "conv-9")],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.ActionTaken, 1, AdminModerationPageModel.DefaultPageSize, ReportTargetType.Listing, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 0, PageNumber: 1, PageSize: 20));
+
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(7));
+            Assert.That(_sut.ReportsTotalCount, Is.EqualTo(7));
+            Assert.That(_sut.AvailableReportReasons, Has.Count.EqualTo(10)); // All + 9 reasons
+            Assert.That(_sut.HasActiveReportFilters, Is.False);
+        });
+
+        await _sut.FilterReportStatusCommand.ExecuteAsync("ActionTaken");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportStatus, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(_sut.IsReportStatusActionTaken, Is.True);
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(7)); // Global open KPI preserved
+            Assert.That(_sut.ReportsTotalCount, Is.EqualTo(2));
+            Assert.That(_sut.HasActiveReportFilters, Is.True);
+        });
+
+        await _sut.FilterReportTargetTypeCommand.ExecuteAsync("User");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportTargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(_sut.AvailableReportReasons, Has.Count.EqualTo(7)); // All + 6 user reasons
+            Assert.That(_sut.AvailableReportReasons.Select(c => c.Reason), Does.Contain(ReportReason.Harassment));
+            Assert.That(_sut.AvailableReportReasons.Select(c => c.Reason), Does.Not.Contain(ReportReason.AlreadyRented));
+        });
+
+        var harassmentChip = _sut.AvailableReportReasons.Single(c => c.Reason == ReportReason.Harassment);
+        await _sut.SelectReportReasonCommand.ExecuteAsync(harassmentChip);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportReason, Is.EqualTo(ReportReason.Harassment));
+            Assert.That(harassmentChip.IsSelected, Is.True);
+            Assert.That(_sut.Reports, Has.Count.EqualTo(1));
+            Assert.That(_sut.Reports[0].IsUserTarget, Is.True);
+            Assert.That(_sut.Reports[0].HasChatContext, Is.True);
+            Assert.That(_sut.Reports[0].HasEnforcementAction, Is.True);
+            Assert.That(_sut.Reports[0].EnforcementActionLabel, Is.EqualTo("Account locked"));
+            Assert.That(_sut.Reports[0].ReasonLabel, Is.EqualTo("Harassment or abusive behaviour"));
+        });
+
+        // Switching to Listing target automatically clears incompatible User-only reason (Harassment).
+        await _sut.FilterReportTargetTypeCommand.ExecuteAsync("Listing");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportTargetType, Is.EqualTo(ReportTargetType.Listing));
+            Assert.That(_sut.SelectedReportReason, Is.Null);
+            Assert.That(_sut.AvailableReportReasons, Has.Count.EqualTo(7)); // All + 6 listing reasons
+            Assert.That(_sut.AvailableReportReasons.Select(c => c.Reason), Does.Contain(ReportReason.AlreadyRented));
+            Assert.That(_sut.AvailableReportReasons.Select(c => c.Reason), Does.Not.Contain(ReportReason.Harassment));
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
+            Assert.That(_sut.EmptyTitle, Is.EqualTo("No matching reports"));
+            Assert.That(_sut.EmptyActionCommand, Is.EqualTo(_sut.ResetReportFiltersCommand));
+        });
+
+        await _sut.ResetReportFiltersCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportStatus, Is.EqualTo(ReportStatus.Open));
+            Assert.That(_sut.SelectedReportTargetType, Is.Null);
+            Assert.That(_sut.SelectedReportReason, Is.Null);
+            Assert.That(_sut.HasActiveReportFilters, Is.False);
+            Assert.That(_sut.AvailableReportReasons, Has.Count.EqualTo(10));
+            Assert.That(_sut.EmptyActionCommand, Is.Null);
+            Assert.That(_sut.Reports, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task ReportsTab_WhenBusyAction_BlocksAllReportFilterCommands()
+    {
+        _sut.IsBusyAction = true;
+
+        await _sut.FilterReportStatusCommand.ExecuteAsync("Dismissed");
+        await _sut.FilterReportTargetTypeCommand.ExecuteAsync("User");
+        await _sut.SelectReportReasonCommand.ExecuteAsync(_sut.AvailableReportReasons[1]);
+        await _sut.ResetReportFiltersCommand.ExecuteAsync(null);
+
+        await _adminGateway.DidNotReceive().ListReportsAsync(
+            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedReportStatus, Is.EqualTo(ReportStatus.Open));
+            Assert.That(_sut.SelectedReportTargetType, Is.Null);
+            Assert.That(_sut.SelectedReportReason, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ReportsTab_CultureSwitch_RefreshesAllNineReasonsTargetStatusAndEnforcementLabels()
+    {
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleUserReport("rep-u2", "ll-2", ReportReason.FakeProfile, ReportStatus.ActionTaken, ReportEnforcementAction.WarnUser, "conv-5")],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Reports[0].TargetTypeLabel, Is.EqualTo("User"));
+            Assert.That(_sut.Reports[0].StatusLabel, Is.EqualTo("Action taken"));
+            Assert.That(_sut.Reports[0].ReasonLabel, Is.EqualTo("Fake or misleading profile"));
+            Assert.That(_sut.Reports[0].EnforcementActionLabel, Is.EqualTo("Warning issued"));
+            Assert.That(_sut.Reports[0].ChatBadgeLabel, Is.EqualTo("Chat"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Reports[0].TargetTypeLabel, Is.EqualTo("Người dùng"));
+            Assert.That(_sut.Reports[0].StatusLabel, Is.EqualTo("Đã xử lý"));
+            Assert.That(_sut.Reports[0].ReasonLabel, Is.EqualTo("Tài khoản giả mạo hoặc sai lệch"));
+            Assert.That(_sut.Reports[0].EnforcementActionLabel, Is.EqualTo("Đã cảnh báo"));
+            Assert.That(_sut.Reports[0].ChatBadgeLabel, Is.EqualTo("Tin nhắn"));
+            Assert.That(_sut.AvailableReportReasons.Single(c => c.Reason == ReportReason.Spam).Label, Is.EqualTo("Spam hoặc tin nhắn rác"));
+        });
+    }
+
+    [Test]
+    public async Task ReportsTab_RefreshWhenFiltered_RefreshesFilteredQueueAndGlobalOpenKpi()
+    {
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Dismissed, 1, AdminModerationPageModel.DefaultPageSize, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleUserReport("rep-d1", "ll-3", ReportReason.Spam, ReportStatus.Dismissed, null, null)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(
+                ReportStatus.Open, 1, 1, null, null, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 4, PageNumber: 1, PageSize: 1));
+
+        await _sut.FilterReportStatusCommand.ExecuteAsync("Dismissed");
+        await _sut.RefreshSilentlyAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ReportsTotalCount, Is.EqualTo(1));
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(4));
+            Assert.That(_sut.ReportsCountText, Is.EqualTo("4"));
+        });
+    }
+
+    private static ReportDto SampleUserReport(
+        string id,
+        string targetUserId,
+        ReportReason reason,
+        ReportStatus status,
+        ReportEnforcementAction? enforcementAction,
+        string? conversationId) => new(
+        Id: id,
+        RoomId: null,
+        RoomTitle: null,
+        RoomStatus: null,
+        ReporterId: "stu-1",
+        ReporterName: "Sinh Vien A",
+        Reason: reason,
+        Note: "Abusive behaviour",
+        Status: status,
+        IsHighPriority: false,
+        CreatedAtUtc: FixedNowUtc,
+        ResolvedAtUtc: status == ReportStatus.Open ? null : FixedNowUtc,
+        ResolutionNote: status == ReportStatus.Open ? null : "Handled",
+        TargetType: ReportTargetType.User,
+        TargetUserId: targetUserId,
+        TargetUserName: "Chu Tro X",
+        TargetUserRole: UserRole.Landlord,
+        EnforcementAction: enforcementAction,
+        ConversationId: conversationId,
+        Version: 2);
 
     private static AdminUserSummaryDto SampleSummary(
         string id,

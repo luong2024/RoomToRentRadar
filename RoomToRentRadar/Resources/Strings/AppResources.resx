@@ -3396,7 +3396,46 @@
     <value>No open reports</value>
   </data>
   <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
-    <value>All reported listings have been reviewed.</value>
+    <value>All listing and user reports have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Title" xml:space="preserve">
+    <value>No matching reports</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Try a different status, target type, or reason filter.</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_TypeLabel" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_ReasonLabel" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="AdminMod_Reports_Status_ActionTaken" xml:space="preserve">
+    <value>Action taken</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Dismissed" xml:space="preserve">
+    <value>Dismissed</value>
+  </data>
+  <data name="AdminMod_Reports_Target_Listing" xml:space="preserve">
+    <value>Listing</value>
+  </data>
+  <data name="AdminMod_Reports_Target_User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="AdminMod_Reports_ChatBadge" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="AdminMod_Enforcement_SuspendListing" xml:space="preserve">
+    <value>Listing suspended</value>
+  </data>
+  <data name="AdminMod_Enforcement_WarnUser" xml:space="preserve">
+    <value>Warning issued</value>
+  </data>
+  <data name="AdminMod_Enforcement_LockUser" xml:space="preserve">
+    <value>Account locked</value>
   </data>
   <data name="AdminMod_Report_HighPriority" xml:space="preserve">
     <value>High priority</value>
