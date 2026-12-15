@@ -592,6 +592,19 @@ public class AdminModerationPageModelTests
         });
     }
 
+    [Test]
+    public void AdminModerationTab_ExposesOnlyUsersAndReports_RetiringListingApprovalQueues()
+    {
+        var tabs = Enum.GetValues<AdminModerationTab>();
+        var tabNames = Enum.GetNames<AdminModerationTab>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tabs, Is.EqualTo(new[] { AdminModerationTab.Users, AdminModerationTab.Reports }));
+            Assert.That(tabNames, Is.EqualTo(new[] { "Users", "Reports" }));
+        });
+    }
+
     private static AdminUserSummaryDto SampleSummary(
         string id,
         UserRole role,
