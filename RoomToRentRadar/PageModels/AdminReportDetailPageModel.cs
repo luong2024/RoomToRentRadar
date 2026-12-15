@@ -289,9 +289,14 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
         try
         {
-            var suspend = SelectedResolution == ReportResolution.ActionTaken && SuspendListing;
-            var request = new ResolveReportRequest(SelectedResolution.Value, trimmedNote, suspend);
-            await _adminGateway.ResolveReportAsync(targetReportId, request, ct);
+            ReportEnforcementAction? action = SelectedResolution == ReportResolution.ActionTaken
+                ? (SuspendListing ? ReportEnforcementAction.SuspendListing : ReportEnforcementAction.WarnUser)
+                : null;
+            var expectedVersion = _loadedReports
+                .FirstOrDefault(r => string.Equals(r.Id, targetReportId, StringComparison.Ordinal))
+                ?.Version ?? 1;
+            var request = new ResolveReportRequest(SelectedResolution.Value, action, trimmedNote);
+            await _adminGateway.ResolveReportAsync(targetReportId, request, expectedVersion, ct);
             if (_deviceActions is not null)
             {
                 await _deviceActions.DisplayToastAsync(AppResources.GetString("AdminReport_Success_Toast"));

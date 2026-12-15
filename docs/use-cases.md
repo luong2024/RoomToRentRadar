@@ -273,8 +273,9 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-41 Moderate listing *(Retired)*
 - **Retired:** pre-publish listing approval queue (*Listings* / *Changes* and *SCR-ADM-02*) is removed from `SCR-ADM-01`. Verified landlords publish listings directly; post-publish moderation is handled via **UC-42 Resolve report** (*SCR-ADM-01 › Reports* → *SCR-ADM-03*).
 
-#### UC-42 Resolve report
-- **Main:** *Reports* queue (`listReports?status=Open&targetType=...`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows target summary (listing or user) + reports → *Dismiss* or *Take action* (optionally `suspendListing` for Listing reports or `lockUser` for User reports) with required note → `resolveReport`. Reporter always receives a localized `ReportResolved` inbox + push notification (`targetType = Report`, `targetId = reportId`, BR-RPT-08).
+#### UC-42 Resolve report (US12, US18, US20)
+- **Main:** *Reports* queue (`listReports?status=Open&targetType=...&reason=...`, high-priority first, BR-RPT-05, BR-RPT-09) → Admin opens report detail (`getReportDetail`, receives strong `ETag`, full listing/user context, reporter note, account-wide `violationHistoryCount`, `openReportsCount`, and up to 10-message `chatSnippet` if reported from chat) → *Dismiss* (optional note) or *Take action* (`SuspendListing` / `WarnUser` on Listing reports; `WarnUser` / `LockUser` on User reports) with mandatory reason → `resolveReport` with strong `If-Match` → returns updated `ReportDto` + `ETag`. Reporter always receives localized `ReportResolved` (`targetType = Report`, `targetId = reportId`); on `ActionTaken` affected user/landlord is notified (`ListingSuspended` / `ReportResolved`) and `AuditLogs` records `REPORT_RESOLVED` + symmetric `LISTING_SUSPENDED` / `USER_WARNED` / `USER_LOCKED` (BR-RPT-04, BR-RPT-08, BR-RPT-09).
+- **E1:** invalid/empty filter or invalid target×action/reason → `400`. **E2:** missing report → `404`. **E3:** missing `If-Match` → `428`; weak/stale `If-Match` → `412`. **E4:** already resolved (same version) or concurrent DB write → `409`. **E5:** Admin self-lock or locking an Admin → `403`.
 
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
@@ -303,3 +304,4 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
 | US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |
+| US20 | UC-42 | SCR-ADM-01, SCR-ADM-03 | `listReports`, `getReportDetail`, `resolveReport`, `reportUser` (optional `conversationId`) |

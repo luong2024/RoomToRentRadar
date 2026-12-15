@@ -223,7 +223,10 @@
     <value>No Saved Rooms Yet</value>
   </data>
   <data name="Saved_EmptyMessage" xml:space="preserve">
-    <value>Tap the heart icon on any room listing in Explore to save it here for quick access, price updates, and room comparison (US10).</value>
+    <value>Tap the heart icon on any room listing in Explore to save it here for quick access, price updates, and room comparison.</value>
+  </data>
+  <data name="Saved_EmptyAction" xml:space="preserve">
+    <value>Explore rooms</value>
   </data>
 
   <!-- Guest sign-in prompt (Saved / Messages tabs, BR-AUTH-07) -->
@@ -231,7 +234,7 @@
     <value>Sign in to continue</value>
   </data>
   <data name="Prompt_SignIn_SavedMessage" xml:space="preserve">
-    <value>Sign in to save favorite rooms, track price changes and compare rooms (US10).</value>
+    <value>Sign in to save favorite rooms, track price changes and compare rooms.</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
     <value>Sign in to chat with verified landlords about rooms.</value>

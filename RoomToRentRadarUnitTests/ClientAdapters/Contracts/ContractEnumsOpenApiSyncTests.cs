@@ -25,6 +25,7 @@ public class ContractEnumsOpenApiSyncTests
         (typeof(ReportReason), "ReportReason"),
         (typeof(ReportStatus), "ReportStatus"),
         (typeof(ReportResolution), "ReportResolution"),
+        (typeof(ReportEnforcementAction), "ReportEnforcementAction"),
         (typeof(NotificationType), "NotificationType"),
         (typeof(NotificationTargetType), "NotificationTargetType"),
         (typeof(DevicePlatform), "DevicePlatform"),
@@ -51,6 +52,9 @@ public class ContractEnumsOpenApiSyncTests
         yield return new TestCaseData(ReportReason.Harassment, "Harassment");
         yield return new TestCaseData(ReportStatus.ActionTaken, "ActionTaken");
         yield return new TestCaseData(ReportResolution.Dismissed, "Dismissed");
+        yield return new TestCaseData(ReportEnforcementAction.SuspendListing, "SuspendListing");
+        yield return new TestCaseData(ReportEnforcementAction.WarnUser, "WarnUser");
+        yield return new TestCaseData(ReportEnforcementAction.LockUser, "LockUser");
         yield return new TestCaseData(NotificationType.NewListingMatch, "NewListingMatch");
         yield return new TestCaseData(NotificationTargetType.SavedSearch, "SavedSearch");
         yield return new TestCaseData(NotificationTargetType.Report, "Report");

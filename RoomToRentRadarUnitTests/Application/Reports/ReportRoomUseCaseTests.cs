@@ -164,4 +164,16 @@ public class ReportRoomUseCaseTests
 
         await _reports.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
+
+    [Test]
+    public async Task ExecuteAsync_WithConversationId_ThrowsValidationFailed()
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ReportRoomCommand(
+            "student-1",
+            "room-1",
+            new CreateReportRequest(ReportReason.Scam, "Suspicious", ConversationId: "conv-1"))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 }

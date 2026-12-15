@@ -16,9 +16,9 @@ public sealed class SkiaComparisonImageRenderer : IComparisonImageRenderer
     private const float HeaderHeight = 132f;
     private const float ColumnHeaderHeight = 112f;
     private const float SectionHeaderHeight = 44f;
-    private const float AmenityRowHeight = 54f;
+    private const float AmenityRowHeight = 56f;
     private const float FooterHeight = 62f;
-    private const float LabelColumnWidth = 264f;
+    private const float LabelColumnWidth = 260f;
     private const float CellPadding = 14f;
 
     private static readonly SKColor BrandNavy = SKColor.Parse("#163A5F");
@@ -298,12 +298,12 @@ public sealed class SkiaComparisonImageRenderer : IComparisonImageRenderer
 
         foreach (var row in table.Rows)
         {
-            if (seenSections.Add(row.Section))
+            if (doc.SectionTitles is not null
+                && seenSections.Add(row.Section)
+                && doc.SectionTitles.TryGetValue(row.Section, out var text)
+                && !string.IsNullOrWhiteSpace(text))
             {
-                var title = doc.SectionTitles is not null && doc.SectionTitles.TryGetValue(row.Section, out var text)
-                    ? text
-                    : row.Section.ToString();
-                entries.Add(new RenderEntry(title, null, SectionHeaderHeight));
+                entries.Add(new RenderEntry(text, null, SectionHeaderHeight));
             }
 
             var height = MeasureRowHeight(row, roomColWidth, labelFont, valueFont, valueRegularFont, subFont);
@@ -327,28 +327,35 @@ public sealed class SkiaComparisonImageRenderer : IComparisonImageRenderer
         }
 
         var labelLines = WrapText(row.Label, labelFont, LabelColumnWidth - CellPadding * 2f, maxLines: 2);
-        var maxHeight = Math.Max(64f, 24f + Math.Max(1, labelLines.Count) * 22f);
+        var maxHeight = Math.Max(68f, 24f + Math.Max(1, labelLines.Count) * 22f);
         var activeValueFont = row.Kind == ComparisonRowKind.AmenityEmpty ? valueRegularFont : valueFont;
         var cellTextWidth = roomColWidth - CellPadding * 2f;
 
         foreach (var cell in row.Cells)
         {
             var valueLines = WrapText(cell.DisplayText, activeValueFont, cellTextWidth, maxLines: 2);
-            var h = 16f + Math.Max(1, valueLines.Count) * 24f;
+            var hasSub = !string.IsNullOrWhiteSpace(cell.SubText);
+            var hasBadgeOrDelta = (cell.IsBestValue && !string.IsNullOrWhiteSpace(cell.BestValueBadgeText))
+                || !string.IsNullOrWhiteSpace(cell.DeltaText);
 
-            if (!string.IsNullOrWhiteSpace(cell.SubText))
+            var h = 16f + Math.Max(1, valueLines.Count) * 24f;
+            if (hasSub)
             {
-                var subLines = WrapText(cell.SubText, subFont, cellTextWidth, maxLines: 2);
+                var subLines = WrapText(cell.SubText!, subFont, cellTextWidth, maxLines: 2);
                 h += 4f + Math.Max(1, subLines.Count) * 18f;
             }
 
-            if ((cell.IsBestValue && !string.IsNullOrWhiteSpace(cell.BestValueBadgeText))
-                || !string.IsNullOrWhiteSpace(cell.DeltaText))
+            if (hasBadgeOrDelta)
             {
                 h += 26f;
             }
 
             h += 12f;
+            if (hasSub || hasBadgeOrDelta)
+            {
+                h = Math.Max(84f, h);
+            }
+
             if (h > maxHeight)
             {
                 maxHeight = h;

@@ -204,7 +204,7 @@ public class AdminModerationPageModelTests
     [Test]
     public async Task SelectReportsTabCommand_LoadsOpenReportsAndNavigatesToReportDetail()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-99", isHighPriority: true)],
                 TotalCount: 3, PageNumber: 1, PageSize: 20));
@@ -229,7 +229,7 @@ public class AdminModerationPageModelTests
     [Test]
     public async Task CultureSwitch_UpdatesLocalizedTabAndItemLabels()
     {
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 20, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 20, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 2, 1, 20));
@@ -258,7 +258,7 @@ public class AdminModerationPageModelTests
             .Returns(new PagedResult<AdminUserSummaryDto>(
                 [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>(
                 [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
@@ -335,7 +335,7 @@ public class AdminModerationPageModelTests
             Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         await _adminGateway.DidNotReceive().ListReportsAsync(
-            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>());
+            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
             Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Users));
@@ -477,7 +477,7 @@ public class AdminModerationPageModelTests
             .Returns(new PagedResult<AdminUserSummaryDto>(
                 [SampleSummary("u-1", UserRole.Student, isVerified: true, status: null, version: 1)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>([], TotalCount: 4, PageNumber: 1, PageSize: 1));
 
         await _sut.InitializeAsync();
@@ -489,7 +489,7 @@ public class AdminModerationPageModelTests
             Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Reports (4)"));
         });
 
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<PagedResult<ReportDto>>(new HttpRequestException("offline")));
 
         await _sut.InitializeAsync();
@@ -527,7 +527,7 @@ public class AdminModerationPageModelTests
 
         _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
             .Returns(new PagedResult<AdminUserSummaryDto>([recentPending, noPhonePending], TotalCount: 12, PageNumber: 1, PageSize: 20));
-        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<CancellationToken>())
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<ReportTargetType?>(), Arg.Any<ReportReason?>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<ReportDto>([], TotalCount: 3, PageNumber: 1, PageSize: 1));
 
         await _sut.InitializeAsync();

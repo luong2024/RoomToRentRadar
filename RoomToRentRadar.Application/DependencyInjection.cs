@@ -146,6 +146,7 @@ public static class DependencyInjection
         services.AddScoped<IReportUserUseCase, ReportUserUseCase>();
         services.AddScoped<IListMyReportsUseCase, ListMyReportsUseCase>();
         services.AddScoped<IListReportsUseCase, ListReportsUseCase>();
+        services.AddScoped<IGetReportDetailUseCase, GetReportDetailUseCase>();
         services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
 
         return services;

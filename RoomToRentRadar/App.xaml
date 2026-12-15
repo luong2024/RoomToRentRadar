@@ -26,6 +26,8 @@
             <converters:TimeConverter x:Key="TimeConverter" />
             <converters:AreaConverter x:Key="AreaConverter" />
             <converters:DistanceConverter x:Key="DistanceConverter" />
+            <converters:EnumLabelConverter x:Key="EnumLabelConverter" />
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
