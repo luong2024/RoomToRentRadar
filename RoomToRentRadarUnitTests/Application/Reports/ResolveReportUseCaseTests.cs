@@ -11,13 +11,11 @@ using RoomToRentRadarUnitTests.Application.Admin;
 
 namespace RoomToRentRadarUnitTests.Application.Reports;
 
-/// <summary>
-/// US12 / UC-42 / BR-RPT-04 / BR-I18N-04: unit tests for <see cref="ResolveReportUseCase"/>.
-/// </summary>
 [TestFixture]
 public class ResolveReportUseCaseTests
 {
     private static readonly DateTime Now = new(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+    private const string VersionOneIfMatch = "\"1\"";
 
     private IListingReportRepository _reports = null!;
     private IRoomRepository _rooms = null!;
@@ -63,16 +61,18 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_Dismissed_UpdatesReportOnly_Audits_AndNotifiesReporterOnly()
+    public async Task ExecuteAsync_DismissedWithOptionalNote_UpdatesReportOnly_Audits_AndNotifiesReporterOnly()
     {
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.Dismissed, "  Verified listing is legitimate.  ", SuspendListing: false)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, Action: null, Note: "  Verified listing is legitimate.  ")));
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(result.EnforcementAction, Is.Null);
             Assert.That(result.ResolutionNote, Is.EqualTo("Verified listing is legitimate."));
             Assert.That(result.ResolvedAtUtc, Is.EqualTo(Now));
             Assert.That(result.RoomStatus, Is.EqualTo(ListingStatus.Available));
@@ -86,10 +86,9 @@ public class ResolveReportUseCaseTests
             Arg.Is<AuditLogEntry>(e => e.Action == "REPORT_RESOLVED" && e.EntityType == "ListingReport" && e.EntityId == "rpt-1"),
             Arg.Any<CancellationToken>());
         await _audit.DidNotReceive().InsertAsync(
-            Arg.Is<AuditLogEntry>(e => e.Action == "LISTING_SUSPENDED"),
+            Arg.Is<AuditLogEntry>(e => e.Action == "LISTING_SUSPENDED" || e.Action == "USER_WARNED"),
             Arg.Any<CancellationToken>());
 
-        // Reporter received localized Vietnamese notification pointing at Report; landlord was NOT notified.
         await _notifications.Received(1).AddAsync(
             Arg.Is<Notification>(n =>
                 n.UserId == "student-1" &&
@@ -104,21 +103,46 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ActionTakenWithoutSuspend_NotifiesReporterAndLandlordToReviewListing()
+    public async Task ExecuteAsync_DismissedWithNullNote_SucceedsWithNullResolutionNote()
     {
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Please fix electricity price.", SuspendListing: false)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, Action: null, Note: null)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(result.EnforcementAction, Is.Null);
+            Assert.That(result.ResolutionNote, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ListingWarnUser_WritesUserWarnedAuditAndNotifiesReporterAndLandlord()
+    {
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Please fix electricity price.")));
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(result.EnforcementAction, Is.EqualTo(ReportEnforcementAction.WarnUser));
             Assert.That(_room.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
         });
 
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "REPORT_RESOLVED" && e.EntityId == "rpt-1"),
+            Arg.Any<CancellationToken>());
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "USER_WARNED" && e.EntityType == "User" && e.EntityId == "landlord-1"),
+            Arg.Any<CancellationToken>());
 
         await _notifications.Received(1).AddAsync(
             Arg.Is<Notification>(n => n.UserId == "student-1" && n.Type == NotificationType.ReportResolved),
@@ -132,16 +156,18 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ActionTakenWithSuspend_SuspendsRoomAtomically_WritesTwoAudits_AndNotifiesBoth()
+    public async Task ExecuteAsync_ListingSuspend_SuspendsRoomAtomically_WritesTwoAudits_AndNotifiesBoth()
     {
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed deposit scam listing.", SuspendListing: true)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed deposit scam listing.")));
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(result.EnforcementAction, Is.EqualTo(ReportEnforcementAction.SuspendListing));
             Assert.That(result.RoomStatus, Is.EqualTo(ListingStatus.Suspended));
             Assert.That(_room.Status, Is.EqualTo(ListingStatus.Suspended));
             Assert.That(_room.StatusReason, Is.EqualTo("Confirmed deposit scam listing."));
@@ -167,7 +193,7 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ActionTakenWithSuspend_AlreadySuspendedRoom_IsIdempotentAndDoesNotReNotifyLandlord()
+    public async Task ExecuteAsync_ListingSuspend_AlreadySuspendedRoom_IsIdempotentAndDoesNotReNotifyLandlord()
     {
         _room = AdminModerationTestData.NewRoom(
             id: "room-1",
@@ -179,7 +205,8 @@ public class ResolveReportUseCaseTests
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Duplicate scam report confirmed.", SuspendListing: true)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Duplicate scam report confirmed.")));
 
         Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
         await _reports.Received(1).UpdateAsync(_openReport, Arg.Any<CancellationToken>());
@@ -196,14 +223,82 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_DismissedWithSuspendTrue_ThrowsValidationFailed()
+    public async Task ExecuteAsync_MissingIfMatch_ThrowsIfMatchRequired()
+    {
+        Assert.ThrowsAsync<IfMatchRequiredException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            IfMatch: null,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, null))));
+
+        await _reports.DidNotReceiveWithAnyArgs().GetByIdAsync(default!, default);
+    }
+
+    [TestCase("W/\"1\"")]
+    [TestCase("\"abc\"")]
+    [TestCase("\"99\"")]
+    public async Task ExecuteAsync_WeakMalformedOrStaleIfMatch_ThrowsEtagMismatch(string ifMatch)
+    {
+        Assert.ThrowsAsync<EtagMismatchException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            ifMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, null))));
+
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_StaleIfMatchOnAlreadyResolvedReport_ThrowsEtagMismatchBeforeInvalidState()
+    {
+        _openReport.Resolve("admin-0", ReportResolution.Dismissed, null, "Done earlier", Now.AddHours(-1));
+        _openReport.AdvanceVersion();
+
+        Assert.ThrowsAsync<EtagMismatchException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Trying again."))));
+
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_DismissedWithAction_ThrowsValidationFailed()
     {
         var ex = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Invalid combo", SuspendListing: true))));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, ReportEnforcementAction.SuspendListing, "Invalid combo"))));
 
         Assert.That(ex!.ErrorCode is null or ProblemCodes.ValidationFailed, Is.True);
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ActionTakenWithoutAction_ThrowsValidationFailed()
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, Action: null, Note: "Missing action"))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ActionTakenWithoutNote_ThrowsValidationFailed()
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, Note: "   "))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
 
@@ -213,7 +308,8 @@ public class ResolveReportUseCaseTests
         var ex = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "spam", SuspendListing: true))));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "spam"))));
 
         Assert.That(ex!.ErrorCode is null or ProblemCodes.ValidationFailed, Is.True);
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
@@ -230,21 +326,23 @@ public class ResolveReportUseCaseTests
         Assert.ThrowsAsync<InvalidStateTransitionException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Cannot suspend pending/rejected.", SuspendListing: true))));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Cannot suspend pending/rejected."))));
 
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
 
     [Test]
-    public async Task ExecuteAsync_AlreadyResolvedReport_ThrowsInvalidStateTransition()
+    public async Task ExecuteAsync_AlreadyResolvedReportWithMatchingVersion_ThrowsInvalidStateTransition()
     {
-        _openReport.Resolve("admin-0", ReportResolution.Dismissed, "Done earlier", Now.AddHours(-1));
+        _openReport.Resolve("admin-0", ReportResolution.Dismissed, null, "Done earlier", Now.AddHours(-1));
 
         Assert.ThrowsAsync<InvalidStateTransitionException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Trying again.", SuspendListing: false))));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Trying again."))));
 
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
@@ -257,7 +355,8 @@ public class ResolveReportUseCaseTests
         var ex = Assert.ThrowsAsync<EntityNotFoundException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-missing",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Not found", SuspendListing: false))));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Not found"))));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
@@ -274,27 +373,29 @@ public class ResolveReportUseCaseTests
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.Dismissed, "Committed safely.", SuspendListing: false)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.Dismissed, null, "Committed safely.")));
 
         Assert.That(result.Status, Is.EqualTo(ReportStatus.Dismissed));
         await _reports.Received(1).UpdateAsync(_openReport, Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task ExecuteAsync_ListingReportWithLockUserTrue_ThrowsValidationFailed()
+    public async Task ExecuteAsync_ListingReportWithLockUser_ThrowsValidationFailed()
     {
         var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
             await _useCase.ExecuteAsync(new ResolveReportCommand(
                 "admin-1",
                 "rpt-1",
-                new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid flag for listing.", SuspendListing: false, LockUser: true))));
+                VersionOneIfMatch,
+                new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Invalid action for listing."))));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
 
     [Test]
-    public async Task ExecuteAsync_UserReport_DismissedWithLockUserTrue_ThrowsValidationFailed()
+    public async Task ExecuteAsync_UserReport_DismissedWithLockUser_ThrowsValidationFailed()
     {
         var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Rude", Now.AddHours(-1));
         _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
@@ -303,13 +404,14 @@ public class ResolveReportUseCaseTests
             await _useCase.ExecuteAsync(new ResolveReportCommand(
                 "admin-1",
                 "rpt-u1",
-                new ResolveReportRequest(ReportResolution.Dismissed, "Cannot lock on dismiss.", SuspendListing: false, LockUser: true))));
+                VersionOneIfMatch,
+                new ResolveReportRequest(ReportResolution.Dismissed, ReportEnforcementAction.LockUser, "Cannot lock on dismiss."))));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
     }
 
     [Test]
-    public async Task ExecuteAsync_UserReport_WithSuspendListingTrue_ThrowsValidationFailed()
+    public async Task ExecuteAsync_UserReport_WithSuspendListing_ThrowsValidationFailed()
     {
         var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Rude", Now.AddHours(-1));
         _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
@@ -318,13 +420,14 @@ public class ResolveReportUseCaseTests
             await _useCase.ExecuteAsync(new ResolveReportCommand(
                 "admin-1",
                 "rpt-u1",
-                new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid suspend flag.", SuspendListing: true, LockUser: false))));
+                VersionOneIfMatch,
+                new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Invalid suspend action."))));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
     }
 
     [Test]
-    public async Task ExecuteAsync_UserReport_ActionTakenWithoutLock_NotifiesReporterAndWarnsTargetUser()
+    public async Task ExecuteAsync_UserReport_WarnUser_WritesUserWarnedAuditAndNotifiesBoth()
     {
         var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Harassment, "Abusive chat", Now.AddHours(-2));
         _reports.GetByIdAsync("rpt-u1", Arg.Any<CancellationToken>()).Returns(userReport);
@@ -332,7 +435,8 @@ public class ResolveReportUseCaseTests
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-u1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "First warning issued.", SuspendListing: false, LockUser: false)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "First warning issued.")));
 
         Assert.Multiple(() =>
         {
@@ -340,9 +444,13 @@ public class ResolveReportUseCaseTests
             Assert.That(result.TargetUserId, Is.EqualTo("landlord-1"));
             Assert.That(result.RoomId, Is.Null);
             Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(result.EnforcementAction, Is.EqualTo(ReportEnforcementAction.WarnUser));
         });
 
         await _users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "USER_WARNED" && e.EntityType == "User" && e.EntityId == "landlord-1"),
+            Arg.Any<CancellationToken>());
         await _notifications.Received(1).AddAsync(
             Arg.Is<Notification>(n =>
                 n.UserId == "student-1" &&
@@ -360,9 +468,9 @@ public class ResolveReportUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_UserReport_ActionTakenWithLockUser_LocksUserAtomicallyAndWritesUserLockedAudit()
+    public async Task ExecuteAsync_UserReport_LockUser_LocksUserAtomicallyAuditsAndNotifiesBoth()
     {
-        var targetUser = AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "en", role: UserRole.Landlord);
+        var targetUser = AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "vi", role: UserRole.Landlord);
         _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(targetUser);
 
         var userReport = ListingReport.CreateForUser("rpt-u1", "landlord-1", "student-1", ReportReason.Scam, "Scam landlord", Now.AddHours(-2));
@@ -371,12 +479,14 @@ public class ResolveReportUseCaseTests
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-u1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scammer account.", SuspendListing: false, LockUser: true)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Confirmed scammer account.")));
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
             Assert.That(result.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(result.EnforcementAction, Is.EqualTo(ReportEnforcementAction.LockUser));
             Assert.That(targetUser.IsLockedByAdmin, Is.True);
             Assert.That(targetUser.AdminLockReason, Is.EqualTo("Confirmed scammer account."));
             Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
@@ -393,13 +503,18 @@ public class ResolveReportUseCaseTests
         await _notifications.Received(1).AddAsync(
             Arg.Is<Notification>(n => n.UserId == "student-1" && n.TargetType == NotificationTargetType.Report && n.TargetId == "rpt-u1"),
             Arg.Any<CancellationToken>());
-        await _notifications.DidNotReceive().AddAsync(
-            Arg.Is<Notification>(n => n.UserId == "landlord-1"),
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "landlord-1" &&
+                n.Type == NotificationType.ReportResolved &&
+                n.TargetType == null &&
+                n.Title.Contains("bị khóa") &&
+                n.Body.Contains("Confirmed scammer account.")),
             Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task ExecuteAsync_UserReport_ActionTakenWithLockUser_AlreadyLockedUser_IsIdempotent()
+    public async Task ExecuteAsync_UserReport_LockUser_AlreadyLockedUser_IsIdempotent()
     {
         var targetUser = AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: "en", role: UserRole.Landlord);
         targetUser.LockByAdmin("admin-0", "Locked earlier.", Now.AddHours(-5));
@@ -411,7 +526,8 @@ public class ResolveReportUseCaseTests
         var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-u1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Duplicate confirmed.", SuspendListing: false, LockUser: true)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Duplicate confirmed.")));
 
         Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
         await _reports.Received(1).UpdateAsync(userReport, Arg.Any<CancellationToken>());
@@ -431,8 +547,6 @@ public class ResolveReportUseCaseTests
             Arg.Any<CancellationToken>());
     }
 
-    // ----------------------------------------------------------------- T18.4 / US18 AC4 Push & Edge Case Tests
-
     [Test]
     public async Task ExecuteAsync_UserReport_MissingTargetUser_ThrowsUserNotFoundException()
     {
@@ -444,7 +558,8 @@ public class ResolveReportUseCaseTests
             await _useCase.ExecuteAsync(new ResolveReportCommand(
                 "admin-1",
                 "rpt-u-missing",
-                new ResolveReportRequest(ReportResolution.Dismissed, "User deleted", SuspendListing: false, LockUser: false))));
+                VersionOneIfMatch,
+                new ResolveReportRequest(ReportResolution.Dismissed, null, "User deleted"))));
 
         await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
@@ -459,7 +574,6 @@ public class ResolveReportUseCaseTests
         string expectedTitleFragment,
         string expectedBodyFragment)
     {
-        // US18 AC4 / BR-RPT-08 / BR-I18N-04: reporter push uses preferred language, TargetType=Report, TargetId=reportId, and prunes invalid tokens.
         _users.GetByIdAsync("student-1", Arg.Any<CancellationToken>())
             .Returns(AdminModerationTestData.Landlord(id: "student-1", preferredLanguage: reporterLanguage, role: UserRole.Student));
         _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
@@ -489,10 +603,12 @@ public class ResolveReportUseCaseTests
                 Arg.Any<CancellationToken>())
             .Returns(new PushSendResult(SuccessCount: 1, InvalidTokens: Array.Empty<string>(), HasTransientFailure: false));
 
+        var action = resolution == ReportResolution.ActionTaken ? ReportEnforcementAction.WarnUser : (ReportEnforcementAction?)null;
         await _useCase.ExecuteAsync(new ResolveReportCommand(
             "admin-1",
             "rpt-push-1",
-            new ResolveReportRequest(resolution, "Moderation note text.", SuspendListing: false, LockUser: false)));
+            VersionOneIfMatch,
+            new ResolveReportRequest(resolution, action, "Moderation note text.")));
 
         await _push.Received(1).SendAsync(
             Arg.Is<IReadOnlyList<string>>(tokens => tokens.Count == 2 && tokens.Contains("valid-reporter-token") && tokens.Contains("stale-reporter-token")),

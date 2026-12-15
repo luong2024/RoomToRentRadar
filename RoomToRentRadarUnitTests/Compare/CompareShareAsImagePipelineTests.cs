@@ -3,6 +3,7 @@ using System.Net;
 using NSubstitute.ExceptionExtensions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
+using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.PageModels.Base;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadarUnitTests.Compare.Fixtures;
+using SkiaSharp;
 
 namespace RoomToRentRadarUnitTests.Compare;
 
@@ -76,13 +78,14 @@ public class CompareShareAsImagePipelineTests
 
     private ComparePageModel CreatePageModel(
         IComparisonExportFileService? fileService = null,
-        DateTime? fixedLocalDate = null) =>
+        DateTime? fixedLocalDate = null,
+        IComparisonImageRenderer? renderer = null) =>
         new(
             _gateway,
             _trayService,
             _navigation,
             _campusSelection,
-            _renderer,
+            renderer ?? _renderer,
             fileService ?? _fileService,
             _shareService,
             _deviceActions,
@@ -90,7 +93,8 @@ public class CompareShareAsImagePipelineTests
 
     private async Task<ComparePageModel> LoadTwoRoomTableAsync(
         IComparisonExportFileService? fileService = null,
-        DateTime? fixedLocalDate = null)
+        DateTime? fixedLocalDate = null,
+        IComparisonImageRenderer? renderer = null)
     {
         await _trayService.ToggleAsync("r1", "Sunny Studio");
         await _trayService.ToggleAsync("r2", "Garden Room");
@@ -101,7 +105,7 @@ public class CompareShareAsImagePipelineTests
                 new CompareRoomDto("r2", "Garden Room", null, ListingStatus.Rented, 1_500_000, 1_500_000, 18, RoomType.BoardingRoom, 1.2, [Amenity.Wifi, Amenity.AirConditioner], 3, true, 1_900_000)
             ]));
 
-        var sut = CreatePageModel(fileService, fixedLocalDate);
+        var sut = CreatePageModel(fileService, fixedLocalDate, renderer);
         await sut.InitializeAsync();
         return sut;
     }
@@ -151,6 +155,67 @@ public class CompareShareAsImagePipelineTests
             Assert.That(inspection.HasIend, Is.True);
         });
         await _deviceActions.DidNotReceiveWithAnyArgs().DisplayToastAsync(default!);
+    }
+
+    [Test]
+    public async Task ShareAsImage_RealSkiaRenderer_SavesDecodablePngAndSharesDocumentMatchingCurrentTable()
+    {
+        // US10 AC3 / UC-14 / BR-CPR-03: the page model drives the real Skia renderer end-to-end.
+        var capturing = new CapturingRenderer(new SkiaComparisonImageRenderer());
+        var sut = await LoadTwoRoomTableAsync(renderer: capturing);
+        string? sharedPath = null;
+
+        _shareService.ShareFileAsync(Arg.Any<string>(), Arg.Do<string>(p => sharedPath = p), "image/png")
+            .Returns(Task.CompletedTask);
+
+        await sut.ShareAsImageCommand.ExecuteAsync(null);
+
+        var document = capturing.Document;
+        var table = sut.CurrentTable;
+        Assert.That(document, Is.Not.Null, "The page model must render an export document.");
+        Assert.That(table, Is.Not.Null, "The live comparison table must be available after loading.");
+
+        // ComparisonTableModel record equality does not compare list contents, so project and compare explicitly.
+        Assert.That(
+            document!.Table.Columns.Select(c => c.RoomId),
+            Is.EqualTo(table!.Columns.Select(c => c.RoomId)),
+            "Export columns must match the live table column order and room ids.");
+        Assert.That(
+            document.Table.Rows.Select(r => r.Kind),
+            Is.EqualTo(table.Rows.Select(r => r.Kind)),
+            "Export rows must match the live table row order and kinds.");
+        Assert.That(document.Table.Rows, Has.Count.EqualTo(table.Rows.Count));
+
+        for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
+        {
+            Assert.That(
+                ProjectCells(document.Table.Rows[rowIndex].Cells),
+                Is.EqualTo(ProjectCells(table.Rows[rowIndex].Cells)),
+                $"Row {rowIndex} ({table.Rows[rowIndex].Kind}) cells must match the live table.");
+        }
+
+        var expectedHeight = ExpectedCanvasHeight(table);
+
+        Assert.That(sharedPath, Is.Not.Null.And.Not.Empty);
+        Assert.That(File.Exists(sharedPath!), Is.True);
+        Assert.That(Path.GetExtension(sharedPath!), Is.EqualTo(".png"));
+        Assert.That(new FileInfo(sharedPath!).Length, Is.GreaterThan(1000), "A real rendered PNG is multi-KB.");
+
+        var inspection = PngTestData.InspectFile(sharedPath!);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(sharedPath!));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(inspection.IsValid, Is.True, inspection.FailureReason);
+            Assert.That(inspection.Width, Is.EqualTo(1080));
+            Assert.That(inspection.Height, Is.EqualTo(expectedHeight));
+            Assert.That(bitmap, Is.Not.Null, "The shared export must decode with SkiaSharp.");
+            Assert.That(bitmap!.Width, Is.EqualTo(1080));
+            Assert.That(bitmap.GetPixel(900, 80), Is.EqualTo(SKColor.Parse("#163A5F")), "Real brand header fill at (900,80).");
+            Assert.That(sut.IsSharing, Is.False);
+        });
+
+        await _shareService.Received(1).ShareFileAsync(Arg.Any<string>(), sharedPath!, "image/png");
     }
 
     [Test]
@@ -326,6 +391,51 @@ public class CompareShareAsImagePipelineTests
             Assert.That(remainingFiles[0], Is.EqualTo(sharedPaths[^1]));
             Assert.That(PngTestData.InspectFile(remainingFiles[0]).IsValid, Is.True);
         });
+    }
+
+    /// <summary>
+    /// Captures the export document handed to the renderer while delegating the actual PNG bytes to the
+    /// real <see cref="SkiaComparisonImageRenderer"/> (US10 AC3, UC-14, BR-CPR-03).
+    /// </summary>
+    private sealed class CapturingRenderer(IComparisonImageRenderer inner) : IComparisonImageRenderer
+    {
+        public ComparisonExportDocument? Document { get; private set; }
+
+        public async Task<byte[]> RenderPngAsync(ComparisonExportDocument document, CancellationToken ct = default)
+        {
+            Document = document;
+            return await inner.RenderPngAsync(document, ct);
+        }
+    }
+
+    private static (string RoomId, string DisplayText, string? SubText, bool IsBestValue, string? BestValueBadgeText)[] ProjectCells(
+        IReadOnlyList<ComparisonCellModel> cells) =>
+        cells.Select(c => (c.RoomId, c.DisplayText, c.SubText, c.IsBestValue, c.BestValueBadgeText)).ToArray();
+
+    /// <summary>
+    /// Height contract mirrored from <see cref="SkiaComparisonImageRenderer"/>: outer margins, header,
+    /// column headers, rows (56 amenity / 84 two-line / 68 standard), footer, outer margin.
+    /// </summary>
+    internal static int ExpectedCanvasHeight(ComparisonTableModel table)
+    {
+        var total = 28f + 132f + 112f + 62f + 28f;
+        foreach (var row in table.Rows)
+        {
+            total += RowHeight(row);
+        }
+
+        return (int)Math.Ceiling(total);
+    }
+
+    private static float RowHeight(ComparisonRowModel row)
+    {
+        if (row.Kind is ComparisonRowKind.Amenity or ComparisonRowKind.AmenityEmpty)
+        {
+            return 56f;
+        }
+
+        var needsTwoLines = row.Cells.Any(cell => cell.IsBestValue || !string.IsNullOrWhiteSpace(cell.SubText));
+        return needsTwoLines ? 84f : 68f;
     }
 
     /// <summary>

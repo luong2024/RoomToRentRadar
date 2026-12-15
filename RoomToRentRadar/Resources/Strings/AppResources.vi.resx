@@ -223,7 +223,10 @@
     <value>Chưa có phòng nào được lưu</value>
   </data>
   <data name="Saved_EmptyMessage" xml:space="preserve">
-    <value>Nhấn vào biểu tượng trái tim trên bất kỳ phòng nào tại trang Khám phá để lưu lại, theo dõi biến động giá và so sánh phòng (US10).</value>
+    <value>Nhấn vào biểu tượng trái tim trên bất kỳ phòng nào tại trang Khám phá để lưu lại, theo dõi biến động giá và so sánh phòng.</value>
+  </data>
+  <data name="Saved_EmptyAction" xml:space="preserve">
+    <value>Khám phá phòng</value>
   </data>
 
   <!-- Guest sign-in prompt (Saved / Messages tabs, BR-AUTH-07) -->
@@ -231,7 +234,7 @@
     <value>Đăng nhập để tiếp tục</value>
   </data>
   <data name="Prompt_SignIn_SavedMessage" xml:space="preserve">
-    <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng (US10).</value>
+    <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng.</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
     <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh về các phòng.</value>
@@ -2402,7 +2405,7 @@
     <value>Xem lại tin đăng</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Đã gửi tin</value>
+    <value>Đã đăng tin</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Đã lưu nháp</value>
@@ -2432,10 +2435,10 @@
     <value>Tiếp tục</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Gửi duyệt</value>
+    <value>Đăng tin</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Đang gửi…</value>
+    <value>Đang đăng tin…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Sửa</value>
@@ -2558,13 +2561,25 @@
     <value>Địa chỉ</value>
   </data>
   <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
-    <value>Số nhà và tên đường</value>
+    <value>Số nhà, ngõ hoặc mốc dễ tìm</value>
+  </data>
+  <data name="ListingEditor_Location_Province" xml:space="preserve">
+    <value>Tỉnh / thành phố</value>
+  </data>
+  <data name="ListingEditor_Location_ProvincePlaceholder" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
   </data>
   <data name="ListingEditor_Location_Ward" xml:space="preserve">
-    <value>Phường/xã</value>
+    <value>Phường / xã</value>
   </data>
   <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
-    <value>VD: Tân Thịnh</value>
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_Location_Hamlet" xml:space="preserve">
+    <value>Thôn / đường (không bắt buộc)</value>
+  </data>
+  <data name="ListingEditor_Location_HamletPlaceholder" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
   </data>
   <data name="ListingEditor_Location_District" xml:space="preserve">
     <value>Quận/huyện/TP</value>
@@ -2663,16 +2678,16 @@
     <value>{0} ảnh thường, {1} ảnh 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Tin đăng sẽ được gửi duyệt và thường được duyệt trong vòng 24 giờ.</value>
+    <value>Tin của bạn sẽ được đăng công khai ngay sau khi xác nhận.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Sẽ được gửi duyệt</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Sẵn sàng đăng tin</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Đã gửi tin để duyệt</value>
+    <value>Đăng tin thành công</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Tin của bạn đang chờ duyệt (thường dưới 24 giờ). Tin sẽ hiển thị trong mục Phòng của tôi.</value>
+    <value>Tin của bạn đã được hiển thị công khai. Quản lý tin trong mục Tin đăng của tôi.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Đăng nhập để đăng tin phòng.</value>
@@ -2684,7 +2699,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và gửi duyệt được sau khi tài khoản được xác minh.</value>
+    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và đăng tin được sau khi tài khoản được xác minh.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Đang kiểm tra tài khoản…</value>
@@ -2795,10 +2810,10 @@
     <value>Không có kết nối mạng. Bản nháp vẫn an toàn; vui lòng thử lại.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
+    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để đăng tin.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Không gửi được tin đăng. Vui lòng thử lại.</value>
+    <value>Không đăng được tin. Vui lòng thử lại.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>Tệp lớn hơn 10 MB.</value>
@@ -2906,9 +2921,6 @@
   <data name="MyListings_Status_Suspended" xml:space="preserve">
     <value>Tạm đình chỉ</value>
   </data>
-  <data name="MyListings_NeedsReReview" xml:space="preserve">
-    <value>Đang kiểm tra thay đổi</value>
-  </data>
   <data name="MyListings_UpdatedFormat" xml:space="preserve">
     <value>Cập nhật {0}</value>
   </data>
@@ -2943,7 +2955,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và gửi duyệt lại sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
+    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và đánh dấu phòng còn trống sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Kiểm tra thông tin liên hệ</value>
@@ -2978,9 +2990,6 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Đăng lại</value>
   </data>
-  <data name="MyListings_Action_Resubmit" xml:space="preserve">
-    <value>Gửi duyệt lại</value>
-  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Cần tài khoản đã xác minh</value>
   </data>
@@ -3013,15 +3022,6 @@
   </data>
   <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
     <value>Tin đăng sẽ hiển thị lại với sinh viên.</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
-    <value>Gửi duyệt lại?</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
-    <value>Tin đăng của bạn sẽ được gửi lại vào hàng đợi kiểm duyệt.</value>
-  </data>
-  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
-    <value>Lý do từ người kiểm duyệt: {0}</value>
   </data>
   <data name="HouseRulesEditor_Title" xml:space="preserve">
     <value>Nội quy phòng</value>
@@ -3728,5 +3728,56 @@
   </data>
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Chưa đánh giá</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleProvince" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleWard" xml:space="preserve">
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleHamlet" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Search" xml:space="preserve">
+    <value>Tìm theo tên</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Loading" xml:space="preserve">
+    <value>Đang tải…</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
+    <value>Không có địa điểm phù hợp.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Clear" xml:space="preserve">
+    <value>Xóa</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Hamlet" xml:space="preserve">
+    <value>Thôn</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Street" xml:space="preserve">
+    <value>Đường</value>
+  </data>
+  <data name="ListingEditor_Location_ReselectArea" xml:space="preserve">
+    <value>Vui lòng chọn lại khu vực.</value>
+  </data>
+  <data name="ListingEditor_Err_Province" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố.</value>
+  </data>
+  <data name="ListingEditor_Err_WardSelection" xml:space="preserve">
+    <value>Chọn phường/xã.</value>
+  </data>
+  <data name="ListingEditor_Err_AddressLoad" xml:space="preserve">
+    <value>Không thể tải danh mục địa chỉ. Vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_Err_InvalidAddressSelection" xml:space="preserve">
+    <value>Lựa chọn địa chỉ không hợp lệ. Vui lòng chọn lại.</value>
+  </data>
+  <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
+    <value>Chỉ có thể đăng tin tại Thái Nguyên.</value>
   </data>
 </root>

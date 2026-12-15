@@ -24,7 +24,78 @@ public sealed record ReportQueueRow(
     ReportTargetType TargetType = ReportTargetType.Listing,
     string? TargetUserId = null,
     string? TargetUserName = null,
-    UserRole? TargetUserRole = null);
+    UserRole? TargetUserRole = null,
+    ReportEnforcementAction? EnforcementAction = null,
+    string? ConversationId = null,
+    int Version = 1);
+
+public sealed record ReportReporterRow(
+    string Id,
+    string FullName,
+    string Email,
+    UserRole Role);
+
+public sealed record ReportListingContextRow(
+    string RoomId,
+    string Title,
+    ListingStatus Status,
+    long MonthlyRentVnd,
+    string AddressDisplay,
+    string? CoverThumbStoragePath,
+    string LandlordId,
+    string LandlordName,
+    string LandlordEmail,
+    string? LandlordPhoneNumber,
+    bool LandlordIsVerified,
+    bool LandlordIsLockedByAdmin,
+    DateTime? LandlordLockoutEndUtc);
+
+public sealed record ReportUserContextRow(
+    string UserId,
+    string FullName,
+    string Email,
+    string? PhoneNumber,
+    UserRole Role,
+    bool IsVerified,
+    bool IsLockedByAdmin,
+    DateTime? LockoutEndUtc,
+    string? AdminLockReason,
+    DateTime CreatedAtUtc);
+
+public sealed record ReportChatMessageRow(
+    string Id,
+    string SenderId,
+    string SenderName,
+    UserRole SenderRole,
+    string Body,
+    DateTime SentAtUtc);
+
+public sealed record ReportChatSnippetRow(
+    string ConversationId,
+    string RoomId,
+    string RoomTitle,
+    IReadOnlyList<ReportChatMessageRow> Messages);
+
+public sealed record ReportDetailRow(
+    string Id,
+    ReportTargetType TargetType,
+    ReportReason Reason,
+    string? Note,
+    ReportStatus Status,
+    bool IsHighPriority,
+    int ViolationHistoryCount,
+    int OpenReportsCount,
+    ReportReporterRow Reporter,
+    ReportListingContextRow? Listing,
+    ReportUserContextRow? TargetUser,
+    ReportChatSnippetRow? ChatSnippet,
+    string? ResolvedByUserId,
+    string? ResolvedByUserName,
+    ReportEnforcementAction? EnforcementAction,
+    string? ResolutionNote,
+    DateTime CreatedAtUtc,
+    DateTime? ResolvedAtUtc,
+    int Version);
 
 /// <summary>One page of <see cref="ReportQueueRow"/> items plus the unpaged total for the same filter.</summary>
 public sealed record PagedReportRows(
@@ -75,6 +146,7 @@ public interface IListingReportRepository
     Task<PagedReportRows> ListQueueAsync(
         ReportStatus? status,
         ReportTargetType? targetType,
+        ReportReason? reason,
         int pageNumber,
         int pageSize,
         CancellationToken ct = default);
@@ -88,4 +160,9 @@ public interface IListingReportRepository
         CancellationToken ct = default);
 
     Task<ReportQueueRow?> GetDetailRowByIdAsync(string reportId, CancellationToken ct = default);
+
+    Task<ReportDetailRow?> GetFullDetailByIdAsync(
+        string reportId,
+        int maxChatMessages = 10,
+        CancellationToken ct = default);
 }

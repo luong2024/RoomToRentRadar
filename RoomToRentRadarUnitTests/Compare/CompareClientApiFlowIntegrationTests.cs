@@ -5,6 +5,7 @@ using RoomToRentRadar.Client.Adapters;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Mocks;
+using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.PageModels.Base;
@@ -16,6 +17,7 @@ using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 using RoomToRentRadarUnitTests.Compare.Fixtures;
+using SkiaSharp;
 
 namespace RoomToRentRadarUnitTests.Compare;
 
@@ -82,14 +84,13 @@ public class CompareClientApiFlowIntegrationTests
     private (ComparePageModel PageModel, IComparisonImageRenderer Renderer, IShareService ShareService, INavigationService Navigation, IDeviceActions DeviceActions) CreatePageModel(
         ICompareTrayService trayService,
         ISearchCriteriaStore? criteriaStore = null,
-        string selectedCampusId = "ICTU")
+        string selectedCampusId = "ICTU",
+        IComparisonImageRenderer? renderer = null)
     {
         var navigation = Substitute.For<INavigationService>();
         var campusSelection = Substitute.For<ICampusSelectionService>();
         campusSelection.SelectedCampusId.Returns(selectedCampusId);
-        var renderer = Substitute.For<IComparisonImageRenderer>();
-        renderer.RenderPngAsync(Arg.Any<ComparisonExportDocument>(), Arg.Any<CancellationToken>())
-            .Returns(_ => PngTestData.CreateValidPng(1080, 1420));
+        var resolvedRenderer = renderer ?? CreateStubRenderer();
         var fileService = new CompareShareAsImagePipelineTests.TempDiskExportFileService(Path.Combine(_tempDir, "exports"));
         var shareService = Substitute.For<IShareService>();
         var deviceActions = Substitute.For<IDeviceActions>();
@@ -99,14 +100,22 @@ public class CompareClientApiFlowIntegrationTests
             trayService,
             navigation,
             campusSelection,
-            renderer,
+            resolvedRenderer,
             fileService,
             shareService,
             deviceActions,
             criteriaStore,
             localNow: () => new DateTime(2026, 12, 2, 14, 0, 0));
 
-        return (pageModel, renderer, shareService, navigation, deviceActions);
+        return (pageModel, resolvedRenderer, shareService, navigation, deviceActions);
+    }
+
+    private static IComparisonImageRenderer CreateStubRenderer()
+    {
+        var renderer = Substitute.For<IComparisonImageRenderer>();
+        renderer.RenderPngAsync(Arg.Any<ComparisonExportDocument>(), Arg.Any<CancellationToken>())
+            .Returns(_ => PngTestData.CreateValidPng(1080, 1420));
+        return renderer;
     }
 
     [Test]
@@ -369,6 +378,49 @@ public class CompareClientApiFlowIntegrationTests
                 CompareDatasetSeeder.BigSafeId
             }));
         });
+    }
+
+    [Test]
+    public async Task Flow08_RealSkiaRenderer_LiveApiTableExportsDecodablePngToDisk()
+    {
+        // US10 AC3 / UC-14 / BR-CPR-03: real API + real SQLite + real Skia renderer -> decodable PNG on disk.
+        var tray = new CompareTrayService(new SqliteFileCompareTrayStore(Path.Combine(_tempDir, "tray-8.db3")));
+        await tray.ToggleAsync(CompareDatasetSeeder.CheapSmallId, "Cheap Small");
+        await tray.ToggleAsync(CompareDatasetSeeder.MidBalancedId, "Mid Balanced");
+        await tray.ToggleAsync(CompareDatasetSeeder.BigSafeId, "Big Safe");
+
+        var (pageModel, _, shareService, _, _) = CreatePageModel(tray, renderer: new SkiaComparisonImageRenderer());
+        string? exportedPngPath = null;
+        shareService.ShareFileAsync(Arg.Any<string>(), Arg.Do<string>(p => exportedPngPath = p), "image/png")
+            .Returns(Task.CompletedTask);
+
+        await pageModel.InitializeAsync();
+
+        Assert.That(pageModel.State, Is.EqualTo(ViewState.Content));
+        Assert.That(pageModel.CurrentTable, Is.Not.Null);
+
+        await pageModel.ShareAsImageCommand.ExecuteAsync(null);
+
+        Assert.That(exportedPngPath, Is.Not.Null.And.Not.Empty);
+        Assert.That(File.Exists(exportedPngPath!), Is.True);
+        Assert.That(new FileInfo(exportedPngPath!).Length, Is.GreaterThan(1000), "A real rendered PNG is multi-KB.");
+
+        var inspection = PngTestData.InspectFile(exportedPngPath!);
+        var expectedHeight = CompareShareAsImagePipelineTests.ExpectedCanvasHeight(pageModel.CurrentTable!);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(exportedPngPath!));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(inspection.IsValid, Is.True, inspection.FailureReason);
+            Assert.That(inspection.Width, Is.EqualTo(1080));
+            Assert.That(inspection.Height, Is.EqualTo(expectedHeight));
+            Assert.That(bitmap, Is.Not.Null, "The shared export must decode with SkiaSharp.");
+            Assert.That(bitmap!.Width, Is.EqualTo(1080));
+            Assert.That(bitmap.GetPixel(900, 80), Is.EqualTo(SKColor.Parse("#163A5F")), "Real brand header fill at (900,80).");
+            Assert.That(pageModel.IsSharing, Is.False);
+        });
+
+        await shareService.Received(1).ShareFileAsync(Arg.Any<string>(), exportedPngPath!, "image/png");
     }
 
     private static int[] BestColumns(ComparePageModel pageModel, ComparisonRowKind kind) =>

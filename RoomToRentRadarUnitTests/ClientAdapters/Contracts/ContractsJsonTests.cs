@@ -582,8 +582,14 @@ public class ContractsJsonTests
     [Test]
     public void ResolveReportRequest_Resolution_Serializes()
     {
-        var actionTaken = new ResolveReportRequest(Resolution: ReportResolution.ActionTaken, Note: "Listing suspended after review.", SuspendListing: true);
-        var dismissed = new ResolveReportRequest(Resolution: ReportResolution.Dismissed, Note: "No violation found.", SuspendListing: false);
+        var actionTaken = new ResolveReportRequest(
+            Resolution: ReportResolution.ActionTaken,
+            Action: ReportEnforcementAction.SuspendListing,
+            Note: "Listing suspended after review.");
+        var dismissed = new ResolveReportRequest(
+            Resolution: ReportResolution.Dismissed,
+            Action: null,
+            Note: null);
 
         var actionJson = JsonSerializer.Serialize(actionTaken, ApiResponseReader.JsonOptions);
         var dismissedJson = JsonSerializer.Serialize(dismissed, ApiResponseReader.JsonOptions);
@@ -594,12 +600,11 @@ public class ContractsJsonTests
         {
             Assert.That(actionDocument.RootElement.TryGetProperty("resolution", out var resolution), Is.True);
             Assert.That(resolution.GetString(), Is.EqualTo("ActionTaken"));
-            Assert.That(actionDocument.RootElement.GetProperty("suspendListing").GetBoolean(), Is.True);
-            Assert.That(actionDocument.RootElement.GetProperty("lockUser").GetBoolean(), Is.False);
+            Assert.That(actionDocument.RootElement.GetProperty("action").GetString(), Is.EqualTo("SuspendListing"));
             Assert.That(actionDocument.RootElement.GetProperty("note").GetString(), Is.EqualTo("Listing suspended after review."));
             Assert.That(dismissedDocument.RootElement.GetProperty("resolution").GetString(), Is.EqualTo("Dismissed"));
-            Assert.That(dismissedDocument.RootElement.GetProperty("suspendListing").GetBoolean(), Is.False);
-            Assert.That(dismissedDocument.RootElement.GetProperty("lockUser").GetBoolean(), Is.False);
+            Assert.That(dismissedDocument.RootElement.GetProperty("action").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(dismissedDocument.RootElement.GetProperty("note").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 
@@ -638,9 +643,12 @@ public class ContractsJsonTests
             TargetType: ReportTargetType.User,
             TargetUserId: "user-9",
             TargetUserName: "Nguyen Van B",
-            TargetUserRole: UserRole.Landlord);
+            TargetUserRole: UserRole.Landlord,
+            EnforcementAction: ReportEnforcementAction.LockUser,
+            ConversationId: "conv-1",
+            Version: 2);
 
-        var lockRequest = new ResolveReportRequest(ReportResolution.ActionTaken, "Repeated harassment.", SuspendListing: false, LockUser: true);
+        var lockRequest = new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Repeated harassment.");
 
         var myJson = JsonSerializer.Serialize(myReport, ApiResponseReader.JsonOptions);
         var adminJson = JsonSerializer.Serialize(adminUserReport, ApiResponseReader.JsonOptions);

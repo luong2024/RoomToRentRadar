@@ -524,23 +524,29 @@ public class UserReportsOwnershipIntegrationTests
 
         var createdReport = await ReadJsonAsync<ReportCreatedDto>(createdResponses.Single());
 
-        // 2. 4 concurrent POST /api/admin/reports/{id}/resolve -> exactly 1 x 200 OK, 3 x 409 Conflict, 0 x 500.
         var resolveTasks = Enumerable.Range(0, 4).Select(async idx =>
         {
             using var adminClient = fileFactory.CreateAuthenticatedClient("race-adm", "Admin");
-            return await adminClient.PostAsJsonAsync(
-                $"/api/admin/reports/{createdReport.Id}/resolve",
-                new ResolveReportRequest(ReportResolution.ActionTaken, $"Concurrent resolve #{idx}", SuspendListing: false, LockUser: true));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/reports/{createdReport.Id}/resolve")
+            {
+                Content = JsonContent.Create(new ResolveReportRequest(
+                    ReportResolution.ActionTaken,
+                    ReportEnforcementAction.LockUser,
+                    $"Concurrent resolve #{idx}"))
+            };
+            request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+            return await adminClient.SendAsync(request);
         }).ToArray();
 
         var resolveResponses = await Task.WhenAll(resolveTasks);
         var okResolves = resolveResponses.Where(r => r.StatusCode == HttpStatusCode.OK).ToList();
-        var conflictResolves = resolveResponses.Where(r => r.StatusCode == HttpStatusCode.Conflict).ToList();
+        var rejectedResolves = resolveResponses.Where(r =>
+            r.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict).ToList();
 
         Assert.Multiple(() =>
         {
             Assert.That(okResolves, Has.Count.EqualTo(1));
-            Assert.That(conflictResolves, Has.Count.EqualTo(3));
+            Assert.That(rejectedResolves, Has.Count.EqualTo(3));
             Assert.That(resolveResponses.Any(r => (int)r.StatusCode >= 500), Is.False);
             Assert.That(CountAudit(fileFactory, "REPORT_RESOLVED", createdReport.Id), Is.EqualTo(1));
             Assert.That(CountAudit(fileFactory, "USER_LOCKED", "race-ll"), Is.EqualTo(1));
@@ -591,9 +597,8 @@ public class UserReportsOwnershipIntegrationTests
         var targetNotifsAfterDismiss = await GetNotificationsJsonAsync(targetClient);
         Assert.That(targetNotifsAfterDismiss.RootElement.GetProperty("items").GetArrayLength(), Is.EqualTo(0));
 
-        // Scenario 2: ActionTaken (LockUser=false) -> English reporter gets EN push/inbox (TargetType=Report); Vietnamese target gets VI warning (TargetType=null).
         var rWarn = await CreateUserReportAsync(repEnClient, "target-vi", ReportReason.Harassment, "Rude replies");
-        await ResolveReportOkAsync(adminClient, rWarn.Id, ReportResolution.ActionTaken, "Please keep chat respectful.", lockUser: false);
+        await ResolveReportOkAsync(adminClient, rWarn.Id, ReportResolution.ActionTaken, "Please keep chat respectful.", ReportEnforcementAction.WarnUser);
 
         var warnPushes = _pushCapture.Drain();
         var reporterWarnPush = warnPushes.Single(p => p.Tokens.Contains("push-rep-en-valid"));
@@ -627,24 +632,39 @@ public class UserReportsOwnershipIntegrationTests
             });
         }
 
-        // Scenario 3: ActionTaken (LockUser=true) -> Vietnamese reporter gets VI push/inbox (only valid token left); locked target gets NO new warning push/inbox.
         var rLock = await CreateUserReportAsync(repViClient, "target-vi", ReportReason.Scam, "Confirmed deposit scam");
-        await ResolveReportOkAsync(adminClient, rLock.Id, ReportResolution.ActionTaken, "Confirmed scammer account.", lockUser: true);
+        await ResolveReportOkAsync(adminClient, rLock.Id, ReportResolution.ActionTaken, "Confirmed scammer account.", ReportEnforcementAction.LockUser);
 
         var lockPushes = _pushCapture.Drain();
+        var reporterLockPush = lockPushes.Single(p => p.Tokens.Contains("push-rep-vi-valid"));
+        var targetLockPush = lockPushes.Single(p => p.Tokens.Contains("push-target-vi-valid"));
+
         Assert.Multiple(() =>
         {
-            Assert.That(lockPushes, Has.Count.EqualTo(1));
-            Assert.That(lockPushes[0].Tokens, Is.EqualTo(new[] { "push-rep-vi-valid" }));
-            Assert.That(lockPushes[0].Message.TargetType, Is.EqualTo(NotificationTargetType.Report));
-            Assert.That(lockPushes[0].Message.TargetId, Is.EqualTo(rLock.Id));
-            Assert.That(lockPushes[0].Message.Body, Does.Contain("biện pháp xử lý"));
+            Assert.That(lockPushes, Has.Count.EqualTo(2));
+            Assert.That(reporterLockPush.Tokens, Is.EqualTo(new[] { "push-rep-vi-valid" }));
+            Assert.That(reporterLockPush.Message.TargetType, Is.EqualTo(NotificationTargetType.Report));
+            Assert.That(reporterLockPush.Message.TargetId, Is.EqualTo(rLock.Id));
+            Assert.That(reporterLockPush.Message.Body, Does.Contain("biện pháp xử lý"));
+
+            Assert.That(targetLockPush.Tokens, Is.EqualTo(new[] { "push-target-vi-valid" }));
+            Assert.That(targetLockPush.Message.Type, Is.EqualTo(NotificationType.ReportResolved));
+            Assert.That(targetLockPush.Message.TargetType, Is.Null);
+            Assert.That(targetLockPush.Message.TargetId, Is.Null);
+            Assert.That(targetLockPush.Message.Title, Does.Contain("bị khóa"));
+            Assert.That(targetLockPush.Message.Body, Does.Contain("Confirmed scammer account."));
         });
 
         using (var targetNotifsAfterLock = await GetNotificationsJsonAsync(targetClient))
         {
-            Assert.That(targetNotifsAfterLock.RootElement.GetProperty("items").GetArrayLength(), Is.EqualTo(1),
-                "LockUser=true must not send an extra warning notification to the locked target.");
+            var items = targetNotifsAfterLock.RootElement.GetProperty("items");
+            Assert.Multiple(() =>
+            {
+                Assert.That(items.GetArrayLength(), Is.EqualTo(2));
+                Assert.That(items[0].GetProperty("type").GetString(), Is.EqualTo("ReportResolved"));
+                Assert.That(items[0].GetProperty("targetType").ValueKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(items[0].GetProperty("body").GetString(), Does.Contain("Confirmed scammer account."));
+            });
         }
     }
 
@@ -671,7 +691,7 @@ public class UserReportsOwnershipIntegrationTests
         var r2 = await CreateUserReportAsync(stu2Client, targetTokens.User.Id, ReportReason.Scam, "Scam 2");
 
         // 1. Resolve first report with LockUser=true -> locks user and revokes target's refresh token.
-        await ResolveReportOkAsync(adminClient, r1.Id, ReportResolution.ActionTaken, "Confirmed scammer.", lockUser: true);
+        await ResolveReportOkAsync(adminClient, r1.Id, ReportResolution.ActionTaken, "Confirmed scammer.", ReportEnforcementAction.LockUser);
         _pushCapture.Drain();
 
         // Refreshing with target's previously issued refresh token must now fail (401/403).
@@ -690,7 +710,7 @@ public class UserReportsOwnershipIntegrationTests
         await AssertProblemAsync(loginResp, HttpStatusCode.Forbidden, ProblemCodes.AccountLocked);
 
         // 2. Resolve second report ALSO with LockUser=true -> idempotent 200 OK, no duplicate USER_LOCKED audit, reporter 2 still notified!
-        await ResolveReportOkAsync(adminClient, r2.Id, ReportResolution.ActionTaken, "Duplicate report on locked scammer.", lockUser: true);
+        await ResolveReportOkAsync(adminClient, r2.Id, ReportResolution.ActionTaken, "Duplicate report on locked scammer.", ReportEnforcementAction.LockUser);
 
         var secondPushes = _pushCapture.Drain();
         using var stu2Notifs = await GetNotificationsJsonAsync(stu2Client);
@@ -793,12 +813,17 @@ public class UserReportsOwnershipIntegrationTests
         string reportId,
         ReportResolution resolution,
         string note,
-        bool suspendListing = false,
-        bool lockUser = false)
+        ReportEnforcementAction? action = null)
     {
-        var resp = await adminClient.PostAsJsonAsync(
-            $"/api/admin/reports/{reportId}/resolve",
-            new ResolveReportRequest(resolution, note, suspendListing, lockUser));
+        ReportEnforcementAction? effectiveAction = resolution == ReportResolution.ActionTaken
+            ? action ?? ReportEnforcementAction.WarnUser
+            : null;
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/reports/{reportId}/resolve")
+        {
+            Content = JsonContent.Create(new ResolveReportRequest(resolution, effectiveAction, note))
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        var resp = await adminClient.SendAsync(request);
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resp.Content.ReadAsStringAsync());
         return await ReadJsonAsync<ReportDto>(resp);
     }
