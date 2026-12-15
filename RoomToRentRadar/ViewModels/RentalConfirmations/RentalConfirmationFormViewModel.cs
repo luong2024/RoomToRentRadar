@@ -12,7 +12,8 @@ namespace RoomToRentRadar.ViewModels.RentalConfirmations;
 
 public sealed partial class RentalConfirmationFormViewModel(
     IRentalConfirmationService service, IRentalContractPicker picker, IRoomDetailService rooms, INavigationService navigation,
-    IAuthSessionState session) : RentalScreenViewModel(session), IQueryAttributable, ISubmissionNavigationGuard
+    IAuthSessionState session, PendingRentalSubmissions pendingSubmissions)
+    : RentalScreenViewModel(session), IQueryAttributable, ISubmissionNavigationGuard
 {
     internal const string SavedRequestParameter = "rentalResult";
     internal const string ResubmitFromDetailParameter = "resubmitFromDetail";
@@ -23,7 +24,6 @@ public sealed partial class RentalConfirmationFormViewModel(
     private bool _isPicking;
     private RentalSubmission? _attempt;
     private RentalConfirmation? _saved;
-    private bool _uncertain;
     private DateTimeOffset? _retryAfter;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft), nameof(HasRoom))] private RentalRoom? _room;
@@ -32,15 +32,17 @@ public sealed partial class RentalConfirmationFormViewModel(
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedFileText), nameof(HasReplacement))]
     private RentalUpload? _upload;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _isSubmitting;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _uncertain;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _needsRequestRefresh;
     [ObservableProperty] private string? _roomError;
     [ObservableProperty] private string? _dateError;
     [ObservableProperty] private string? _fileError;
     [ObservableProperty] private string? _submissionMessage;
 
     public DateTime Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
-    public bool CanEdit => !IsLoading && !IsSubmitting && _saved is null && Room is not null &&
-        (_requestId is null || Request?.NeedsMoreInformation == true);
-    public bool CanChangeDraft => CanEdit && !_uncertain;
+    public bool CanEdit => !IsLoading && !IsSubmitting && !NeedsRequestRefresh && _saved is null && Room is not null &&
+        (Uncertain || _requestId is null || Request?.NeedsMoreInformation == true);
+    public bool CanChangeDraft => CanEdit && !Uncertain;
     public bool HasRoom => Room is not null;
     public bool HasReplacement => Upload is not null;
     public string SelectedFileText => Upload is { } file
@@ -89,11 +91,17 @@ public sealed partial class RentalConfirmationFormViewModel(
     private async Task LoadFormAsync()
     {
         OnPropertyChanged(nameof(Today));
-        if (Room is not null)
+        if (Room is not null && !NeedsRequestRefresh)
             return;
         if (_requestId is { } id)
         {
-            await LoadAsync(token => service.GetDetailAsync(id, token), request => ApplyRequest(request, initializeDate: true));
+            var initializeDate = !NeedsRequestRefresh;
+            await LoadAsync(token => service.GetDetailAsync(id, token), request =>
+            {
+                ApplyRequest(request, initializeDate);
+                NeedsRequestRefresh = false;
+                RestorePendingSubmission();
+            });
         }
         else if (!string.IsNullOrWhiteSpace(_roomId))
         {
@@ -102,7 +110,10 @@ public sealed partial class RentalConfirmationFormViewModel(
                 if (room is null || string.IsNullOrWhiteSpace(room.Id))
                     LoadError = Text("Rental_NotFound");
                 else
+                {
                     Room = new RentalRoom(room.Id, room.Title, room.Address, room.UnitLabel);
+                    RestorePendingSubmission();
+                }
             });
         }
         else
@@ -115,7 +126,7 @@ public sealed partial class RentalConfirmationFormViewModel(
     private async Task ChooseFileAsync(CancellationToken cancellationToken)
     {
         var stamp = ActiveSession;
-        if (!CanEdit || _isPicking || _uncertain || !IsCurrentSession(stamp))
+        if (!CanChangeDraft || _isPicking || !IsCurrentSession(stamp))
             return;
         _isPicking = true;
         try
@@ -149,7 +160,7 @@ public sealed partial class RentalConfirmationFormViewModel(
     [RelayCommand]
     private void RemoveFile()
     {
-        if (!CanEdit || _isPicking || _uncertain)
+        if (!CanChangeDraft || _isPicking)
             return;
         Upload = null;
         FileError = null;
@@ -174,23 +185,21 @@ public sealed partial class RentalConfirmationFormViewModel(
             return;
         }
 
-        DateError = MoveInDate is null ? Text("Rental_DateRequired")
-            : MoveInDate.Value.Date > Today ? Text("Rental_DateFuture") : null;
-        FileError = _requestId is null && Upload is null ? Text("Rental_FileRequired") : null;
-        if (DateError is not null || FileError is not null)
-            return;
-
-        var payload = new RentalSubmission(Guid.Empty, _requestId, _requestId is null ? Room!.RoomId : null,
-            DateOnly.FromDateTime(MoveInDate!.Value), Request?.SubmissionVersion, Upload, stamp.UserId, stamp.Epoch);
-        if (_attempt is null || (_attempt with { Key = Guid.Empty }) != payload)
+        if (!Uncertain)
         {
-            if (_uncertain)
-            {
-                SubmissionMessage = Text("Rental_ResolveBeforeEditing");
+            DateError = MoveInDate is null ? Text("Rental_DateRequired")
+                : MoveInDate.Value.Date > Today ? Text("Rental_DateFuture") : null;
+            FileError = _requestId is null && Upload is null ? Text("Rental_FileRequired") : null;
+            if (DateError is not null || FileError is not null)
                 return;
-            }
-            _attempt = payload with { Key = Guid.NewGuid() };
+
+            var payload = new RentalSubmission(Guid.Empty, _requestId, _requestId is null ? Room!.RoomId : null,
+                DateOnly.FromDateTime(MoveInDate!.Value), Request?.SubmissionVersion, Upload, stamp.UserId, stamp.Epoch);
+            if (_attempt is null || (_attempt with { Key = Guid.Empty }) != payload)
+                _attempt = payload with { Key = Guid.NewGuid() };
         }
+        if (_attempt is not { } attempt)
+            return;
 
         using var pending = new CancellationTokenSource();
         _submissionCancellation = pending;
@@ -198,14 +207,13 @@ public sealed partial class RentalConfirmationFormViewModel(
         RoomError = SubmissionMessage = null;
         try
         {
-            var result = await service.SubmitAsync(_attempt, pending.Token);
+            var result = await service.SubmitAsync(attempt, pending.Token);
             if (!IsCurrentSession(stamp))
                 return;
             if (result.RequestId == Guid.Empty || (_requestId.HasValue && _requestId != result.RequestId))
                 throw new System.Text.Json.JsonException("Unexpected rental confirmation response.");
             _saved = result;
-            _uncertain = false;
-            _attempt = null;
+            CompleteAttempt();
             Upload = null;
         }
         catch (RentalRequestException exception)
@@ -253,7 +261,8 @@ public sealed partial class RentalConfirmationFormViewModel(
         Upload = null;
         _attempt = null;
         _saved = null;
-        _uncertain = false;
+        Uncertain = false;
+        NeedsRequestRefresh = false;
         _retryAfter = null;
         RoomError = DateError = FileError = SubmissionMessage = null;
         base.ClearSessionData();
@@ -261,12 +270,12 @@ public sealed partial class RentalConfirmationFormViewModel(
 
     private async Task ApplySubmitErrorAsync(RentalRequestException exception)
     {
-        if (exception.Code is "stale_version" or "invalid_status" && _requestId is { } id)
+        if (exception.Code is "stale_version" or "invalid_status" && _requestId.HasValue)
         {
-            _attempt = null;
-            _uncertain = false;
+            CompleteAttempt();
+            NeedsRequestRefresh = true;
             SubmissionMessage = Text("Rental_RequestChanged");
-            await LoadAsync(token => service.GetDetailAsync(id, token), request => ApplyRequest(request, initializeDate: false));
+            await LoadFormAsync();
             return;
         }
         if (exception.Code == "submission_in_progress" || exception.StatusCode == HttpStatusCode.RequestTimeout ||
@@ -282,6 +291,8 @@ public sealed partial class RentalConfirmationFormViewModel(
             SubmissionMessage = Text("Rental_RateLimited");
             return;
         }
+        if (exception.Code is "validation_failed" or "file_too_large" && exception.Errors is not null)
+            CompleteAttempt();
         if (exception.StatusCode == HttpStatusCode.RequestEntityTooLarge)
             FileError = Text("Rental_FileTooLarge");
         if (exception.Errors is { } errors)
@@ -304,9 +315,31 @@ public sealed partial class RentalConfirmationFormViewModel(
 
     private void MarkUncertain()
     {
-        _uncertain = true;
-        OnPropertyChanged(nameof(CanChangeDraft));
+        if (_attempt is { } attempt)
+            pendingSubmissions.Save(_roomId, _requestId, attempt);
+        Uncertain = true;
         SubmissionMessage = Text("Rental_UnknownResult");
+    }
+
+    private void RestorePendingSubmission()
+    {
+        if (pendingSubmissions.Find(_roomId, _requestId) is not { } attempt)
+            return;
+
+        _attempt = attempt;
+        MoveInDate = attempt.MoveInDate.ToDateTime(TimeOnly.MinValue);
+        Upload = attempt.Upload;
+        Uncertain = true;
+        SubmissionMessage = Text("Rental_UnknownResult");
+    }
+
+    private void CompleteAttempt()
+    {
+        if (_attempt is { } attempt)
+            pendingSubmissions.Remove(_roomId, _requestId, attempt.Key);
+        _attempt = null;
+        Uncertain = false;
+        _retryAfter = null;
     }
 
     private void ApplyRequest(RentalConfirmation request, bool initializeDate)

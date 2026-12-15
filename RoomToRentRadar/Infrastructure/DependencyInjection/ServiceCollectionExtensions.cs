@@ -86,6 +86,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRentalContractPicker, RentalContractPicker>();
+        services.AddSingleton<PendingRentalSubmissions>();
         services.AddSingleton<IRentalConfirmationService>(sp =>
             new RentalConfirmationService(new HttpClient(sp.GetRequiredService<AuthenticationHeaderHandler>())
             {

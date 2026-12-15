@@ -87,6 +87,123 @@ public sealed class RentalConfirmationUiTests
     }
 
     [Test]
+    public async Task TimeoutThenBack_ReopenedFormRetriesOriginalSubmission()
+    {
+        var session = StudentSession();
+        var pending = new PendingRentalSubmissions(session);
+        var service = new Mock<IRentalConfirmationService>();
+        var picker = new Mock<IRentalContractPicker>();
+        picker.Setup(p => p.PickAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Contract);
+        var navigation = new Mock<INavigationService>();
+        var dispatched = new List<RentalSubmission>();
+        service.Setup(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()))
+            .Callback<RentalSubmission, CancellationToken>((attempt, _) => dispatched.Add(attempt))
+            .Returns(() => dispatched.Count == 1
+                ? Task.FromException<RentalConfirmation>(new TaskCanceledException())
+                : Task.FromResult(NewRequest()));
+        var first = await OpenFormAsync(service, picker, navigation, session: session, pending: pending);
+        await first.ChooseFileCommand.ExecuteAsync(null);
+        first.MoveInDate = first.Today.AddDays(-1);
+        await first.SubmitCommand.ExecuteAsync(null);
+        first.Deactivate();
+
+        var reopened = await OpenFormAsync(service, picker, navigation, session: session, pending: pending);
+        Assert.That(reopened.Upload, Is.SameAs(Contract));
+        Assert.That(reopened.MoveInDate, Is.EqualTo(first.MoveInDate));
+        Assert.That(reopened.CanChangeDraft, Is.False);
+        await reopened.SubmitCommand.ExecuteAsync(null);
+
+        Assert.That(dispatched, Has.Count.EqualTo(2));
+        Assert.That(dispatched[1], Is.EqualTo(dispatched[0]));
+        Assert.That(pending.Find(Room.RoomId, null), Is.Null);
+    }
+
+    [Test]
+    public void PendingUpload_IsDiscardedWhenTheSameAccountStartsANewSession()
+    {
+        var session = Mock.Get(StudentSession());
+        var user = session.Object.CurrentUser!;
+        var epoch = 1L;
+        session.SetupGet(s => s.SessionEpoch).Returns(() => epoch);
+        var pending = new PendingRentalSubmissions(session.Object);
+        var attempt = new RentalSubmission(Guid.NewGuid(), null, Room.RoomId, new DateOnly(2026, 1, 1),
+            null, Contract, user.Id, epoch);
+        pending.Save(Room.RoomId, null, attempt);
+        Assert.That(pending.Find(Room.RoomId, null), Is.SameAs(attempt));
+
+        epoch++;
+        session.Raise(s => s.CurrentUserChanged += null, session.Object, user);
+        Assert.That(pending.Find(Room.RoomId, null), Is.Null);
+    }
+
+    [Test]
+    public async Task RetryValidationRejection_UnlocksDraftAndUsesNewKeyForReplacement()
+    {
+        var service = new Mock<IRentalConfirmationService>();
+        var picker = new Mock<IRentalContractPicker>();
+        var replacement = new RentalUpload("replacement.pdf", "application/pdf", [4, 5, 6]);
+        picker.SetupSequence(p => p.PickAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Contract).ReturnsAsync(replacement);
+        var dispatched = new List<RentalSubmission>();
+        service.Setup(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()))
+            .Callback<RentalSubmission, CancellationToken>((attempt, _) => dispatched.Add(attempt))
+            .Returns(() => dispatched.Count switch
+            {
+                1 => Task.FromException<RentalConfirmation>(new TaskCanceledException()),
+                2 => Task.FromException<RentalConfirmation>(new RentalRequestException(HttpStatusCode.TooManyRequests)),
+                3 => Task.FromException<RentalConfirmation>(new RentalRequestException(HttpStatusCode.BadRequest,
+                    "validation_failed", new Dictionary<string, string[]> { ["contract"] = ["unreadable_file"] })),
+                _ => Task.FromResult(NewRequest())
+            });
+        var vm = await OpenFormAsync(service, picker, new Mock<INavigationService>());
+        await vm.ChooseFileCommand.ExecuteAsync(null);
+        vm.MoveInDate = vm.Today.AddDays(-1);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.That(vm.CanChangeDraft, Is.False);
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.That(vm.CanChangeDraft, Is.True);
+        Assert.That(vm.FileError, Is.Not.Null);
+        await vm.ChooseFileCommand.ExecuteAsync(null);
+        vm.MoveInDate = vm.Today.AddDays(-2);
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.That(dispatched, Has.Count.EqualTo(4));
+        Assert.That(dispatched[2], Is.EqualTo(dispatched[0]));
+        Assert.That(dispatched[3].Key, Is.Not.EqualTo(dispatched[0].Key));
+        Assert.That(dispatched[3].Upload, Is.SameAs(replacement));
+    }
+
+    [Test]
+    public async Task ConflictThenRefreshFailure_RetryLoadsNewVersionBeforeSubmittingAgain()
+    {
+        var original = NewRequest() with { Status = "needsMoreInformation", SubmissionVersion = 3 };
+        var fresh = original with { SubmissionVersion = 4 };
+        var service = new Mock<IRentalConfirmationService>();
+        service.SetupSequence(s => s.GetDetailAsync(original.RequestId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(original).ThrowsAsync(new HttpRequestException()).ReturnsAsync(fresh);
+        service.SetupSequence(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RentalRequestException(HttpStatusCode.Conflict, "stale_version"))
+            .ReturnsAsync(fresh with { Status = "pendingConfirmation" });
+        var vm = await OpenFormAsync(service, new Mock<IRentalContractPicker>(), new Mock<INavigationService>(),
+            new Dictionary<string, object> { ["requestId"] = original.RequestId.ToString("D") });
+        vm.MoveInDate = vm.Today.AddDays(-2);
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.That(vm.HasLoadError, Is.True);
+        Assert.That(vm.CanEdit, Is.False);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        service.Verify(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()), Times.Once);
+        await vm.LoadFormCommand.ExecuteAsync(null);
+        Assert.That(vm.HasLoadError, Is.False);
+        Assert.That(vm.CanEdit, Is.True);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        service.Verify(s => s.GetDetailAsync(original.RequestId, It.IsAny<CancellationToken>()), Times.Exactly(3));
+        service.Verify(s => s.SubmitAsync(It.Is<RentalSubmission>(p => p.ExpectedVersion == 4 &&
+            p.MoveInDate == DateOnly.FromDateTime(vm.Today.AddDays(-2))), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
     public async Task FutureDateAndDoubleClick_OnlyDispatchOneValidSubmission()
     {
         var service = new Mock<IRentalConfirmationService>();
@@ -257,12 +374,14 @@ public sealed class RentalConfirmationUiTests
 
     private static async Task<RentalConfirmationFormViewModel> OpenFormAsync(
         Mock<IRentalConfirmationService> service, Mock<IRentalContractPicker> picker, Mock<INavigationService> navigation,
-        IDictionary<string, object>? query = null)
+        IDictionary<string, object>? query = null, IAuthSessionState? session = null, PendingRentalSubmissions? pending = null)
     {
         var rooms = new Mock<IRoomDetailService>();
         rooms.Setup(s => s.GetRoomDetailAsync(Room.RoomId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = Room.RoomId, Title = Room.Title });
-        var vm = new RentalConfirmationFormViewModel(service.Object, picker.Object, rooms.Object, navigation.Object, StudentSession());
+        session ??= StudentSession();
+        var vm = new RentalConfirmationFormViewModel(service.Object, picker.Object, rooms.Object, navigation.Object,
+            session, pending ?? new PendingRentalSubmissions(session));
         vm.ApplyQueryAttributes(query ?? new Dictionary<string, object> { ["roomId"] = Uri.EscapeDataString(Room.RoomId) });
         vm.Activate();
         await vm.LoadFormCommand.ExecuteAsync(null);
