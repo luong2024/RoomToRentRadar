@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Chat.ConversationPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.Chat"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Chat"
+    x:DataType="vm:ConversationViewModel"
+    Title="{Binding RoomTitle}"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Padding="{OnIdiom Phone='12', Desktop='28,20'}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <VerticalStackLayout Spacing="1">
+                <Label Text="{Binding RoomTitle}" FontAttributes="Bold" FontSize="17" LineBreakMode="TailTruncation" />
+                <Label Text="{Binding RoomPriceText}" IsVisible="{Binding HasRoomPrice}" Style="{StaticResource Caption}" />
+            </VerticalStackLayout>
+            <ActivityIndicator Grid.Column="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource PrimaryBrand}" />
+        </Grid>
+
+        <Border Grid.Row="1" IsVisible="{Binding HasError}" Padding="12,8" BackgroundColor="#FEF2F2" Stroke="#FCA5A5" StrokeShape="RoundRectangle 10">
+            <Label Text="{Binding ErrorMessage}" TextColor="#B91C1C" FontSize="13" />
+        </Border>
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
+            <Button Grid.Row="0" Text="Load earlier messages" Command="{Binding LoadOlderCommand}" IsVisible="{Binding CanLoadOlder}" HorizontalOptions="Center" FontSize="12" />
+            <CollectionView Grid.Row="1" x:Name="MessageList" ItemsSource="{Binding Messages}" SelectionMode="None" ItemSizingStrategy="MeasureAllItems">
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout Padding="28" Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
+                        <Label Text="No messages yet" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                        <Label Text="Say hello to start the conversation." Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ChatMessageItem">
+                        <VerticalStackLayout Margin="0,4" Spacing="2">
+                            <Border Padding="12,8" MaximumWidthRequest="520" HorizontalOptions="Start" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 14">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsMine}" Value="True">
+                                        <Setter Property="HorizontalOptions" Value="End" />
+                                        <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{Binding Content}" FontSize="14" LineBreakMode="WordWrap">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsMine}" Value="True">
+                                            <Setter Property="TextColor" Value="White" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+                            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6" HorizontalOptions="Start">
+                                <Grid.Triggers>
+                                    <DataTrigger TargetType="Grid" Binding="{Binding IsMine}" Value="True">
+                                        <Setter Property="HorizontalOptions" Value="End" />
+                                    </DataTrigger>
+                                </Grid.Triggers>
+                                <Label Text="{Binding SentAtText}" Style="{StaticResource Caption}" FontSize="10" />
+                                <Label Grid.Column="1" Text="Sending…" IsVisible="{Binding IsSending}" Style="{StaticResource Caption}" FontSize="10" />
+                                <Label Grid.Column="1" Text="Not sent" IsVisible="{Binding IsFailed}" TextColor="#B91C1C" FontSize="10" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
+
+        <Border Grid.Row="3" Padding="10" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 16" StrokeThickness="1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Entry Text="{Binding Draft}" Placeholder="Write a message" ReturnType="Send" ReturnCommand="{Binding SendCommand}" MaxLength="2000" />
+                <Button Grid.Column="1" Text="Send" Command="{Binding SendCommand}" BackgroundColor="{StaticResource PrimaryBrand}" TextColor="White" CornerRadius="12" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

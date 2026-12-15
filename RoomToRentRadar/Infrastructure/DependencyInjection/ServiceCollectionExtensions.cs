@@ -162,6 +162,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ViewingAppointmentsPage>();
         services.AddTransient<ConversationsViewModel>();
         services.AddTransient<ConversationsPage>();
+        services.AddTransient<ConversationViewModel>();
+        services.AddTransient<ConversationPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();

@@ -11,6 +11,7 @@ using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Shared.Services;
@@ -50,6 +51,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
+            Routing.RegisterRoute(AppRoutes.Conversation, typeof(ConversationPage));
 
             if (_sessionService != null)
             {
@@ -86,6 +88,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
+            Routing.RegisterRoute(AppRoutes.Conversation, typeof(ConversationPage));
 
             if (_sessionService != null)
             {
