@@ -497,6 +497,169 @@ public sealed class RoomDocumentSerializationTests
         });
     }
 
+    [Test]
+    public async Task CosmosRoomRepositoryUpdateAsync_PreservesLegacyRentalRulesEnumsAndAdditionalPropertiesOnTitleOnlyEdit()
+    {
+        const string mixedLegacyJson = """
+            {
+              "id": "legacy-rules-preserve-1",
+              "campusId": "campus-ictu",
+              "title": "Original legacy title",
+              "description": "Original desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "rentalRules": {
+                "accessHoursType": "LegacyHours",
+                "curfewTime": "23h30",
+                "allowsPets": true,
+                "visitorPolicy": "LegacyPolicy",
+                "tenantGenderPreference": "LegacyGender",
+                "legacyRuleFlag": "keep-me"
+              },
+              "_etag": "\"etag-1\""
+            }
+            """;
+
+        var storedMixed = JsonConvert.DeserializeObject<RoomDocument>(mixedLegacyJson)!;
+        var mixedRoom = storedMixed.ToDomain();
+        mixedRoom.Title = "Updated title only";
+
+        var replacedMixed = await RunCosmosUpdateAsync("legacy-rules-preserve-1", storedMixed, mixedRoom);
+        var serializedMixed = JObject.Parse(JsonConvert.SerializeObject(replacedMixed));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serializedMixed["title"], Is.EqualTo("Updated title only"));
+            Assert.That((string?)serializedMixed["rentalRules"]?["accessHoursType"], Is.EqualTo("LegacyHours"));
+            Assert.That((string?)serializedMixed["rentalRules"]?["curfewTime"], Is.EqualTo("23h30"));
+            Assert.That((bool?)serializedMixed["rentalRules"]?["allowsPets"], Is.True);
+            Assert.That((string?)serializedMixed["rentalRules"]?["visitorPolicy"], Is.EqualTo("LegacyPolicy"));
+            Assert.That((string?)serializedMixed["rentalRules"]?["tenantGenderPreference"], Is.EqualTo("LegacyGender"));
+            Assert.That((string?)serializedMixed["rentalRules"]?["legacyRuleFlag"], Is.EqualTo("keep-me"));
+        });
+
+        // Document whose rentalRules contains ONLY an unrecognized legacy enum value (ToDomain().RentalRules == null)
+        const string legacyOnlyJson = """
+            {
+              "id": "legacy-rules-only-1",
+              "campusId": "campus-ictu",
+              "title": "Legacy-only rules room",
+              "description": "Original desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "rentalRules": {
+                "visitorPolicy": "LegacyPolicy"
+              },
+              "_etag": "\"etag-1\""
+            }
+            """;
+
+        var storedLegacyOnly = JsonConvert.DeserializeObject<RoomDocument>(legacyOnlyJson)!;
+        var legacyOnlyRoom = storedLegacyOnly.ToDomain();
+        Assert.That(legacyOnlyRoom.RentalRules, Is.Null);
+        legacyOnlyRoom.Title = "Updated legacy-only title";
+
+        var replacedLegacyOnly = await RunCosmosUpdateAsync("legacy-rules-only-1", storedLegacyOnly, legacyOnlyRoom);
+        var serializedLegacyOnly = JObject.Parse(JsonConvert.SerializeObject(replacedLegacyOnly));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serializedLegacyOnly["title"], Is.EqualTo("Updated legacy-only title"));
+            Assert.That((string?)serializedLegacyOnly["rentalRules"]?["visitorPolicy"], Is.EqualTo("LegacyPolicy"));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomRepositoryUpdateAsync_ExplicitlyUpdatingOrClearingLegacyRentalRulesDoesNotResurrectLegacyValues()
+    {
+        const string storedJson = """
+            {
+              "id": "legacy-rules-clear-1",
+              "campusId": "campus-ictu",
+              "title": "Legacy rules edit room",
+              "description": "Desc",
+              "price": 1800000,
+              "area": 20.0,
+              "address": "Old address",
+              "imageUrls": ["https://cdn.example/1.jpg", "https://cdn.example/2.jpg", "https://cdn.example/3.jpg"],
+              "isVerified": false,
+              "isPublished": true,
+              "status": 0,
+              "roomType": "BoardingRoom",
+              "landlordId": "c95a1a7d-9727-4db3-a2a4-637c99c8dba6",
+              "rentalRules": {
+                "accessHoursType": "LegacyHours",
+                "curfewTime": "23h30",
+                "allowsPets": true,
+                "visitorPolicy": "LegacyPolicy",
+                "tenantGenderPreference": "LegacyGender",
+                "legacyRuleFlag": "keep-me"
+              },
+              "_etag": "\"etag-1\""
+            }
+            """;
+
+        var storedDocument = JsonConvert.DeserializeObject<RoomDocument>(storedJson)!;
+
+        // 1. Explicitly change visitorPolicy to Allowed (must overwrite LegacyPolicy while keeping untouched sibling legacy enums)
+        var partialUpdateRoom = storedDocument.ToDomain();
+        partialUpdateRoom.UpdateRentalRules(
+            RentalRules.Create(allowsPets: true, visitorPolicy: VisitorPolicy.Allowed),
+            RentalRuleFieldMask.VisitorPolicy | RentalRuleFieldMask.VisitorConditions);
+
+        var afterPartialUpdate = await RunCosmosUpdateAsync("legacy-rules-clear-1", storedDocument, partialUpdateRoom);
+        var serializedPartial = JObject.Parse(JsonConvert.SerializeObject(afterPartialUpdate));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serializedPartial["rentalRules"]?["visitorPolicy"], Is.EqualTo("Allowed"));
+            Assert.That((string?)serializedPartial["rentalRules"]?["accessHoursType"], Is.EqualTo("LegacyHours"));
+            Assert.That((string?)serializedPartial["rentalRules"]?["curfewTime"], Is.EqualTo("23h30"));
+            Assert.That((string?)serializedPartial["rentalRules"]?["tenantGenderPreference"], Is.EqualTo("LegacyGender"));
+            Assert.That((string?)serializedPartial["rentalRules"]?["legacyRuleFlag"], Is.EqualTo("keep-me"));
+        });
+
+        // 2. Explicitly switch accessHoursType to Unrestricted (must clear legacy AccessHoursType AND legacy CurfewTime)
+        var accessUpdateRoom = storedDocument.ToDomain();
+        accessUpdateRoom.UpdateRentalRules(
+            RentalRules.Create(accessHoursType: AccessHoursType.Unrestricted, allowsPets: true),
+            RentalRuleFieldMask.AccessHoursType | RentalRuleFieldMask.CurfewTime);
+
+        var afterAccessUpdate = await RunCosmosUpdateAsync("legacy-rules-clear-1", storedDocument, accessUpdateRoom);
+        var serializedAccess = JObject.Parse(JsonConvert.SerializeObject(afterAccessUpdate));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)serializedAccess["rentalRules"]?["accessHoursType"], Is.EqualTo("Unrestricted"));
+            Assert.That(serializedAccess["rentalRules"]?["curfewTime"], Is.Null, "Legacy curfewTime must not be resurrected when switching to Unrestricted.");
+            Assert.That((string?)serializedAccess["rentalRules"]?["visitorPolicy"], Is.EqualTo("LegacyPolicy"));
+            Assert.That((string?)serializedAccess["rentalRules"]?["tenantGenderPreference"], Is.EqualTo("LegacyGender"));
+        });
+
+        // 3. Explicitly clear all rentalRules (default RentalRuleFieldMask.All) — must not resurrect any legacy fields
+        var clearAllRoom = storedDocument.ToDomain();
+        clearAllRoom.UpdateRentalRules(null);
+
+        var afterClearAll = await RunCosmosUpdateAsync("legacy-rules-clear-1", storedDocument, clearAllRoom);
+        var serializedClearAll = JObject.Parse(JsonConvert.SerializeObject(afterClearAll));
+
+        Assert.That(serializedClearAll["rentalRules"], Is.Null, "Explicitly clearing all rentalRules must not resurrect legacy values.");
+    }
+
     private static async Task<RoomDocument> RunCosmosUpdateAsync(string id, RoomDocument storedDocument, Room domainRoom)
     {
         RoomDocument? replacedDocument = null;

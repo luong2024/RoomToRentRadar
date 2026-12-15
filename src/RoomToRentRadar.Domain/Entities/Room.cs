@@ -199,9 +199,16 @@ public class Room
         Facilities = facilities is { HasAnyValue: false } ? null : facilities;
     }
 
-    public void UpdateRentalRules(RentalRules? rentalRules)
+    /// <summary>
+    /// Tracks which rental rule slots were explicitly modified or cleared on this instance during an update.
+    /// Defaults to <see cref="RentalRuleFieldMask.None"/> on freshly rehydrated entities so untouched legacy rules are preserved.
+    /// </summary>
+    public RentalRuleFieldMask ModifiedRentalRuleFields { get; private set; } = RentalRuleFieldMask.None;
+
+    public void UpdateRentalRules(RentalRules? rentalRules, RentalRuleFieldMask modifiedFields = RentalRuleFieldMask.All)
     {
         RentalRules = rentalRules is { HasAnyValue: false } ? null : rentalRules;
+        ModifiedRentalRuleFields |= modifiedFields;
     }
 
     public void Approve(Guid moderatorId, DateTimeOffset moderatedAt)

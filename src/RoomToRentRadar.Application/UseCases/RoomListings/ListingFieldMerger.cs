@@ -30,7 +30,7 @@ internal static class ListingFieldMerger
         var (rentalFees, modifiedFeeFields) = RentalFeesMerger.Merge(null, request, errors);
         var contactInfo = ResolveContactInformation(null, request, errors);
         var facilities = RentalRulesMerger.MergeFacilities(null, request, requireComplete: requireAll, errors);
-        var rentalRules = RentalRulesMerger.MergeRules(null, request, requireCoreRules: requireAll, errors);
+        var (rentalRules, modifiedRuleFields) = RentalRulesMerger.MergeRules(null, request, requireCoreRules: requireAll, errors);
 
         ApplyAmenitiesIfSpecified(room, request, errors);
         ThrowIfErrors(errors);
@@ -47,6 +47,7 @@ internal static class ListingFieldMerger
             contactInfo,
             facilities,
             rentalRules,
+            modifiedRuleFields,
             location,
             errors);
     }
@@ -72,7 +73,7 @@ internal static class ListingFieldMerger
         var (rentalFees, modifiedFeeFields) = RentalFeesMerger.Merge(existing.RentalFees, request, errors);
         var contactInfo = ResolveContactInformation(existing.ContactInformation, request, errors);
         var facilities = RentalRulesMerger.MergeFacilities(existing.Facilities, request, requireComplete: false, errors);
-        var rentalRules = RentalRulesMerger.MergeRules(existing.RentalRules, request, requireCoreRules: false, errors);
+        var (rentalRules, modifiedRuleFields) = RentalRulesMerger.MergeRules(existing.RentalRules, request, requireCoreRules: false, errors);
 
         // Preserve legacy amenities on Update when amenities field is omitted.
         ApplyAmenitiesIfSpecified(target, request, errors);
@@ -90,6 +91,7 @@ internal static class ListingFieldMerger
             contactInfo,
             facilities,
             rentalRules,
+            modifiedRuleFields,
             location: null,
             errors);
     }
@@ -106,6 +108,7 @@ internal static class ListingFieldMerger
         ContactInformation? contactInfo,
         RoomFacilities? facilities,
         RentalRules? rentalRules,
+        RentalRuleFieldMask modifiedRuleFields,
         GeoLocation? location,
         Dictionary<string, string[]> errors)
     {
@@ -114,7 +117,7 @@ internal static class ListingFieldMerger
         TryDomain(() => room.UpdateRentalFees(rentalFees, modifiedFeeFields), errors);
         TryDomain(() => room.UpdateContactInformation(contactInfo), errors);
         TryDomain(() => room.UpdateFacilities(facilities), errors);
-        TryDomain(() => room.UpdateRentalRules(rentalRules), errors);
+        TryDomain(() => room.UpdateRentalRules(rentalRules, modifiedRuleFields), errors);
 
         ThrowIfErrors(errors);
 

@@ -4,6 +4,30 @@ using RoomToRentRadar.Domain.Exceptions;
 namespace RoomToRentRadar.Domain.ValueObjects;
 
 /// <summary>
+/// Tracks which rental rule slots were explicitly modified or cleared during an update so persistence adapters
+/// can preserve untouched legacy/unrecognized enum values without resurrecting explicitly changed or removed fields.
+/// </summary>
+[Flags]
+public enum RentalRuleFieldMask
+{
+    None = 0,
+    AccessHoursType = 1 << 0,
+    CurfewTime = 1 << 1,
+    LivesWithLandlord = 1 << 2,
+    AllowsPets = 1 << 3,
+    AllowsCooking = 1 << 4,
+    VisitorPolicy = 1 << 5,
+    VisitorConditions = 1 << 6,
+    TenantGenderPreference = 1 << 7,
+    MinimumLeaseMonths = 1 << 8,
+    PaymentCycleMonths = 1 << 9,
+    HasRentalContract = 1 << 10,
+    All = AccessHoursType | CurfewTime | LivesWithLandlord | AllowsPets | AllowsCooking |
+          VisitorPolicy | VisitorConditions | TenantGenderPreference |
+          MinimumLeaseMonths | PaymentCycleMonths | HasRentalContract
+}
+
+/// <summary>
 /// Value object representing structured rental rules and lease conditions (T08.6).
 /// Stored independently of US11 RoomHouseRules text policies.
 /// </summary>

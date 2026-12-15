@@ -363,6 +363,55 @@ public sealed class ExtendedListingUseCasesTests
         {
             Assert.That(saved!.Title, Is.EqualTo("Updated legacy title"));
             Assert.That(saved.Amenities, Is.EqualTo(new[] { "Bed & wardrobe", "Independent access", "AC" }));
+            Assert.That(saved.ModifiedRentalRuleFields, Is.EqualTo(RentalRuleFieldMask.None));
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_PartialRentalRulesPatch_TracksOnlyExplicitlyModifiedRuleFields()
+    {
+        var existing = new Room
+        {
+            Id = "partial-rules-mask-room",
+            CampusId = "campus-ictu",
+            LandlordId = OwnerId,
+            Title = "Legacy rules room",
+            Address = "10 Main Street",
+            Price = 1500000m,
+            Deposit = 0m,
+            Area = 18,
+            RoomType = "BoardingRoom",
+            ImageUrls = ["https://img.test/1.jpg", "https://img.test/2.jpg", "https://img.test/3.jpg"],
+            RentalRules = RentalRules.Rehydrate(allowsPets: true)
+        };
+        await _repository.CreateAsync(existing);
+
+        var update = new UpdateListingUseCase(_repository, _storage, _visibilityWriter, _cacheInvalidator, _catalog);
+        var request = new ListingWriteRequest(
+            "Legacy rules room",
+            "10 Main Street",
+            1500000m,
+            0m,
+            18,
+            "BoardingRoom",
+            "Updated description",
+            [])
+        {
+            RentalRules = OptionalField<RentalRulesPatch?>.FromValue(new RentalRulesPatch
+            {
+                VisitorPolicy = OptionalField<VisitorPolicy?>.FromValue(VisitorPolicy.Allowed)
+            })
+        };
+
+        await update.ExecuteAsync(OwnerId, existing.Id, request);
+        var saved = await _repository.GetByIdAsync(existing.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved!.RentalRules?.VisitorPolicy, Is.EqualTo(VisitorPolicy.Allowed));
+            Assert.That(saved.ModifiedRentalRuleFields, Is.EqualTo(RentalRuleFieldMask.VisitorPolicy | RentalRuleFieldMask.VisitorConditions));
+            Assert.That(saved.ModifiedRentalRuleFields.HasFlag(RentalRuleFieldMask.AccessHoursType), Is.False);
+            Assert.That(saved.ModifiedRentalRuleFields.HasFlag(RentalRuleFieldMask.TenantGenderPreference), Is.False);
         });
     }
 

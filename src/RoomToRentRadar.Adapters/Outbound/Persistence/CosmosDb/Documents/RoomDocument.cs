@@ -322,11 +322,12 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     /// <summary>
     /// Copies unmapped non-system JSON properties and untouched legacy/unsupported sub-documents
     /// from an existing Cosmos DB document onto this replacement document without resurrecting
-    /// fee slots that the caller explicitly cleared or replaced.
+    /// fee or rental rule slots that the caller explicitly cleared or replaced.
     /// </summary>
     internal void PreserveUnmappedPropertiesFrom(
         RoomDocument existing,
-        RentalFeeFieldMask modifiedFeeFields = RentalFeeFieldMask.None)
+        RentalFeeFieldMask modifiedFeeFields = RentalFeeFieldMask.None,
+        RentalRuleFieldMask modifiedRuleFields = RentalRuleFieldMask.None)
     {
         ArgumentNullException.ThrowIfNull(existing);
 
@@ -358,11 +359,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         }
 
         PreserveLegacyFacilities(existing.Facilities);
-
-        if (RentalRules is not null && existing.RentalRules is not null)
-        {
-            RentalRules.AdditionalProperties = CloneNonSystemProperties(existing.RentalRules.AdditionalProperties);
-        }
+        PreserveLegacyRentalRules(existing.RentalRules, modifiedRuleFields);
     }
 
     private void PreserveLegacyRentalFees(RentalFeesDocument? existingFees, RentalFeeFieldMask modifiedFeeFields)
@@ -558,14 +555,91 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         Facilities.AdditionalProperties = additional;
     }
 
-    private static string? PreserveLegacyFacilityValue(string? current, string? existing)
+    private static string? PreserveLegacyFacilityValue(string? current, string? existing) =>
+        PreserveLegacyEnumValue<FacilityAccessType>(current, existing, wasExplicitlyModified: false);
+
+    private void PreserveLegacyRentalRules(RentalRulesDocument? existingRules, RentalRuleFieldMask modifiedRuleFields)
+    {
+        if (existingRules is null)
+        {
+            return;
+        }
+
+        var accessHours = PreserveLegacyEnumValue<AccessHoursType>(
+            RentalRules?.AccessHoursType,
+            existingRules.AccessHoursType,
+            modifiedRuleFields.HasFlag(RentalRuleFieldMask.AccessHoursType));
+        var curfewTime = PreserveLegacyTimeValue(
+            RentalRules?.CurfewTime,
+            existingRules.CurfewTime,
+            modifiedRuleFields.HasFlag(RentalRuleFieldMask.CurfewTime) ||
+            modifiedRuleFields.HasFlag(RentalRuleFieldMask.AccessHoursType));
+        var visitorPolicy = PreserveLegacyEnumValue<VisitorPolicy>(
+            RentalRules?.VisitorPolicy,
+            existingRules.VisitorPolicy,
+            modifiedRuleFields.HasFlag(RentalRuleFieldMask.VisitorPolicy));
+        var tenantGenderPreference = PreserveLegacyEnumValue<TenantGenderPreference>(
+            RentalRules?.TenantGenderPreference,
+            existingRules.TenantGenderPreference,
+            modifiedRuleFields.HasFlag(RentalRuleFieldMask.TenantGenderPreference));
+        var additional = CloneNonSystemProperties(existingRules.AdditionalProperties);
+
+        var hasAnyLegacyContent =
+            !string.IsNullOrWhiteSpace(accessHours) ||
+            !string.IsNullOrWhiteSpace(curfewTime) ||
+            !string.IsNullOrWhiteSpace(visitorPolicy) ||
+            !string.IsNullOrWhiteSpace(tenantGenderPreference) ||
+            (additional is { Count: > 0 } && !modifiedRuleFields.HasFlag(RentalRuleFieldMask.All));
+
+        if (RentalRules is null && !hasAnyLegacyContent)
+        {
+            return;
+        }
+
+        RentalRules ??= new RentalRulesDocument();
+        RentalRules.AccessHoursType = accessHours;
+        RentalRules.CurfewTime = curfewTime;
+        RentalRules.VisitorPolicy = visitorPolicy;
+        RentalRules.TenantGenderPreference = tenantGenderPreference;
+        RentalRules.AdditionalProperties = additional;
+    }
+
+    private static string? PreserveLegacyEnumValue<TEnum>(
+        string? current,
+        string? existing,
+        bool wasExplicitlyModified) where TEnum : struct, Enum
     {
         if (!string.IsNullOrWhiteSpace(current))
         {
             return current;
         }
 
-        return !string.IsNullOrWhiteSpace(existing) && !TryParseEnum<FacilityAccessType>(existing, out _)
+        if (wasExplicitlyModified)
+        {
+            return null;
+        }
+
+        return !string.IsNullOrWhiteSpace(existing) && !TryParseEnum<TEnum>(existing, out _)
+            ? existing
+            : null;
+    }
+
+    private static string? PreserveLegacyTimeValue(
+        string? current,
+        string? existing,
+        bool wasExplicitlyModified)
+    {
+        if (!string.IsNullOrWhiteSpace(current))
+        {
+            return current;
+        }
+
+        if (wasExplicitlyModified)
+        {
+            return null;
+        }
+
+        return !string.IsNullOrWhiteSpace(existing) && ParseOptionalTime(existing) is null
             ? existing
             : null;
     }
