@@ -420,6 +420,12 @@
                 <!-- HOUSE RULES SECTION WITH VERSIONING (US11 / T11.2) -->
                 <controls:HouseRulesSectionView x:Name="HouseRulesSection" />
 
+                <Button AutomationId="ReportListingButton" Text="Báo cáo tin đăng"
+                        Clicked="OnReportListingClicked" CornerRadius="5"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                        BorderColor="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" BorderWidth="1"
+                        TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+
             </VerticalStackLayout>
         </ScrollView>
 
@@ -459,5 +465,7 @@
 
         <!-- US15 / T15.3: Floating Support Center FAB + Drawer -->
         <controls:SupportCenterOverlayView Grid.RowSpan="2" />
+        <controls:ReportListingBottomSheet x:Name="ReportSheet" Grid.RowSpan="2"
+                                           IsVisible="{Binding IsOpen, x:DataType=pageModels:ReportListingViewModel}" />
     </Grid>
 </ContentPage>

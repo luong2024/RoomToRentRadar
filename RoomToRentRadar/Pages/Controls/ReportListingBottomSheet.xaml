@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
+             x:Class="RoomToRentRadar.Pages.Controls.ReportListingBottomSheet"
+             x:DataType="pageModels:ReportListingViewModel">
+    <Grid BackgroundColor="#800F172A">
+        <Border VerticalOptions="End" HorizontalOptions="Fill" MaximumWidthRequest="560"
+                BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeShape="RoundRectangle 5"
+                Padding="16" Margin="8">
+            <ScrollView MaximumHeightRequest="390">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="Báo cáo tin đăng" FontSize="18" FontAttributes="Bold" />
+                            <Label Text="{Binding ListingTitle}" FontSize="12" MaxLines="2"
+                                   LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1" AutomationId="CloseReportButton" Text="Đóng"
+                                Command="{Binding CloseCommand}" CornerRadius="5" />
+                    </Grid>
+
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding IsFormVisible}">
+                        <Label Text="Lý do báo cáo" FontAttributes="Bold" />
+                        <Picker AutomationId="ReportReasonPicker" Title="Chọn lý do"
+                                ItemsSource="{Binding Reasons}" SelectedItem="{Binding SelectedReason}"
+                                ItemDisplayBinding="{Binding Label, x:DataType=pageModels:ReportReasonOption}" />
+                        <Label Text="Ghi chú (không bắt buộc)" FontAttributes="Bold" />
+                        <Editor AutomationId="ReportNoteEditor" Text="{Binding Note}"
+                                MaxLength="{Binding MaxNoteLength}" HeightRequest="80"
+                                Placeholder="Mô tả thêm về vấn đề bạn gặp" />
+                        <Button AutomationId="SubmitReportButton" Text="Gửi báo cáo"
+                                Command="{Binding SubmitCommand}" CornerRadius="5"
+                                BackgroundColor="#1D4ED8" TextColor="White" FontAttributes="Bold" />
+                    </VerticalStackLayout>
+
+                    <ActivityIndicator IsVisible="{Binding IsSubmitting}" IsRunning="{Binding IsSubmitting}" />
+                    <Label AutomationId="ReportStatusLabel" Text="{Binding Message}" FontSize="13"
+                           SemanticProperties.HeadingLevel="Level3" />
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
+    </Grid>
+</ContentView>
