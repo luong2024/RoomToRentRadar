@@ -211,6 +211,42 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
         await _markRented.DidNotReceive().ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task Confirm_RoleDowngradedAfterPropose_ThrowsAiToolForbiddenAndLogsAudit()
+    {
+        // BR-AI-01: Phase 2 role re-validation failure must log AI_ACTION_FORBIDDEN to AuditLogs
+        var pending = CreatePendingAction("ll-1", "room-1", "Rented", "4");
+        _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
+
+        Assert.ThrowsAsync<AiToolForbiddenException>(async () =>
+            await _confirmSut.ExecuteAsync(
+                new ConfirmAssistantActionCommand("act-1", "ll-1", AssistantEffectiveRole.Student, false, "en")));
+
+        await _markRented.DidNotReceive().ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
+        await _auditLogs.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "AI_ACTION_FORBIDDEN" && !e.IsSuccess && e.EntityId == "act-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Cancel_DifferentUser_ThrowsAiToolForbiddenAndLogsAudit()
+    {
+        // UC-51 E1 / BR-AI-01: cross-user cancel must fail with 403 and log AI_ACTION_FORBIDDEN
+        var pending = CreatePendingAction("ll-1", "room-1", "Rented", "4");
+        _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
+
+        Assert.ThrowsAsync<AiToolForbiddenException>(async () =>
+            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("act-1", "ll-attacker", "en")));
+
+        await _pendingActions.DidNotReceive().TryUpdateAsync(
+            Arg.Any<AssistantPendingAction>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+        await _auditLogs.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e => e.Action == "AI_ACTION_FORBIDDEN" && !e.IsSuccess && e.EntityId == "act-1"),
+            Arg.Any<CancellationToken>());
+    }
+
     private static AssistantPendingAction CreatePendingAction(string userId, string roomId, string targetStatus, string etag) =>
         AssistantPendingAction.Create(
             "act-1",

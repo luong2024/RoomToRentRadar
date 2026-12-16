@@ -111,4 +111,27 @@ public sealed class AssistantControllerTests
         Assert.That(captured!.ActorUserId, Is.EqualTo("adm-1"));
         Assert.That(captured.EffectiveRole, Is.EqualTo(AssistantEffectiveRole.Admin));
     }
+
+    [Test]
+    public void AssistantController_ProtectedEndpoints_RequireAuthorizeAttribute()
+    {
+        // UC-51, UC-52 E1, BR-AI-01: only SendMessage allows anonymous Guest callers
+        var type = typeof(AssistantController);
+
+        Assert.That(
+            type.GetMethod(nameof(AssistantController.SendMessage))!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true),
+            Has.Length.EqualTo(1));
+
+        foreach (var methodName in new[]
+        {
+            nameof(AssistantController.ListConversations),
+            nameof(AssistantController.GetConversationMessages),
+            nameof(AssistantController.ConfirmAction),
+            nameof(AssistantController.CancelAction)
+        })
+        {
+            var attrs = type.GetMethod(methodName)!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true);
+            Assert.That(attrs, Has.Length.EqualTo(1), $"{methodName} must require [Authorize].");
+        }
+    }
 }
