@@ -3,61 +3,9 @@
     x:Class="RoomToRentRadar.Views.Chat.ConversationsPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:models="clr-namespace:RoomToRentRadar.Models.Chat"
+    xmlns:chat="clr-namespace:RoomToRentRadar.Views.Chat"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Chat"
     x:DataType="vm:ConversationsViewModel"
-    Title="Messages"
-    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
-
-    <Grid Padding="{OnIdiom Phone='16,12', Desktop='32,24'}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <VerticalStackLayout Spacing="2">
-                <Label Style="{StaticResource MainScreenSectionTitle}" Text="Messages" />
-                <Label Style="{StaticResource Caption}" Text="Your conversations about rental rooms" />
-            </VerticalStackLayout>
-            <ActivityIndicator Grid.Column="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource PrimaryBrand}" />
-        </Grid>
-
-        <Border Grid.Row="1" IsVisible="{Binding HasError}" Padding="12,8" BackgroundColor="#FEF2F2" Stroke="#FCA5A5" StrokeShape="RoundRectangle 10">
-            <Label Text="{Binding ErrorMessage}" TextColor="#B91C1C" FontSize="13" />
-        </Border>
-
-        <RefreshView Grid.Row="2" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsRefreshing}">
-            <CollectionView ItemsSource="{Binding Conversations}" SelectionMode="None" ItemSizingStrategy="MeasureFirstItem">
-                <CollectionView.EmptyView>
-                    <VerticalStackLayout Padding="32" Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
-                        <Label FontAttributes="Bold" FontSize="17" Text="No conversations yet" HorizontalTextAlignment="Center" />
-                        <Label Style="{StaticResource Caption}" Text="Start a conversation from a room listing when you need more details." HorizontalTextAlignment="Center" />
-                    </VerticalStackLayout>
-                </CollectionView.EmptyView>
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="models:ConversationListItem">
-                        <Border Margin="0,0,0,10" Padding="12" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 14" StrokeThickness="1" SemanticProperties.Description="{Binding AccessibilityDescription}">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ConversationsViewModel}}, Path=OpenConversationCommand}" CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                <Border WidthRequest="48" HeightRequest="48" StrokeThickness="0" BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}" StrokeShape="RoundRectangle 12">
-                                    <Image Source="{Binding ThumbnailUrl}" Aspect="AspectFill" />
-                                </Border>
-                                <VerticalStackLayout Grid.Column="1" Spacing="3">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <Label Text="{Binding RoomTitle}" FontAttributes="Bold" FontSize="15" LineBreakMode="TailTruncation" MaxLines="1" />
-                                        <Label Grid.Column="1" Text="{Binding UpdatedAtText}" Style="{StaticResource Caption}" />
-                                    </Grid>
-                                    <Label Text="{Binding Preview}" FontSize="13" LineBreakMode="TailTruncation" MaxLines="2" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-                                    <Label Text="{Binding PriceText}" IsVisible="{Binding HasPrice}" FontSize="12" TextColor="{StaticResource PrimaryBrand}" />
-                                </VerticalStackLayout>
-                                <Border Grid.Column="2" IsVisible="{Binding HasUnreadMessages}" Padding="7,3" BackgroundColor="{StaticResource PrimaryBrand}" StrokeThickness="0" StrokeShape="RoundRectangle 10" VerticalOptions="Center">
-                                    <Label Text="{Binding UnreadText}" TextColor="White" FontAttributes="Bold" FontSize="11" />
-                                </Border>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
-        </RefreshView>
-
-        <Button Grid.Row="3" Text="Load more" Command="{Binding LoadMoreCommand}" IsVisible="{Binding CanLoadMore}" HorizontalOptions="Center" />
-    </Grid>
+    Title="Messages">
+    <chat:ConversationsView />
 </ContentPage>
