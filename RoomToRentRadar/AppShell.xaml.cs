@@ -102,6 +102,11 @@ namespace RoomToRentRadar
             // Register real AdminUserDetailPage (US19 / T19.2, UC-45)
             Routing.RegisterRoute(AppRoutes.AdminUser, typeof(Pages.AdminUserDetailPage));
 
+            // Register US21 / T21.2 Admin Dashboard, Campus Editor & Audit Logs Viewer
+            Routing.RegisterRoute(AppRoutes.AdminDashboard, typeof(Pages.AdminDashboardPage));
+            Routing.RegisterRoute(AppRoutes.AdminCampuses, typeof(Pages.AdminCampusEditorPage));
+            Routing.RegisterRoute(AppRoutes.AdminAuditLogs, typeof(Pages.AdminAuditLogsPage));
+
             // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
 

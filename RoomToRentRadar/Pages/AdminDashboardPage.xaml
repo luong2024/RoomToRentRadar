@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.AdminDashboardPage"
+             x:DataType="vm:AdminDashboardPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- US21 / T21.2 (AC1): Admin Operational KPI Dashboard -->
+    <Grid RowDefinitions="Auto, *">
+
+        <!-- 1. TOP APP BAR -->
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto, 1"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Grid Grid.Row="0"
+                  Padding="{OnPlatform Default='8,10,8,10', iOS='8,48,8,10'}"
+                  ColumnDefinitions="Auto, *, Auto"
+                  ColumnSpacing="8"
+                  MaximumWidthRequest="920"
+                  HorizontalOptions="Fill">
+
+                <Grid Grid.Column="0"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminDash_Back_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding BackCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.chevron_left_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="22"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                    <Label Text="{loc:LocalizedStrings Key=AdminDash_Title}"
+                           Style="{StaticResource TextH2}"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           SemanticProperties.HeadingLevel="Level1" />
+                    <Label Text="{loc:LocalizedStrings Key=AdminDash_Subtitle}"
+                           FontFamily="{StaticResource FontFamilyRegular}"
+                           FontSize="12"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                </VerticalStackLayout>
+
+                <Grid Grid.Column="2"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminDash_Refresh_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding RefreshCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.arrow_sync_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="20"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+            </Grid>
+            <BoxView Grid.Row="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
+
+        <!-- 2. MAIN CONTENT -->
+        <feedback:StateView Grid.Row="1"
+                            State="{Binding State}"
+                            HasContent="{Binding HasContent}"
+                            ErrorMessage="{Binding ErrorMessage}"
+                            RetryCommand="{Binding RetryCommand}"
+                            EmptyGlyph="{x:Static fonts:FluentUI.chart_multiple_24_regular}"
+                            EmptyTitle="{loc:LocalizedStrings Key=AdminDash_Title}"
+                            EmptyMessage="{loc:LocalizedStrings Key=AdminDash_Err_Load}">
+            <RefreshView IsRefreshing="{Binding IsRefreshing}"
+                         Command="{Binding RefreshCommand}">
+                <ScrollView>
+                    <VerticalStackLayout Padding="16,16,16,32"
+                                         Spacing="14"
+                                         MaximumWidthRequest="920"
+                                         HorizontalOptions="Fill">
+
+                        <feedback:OfflineBannerView IsVisible="{Binding IsOffline}" />
+
+                        <!-- Updated Timestamp -->
+                        <Label Text="{Binding UpdatedAtText}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <!-- Section 1: Users by Role -->
+                        <Label Text="{loc:LocalizedStrings Key=AdminDash_Section_Users}"
+                               Style="{StaticResource TextH3}" />
+
+                        <Grid ColumnDefinitions="*, *"
+                              RowDefinitions="Auto, Auto, Auto"
+                              ColumnSpacing="10"
+                              RowSpacing="10">
+
+                            <!-- Total Users -->
+                            <Border Grid.Row="0" Grid.Column="0"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding TotalUsers}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="24"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_TotalUsers}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Pending Landlords -->
+                            <Border Grid.Row="0" Grid.Column="1"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding PendingLandlordsCount}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="24"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_PendingLandlords}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Students -->
+                            <Border Grid.Row="1" Grid.Column="0"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding TotalStudents}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="20"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_Students}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Landlords -->
+                            <Border Grid.Row="1" Grid.Column="1"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding TotalLandlords}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="20"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_Landlords}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Admins -->
+                            <Border Grid.Row="2" Grid.ColumnSpan="2"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <Label Grid.Column="0"
+                                           Text="{loc:LocalizedStrings Key=AdminDash_Admins}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="14"
+                                           VerticalOptions="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding TotalAdmins}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="18"
+                                           VerticalOptions="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Section 2: Listings & Moderation -->
+                        <Label Text="{loc:LocalizedStrings Key=AdminDash_Section_Listings}"
+                               Style="{StaticResource TextH3}"
+                               Margin="0,6,0,0" />
+
+                        <Grid ColumnDefinitions="*, *"
+                              RowDefinitions="Auto, Auto"
+                              ColumnSpacing="10"
+                              RowSpacing="10">
+
+                            <!-- Active Listings -->
+                            <Border Grid.Row="0" Grid.Column="0"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding ActiveListingsCount}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="22"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_ActiveListings}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Suspended Listings -->
+                            <Border Grid.Row="0" Grid.Column="1"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding SuspendedListingsCount}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="22"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_SuspendedListings}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Open Reports -->
+                            <Border Grid.Row="1" Grid.Column="0"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding OpenReportsCount}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="22"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_OpenReports}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Low-rated Flagged Listings -->
+                            <Border Grid.Row="1" Grid.Column="1"
+                                    Padding="14"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding LowRatedFlaggedCount}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="22"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                    <Label Text="{loc:LocalizedStrings Key=AdminDash_LowRatedListings}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </Grid>
+
+                        <!-- Section 3: Operations Quick Links -->
+                        <Label Text="{loc:LocalizedStrings Key=AdminDash_Section_Tools}"
+                               Style="{StaticResource TextH3}"
+                               Margin="0,6,0,0" />
+
+                        <Border Padding="14"
+                                MinimumHeightRequest="56"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenCampusesCommand}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.building_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="20"
+                                       VerticalTextAlignment="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                <Label Grid.Column="1"
+                                       Text="{loc:LocalizedStrings Key=AdminDash_OpenCampuses}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="15"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label Grid.Column="2"
+                                       Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="20"
+                                       VerticalTextAlignment="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Padding="14"
+                                MinimumHeightRequest="56"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenAuditLogsCommand}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.clipboard_data_bar_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="20"
+                                       VerticalTextAlignment="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                <Label Grid.Column="1"
+                                       Text="{loc:LocalizedStrings Key=AdminDash_OpenAuditLogs}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="15"
+                                       VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label Grid.Column="2"
+                                       Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="20"
+                                       VerticalTextAlignment="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+                </ScrollView>
+            </RefreshView>
+        </feedback:StateView>
+    </Grid>
+</ContentPage>

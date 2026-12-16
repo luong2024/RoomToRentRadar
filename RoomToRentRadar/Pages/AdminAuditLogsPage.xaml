@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.AdminAuditLogsPage"
+             x:DataType="vm:AdminAuditLogsPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- US21 / T21.2 (AC3, UC-44): Read-Only Audit Logs Viewer -->
+    <Grid RowDefinitions="Auto, Auto, *, Auto">
+
+        <!-- 1. TOP APP BAR -->
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto, 1"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Grid Grid.Row="0"
+                  Padding="{OnPlatform Default='8,10,8,10', iOS='8,48,8,10'}"
+                  ColumnDefinitions="Auto, *, Auto"
+                  ColumnSpacing="8"
+                  MaximumWidthRequest="920"
+                  HorizontalOptions="Fill">
+
+                <Grid Grid.Column="0"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminAudit_Back_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding BackCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.chevron_left_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="22"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                    <Label Text="{loc:LocalizedStrings Key=AdminAudit_Title}"
+                           Style="{StaticResource TextH2}"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           SemanticProperties.HeadingLevel="Level1" />
+                    <Label Text="{loc:LocalizedStrings Key=AdminAudit_Subtitle}"
+                           FontFamily="{StaticResource FontFamilyRegular}"
+                           FontSize="12"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                </VerticalStackLayout>
+
+                <Grid Grid.Column="2"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminAudit_Refresh_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding RefreshCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.arrow_sync_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="20"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+            </Grid>
+            <BoxView Grid.Row="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
+
+        <!-- 2. FILTER PANEL -->
+        <Border Grid.Row="1"
+                Padding="16,12"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <VerticalStackLayout Spacing="10"
+                                 MaximumWidthRequest="920"
+                                 HorizontalOptions="Fill">
+
+                <Entry Text="{Binding ActorQuery}"
+                       Placeholder="{loc:LocalizedStrings Key=AdminAudit_ActorPlaceholder}"
+                       ReturnCommand="{Binding ApplyFiltersCommand}"
+                       MinimumHeightRequest="48" />
+
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10">
+                    <Picker Grid.Column="0"
+                            Title="{loc:LocalizedStrings Key=AdminAudit_ActionLabel}"
+                            ItemsSource="{Binding ActionOptions}"
+                            SelectedIndex="{Binding SelectedActionIndex}"
+                            MinimumHeightRequest="48" />
+
+                    <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                        <Label Text="{loc:LocalizedStrings Key=AdminAudit_DateRangeToggle}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="12"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Switch IsToggled="{Binding FilterByDateRange}"
+                                VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Grid>
+
+                <Grid IsVisible="{Binding FilterByDateRange}"
+                      ColumnDefinitions="*, *"
+                      ColumnSpacing="10">
+                    <VerticalStackLayout Grid.Column="0" Spacing="2">
+                        <Label Text="{loc:LocalizedStrings Key=AdminAudit_FromDateLabel}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <DatePicker Date="{Binding FromDate}" MinimumHeightRequest="48" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Grid.Column="1" Spacing="2">
+                        <Label Text="{loc:LocalizedStrings Key=AdminAudit_ToDateLabel}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <DatePicker Date="{Binding ToDate}" MinimumHeightRequest="48" />
+                    </VerticalStackLayout>
+                </Grid>
+
+                <Label IsVisible="{Binding HasValidationError}"
+                       Text="{Binding ValidationError}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+
+                <Grid ColumnDefinitions="*, *" ColumnSpacing="10">
+                    <Button Grid.Column="0"
+                            Text="{loc:LocalizedStrings Key=AdminAudit_ApplyFilters}"
+                            Command="{Binding ApplyFiltersCommand}"
+                            MinimumHeightRequest="48"
+                            Style="{StaticResource PrimaryButton}" />
+                    <Button Grid.Column="1"
+                            Text="{loc:LocalizedStrings Key=AdminAudit_ClearFilters}"
+                            Command="{Binding ClearFiltersCommand}"
+                            MinimumHeightRequest="48"
+                            Style="{StaticResource SecondaryButton}" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+        <!-- 3. LOG LIST -->
+        <feedback:StateView Grid.Row="2"
+                            State="{Binding State}"
+                            HasContent="{Binding HasContent}"
+                            ErrorMessage="{Binding ErrorMessage}"
+                            RetryCommand="{Binding RetryCommand}"
+                            EmptyGlyph="{x:Static fonts:FluentUI.clipboard_20_regular}"
+                            EmptyTitle="{loc:LocalizedStrings Key=AdminAudit_EmptyTitle}"
+                            EmptyMessage="{loc:LocalizedStrings Key=AdminAudit_EmptyMessage}">
+            <Grid MaximumWidthRequest="920" HorizontalOptions="Fill">
+                <CollectionView ItemsSource="{Binding Logs}"
+                                SelectionMode="None"
+                                Margin="16,12">
+                    <CollectionView.ItemsLayout>
+                        <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                    </CollectionView.ItemsLayout>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AuditLogItemModel">
+                            <Border Padding="14"
+                                    StrokeShape="RoundRectangle 12"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminAuditLogsPageModel}}, Path=ToggleExpandCommand, x:DataType=vm:AdminAuditLogsPageModel}"
+                                                          CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="6">
+                                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding Action}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               FontSize="14"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="1"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding StatusLabel}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               FontSize="12"
+                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}">
+                                            <Label.Triggers>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsSuccess}" Value="True">
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                </DataTrigger>
+                                            </Label.Triggers>
+                                        </Label>
+                                    </Grid>
+
+                                    <Label Text="{Binding ActorDisplay}"
+                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontSize="13"
+                                           LineBreakMode="TailTruncation"
+                                           MaxLines="1"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding EntityDisplay}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="12"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="1"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding TimestampText}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="12"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    </Grid>
+
+                                    <VerticalStackLayout IsVisible="{Binding IsExpanded}"
+                                                         Spacing="4"
+                                                         Margin="0,4,0,0">
+                                        <Label IsVisible="{Binding HasDetails}"
+                                               Text="{Binding DetailsJson}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="12"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                        <Label IsVisible="{Binding HasError}"
+                                               Text="{Binding ErrorMessage}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="12"
+                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Grid>
+        </feedback:StateView>
+
+        <!-- 4. PAGINATION FOOTER -->
+        <Border Grid.Row="3"
+                Padding="16,10"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Grid ColumnDefinitions="Auto, *, Auto"
+                  ColumnSpacing="10"
+                  MaximumWidthRequest="920"
+                  HorizontalOptions="Fill">
+                <Button Grid.Column="0"
+                        Text="{loc:LocalizedStrings Key=AdminAudit_PreviousPage}"
+                        Command="{Binding PreviousPageCommand}"
+                        IsEnabled="{Binding CanGoPrevious}"
+                        MinimumHeightRequest="48"
+                        Style="{StaticResource SecondaryButton}" />
+                <Label Grid.Column="1"
+                       Text="{Binding PageInfoText}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="13"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                <Button Grid.Column="2"
+                        Text="{loc:LocalizedStrings Key=AdminAudit_NextPage}"
+                        Command="{Binding NextPageCommand}"
+                        IsEnabled="{Binding CanGoNext}"
+                        MinimumHeightRequest="48"
+                        Style="{StaticResource SecondaryButton}" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>
