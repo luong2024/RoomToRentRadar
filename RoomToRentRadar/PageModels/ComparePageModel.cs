@@ -194,8 +194,9 @@ public partial class ComparePageModel : BasePageModel
     [RelayCommand]
     private void ToggleDifferencesOnly()
     {
-        ShowDifferencesOnly = !ShowDifferencesOnly;
-        RefreshVisibleRows();
+        var next = !ShowDifferencesOnly;
+        RefreshVisibleRows(CurrentTable, next, IsCostBreakdownExpanded);
+        ShowDifferencesOnly = next;
     }
 
     [RelayCommand]
@@ -206,15 +207,16 @@ public partial class ComparePageModel : BasePageModel
             return;
         }
 
+        RefreshVisibleRows(CurrentTable, showDifferencesOnly: false, IsCostBreakdownExpanded);
         ShowDifferencesOnly = false;
-        RefreshVisibleRows();
     }
 
     [RelayCommand]
     private void ToggleCostBreakdown()
     {
-        IsCostBreakdownExpanded = !IsCostBreakdownExpanded;
-        RefreshVisibleRows();
+        var next = !IsCostBreakdownExpanded;
+        RefreshVisibleRows(CurrentTable, ShowDifferencesOnly, next);
+        IsCostBreakdownExpanded = next;
     }
 
     [RelayCommand]
@@ -387,26 +389,26 @@ public partial class ComparePageModel : BasePageModel
         }
 
         Insights = table.EffectiveInsights;
+        RefreshVisibleRows(table, ShowDifferencesOnly, IsCostBreakdownExpanded);
         CurrentTable = table;
-        RefreshVisibleRows();
     }
 
-    private void RefreshVisibleRows()
+    private void RefreshVisibleRows(ComparisonTableModel? table, bool showDifferencesOnly, bool isBreakdownExpanded)
     {
         VisibleRows.Clear();
-        if (CurrentTable is null)
+        if (table is null)
         {
             HasFilteredRowsEmpty = false;
             return;
         }
 
-        var filtered = ComparisonTableBuilder.FilterRows(CurrentTable, ShowDifferencesOnly, IsCostBreakdownExpanded);
+        var filtered = ComparisonTableBuilder.FilterRows(table, showDifferencesOnly, isBreakdownExpanded);
         foreach (var row in filtered)
         {
             VisibleRows.Add(row);
         }
 
-        HasFilteredRowsEmpty = ShowDifferencesOnly && VisibleRows.Count == 0;
+        HasFilteredRowsEmpty = showDifferencesOnly && VisibleRows.Count == 0;
     }
 
     private void ClearTable()
