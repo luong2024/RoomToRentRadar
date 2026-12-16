@@ -15,6 +15,7 @@ using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Listings.Core;
+using RoomToRentRadar.Services.Maps;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -93,6 +94,14 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ILanguageService, LanguageService>();
             builder.Services.AddSingleton<LanguageSessionBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
+            // One tile cache and one download client for every map (ADR-014).
+            builder.Services.AddSingleton(_ => MapTileOptions.ForAppCache(FileSystem.CacheDirectory));
+            builder.Services.AddSingleton(sp =>
+            {
+                var tiles = sp.GetRequiredService<MapTileOptions>();
+                return new BoundedFileTileCache(tiles.CacheDirectory, tiles.CacheAge, tiles.MaxCacheBytes);
+            });
+            builder.Services.AddSingleton<IMapTileSourceFactory, MapTileSourceFactory>();
             builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
             builder.Services.AddSingleton<IPushTokenProvider, MauiPushTokenProvider>();
             builder.Services.AddSingleton<INotificationBadgeService, NotificationBadgeService>();
