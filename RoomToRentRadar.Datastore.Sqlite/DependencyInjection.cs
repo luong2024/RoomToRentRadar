@@ -43,6 +43,8 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddScoped<IAlertMatchingQueryRepository, SqliteAlertMatchingReadRepository>();
             services.AddScoped<IRoomReviewRepository, SqliteRoomReviewRepository>();
             services.AddScoped<IListingReportRepository, SqliteListingReportRepository>();
+            services.AddScoped<IAssistantConversationRepository, SqliteAssistantConversationRepository>();
+            services.AddScoped<IAssistantPendingActionRepository, SqliteAssistantPendingActionRepository>();
 
             return services;
         }
