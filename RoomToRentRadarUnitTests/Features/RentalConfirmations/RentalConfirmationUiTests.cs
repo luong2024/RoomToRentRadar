@@ -453,6 +453,69 @@ public sealed class RentalConfirmationUiTests
         service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase("STUDENT", "rentalDecisionRecorded", AppRoutes.RentalConfirmationDetail)]
+    [TestCase("LANDLORD", "rentalReviewRequested", AppRoutes.RentalReviewDetail)]
+    public async Task Inbox_MarksReadAndOpensTheCorrectScreenForEachRole(string role, string kind, string route)
+    {
+        var user = new AuthUser(Guid.NewGuid(), "user@example.test", role, "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        session.SetupGet(s => s.SessionEpoch).Returns(4);
+        var stamp = ((Guid?)user.Id, 4L);
+        var item = new RentalInboxItem("notice", kind, Guid.NewGuid(), 2, DateTimeOffset.UtcNow, null);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        service.Setup(s => s.GetInboxAsync(null, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RentalWorkspacePage<RentalInboxItem>([item], null));
+        service.Setup(s => s.GetUnreadCountAsync(stamp, It.IsAny<CancellationToken>())).ReturnsAsync(new RentalUnreadCount(1));
+        service.Setup(s => s.MarkReadAsync(item.Id, stamp, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var navigation = new Mock<INavigationService>();
+        var vm = new RentalInboxViewModel(service.Object, navigation.Object, session.Object);
+
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.UnreadCount, Is.EqualTo(1));
+        await vm.OpenCommand.ExecuteAsync(vm.Items.Single());
+
+        service.Verify(s => s.MarkReadAsync(item.Id, stamp, It.IsAny<CancellationToken>()), Times.Once);
+        navigation.Verify(n => n.GoToAsync($"{route}?requestId={item.RequestId:D}"), Times.Once);
+        var guard = new RouteGuardService();
+        Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalInbox, user), Is.EqualTo(RouteAccessStatus.Allowed));
+        Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalReviewDetail, user),
+            Is.EqualTo(role == "LANDLORD" ? RouteAccessStatus.Allowed : RouteAccessStatus.AccessDeniedRoleMismatch));
+    }
+
+    [Test]
+    public async Task Review_WhenDecisionConflicts_RefreshesVersionAndRequiresAnotherAction()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "owner@example.test", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        var stamp = ((Guid?)user.Id, 0L);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        var first = new RentalReview(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1), DateTimeOffset.UtcNow,
+            "pendingConfirmation", 4, "Tenant");
+        service.SetupSequence(s => s.GetReviewAsync(first.RequestId, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(first)
+            .ReturnsAsync(first with { SubmissionVersion = 5 });
+        service.Setup(s => s.DecideAsync(first.RequestId, new RentalDecision(4, "reject", "Wrong date"), stamp,
+            It.IsAny<CancellationToken>())).ThrowsAsync(new RentalRequestException(HttpStatusCode.Conflict, "stale_version"));
+        var vm = new RentalReviewDetailViewModel(service.Object, session.Object);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = first.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        await vm.DecideCommand.ExecuteAsync("reject");
+        Assert.That(vm.Review?.SubmissionVersion, Is.EqualTo(4));
+        vm.Reason = "Wrong date";
+        await vm.DecideCommand.ExecuteAsync("reject");
+
+        Assert.That(vm.Review?.SubmissionVersion, Is.EqualTo(5));
+        Assert.That(vm.DecisionError, Is.Not.Null);
+        service.Verify(s => s.DecideAsync(first.RequestId, It.IsAny<RentalDecision>(), stamp, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static RentalConfirmation NewRequest() => new(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1),
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "pendingConfirmation", 1, new RentalContract("application/pdf", 3));
 

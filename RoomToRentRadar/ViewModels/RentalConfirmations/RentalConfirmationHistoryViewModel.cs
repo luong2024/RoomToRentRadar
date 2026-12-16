@@ -20,6 +20,8 @@ public sealed record RentalHistoryItem(Guid RequestId, string RoomTitle, string 
     {
         "pendingConfirmation" => "Rental_StatusPending",
         "needsMoreInformation" => "Rental_StatusNeedsInfo",
+        "confirmed" => "Rental_StatusConfirmed",
+        "rejected" => "Rental_StatusRejected",
         _ => "Rental_StatusUnknown"
     });
 }

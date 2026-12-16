@@ -795,9 +795,10 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public void OpenNotifications()
+    public Task OpenNotificationsAsync()
     {
         IsPriceMenuOpen = false;
+        return _navigationService.GoToAsync(AppRoutes.RentalInbox);
     }
 
     [RelayCommand]

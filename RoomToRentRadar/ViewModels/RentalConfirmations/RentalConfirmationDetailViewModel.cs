@@ -16,7 +16,7 @@ public sealed partial class RentalConfirmationDetailViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRequest), nameof(CanResubmit), nameof(StatusText), nameof(ReasonText),
-        nameof(MoveInDateText), nameof(SubmittedAtText))]
+        nameof(MoveInDateText), nameof(SubmittedAtText), nameof(DecisionAtText), nameof(HasReason), nameof(HasDecision))]
     private RentalConfirmation? _request;
 
     public bool HasRequest => Request is not null;
@@ -25,7 +25,10 @@ public sealed partial class RentalConfirmationDetailViewModel(
     public string? ReasonText => Request is { NeedsMoreInformation: true } request
         ? (string.IsNullOrWhiteSpace(request.NeedsMoreInformationReason)
             ? Text("Rental_ReasonUnavailable") : request.NeedsMoreInformationReason)
-        : null;
+        : Request?.DecisionReason;
+    public bool HasReason => ReasonText is not null;
+    public bool HasDecision => Request?.DecisionAt is not null;
+    public string? DecisionAtText => Request?.DecisionAt?.ToLocalTime().ToString("g");
     public string? MoveInDateText => Request?.MoveInDate.ToString("d");
     public string? SubmittedAtText => Request?.SubmittedAt.ToLocalTime().ToString("g");
 
