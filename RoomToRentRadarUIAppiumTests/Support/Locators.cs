@@ -80,6 +80,12 @@ public static class Locators
     public const string RoomDetailPrice = "RoomDetailPrice";
     public const string RoomDetailBackButton = "RoomDetailBackButton";
 
+    // Map surfaces (SCR-MAP-01, SCR-ROOM-01; ADR-014)
+    public const string Map = "ExploreMap";
+    public const string MapAttribution = "MapAttributionPill";
+    public const string MapPreviewCard = "MapPreviewCard";
+    public const string RoomDetailPreviewMap = "RoomDetailPreviewMap";
+
     public static string ResourceId(string packageName, string automationId) =>
         $"{packageName}:id/{automationId}";
 }

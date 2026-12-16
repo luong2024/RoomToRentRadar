@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Infrastructure;
@@ -324,6 +325,49 @@ public class ArchitectureTests
             }
         }
     }
+
+    // ADR-006 / ADR-014: the map library stays behind RoomMap and the map platform services.
+    [Test]
+    public void MauiMapLibrary_MustOnlyBeReferencedInsideRoomMapAndMapPlatformServices()
+    {
+        var root = FindRepositoryRoot();
+        var mapLibrary = new Regex(
+            @"\busing\s+(static\s+)?(\w+\s*=\s*)?(global::)?(Mapsui|BruTile)\b|\b(Mapsui|BruTile)\.\w|clr-namespace:(Mapsui|BruTile)");
+
+        var mauiSources = SourceFiles(Path.Combine(root, "RoomToRentRadar"), ".cs", ".xaml");
+        var strays = mauiSources
+            .Where(file => mapLibrary.IsMatch(File.ReadAllText(file.FullPath)) && !MayUseMapLibrary(file.RelativePath))
+            .Select(file => file.RelativePath)
+            .ToList();
+
+        Assert.That(mauiSources.Any(file => MayUseMapLibrary(file.RelativePath)), Is.True, "The scan found no map wrapper.");
+        Assert.That(strays, Is.Empty, "Only RoomMap and the map platform services may use Mapsui or BruTile.");
+
+        var removed = Directory.GetDirectories(root, "RoomToRentRadar*")
+            .Where(directory => !directory.EndsWith("Tests", StringComparison.Ordinal))
+            .SelectMany(directory => SourceFiles(directory, ".cs", ".csproj"))
+            .Where(file =>
+            {
+                var text = File.ReadAllText(file.FullPath);
+                return text.Contains("SpatiaLite", StringComparison.OrdinalIgnoreCase) ||
+                       text.Contains("maps.local.props", StringComparison.OrdinalIgnoreCase);
+            })
+            .Select(file => file.RelativePath)
+            .ToList();
+
+        Assert.That(removed, Is.Empty, "SpatiaLite and maps.local.props were removed from the map design.");
+    }
+
+    private static bool MayUseMapLibrary(string path) =>
+        Regex.IsMatch(path, @"^(Pages/Controls/RoomMap(\.\w+)?\.cs|Services/Maps/MapTileSourceFactory\.cs|Platforms/\w+/Map\w*\.cs)$");
+
+    private static List<(string FullPath, string RelativePath)> SourceFiles(string directory, params string[] extensions) =>
+        Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Where(path => extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            .Select(path => (FullPath: path, RelativePath: Path.GetRelativePath(directory, path).Replace('\\', '/')))
+            .Where(file => !file.RelativePath.StartsWith("bin/", StringComparison.Ordinal) &&
+                           !file.RelativePath.StartsWith("obj/", StringComparison.Ordinal))
+            .ToList();
 
     private static string FindRepositoryRoot()
     {
