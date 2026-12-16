@@ -31,6 +31,30 @@ public sealed record CompareBestValueExpectation(
             .ToList();
 }
 
+/// <summary>The three value-based comparison rows that participate in Best Value highlighting (BR-CPR-04).</summary>
+public enum CompareValueMetricRow
+{
+    RentPerM2,
+    EstimatedMonthlyCostPerM2,
+    EstimatedMoveInCost
+}
+
+/// <summary>Expected winning column indices (0-based) per value-metric row in <see cref="CompareValueMetricRow"/>.</summary>
+public sealed record CompareValueMetricsBestValueExpectation(
+    IReadOnlyDictionary<CompareValueMetricRow, IReadOnlySet<int>> WinningColumnsByRow)
+{
+    public IReadOnlySet<int> WinningColumns(CompareValueMetricRow row) => WinningColumnsByRow[row];
+
+    public bool IsBestValue(CompareValueMetricRow row, int columnIndex) =>
+        WinningColumnsByRow[row].Contains(columnIndex);
+
+    public IReadOnlyList<string> WinningRoomIds(CompareValueMetricRow row, IReadOnlyList<CompareRoomDto> rooms) =>
+        WinningColumnsByRow[row]
+            .OrderBy(index => index)
+            .Select(index => rooms[index].Id)
+            .ToList();
+}
+
 /// <summary>
 /// US10 / T10.2 independent reference oracle for comparison calculations (BR-CPR-02, BR-LST-03,
 /// BR-LST-08, BR-SRCH-03). Computed without delegating to production use-case or mapper code so
@@ -235,5 +259,219 @@ public static class CompareOracle
         }
 
         return winningColumns;
+    }
+
+    /// <summary>
+    /// Independent BR-LST-03 monthly cost breakdown (BR-CPR-04): <c>null</c> marks an undeclared fee,
+    /// <c>0</c> marks a free or <c>Included</c> one. Utilities are priced with 100 kWh electricity and
+    /// 4 m³ water (unless <see cref="WaterPriceUnit.PerPerson"/> or <see cref="WaterPriceUnit.Included"/>).
+    /// </summary>
+    public static MonthlyCostBreakdownDto CalculateMonthlyCostBreakdown(
+        long monthlyRentVnd,
+        long? electricityPriceVndPerKwh,
+        long? waterPriceVnd,
+        WaterPriceUnit? waterPriceUnit,
+        long? internetFeeVnd,
+        long? parkingFeeVnd,
+        string? otherFeesNote)
+    {
+        long? estimatedElectricity = electricityPriceVndPerKwh.HasValue
+            ? 100L * electricityPriceVndPerKwh.Value
+            : null;
+
+        long? estimatedWater;
+        if (waterPriceUnit == WaterPriceUnit.Included)
+        {
+            // Included water is declared but free: 0 even when no price is given (BR-CPR-04).
+            estimatedWater = 0L;
+        }
+        else if (waterPriceVnd.HasValue)
+        {
+            estimatedWater = waterPriceUnit == WaterPriceUnit.PerPerson
+                ? waterPriceVnd.Value
+                : 4L * waterPriceVnd.Value;
+        }
+        else
+        {
+            estimatedWater = null;
+        }
+
+        var note = string.IsNullOrWhiteSpace(otherFeesNote) ? null : otherFeesNote.Trim();
+        var isUtilityPricingComplete =
+            estimatedElectricity.HasValue &&
+            estimatedWater.HasValue &&
+            internetFeeVnd.HasValue &&
+            parkingFeeVnd.HasValue;
+
+        var total = checked(
+            monthlyRentVnd +
+            (estimatedElectricity ?? 0L) +
+            (estimatedWater ?? 0L) +
+            (internetFeeVnd ?? 0L) +
+            (parkingFeeVnd ?? 0L));
+
+        return new MonthlyCostBreakdownDto(
+            monthlyRentVnd,
+            electricityPriceVndPerKwh,
+            AssumedElectricityKwh: 100L,
+            estimatedElectricity,
+            waterPriceVnd,
+            waterPriceUnit ?? WaterPriceUnit.PerCubicMeter,
+            AssumedWaterCubicMeters: 4L,
+            estimatedWater,
+            internetFeeVnd,
+            parkingFeeVnd,
+            note,
+            HasOtherFeesNote: note is not null,
+            isUtilityPricingComplete,
+            total);
+    }
+
+    /// <summary>
+    /// Independent BR-CPR-04 value metrics: rent and estimated monthly total per m² (rounded away from
+    /// zero, <c>null</c> for an unusable area) plus the rent + deposit move-in estimate. Computed only
+    /// from <see cref="CalculateMonthlyCostBreakdown"/> so it never delegates to production calculators.
+    /// </summary>
+    public static CompareRoomValueMetricsDto CalculateValueMetrics(
+        long monthlyRentVnd,
+        long depositVnd,
+        double areaM2,
+        long? electricityPriceVndPerKwh,
+        long? waterPriceVnd,
+        WaterPriceUnit? waterPriceUnit,
+        long? internetFeeVnd,
+        long? parkingFeeVnd,
+        string? otherFeesNote)
+    {
+        var breakdown = CalculateMonthlyCostBreakdown(
+            monthlyRentVnd,
+            electricityPriceVndPerKwh,
+            waterPriceVnd,
+            waterPriceUnit,
+            internetFeeVnd,
+            parkingFeeVnd,
+            otherFeesNote);
+
+        return new CompareRoomValueMetricsDto(
+            CalculatePerSquareMeterVnd(monthlyRentVnd, areaM2),
+            CalculatePerSquareMeterVnd(breakdown.EstimatedMonthlyTotalVnd, areaM2),
+            CalculateEstimatedMoveInCostVnd(monthlyRentVnd, depositVnd),
+            breakdown);
+    }
+
+    /// <summary>
+    /// Evaluates BR-CPR-04 Best Value highlights for the three value-metric rows. Only
+    /// <see cref="ListingStatus.Available"/> rooms compete; fewer than 2 eligible candidates or an
+    /// all-equal row highlights nothing; otherwise every eligible room tied for the lowest value wins.
+    /// On <see cref="CompareValueMetricRow.EstimatedMonthlyCostPerM2"/> only rooms with a complete
+    /// utility breakdown are eligible (BR-CPR-04).
+    /// </summary>
+    public static CompareValueMetricsBestValueExpectation EvaluateValueMetricsBestValue(
+        IReadOnlyList<CompareRoomDto> rooms)
+    {
+        ArgumentNullException.ThrowIfNull(rooms);
+
+        var competingIndices = new List<int>(rooms.Count);
+        for (var i = 0; i < rooms.Count; i++)
+        {
+            if (rooms[i].Status == ListingStatus.Available)
+            {
+                competingIndices.Add(i);
+            }
+        }
+
+        var rentPerM2Eligible = competingIndices
+            .Where(index => rooms[index].ValueMetrics?.RentPerM2Vnd is not null)
+            .ToList();
+        var moveInEligible = competingIndices
+            .Where(index => rooms[index].ValueMetrics?.EstimatedMoveInCostVnd is not null)
+            .ToList();
+        var costPerM2Eligible = competingIndices
+            .Where(index => rooms[index].ValueMetrics?.EstimatedMonthlyCostPerM2Vnd is not null
+                && rooms[index].ValueMetrics!.MonthlyCostBreakdown.IsUtilityPricingComplete)
+            .ToList();
+
+        var winners = new Dictionary<CompareValueMetricRow, IReadOnlySet<int>>(3)
+        {
+            [CompareValueMetricRow.RentPerM2] = SelectLowestValueMetricWinners(
+                rooms, rentPerM2Eligible, r => r.ValueMetrics!.RentPerM2Vnd!.Value),
+            [CompareValueMetricRow.EstimatedMonthlyCostPerM2] = SelectLowestValueMetricWinners(
+                rooms, costPerM2Eligible, r => r.ValueMetrics!.EstimatedMonthlyCostPerM2Vnd!.Value),
+            [CompareValueMetricRow.EstimatedMoveInCost] = SelectLowestValueMetricWinners(
+                rooms, moveInEligible, r => r.ValueMetrics!.EstimatedMoveInCostVnd!.Value)
+        };
+
+        return new CompareValueMetricsBestValueExpectation(winners);
+    }
+
+    private static IReadOnlySet<int> SelectLowestValueMetricWinners(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> eligibleIndices,
+        Func<CompareRoomDto, long> selector)
+    {
+        if (eligibleIndices.Count < 2)
+        {
+            return new HashSet<int>();
+        }
+
+        var minimum = eligibleIndices.Min(index => selector(rooms[index]));
+        if (eligibleIndices.All(index => selector(rooms[index]) == minimum))
+        {
+            return new HashSet<int>();
+        }
+
+        return eligibleIndices
+            .Where(index => selector(rooms[index]) == minimum)
+            .ToHashSet();
+    }
+
+    private static long? CalculatePerSquareMeterVnd(long amountVnd, double areaM2)
+    {
+        if (amountVnd < 0 || !double.IsFinite(areaM2) || areaM2 <= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var area = (decimal)areaM2;
+
+            // A positive double may underflow to decimal zero; dividing by it would throw DivideByZeroException.
+            if (area <= 0m)
+            {
+                return null;
+            }
+
+            var result = Math.Round(amountVnd / area, 0, MidpointRounding.AwayFromZero);
+
+            if (result < long.MinValue || result > long.MaxValue)
+            {
+                return null;
+            }
+
+            return (long)result;
+        }
+        catch (OverflowException)
+        {
+            // Reserved for amounts/areas beyond decimal range (e.g. double.MaxValue); never let it escape.
+            return null;
+        }
+    }
+
+    private static long? CalculateEstimatedMoveInCostVnd(long monthlyRentVnd, long depositVnd)
+    {
+        if (monthlyRentVnd < 0 || depositVnd < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return checked(monthlyRentVnd + depositVnd);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
     }
 }

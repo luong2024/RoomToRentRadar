@@ -32,6 +32,7 @@ public class GatewayRegistrationTests
 
         Assert.That(provider.GetRequiredService<IRoomGateway>(), Is.InstanceOf<HttpRoomGateway>());
         Assert.That(provider.GetRequiredService<ICampusGateway>(), Is.InstanceOf<HttpCampusGateway>());
+        Assert.That(provider.GetRequiredService<IAddressCatalogGateway>(), Is.InstanceOf<HttpAddressCatalogGateway>());
     }
 
     [Test]
@@ -75,7 +76,7 @@ public class GatewayRegistrationTests
         services.AddClientAdapters(new ApiOptions());
         using var provider = services.BuildServiceProvider();
 
-        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(12));
+        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(13));
         foreach (var gatewayInterface in FeatureGatewayInterfaces)
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);
@@ -109,7 +110,7 @@ public class GatewayRegistrationTests
         Assert.That(provider.GetRequiredService<ISavedSearchGateway>(), Is.InstanceOf<MockSavedSearchGateway>());
         Assert.That(provider.GetRequiredService<INotificationGateway>(), Is.InstanceOf<MockNotificationGateway>());
         Assert.That(provider.GetRequiredService<IReportGateway>(), Is.InstanceOf<MockReportGateway>());
-        // The other six gateways stay Http until their feature tasks ship their own mocks.
+        // The remaining gateways stay Http until their feature tasks ship their own mocks.
         foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
             t => t != typeof(IRoomGateway)
                 && t != typeof(ICampusGateway)

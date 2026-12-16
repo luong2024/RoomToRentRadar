@@ -28,8 +28,15 @@ public static class ListingRequestMapper
             AvailableFrom: form.AvailableFrom,
             Address: new AddressDto(
                 AddressLine: form.AddressLine.Trim(),
-                Ward: form.Ward.Trim(),
-                District: NullIfEmpty(form.District) ?? ListingEditorFormState.DefaultDistrict),
+                Ward: NullIfEmpty(form.WardName) ?? form.Ward.Trim(),
+                District: NullIfEmpty(form.ProvinceName) ?? NullIfEmpty(form.District) ?? ListingEditorFormState.DefaultDistrict,
+                ProvinceId: NullIfEmpty(form.ProvinceId),
+                ProvinceName: NullIfEmpty(form.ProvinceName),
+                WardId: NullIfEmpty(form.WardId),
+                WardName: NullIfEmpty(form.WardName),
+                HamletId: NullIfEmpty(form.HamletId),
+                HamletName: NullIfEmpty(form.HamletName),
+                StreetName: null),
             Location: new GeoPointDto(
                 Latitude: form.Latitude ?? throw NotValidated(nameof(form.Latitude)),
                 Longitude: form.Longitude ?? throw NotValidated(nameof(form.Longitude))),

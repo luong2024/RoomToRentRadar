@@ -28,7 +28,7 @@ public partial class UiCatalogPage
             Style = FindStyle("TextH3")
         });
         section.Add(CreateListingScenarioButton(
-            "Open listing editor · 3 photos + 360° · create → PendingReview",
+            "Open listing editor · 3 photos + 360° · create → Available",
             includePanorama: true,
             failUpload: false));
         section.Add(CreateListingScenarioButton(
@@ -67,7 +67,8 @@ public partial class UiCatalogPage
                 services.GetRequiredService<IListingDraftStore>(),
                 new DebugListingPhotoPickerService(includePanorama),
                 services.GetRequiredService<ICampusSelectionService>(),
-                services.GetRequiredService<INavigationService>());
+                services.GetRequiredService<INavigationService>(),
+                services.GetRequiredService<IAddressCatalogGateway>());
 
             await Shell.Current.Navigation.PushAsync(new ListingEditorPage(model));
         }

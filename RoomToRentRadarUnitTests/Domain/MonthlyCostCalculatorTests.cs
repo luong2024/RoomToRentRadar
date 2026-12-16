@@ -49,4 +49,17 @@ public class MonthlyCostCalculatorTests
 
         Assert.That(total, Is.EqualTo(1_500_000L));
     }
+
+    [Test]
+    public void CalculateBreakdown_CheckedTotalOverflow_ThrowsOverflowException()
+    {
+        Assert.Throws<OverflowException>(() => MonthlyCostCalculator.CalculateBreakdown(
+            monthlyRentVnd: long.MaxValue,
+            electricityPriceVndPerKwh: 1L,
+            waterPriceVnd: 0L,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: 0L,
+            parkingFeeVnd: 0L,
+            otherFeesNote: null));
+    }
 }
