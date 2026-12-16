@@ -2368,6 +2368,9 @@
   <data name="AdminReport_SessionExpired" xml:space="preserve">
     <value>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</value>
   </data>
+  <data name="AdminReport_ForbiddenRoleError" xml:space="preserve">
+    <value>Bạn không có quyền thực hiện thao tác này trên tài khoản này.</value>
+  </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Vừa xong</value>
   </data>

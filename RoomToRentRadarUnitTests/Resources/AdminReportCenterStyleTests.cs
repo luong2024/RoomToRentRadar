@@ -118,14 +118,19 @@ public class AdminReportCenterStyleTests
 
         var reportTapTargets = doc.Descendants(MauiNs + "TapGestureRecognizer")
             .Where(t => reportCommands.Any(cmd => ((string?)t.Attribute("Command") ?? string.Empty).Contains(cmd, StringComparison.Ordinal)))
-            .Select(t => t.Parent?.Parent)
-            .OfType<XElement>()
             .ToList();
 
         Assert.Multiple(() =>
         {
-            Assert.That(reportTapTargets, Has.Count.GreaterThanOrEqualTo(9));
-            foreach (var target in reportTapTargets)
+            foreach (var cmd in reportCommands)
+            {
+                Assert.That(
+                    reportTapTargets.Any(t => ((string?)t.Attribute("Command") ?? string.Empty).Contains(cmd, StringComparison.Ordinal)),
+                    Is.True,
+                    $"Expected TapGestureRecognizer bound to '{cmd}' in AdminModerationPage.xaml.");
+            }
+
+            foreach (var target in reportTapTargets.Select(t => t.Parent?.Parent).OfType<XElement>())
             {
                 var height = (string?)target.Attribute("HeightRequest") ?? (string?)target.Attribute("MinimumHeightRequest");
                 Assert.That(
@@ -144,10 +149,15 @@ public class AdminReportCenterStyleTests
     }
 
     [Test]
-    public void AdminReportDetailPage_UsesMutuallyExclusiveBadgesAndSafeDestructiveSubmitBinding()
+    public void AdminReportDetailPage_UsesMutuallyExclusiveBadgesSafeDestructiveSubmitAndAaDarkContrast()
     {
         var doc = LoadXml("RoomToRentRadar", "Pages", "AdminReportDetailPage.xaml");
         var raw = doc.ToString();
+
+        var whiteTextSetters = doc.Descendants(MauiNs + "Setter")
+            .Where(s => (string?)s.Attribute("Property") == "TextColor"
+                && string.Equals((string?)s.Attribute("Value"), "{StaticResource White}", StringComparison.Ordinal))
+            .ToList();
 
         Assert.Multiple(() =>
         {
@@ -157,6 +167,8 @@ public class AdminReportCenterStyleTests
             Assert.That(raw, Does.Contain("HasChatMessages"));
             Assert.That(raw, Does.Not.Contain("ChatMessagesLoaded"));
             Assert.That(raw, Does.Not.Contain("Binding=\"{Binding IsDestructiveActionSelected}\""));
+            Assert.That(whiteTextSetters, Is.Empty, "Danger surfaces in Dark Mode must use TextInverseLight/TextInverseDark (4.96:1), never StaticResource White (3.76:1).");
+            Assert.That(raw, Does.Contain("TextInverseDark"));
         });
     }
 
@@ -238,7 +250,8 @@ public class AdminReportCenterStyleTests
             "AdminReport_ResolvedOnFormat",
             "AdminReport_ResolutionNote_Label",
             "AdminReport_NotFound_Title",
-            "AdminReport_NotFound_Message"
+            "AdminReport_NotFound_Message",
+            "AdminReport_ForbiddenRoleError"
         ];
 
         Assert.Multiple(() =>

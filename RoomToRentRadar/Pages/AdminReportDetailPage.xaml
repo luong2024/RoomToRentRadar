@@ -612,7 +612,7 @@
                                        Text="{Binding ReportRelativeTimeText}"
                                        FontSize="12"
                                        VerticalOptions="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                             </Grid>
 
                             <Label Text="{Binding ReasonLabel}"
@@ -656,7 +656,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                     <Label Text="{Binding ReportCreatedAtText}"
                                            FontSize="11"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                 </VerticalStackLayout>
 
                                 <Border Grid.Column="1"
@@ -771,7 +771,7 @@
                                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                                                 <Label.Triggers>
                                                                     <DataTrigger TargetType="Label" Binding="{Binding IsFromReportedUser}" Value="True">
-                                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                                     </DataTrigger>
                                                                 </Label.Triggers>
                                                             </Label>
@@ -782,7 +782,7 @@
                                                            Text="{Binding SentAtText}"
                                                            FontSize="11"
                                                            VerticalOptions="Center"
-                                                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                                 </Grid>
 
                                                 <Label Text="{Binding Body}"
@@ -1106,7 +1106,7 @@
                                 <Label Grid.Column="1"
                                        Text="{Binding NoteLengthText}"
                                        FontSize="12"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsNoteOverLimit}" Value="True">
                                             <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
@@ -1138,7 +1138,7 @@
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding IsDestructiveSubmitEnabled}" Value="True">
                             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
-                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
