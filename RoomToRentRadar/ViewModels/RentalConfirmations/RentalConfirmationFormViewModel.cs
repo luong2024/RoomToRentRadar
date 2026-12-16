@@ -23,7 +23,6 @@ public sealed partial class RentalConfirmationFormViewModel(
     private CancellationTokenSource? _submissionCancellation;
     private bool _isPicking;
     private RentalSubmission? _attempt;
-    private RentalConfirmation? _saved;
     private DateTimeOffset? _retryAfter;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft), nameof(HasRoom))] private RentalRoom? _room;
@@ -34,15 +33,18 @@ public sealed partial class RentalConfirmationFormViewModel(
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _isSubmitting;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _uncertain;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _needsRequestRefresh;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft), nameof(HasSavedRequest))]
+    private RentalConfirmation? _saved;
     [ObservableProperty] private string? _roomError;
     [ObservableProperty] private string? _dateError;
     [ObservableProperty] private string? _fileError;
     [ObservableProperty] private string? _submissionMessage;
 
     public DateTime Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
-    public bool CanEdit => !IsLoading && !IsSubmitting && !NeedsRequestRefresh && _saved is null && Room is not null &&
+    public bool CanEdit => !IsLoading && !IsSubmitting && !NeedsRequestRefresh && Saved is null && Room is not null &&
         (Uncertain || _requestId is null || Request?.NeedsMoreInformation == true);
     public bool CanChangeDraft => CanEdit && !Uncertain;
+    public bool HasSavedRequest => Saved is not null;
     public bool HasRoom => Room is not null;
     public bool HasReplacement => Upload is not null;
     public string SelectedFileText => Upload is { } file
@@ -91,6 +93,13 @@ public sealed partial class RentalConfirmationFormViewModel(
     private async Task LoadFormAsync()
     {
         OnPropertyChanged(nameof(Today));
+        if (IsCurrentSession(ActiveSession) && pendingSubmissions.TakeResult(_roomId, _requestId) is { } saved)
+        {
+            Room = saved.Room;
+            MoveInDate = saved.MoveInDate.ToDateTime(TimeOnly.MinValue);
+            AcceptSaved(saved);
+            return;
+        }
         if (Room is not null && !NeedsRequestRefresh)
             return;
         if (_requestId is { } id)
@@ -172,11 +181,6 @@ public sealed partial class RentalConfirmationFormViewModel(
         var stamp = ActiveSession;
         if (!IsCurrentSession(stamp))
             return;
-        if (_saved is { } saved)
-        {
-            await OpenSavedAsync(saved);
-            return;
-        }
         if (!CanEdit || _isPicking)
             return;
         if (_retryAfter > DateTimeOffset.UtcNow)
@@ -212,14 +216,12 @@ public sealed partial class RentalConfirmationFormViewModel(
                 return;
             if (result.RequestId == Guid.Empty || (_requestId.HasValue && _requestId != result.RequestId))
                 throw new System.Text.Json.JsonException("Unexpected rental confirmation response.");
-            _saved = result;
-            CompleteAttempt();
-            Upload = null;
+            AcceptSaved(result);
         }
         catch (RentalRequestException exception)
         {
             if (IsCurrentSession(stamp))
-                await ApplySubmitErrorAsync(exception);
+                await ApplySubmitErrorAsync(exception, pending.Token);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException
             or System.Text.Json.JsonException)
@@ -233,7 +235,7 @@ public sealed partial class RentalConfirmationFormViewModel(
             IsSubmitting = false;
         }
 
-        if (_saved is { } confirmed && IsCurrentSession(stamp))
+        if (Saved is { } confirmed && IsCurrentSession(stamp))
             await OpenSavedAsync(confirmed);
     }
 
@@ -242,6 +244,11 @@ public sealed partial class RentalConfirmationFormViewModel(
 
     [RelayCommand]
     private Task OpenHistoryAsync() => navigation.GoToAsync(AppRoutes.RentalConfirmationHistory);
+
+    [RelayCommand]
+    private Task OpenSavedRequestAsync() => !IsSubmitting && IsCurrentSession(ActiveSession) && Saved is { } saved
+        ? OpenSavedAsync(saved)
+        : Task.CompletedTask;
 
     public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false) =>
         !isForcedSessionRedirect && (IsSubmitting || _isPicking);
@@ -260,7 +267,7 @@ public sealed partial class RentalConfirmationFormViewModel(
         MoveInDate = null;
         Upload = null;
         _attempt = null;
-        _saved = null;
+        Saved = null;
         Uncertain = false;
         NeedsRequestRefresh = false;
         _retryAfter = null;
@@ -268,7 +275,7 @@ public sealed partial class RentalConfirmationFormViewModel(
         base.ClearSessionData();
     }
 
-    private async Task ApplySubmitErrorAsync(RentalRequestException exception)
+    private async Task ApplySubmitErrorAsync(RentalRequestException exception, CancellationToken cancellationToken)
     {
         if (exception.Code is "stale_version" or "invalid_status" && _requestId.HasValue)
         {
@@ -291,10 +298,42 @@ public sealed partial class RentalConfirmationFormViewModel(
             SubmissionMessage = Text("Rental_RateLimited");
             return;
         }
-        if (exception.Code is "validation_failed" or "file_too_large" && exception.Errors is not null)
+        var tooLarge = exception.StatusCode == HttpStatusCode.RequestEntityTooLarge;
+        var validationRejected = exception.Code == "validation_failed" && exception.Errors is not null;
+        if (tooLarge || validationRejected)
+        {
+            if (tooLarge)
+                FileError = Text("Rental_FileTooLarge");
+            if (Uncertain && _attempt is { } attempt)
+            {
+                var stamp = ActiveSession;
+                try
+                {
+                    var saved = await service.CloseSubmissionAsync(attempt, cancellationToken);
+                    if (!IsCurrentSession(stamp))
+                        return;
+                    if (saved is not null)
+                    {
+                        AcceptSaved(saved);
+                        return;
+                    }
+                }
+                catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException
+                    or System.Text.Json.JsonException)
+                {
+                    if (IsCurrentSession(stamp))
+                    {
+                        if (error is RentalRequestException { RetryAfter: { } delay })
+                            _retryAfter = DateTimeOffset.UtcNow + delay;
+                        MarkUncertain();
+                    }
+                    return;
+                }
+            }
             CompleteAttempt();
-        if (exception.StatusCode == HttpStatusCode.RequestEntityTooLarge)
-            FileError = Text("Rental_FileTooLarge");
+        }
+        if (exception.Code == "submission_closed")
+            CompleteAttempt();
         if (exception.Errors is { } errors)
         {
             if (errors.ContainsKey("roomId"))
@@ -340,6 +379,15 @@ public sealed partial class RentalConfirmationFormViewModel(
         _attempt = null;
         Uncertain = false;
         _retryAfter = null;
+    }
+
+    private void AcceptSaved(RentalConfirmation saved)
+    {
+        Saved = saved;
+        CompleteAttempt();
+        Upload = null;
+        FileError = null;
+        SubmissionMessage = null;
     }
 
     private void ApplyRequest(RentalConfirmation request, bool initializeDate)
