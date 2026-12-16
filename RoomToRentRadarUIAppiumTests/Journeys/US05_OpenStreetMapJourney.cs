@@ -9,7 +9,9 @@ namespace RoomToRentRadarUIAppiumTests.Journeys;
 public sealed class US05_OpenStreetMapJourney : JourneyBase
 {
     private const string Credit = "OpenStreetMap contributors";
-    private static readonly TimeSpan TileLoadTime = TimeSpan.FromSeconds(5);
+    // Skia pins are drawn onto a single canvas without UIAutomator2 nodes, so wait briefly after navigation.
+    private static readonly TimeSpan PinCanvasSettleTime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TileCachePollTimeout = TimeSpan.FromSeconds(20);
 
     private bool _airplaneMode;
 
@@ -48,14 +50,14 @@ public sealed class US05_OpenStreetMapJourney : JourneyBase
     }
 
     [Test]
-    public void MapTab_TapRoomPin_AttributionRemainsVisibleAbovePreviewCard()
+    public void MapTab_TapRoomPin_AttributionRemainsClearOfPreviewCard()
     {
         SignInAsStudent();
         App.Tap(Locators.RoomCard);
         App.ScrollToVisible(Locators.MapAttribution, maxSwipes: 8);
         App.Tap(Locators.RoomDetailPreviewMap);
         var map = App.WaitForVisible(Locators.Map);
-        Thread.Sleep(TileLoadTime);
+        Thread.Sleep(PinCanvasSettleTime);
 
         // The map opened centred on the room, so its pin is in the middle.
         var opened = false;
@@ -101,7 +103,7 @@ public sealed class US05_OpenStreetMapJourney : JourneyBase
     {
         SignInAsStudent();
         OpenMap();
-        Thread.Sleep(TileLoadTime);
+        WaitForCachedTilesOnDisk(TileCachePollTimeout);
 
         SetAirplaneMode(true);
         App.RelaunchFresh();
@@ -145,6 +147,53 @@ public sealed class US05_OpenStreetMapJourney : JourneyBase
         // Set before the command, so that a failure part way still restores the network.
         _airplaneMode = enabled;
         Adb("shell", "cmd", "connectivity", "airplane-mode", enabled ? "enable" : "disable");
+    }
+
+    private void WaitForCachedTilesOnDisk(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (HasCachedTileFiles())
+            {
+                return;
+            }
+
+            Thread.Sleep(TimeSpan.FromMilliseconds(500));
+        }
+
+        Assert.Fail($"No cached tile files appeared under cache/map-tiles within {timeout.TotalSeconds:0}s.");
+    }
+
+    private bool HasCachedTileFiles()
+    {
+        var output = TryAdbOutput("shell", "run-as", App.Settings.PackageName, "sh", "-c",
+            "find cache/map-tiles -type f -name '*.png' -size +0c 2>/dev/null | head -n 1");
+        return !string.IsNullOrWhiteSpace(output);
+    }
+
+    private static string TryAdbOutput(params string[] arguments)
+    {
+        var start = new ProcessStartInfo(TestSettings.ResolveAdbExecutable())
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start);
+        if (process is null)
+        {
+            return string.Empty;
+        }
+
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit(10_000);
+        return process.ExitCode == 0 ? output.Trim() : string.Empty;
     }
 
     private static void Adb(params string[] arguments)
