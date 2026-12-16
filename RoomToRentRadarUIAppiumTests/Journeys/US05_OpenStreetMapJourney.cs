@@ -191,8 +191,21 @@ public sealed class US05_OpenStreetMapJourney : JourneyBase
             return string.Empty;
         }
 
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit(10_000);
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        if (!process.WaitForExit(10_000))
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            return string.Empty;
+        }
+
+        var output = outputTask.Wait(2_000) ? outputTask.Result : string.Empty;
         return process.ExitCode == 0 ? output.Trim() : string.Empty;
     }
 
