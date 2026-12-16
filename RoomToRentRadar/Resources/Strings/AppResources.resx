@@ -403,6 +403,9 @@
   <data name="Rental_KeepFile" xml:space="preserve">
     <value>The current contract will be kept</value>
   </data>
+  <data name="Rental_OpenSaved" xml:space="preserve">
+    <value>Open saved request</value>
+  </data>
   <data name="Rental_Submit" xml:space="preserve">
     <value>Submit request</value>
   </data>
@@ -464,7 +467,7 @@
     <value>Check your request history before starting a different submission.</value>
   </data>
   <data name="Rental_SavedOpenHistory" xml:space="preserve">
-    <value>Your request was saved. Open the history to view it.</value>
+    <value>Your request was saved. Open the saved request or view it in history.</value>
   </data>
   <data name="Rental_HistoryDates" xml:space="preserve">
     <value>Move-in {0} · Submitted {1}</value>

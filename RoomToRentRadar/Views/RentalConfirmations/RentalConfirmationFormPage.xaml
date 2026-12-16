@@ -32,7 +32,14 @@
                 </Grid>
                 <Label Text="{Binding FileError}" />
                 <ActivityIndicator IsRunning="{Binding IsSubmitting}" IsVisible="{Binding IsSubmitting}" />
-                <Button Text="{loc:Translate Rental_Submit}" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanEdit}" />
+                <Button Text="{loc:Translate Rental_Submit}" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanEdit}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding HasSavedRequest}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="{loc:Translate Rental_OpenSaved}" Command="{Binding OpenSavedRequestCommand}" IsVisible="{Binding HasSavedRequest}" />
                 <Button Text="{loc:Translate Rental_Cancel}" Command="{Binding CancelSubmitCommand}" IsVisible="{Binding IsSubmitting}" />
                 <Label Text="{Binding SubmissionMessage}" />
                 <Button Text="{loc:Translate Rental_HistoryTitle}" Command="{Binding OpenHistoryCommand}" />

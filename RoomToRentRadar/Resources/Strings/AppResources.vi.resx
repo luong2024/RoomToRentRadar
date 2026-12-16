@@ -403,6 +403,9 @@
   <data name="Rental_KeepFile" xml:space="preserve">
     <value>Giữ hợp đồng đã nộp</value>
   </data>
+  <data name="Rental_OpenSaved" xml:space="preserve">
+    <value>Mở yêu cầu đã lưu</value>
+  </data>
   <data name="Rental_Submit" xml:space="preserve">
     <value>Gửi yêu cầu</value>
   </data>
@@ -464,7 +467,7 @@
     <value>Hãy kiểm tra lịch sử trước khi gửi nội dung khác.</value>
   </data>
   <data name="Rental_SavedOpenHistory" xml:space="preserve">
-    <value>Đã lưu yêu cầu. Mở lịch sử để xem hồ sơ.</value>
+    <value>Đã lưu yêu cầu. Mở lại yêu cầu hoặc xem trong lịch sử.</value>
   </data>
   <data name="Rental_HistoryDates" xml:space="preserve">
     <value>Nhận phòng {0} · Gửi {1}</value>
