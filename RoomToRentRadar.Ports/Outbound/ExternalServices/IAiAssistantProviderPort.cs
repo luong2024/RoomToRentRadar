@@ -1,4 +1,4 @@
-﻿namespace RoomToRentRadar.Ports.Outbound.ExternalServices;
+namespace RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 public interface IAiAssistantProviderPort
 {
