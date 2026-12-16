@@ -184,7 +184,7 @@ public partial class MapPageModel
     private Task ShowRoomBehindSheetAsync(GeoPoint position)
     {
         Panel = MapPanel.Preview;
-        MoveCamera(position, MapFocusStore.RoomViewWidthMeters);
+        MoveCamera(position, IMapFocusStore.RoomViewWidthMeters);
         return Task.CompletedTask;
     }
 

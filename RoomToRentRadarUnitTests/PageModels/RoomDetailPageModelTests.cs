@@ -1878,7 +1878,7 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.LocationPreviewScene.Pins[0].Position, Is.EqualTo(room));
             Assert.That(_sut.LocationPreviewScene.Pins[0].Label, Is.EqualTo(_sut.PriceFormatted));
             Assert.That(_sut.LocationPreviewCamera!.Center, Is.EqualTo(room));
-            Assert.That(_sut.LocationPreviewCamera.WidthMeters, Is.EqualTo(MapFocusStore.RoomViewWidthMeters));
+            Assert.That(_sut.LocationPreviewCamera.WidthMeters, Is.EqualTo(IMapFocusStore.RoomViewWidthMeters));
         });
     }
 

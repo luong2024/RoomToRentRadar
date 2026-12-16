@@ -731,7 +731,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         if (LocationPreviewCamera?.Center != position)
         {
             LocationPreviewCamera = new MapCamera(
-                position, MapFocusStore.RoomViewWidthMeters, (LocationPreviewCamera?.Version ?? 0) + 1);
+                position, IMapFocusStore.RoomViewWidthMeters, (LocationPreviewCamera?.Version ?? 0) + 1);
         }
     }
 

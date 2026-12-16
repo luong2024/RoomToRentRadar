@@ -58,7 +58,7 @@ public sealed partial class RoomMap : ContentView
     private readonly Grid _root = new();
     private readonly MapAttributionPill _attribution = new() { Margin = new Thickness(8, 0) };
     private MapControl _control = null!;
-    // A preview map is one button; a MAUI gesture also makes it one for TalkBack.
+    // Preview mode keeps MapControl InputTransparent so the page scrolls while this recognizer handles taps.
     private readonly TapGestureRecognizer _previewTap = new();
     private TileLayer _tiles = null!;
     private MemoryLayer _areaLayer = null!;
@@ -187,6 +187,12 @@ public sealed partial class RoomMap : ContentView
         _control.Handler?.DisconnectHandler();
         _control.Dispose();
         map.Dispose();
+        _control = null!;
+        _tiles = null!;
+        _areaLayer = null!;
+        _routeLayer = null!;
+        _markerLayer = null!;
+        _pinLayer = null!;
     }
 
     public MapScene Scene
