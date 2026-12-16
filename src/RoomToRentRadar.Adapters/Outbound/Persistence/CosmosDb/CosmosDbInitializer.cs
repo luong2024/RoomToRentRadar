@@ -898,8 +898,49 @@ public sealed class CosmosDbInitializer
         return false;
     }
 
+    internal static bool IsLocalDevelopmentCosmosEndpoint(string? endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint) ||
+            !Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedDefaultAdminAccountAsync(Database database, CancellationToken cancellationToken)
     {
+        if (_environment is not null && !_environment.IsDevelopment())
+        {
+            _logger.LogInformation("Skipping development admin seed outside Development environment.");
+            return;
+        }
+
+        var devSeedEnabled = bool.TryParse(_configuration?["DevSeed:Enabled"], out var parsedEnabled) && parsedEnabled;
+        if (!devSeedEnabled)
+        {
+            _logger.LogInformation("Skipping development admin seed because 'DevSeed:Enabled' is not true.");
+            return;
+        }
+
+        var configuredEndpoint = !string.IsNullOrWhiteSpace(_settings.AccountEndpoint)
+            ? _settings.AccountEndpoint
+            : _configuration?["CosmosDb:AccountEndpoint"];
+        if (!IsLocalDevelopmentCosmosEndpoint(configuredEndpoint))
+        {
+            _logger.LogWarning(
+                "Skipping development admin seed because Cosmos DB endpoint is not a local development host (localhost or 127.0.0.1).");
+            return;
+        }
+
         if (_passwordHasher is null)
         {
             _logger.LogWarning("Skipping development admin seed because IPasswordHasher is unavailable.");
@@ -908,11 +949,28 @@ public sealed class CosmosDbInitializer
 
         var configuredEmail = _configuration?["DevSeed:AdminEmail"];
         var configuredPassword = _configuration?["DevSeed:AdminPassword"];
-        var adminEmailRaw = string.IsNullOrWhiteSpace(configuredEmail) ? "admin@123.com" : configuredEmail.Trim();
-        var adminPassword = string.IsNullOrWhiteSpace(configuredPassword) ? "admin321" : configuredPassword;
+        if (string.IsNullOrWhiteSpace(configuredEmail) || string.IsNullOrWhiteSpace(configuredPassword))
+        {
+            _logger.LogInformation(
+                "Skipping development admin seed because 'DevSeed:AdminEmail' or 'DevSeed:AdminPassword' is not configured (set via .NET User Secrets or environment variables).");
+            return;
+        }
 
-        var email = EmailAddress.Create(adminEmailRaw);
-        PasswordPolicyValidator.Validate(adminPassword);
+        EmailAddress email;
+        try
+        {
+            email = EmailAddress.Create(configuredEmail.Trim());
+            PasswordPolicyValidator.Validate(configuredPassword);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Skipping development admin seed because configured 'DevSeed:AdminEmail' or 'DevSeed:AdminPassword' failed validation.");
+            return;
+        }
+
+        var adminPassword = configuredPassword;
 
         var usersContainerName = string.IsNullOrWhiteSpace(_settings.UsersContainerName) ? "Users" : _settings.UsersContainerName;
         var emailIndexContainerName = string.IsNullOrWhiteSpace(_settings.EmailIndexContainerName) ? "EmailIndex" : _settings.EmailIndexContainerName;

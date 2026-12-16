@@ -1772,6 +1772,72 @@ public class RoomModerationAdaptersTests
     }
 
     [Test]
+    public async Task RoomProjectionReconciliationService_RunReconciliationCycleAsync_ClosesLateReportEvenWhenReportsReconciledAlreadyTrue()
+    {
+        using var cosmosDb = CosmosDbContext.CreateInMemory();
+        var reportRepo = new CosmosListingReportRepository(cosmosDb);
+
+        // Simulate a late report persisted right as a concurrent submit crashed, AFTER reportsReconciled was already true.
+        var lateReport = ListingReport.Create("room-reconciled-late", "Phòng đã gỡ", Guid.NewGuid(), Guid.NewGuid(), ReportReason.SuspectedScam, "Lọt sau crash", FixedNow);
+        await reportRepo.AddAsync(lateReport);
+
+        var removedRoomDoc = new RoomDocument
+        {
+            Id = "room-reconciled-late",
+            ModerationStatus = (int)ModerationStatus.Removed,
+            RemovalReason = "Vi phạm nghiêm trọng",
+            RemovedByAdminId = ModeratorId,
+            RemovedAtUtc = FixedNow.AddMinutes(-5),
+            ReportsReconciled = true
+        };
+
+        var listings = new Mock<Container>();
+        var rooms = new Mock<Container>();
+        var outbox = new Mock<Container>();
+
+        outbox.Setup(c => c.GetItemQueryIterator<RoomProjectionSyncDocument>(It.IsAny<QueryDefinition>(), null, It.IsAny<QueryRequestOptions>()))
+            .Returns(() => CreateFeed(Array.Empty<RoomProjectionSyncDocument>()));
+
+        // Pass A (unreconciled rooms) returns EMPTY because ReportsReconciled is already true!
+        rooms.Setup(c => c.GetItemQueryIterator<RoomDocument>(It.IsAny<QueryDefinition>(), null, It.IsAny<QueryRequestOptions>()))
+            .Returns(() => CreateFeed(Array.Empty<RoomDocument>()));
+
+        // Pass B (open-report sweep) point-reads the room document and discovers ModerationStatus == Removed.
+        var readResp = new Mock<ItemResponse<RoomDocument>>();
+        readResp.SetupGet(r => r.Resource).Returns(removedRoomDoc);
+        rooms.Setup(c => c.ReadItemAsync<RoomDocument>(
+                removedRoomDoc.Id, new PartitionKey(removedRoomDoc.Id), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(readResp.Object);
+
+        var listingRepo = new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object);
+        var services = new ServiceCollection();
+        services.AddScoped(_ => listingRepo);
+        services.AddScoped<IListingReportRepository>(_ => reportRepo);
+        services.AddScoped(_ => Mock.Of<IRoomListingCacheInvalidator>());
+        await using var provider = services.BuildServiceProvider();
+
+        var service = new RoomProjectionReconciliationService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<RoomProjectionReconciliationService>.Instance);
+
+        var completed = await service.RunReconciliationCycleAsync(CancellationToken.None);
+
+        var remainingOpen = await reportRepo.GetOpenReportsByRoomIdAsync(removedRoomDoc.Id);
+        var resolved = await reportRepo.GetByIdAsync(lateReport.Id, removedRoomDoc.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed, Is.True);
+            Assert.That(remainingOpen, Is.Empty);
+            Assert.That(resolved, Is.Not.Null);
+            Assert.That(resolved!.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(resolved.ReviewedByUserId, Is.EqualTo(ModeratorId));
+            Assert.That(resolved.ReviewedAtUtc, Is.EqualTo(removedRoomDoc.RemovedAtUtc));
+            Assert.That(resolved.ResolutionNote, Does.Contain("Vi phạm nghiêm trọng"));
+        });
+    }
+
+    [Test]
     public async Task InMemoryRoomModerationRepository_And_Synchronizer_RemoveParity_EnforcesCasDeepCloneAndMonotonicVersion()
     {
         var room = new Room

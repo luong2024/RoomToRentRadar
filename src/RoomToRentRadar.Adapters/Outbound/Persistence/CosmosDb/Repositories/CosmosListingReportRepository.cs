@@ -208,6 +208,34 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
         return matches.Select(d => d.ToDomain()).ToList();
     }
 
+    public async Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var pendingStatus = (int)ReportStatus.Pending;
+        var inReviewStatus = (int)ReportStatus.InReview;
+
+        var queryDefinition = new QueryDefinition(
+            "SELECT c.roomId FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+            .WithParameter("@pendingStatus", pendingStatus)
+            .WithParameter("@inReviewStatus", inReviewStatus);
+
+        var query = new CosmosReadQuery<ListingReportDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    IsReportDocument(d) &&
+                    (d.Value<int?>("status") == pendingStatus || d.Value<int?>("status") == inReviewStatus))
+                .ToList());
+
+        var matches = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
+        return matches
+            .Where(d => !string.IsNullOrWhiteSpace(d.RoomId))
+            .Select(d => d.RoomId.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     private static CosmosReadQuery<ListingReportDocument> CreateModerationCountQuery(ReportStatus? status)
     {
         if (status.HasValue)

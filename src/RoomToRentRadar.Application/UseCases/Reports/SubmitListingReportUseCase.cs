@@ -2,6 +2,7 @@ using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Moderation;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 
@@ -59,6 +60,27 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
             utcNow: _timeProvider.GetUtcNow());
 
         await _reportRepository.AddAsync(report, cancellationToken);
+
+        // Post-write TOCTOU guard: re-read authoritative Room state in case an admin removed
+        // (or deleted) the listing concurrently while this report was being validated and persisted.
+        var latestRoom = await _roomRepository.GetByIdAsync(room.Id, CancellationToken.None);
+        if (latestRoom is null || latestRoom.ModerationStatus == ModerationStatus.Removed)
+        {
+            var adminId = latestRoom?.RemovedByAdminId
+                ?? latestRoom?.ModeratedBy
+                ?? RemovedListingReportCloser.SystemReconcilerAdminId;
+            var reviewedAtUtc = latestRoom?.RemovedAtUtc
+                ?? latestRoom?.ModeratedAt
+                ?? _timeProvider.GetUtcNow();
+
+            report = await RemovedListingReportCloser.CloseReportAsync(
+                _reportRepository,
+                report,
+                adminId,
+                latestRoom?.RemovalReason,
+                reviewedAtUtc,
+                cancellationToken: CancellationToken.None);
+        }
 
         return new ListingReportSubmittedDto(
             report.Id,

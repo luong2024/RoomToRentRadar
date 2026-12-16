@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
@@ -923,6 +925,131 @@ public class RoomModerationIntegrationTests
             Assert.That(_factory.RoomListingRepository.IsRemovedTombstone(room.Id), Is.True);
             Assert.That(_factory.RoomListingRepository.GetProjectionVersion(room.Id), Is.EqualTo(2));
             Assert.That(_factory.RoomListingRepository.GetById(room.Id)?.IsDisplayable, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SubmitReport_And_RemoveReportedListing_ConcurrentHttpRequests_NeverLeavePendingReport()
+    {
+        var student = await RegisterAndLoginAsync("student.race.report@ictu.edu.vn", "STUDENT");
+        var landlord = await RegisterAndLoginAsync("landlord.race.report@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.race.report@ictu.edu.vn");
+
+        // Phase 1: Deterministic TOCTOU barrier — pause report write until admin removal completes.
+        var barrierRoom = CreatePendingRoom("room-report-toctou-barrier", "campus-ictu", landlord.UserId);
+        barrierRoom.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        _factory.RoomRepository.Upsert(barrierRoom);
+
+        var reportContainer = (InMemoryCosmosContainer<ListingReportDocument>)_factory.CosmosDb.ListingReports;
+        var submitReachedBatchWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSubmitBatchWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hookedOnce = false;
+
+        reportContainer.OnBeforeBatchAsync = async ops =>
+        {
+            if (!hookedOnce && ops.Any(op => op.Type == CosmosBatchOperationType.Create))
+            {
+                hookedOnce = true;
+                submitReachedBatchWrite.TrySetResult();
+                await releaseSubmitBatchWrite.Task;
+            }
+        };
+
+        HttpResponseMessage barrierSubmitRes;
+        HttpResponseMessage barrierRemoveRes;
+        try
+        {
+            var submitTask = SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/rooms/{barrierRoom.Id}/reports",
+                student.AccessToken,
+                new SubmitListingReportRequest(ReportReason.SuspectedScam, "Báo cáo gặp TOCTOU"));
+
+            await submitReachedBatchWrite.Task;
+
+            barrierRemoveRes = await SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/admin/rooms/{barrierRoom.Id}/remove",
+                adminToken,
+                new RemoveReportedListingRequest("Gỡ tin đồng thời với báo cáo"));
+
+            releaseSubmitBatchWrite.TrySetResult();
+            barrierSubmitRes = await submitTask;
+        }
+        finally
+        {
+            reportContainer.OnBeforeBatchAsync = null;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(barrierRemoveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(barrierSubmitRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        });
+
+        var barrierDto = (await barrierSubmitRes.Content.ReadFromJsonAsync<ListingReportSubmittedDto>())!;
+        Assert.That(barrierDto.Status, Is.EqualTo(ReportStatus.Resolved));
+
+        // Phase 2: Multi-round concurrent HTTP race between report submission and admin removal.
+        // Use a distinct student account per round so per-user report submission rate limits do not interfere.
+        for (var round = 0; round < 6; round++)
+        {
+            var roundStudent = await RegisterAndLoginAsync($"student.race.report.{round}@ictu.edu.vn", "STUDENT");
+            var raceRoom = CreatePendingRoom($"room-report-race-{round}", "campus-ictu", landlord.UserId);
+            raceRoom.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+            _factory.RoomRepository.Upsert(raceRoom);
+
+            var submitTask = SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/rooms/{raceRoom.Id}/reports",
+                roundStudent.AccessToken,
+                new SubmitListingReportRequest(ReportReason.InaccurateInfo, $"Concurrent round {round}"));
+
+            var removeTask = SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/admin/rooms/{raceRoom.Id}/remove",
+                adminToken,
+                new RemoveReportedListingRequest($"Admin remove concurrent round {round}"));
+
+            var responses = await Task.WhenAll(submitTask, removeTask);
+            Assert.Multiple(() =>
+            {
+                Assert.That(responses[1].StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(responses[0].StatusCode, Is.AnyOf(HttpStatusCode.Created, HttpStatusCode.NotFound));
+            });
+        }
+
+        // Verify ZERO open (Pending / InReview) reports remain across all removed rooms.
+        var pendingQueueRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=Pending&pageSize=100", adminToken);
+        var inReviewQueueRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=InReview&pageSize=100", adminToken);
+        var pendingQueue = (await pendingQueueRes.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>())!;
+        var inReviewQueue = (await inReviewQueueRes.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingQueue.Items.Where(r => r.RoomId.StartsWith("room-report-", StringComparison.Ordinal)), Is.Empty);
+            Assert.That(inReviewQueue.Items.Where(r => r.RoomId.StartsWith("room-report-", StringComparison.Ordinal)), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void DefaultAppSettings_DevSeedIsDisabledAndContainsNoHardcodedAdminCredentials()
+    {
+        var bootstrapDir = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..", "..", "src", "RoomToRentRadar.Bootstrap"));
+
+        var config = new ConfigurationBuilder()
+            .SetBasePath(bootstrapDir)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddJsonFile("appsettings.Development.json", optional: false)
+            .Build();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bool.TryParse(config["DevSeed:Enabled"], out var enabled) && enabled, Is.False);
+            Assert.That(config["DevSeed:AdminEmail"], Is.Null.Or.Empty);
+            Assert.That(config["DevSeed:AdminPassword"], Is.Null.Or.Empty);
         });
     }
 

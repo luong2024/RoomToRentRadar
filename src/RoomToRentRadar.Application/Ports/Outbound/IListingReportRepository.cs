@@ -25,4 +25,7 @@ public interface IListingReportRepository
     Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
         string roomId,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(
+        CancellationToken cancellationToken = default);
 }

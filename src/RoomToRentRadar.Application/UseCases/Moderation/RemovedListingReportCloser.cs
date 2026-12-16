@@ -12,6 +12,7 @@ namespace RoomToRentRadar.Application.UseCases.Moderation;
 public static class RemovedListingReportCloser
 {
     public const int DefaultMaxAttempts = 3;
+    public static readonly Guid SystemReconcilerAdminId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private const string DefaultResolutionNote = "Listing removed by administrator.";
     private const string RemovalResolutionPrefix = "Listing removed: ";
 
@@ -31,6 +32,36 @@ public static class RemovedListingReportCloser
         return trimmed.Length <= ListingReport.MaxResolutionNoteLength
             ? trimmed
             : trimmed[..ListingReport.MaxResolutionNoteLength];
+    }
+
+    public static async Task<ListingReport> CloseReportAsync(
+        IListingReportRepository reportRepository,
+        ListingReport report,
+        Guid adminId,
+        string? removalReason,
+        DateTimeOffset reviewedAtUtc,
+        int maxAttempts = DefaultMaxAttempts,
+        TimeSpan? baseRetryDelay = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reportRepository);
+        ArgumentNullException.ThrowIfNull(report);
+
+        var attemptsLimit = Math.Max(1, maxAttempts);
+        var retryDelay = baseRetryDelay ?? TimeSpan.FromMilliseconds(50);
+        var resolutionNote = BuildResolutionNote(removalReason);
+
+        var (finalReport, _) = await CloseSingleReportCoreAsync(
+            reportRepository,
+            report,
+            adminId,
+            resolutionNote,
+            reviewedAtUtc,
+            attemptsLimit,
+            retryDelay,
+            cancellationToken);
+
+        return finalReport;
     }
 
     public static async Task<int> CloseOpenReportsAsync(
@@ -64,59 +95,95 @@ public static class RemovedListingReportCloser
                 continue;
             }
 
-            var current = initialReport;
-            for (var attempt = 1; attempt <= attemptsLimit; attempt++)
+            var (_, updated) = await CloseSingleReportCoreAsync(
+                reportRepository,
+                initialReport,
+                adminId,
+                resolutionNote,
+                reviewedAtUtc,
+                attemptsLimit,
+                retryDelay,
+                cancellationToken);
+            if (updated)
             {
-                try
-                {
-                    if (current.Status is ReportStatus.Pending or ReportStatus.InReview)
-                    {
-                        current.ApplyReviewDecision(
-                            ReportStatus.Resolved,
-                            adminId,
-                            resolutionNote,
-                            reviewedAtUtc);
-                    }
-
-                    await reportRepository.UpdateAsync(current, cancellationToken);
-                    resolvedCount++;
-                    break;
-                }
-                catch (NotFoundException)
-                {
-                    // Report was deleted concurrently; treat as already handled.
-                    break;
-                }
-                catch (ConcurrencyConflictException)
-                {
-                    var reloaded = await reportRepository.GetByIdAsync(current.Id, current.RoomId, cancellationToken);
-                    if (reloaded is null || reloaded.Status is ReportStatus.Resolved or ReportStatus.Dismissed)
-                    {
-                        break;
-                    }
-
-                    current = reloaded;
-                    if (attempt == attemptsLimit)
-                    {
-                        throw;
-                    }
-
-                    if (retryDelay > TimeSpan.Zero)
-                    {
-                        await Task.Delay(retryDelay * attempt, cancellationToken);
-                    }
-                }
-                catch (Exception) when (!cancellationToken.IsCancellationRequested && attempt < attemptsLimit)
-                {
-                    if (retryDelay > TimeSpan.Zero)
-                    {
-                        await Task.Delay(retryDelay * attempt, cancellationToken);
-                    }
-                }
+                resolvedCount++;
             }
         }
 
         return resolvedCount;
+    }
+
+    private static async Task<(ListingReport Report, bool Updated)> CloseSingleReportCoreAsync(
+        IListingReportRepository reportRepository,
+        ListingReport initialReport,
+        Guid adminId,
+        string resolutionNote,
+        DateTimeOffset reviewedAtUtc,
+        int attemptsLimit,
+        TimeSpan retryDelay,
+        CancellationToken cancellationToken)
+    {
+        if (initialReport.Status is not (ReportStatus.Pending or ReportStatus.InReview))
+        {
+            return (initialReport, false);
+        }
+
+        var current = initialReport;
+        for (var attempt = 1; attempt <= attemptsLimit; attempt++)
+        {
+            try
+            {
+                if (current.Status is ReportStatus.Pending or ReportStatus.InReview)
+                {
+                    current.ApplyReviewDecision(
+                        ReportStatus.Resolved,
+                        adminId,
+                        resolutionNote,
+                        reviewedAtUtc);
+                }
+
+                await reportRepository.UpdateAsync(current, cancellationToken);
+                return (current, true);
+            }
+            catch (NotFoundException)
+            {
+                // Report was deleted concurrently; treat as already handled.
+                return (current, false);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                var reloaded = await reportRepository.GetByIdAsync(current.Id, current.RoomId, cancellationToken);
+                if (reloaded is null)
+                {
+                    return (current, false);
+                }
+
+                if (reloaded.Status is ReportStatus.Resolved or ReportStatus.Dismissed)
+                {
+                    return (reloaded, false);
+                }
+
+                current = reloaded;
+                if (attempt == attemptsLimit)
+                {
+                    throw;
+                }
+
+                if (retryDelay > TimeSpan.Zero)
+                {
+                    await Task.Delay(retryDelay * attempt, cancellationToken);
+                }
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested && attempt < attemptsLimit)
+            {
+                if (retryDelay > TimeSpan.Zero)
+                {
+                    await Task.Delay(retryDelay * attempt, cancellationToken);
+                }
+            }
+        }
+
+        return (current, false);
     }
 
     private static async Task<IReadOnlyList<ListingReport>> LoadOpenReportsWithRetryAsync(

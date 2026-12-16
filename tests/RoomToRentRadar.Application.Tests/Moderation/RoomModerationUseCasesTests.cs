@@ -221,6 +221,17 @@ public class RoomModerationUseCasesTests
                 .ToList();
             return Task.FromResult(open);
         }
+
+        public Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<string> roomIds = Reports
+                .Where(r => r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                .Select(r => r.RoomId)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            return Task.FromResult(roomIds);
+        }
     }
 
     private sealed class FakeCacheInvalidator : IRoomListingCacheInvalidator

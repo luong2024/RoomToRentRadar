@@ -440,12 +440,15 @@ public class CosmosStartupSynchronizationTests
     [Test]
     public async Task SeedDefaultAdminAccount_InDevelopment_SeedsUsersEmailIndexAndUserProfilesIdempotently()
     {
+        const string configuredEmail = "dev-admin@local.test";
+        const string configuredPassword = "DevAdminPassword123!";
         var passwordHasher = new BcryptPasswordHasher();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["DevSeed:AdminEmail"] = "admin@123.com",
-                ["DevSeed:AdminPassword"] = "admin321"
+                ["DevSeed:Enabled"] = "true",
+                ["DevSeed:AdminEmail"] = configuredEmail,
+                ["DevSeed:AdminPassword"] = configuredPassword
             })
             .Build();
 
@@ -462,7 +465,7 @@ public class CosmosStartupSynchronizationTests
             {
                 var page = new Mock<FeedResponse<Newtonsoft.Json.Linq.JObject>>();
                 var items = usersStore.Values
-                    .Where(u => u.NormalizedEmail == "admin@123.com")
+                    .Where(u => u.NormalizedEmail == configuredEmail)
                     .Select(u => new Newtonsoft.Json.Linq.JObject { ["id"] = u.Id })
                     .ToList();
                 page.Setup(p => p.GetEnumerator()).Returns(() => items.GetEnumerator());
@@ -505,7 +508,11 @@ public class CosmosStartupSynchronizationTests
 
         var initializer = new CosmosDbInitializer(
             _mockClient.Object,
-            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb" }),
+            Options.Create(new CosmosDbOptions
+            {
+                DatabaseName = "TestDb",
+                AccountEndpoint = "https://localhost:8081"
+            }),
             NullLogger<CosmosDbInitializer>.Instance,
             envMock.Object,
             config,
@@ -520,20 +527,159 @@ public class CosmosStartupSynchronizationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(emailIndexStore.ContainsKey("admin@123.com"), Is.True);
+            Assert.That(CosmosDbInitializer.IsLocalDevelopmentCosmosEndpoint("http://127.0.0.1:8081"), Is.True);
+            Assert.That(emailIndexStore.ContainsKey(configuredEmail), Is.True);
             Assert.That(usersStore, Has.Count.EqualTo(1));
             Assert.That(profileStore, Has.Count.EqualTo(1));
 
             var seededUser = usersStore.Values.Single();
             Assert.That(seededUser.Role, Is.EqualTo("ADMIN"));
             Assert.That(seededUser.IsActive, Is.True);
-            Assert.That(passwordHasher.VerifyPassword("admin321", seededUser.PasswordHash!), Is.True);
-            Assert.That(emailIndexStore["admin@123.com"].UserId, Is.EqualTo(seededUser.Id));
+            Assert.That(passwordHasher.VerifyPassword(configuredPassword, seededUser.PasswordHash!), Is.True);
+            Assert.That(emailIndexStore[configuredEmail].UserId, Is.EqualTo(seededUser.Id));
             Assert.That(profileStore[seededUser.Id].Role, Is.EqualTo("ADMIN"));
         });
 
         usersContainer.Verify(c => c.CreateItemAsync(
             It.IsAny<UserDocument>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase(null)]
+    [TestCase("false")]
+    public async Task SeedDefaultAdminAccount_WhenDevSeedDisabledByDefault_DoesNotSeed(string? enabledValue)
+    {
+        var passwordHasher = new Mock<RoomToRentRadar.Application.Ports.Outbound.IPasswordHasher>(MockBehavior.Strict);
+        var databaseMock = new Mock<Database>(MockBehavior.Strict);
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Development);
+
+        var configValues = new Dictionary<string, string?>
+        {
+            ["DevSeed:AdminEmail"] = "dev-admin@local.test",
+            ["DevSeed:AdminPassword"] = "DevAdminPassword123!"
+        };
+        if (enabledValue is not null)
+        {
+            configValues["DevSeed:Enabled"] = enabledValue;
+        }
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", AccountEndpoint = "https://localhost:8081" }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            new ConfigurationBuilder().AddInMemoryCollection(configValues).Build(),
+            passwordHasher.Object);
+
+        var seedMethod = typeof(CosmosDbInitializer).GetMethod("SeedDefaultAdminAccountAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!;
+
+        passwordHasher.VerifyNoOtherCalls();
+        databaseMock.VerifyNoOtherCalls();
+    }
+
+    [TestCase(null, "DevAdminPassword123!")]
+    [TestCase("dev-admin@local.test", null)]
+    [TestCase("", "")]
+    public async Task SeedDefaultAdminAccount_WhenUserSecretsMissing_SkipsSafelyWithoutThrowing(string? email, string? password)
+    {
+        var passwordHasher = new Mock<RoomToRentRadar.Application.Ports.Outbound.IPasswordHasher>(MockBehavior.Strict);
+        var databaseMock = new Mock<Database>(MockBehavior.Strict);
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Development);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DevSeed:Enabled"] = "true",
+                ["DevSeed:AdminEmail"] = email,
+                ["DevSeed:AdminPassword"] = password
+            })
+            .Build();
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", AccountEndpoint = "https://localhost:8081" }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            config,
+            passwordHasher.Object);
+
+        var seedMethod = typeof(CosmosDbInitializer).GetMethod("SeedDefaultAdminAccountAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.DoesNotThrowAsync(async () => await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!);
+
+        passwordHasher.VerifyNoOtherCalls();
+        databaseMock.VerifyNoOtherCalls();
+    }
+
+    [TestCase("not-an-email", "DevAdminPassword123!")]
+    [TestCase("dev-admin@local.test", "short1")]
+    [TestCase("dev-admin@local.test", "onlyletterspassword")]
+    public async Task SeedDefaultAdminAccount_WhenCredentialsInvalid_SkipsSafelyWithoutThrowing(string email, string password)
+    {
+        var passwordHasher = new Mock<RoomToRentRadar.Application.Ports.Outbound.IPasswordHasher>(MockBehavior.Strict);
+        var databaseMock = new Mock<Database>(MockBehavior.Strict);
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Development);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DevSeed:Enabled"] = "true",
+                ["DevSeed:AdminEmail"] = email,
+                ["DevSeed:AdminPassword"] = password
+            })
+            .Build();
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", AccountEndpoint = "https://localhost:8081" }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            config,
+            passwordHasher.Object);
+
+        var seedMethod = typeof(CosmosDbInitializer).GetMethod("SeedDefaultAdminAccountAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.DoesNotThrowAsync(async () => await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!);
+
+        passwordHasher.VerifyNoOtherCalls();
+        databaseMock.VerifyNoOtherCalls();
+    }
+
+    [TestCase("https://prod-account.documents.azure.com:443/")]
+    [TestCase("https://localhost.documents.azure.com:443/")]
+    [TestCase("https://127.0.0.1.evil.example:8081/")]
+    [TestCase("https://10.0.0.10:8081/")]
+    [TestCase("")]
+    public async Task SeedDefaultAdminAccount_WhenEndpointIsNonLocalCloudHost_BlocksSeeding(string endpoint)
+    {
+        var passwordHasher = new Mock<RoomToRentRadar.Application.Ports.Outbound.IPasswordHasher>(MockBehavior.Strict);
+        var databaseMock = new Mock<Database>(MockBehavior.Strict);
+        var envMock = new Mock<IHostEnvironment>();
+        envMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Development);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DevSeed:Enabled"] = "true",
+                ["DevSeed:AdminEmail"] = "dev-admin@local.test",
+                ["DevSeed:AdminPassword"] = "DevAdminPassword123!"
+            })
+            .Build();
+
+        var initializer = new CosmosDbInitializer(
+            _mockClient.Object,
+            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", AccountEndpoint = endpoint }),
+            NullLogger<CosmosDbInitializer>.Instance,
+            envMock.Object,
+            config,
+            passwordHasher.Object);
+
+        var seedMethod = typeof(CosmosDbInitializer).GetMethod("SeedDefaultAdminAccountAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)seedMethod.Invoke(initializer, [databaseMock.Object, CancellationToken.None])!;
+
+        passwordHasher.VerifyNoOtherCalls();
+        databaseMock.VerifyNoOtherCalls();
     }
 
     [Test]
@@ -578,12 +724,26 @@ public class CosmosStartupSynchronizationTests
                 return Task.FromResult(resp.Object);
             });
 
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DevSeed:Enabled"] = "true",
+                ["DevSeed:AdminEmail"] = "dev-admin@local.test",
+                ["DevSeed:AdminPassword"] = "DevAdminPassword123!"
+            })
+            .Build();
+
         var initializer = new CosmosDbInitializer(
             _mockClient.Object,
-            Options.Create(new CosmosDbOptions { DatabaseName = "TestDb", SeedSampleData = false }),
+            Options.Create(new CosmosDbOptions
+            {
+                DatabaseName = "TestDb",
+                AccountEndpoint = "https://localhost:8081",
+                SeedSampleData = false
+            }),
             NullLogger<CosmosDbInitializer>.Instance,
             envMock.Object,
-            new ConfigurationBuilder().Build(),
+            config,
             passwordHasher.Object);
 
         await initializer.InitializeAsync(isDevelopment: false);

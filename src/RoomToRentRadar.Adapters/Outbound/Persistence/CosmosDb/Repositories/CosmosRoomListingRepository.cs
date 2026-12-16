@@ -21,7 +21,6 @@ using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomListingSpatialSearch, IRoomListingVisibilityWriter
 {
     private const int MaxWriteAttempts = 3;
-    private static readonly Guid SystemReconcilerAdminId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private const string UpsertOperation = "upsert";
     private const string DeleteOperation = "delete";
     public const string ModerationPublishOperation = "ModerationPublish";
@@ -526,6 +525,9 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
     {
         ArgumentNullException.ThrowIfNull(reportRepository);
 
+        var processedRoomIds = new HashSet<string>(StringComparer.Ordinal);
+
+        // Pass A: Reconcile removed rooms whose reportsReconciled flag is missing or false.
         var query = new QueryDefinition(
                 "SELECT c.id, c.removedByAdminId, c.removedAtUtc, c.removalReason, c.moderatedBy, c.moderatedAt FROM c " +
                 "WHERE c.moderationStatus = @removed " +
@@ -537,43 +539,105 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             query,
             requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
 
-        if (iterator is null)
+        if (iterator is not null)
         {
+            while (iterator.HasMoreResults)
+            {
+                var page = await iterator.ReadNextAsync(cancellationToken);
+                foreach (var roomDoc in page)
+                {
+                    if (string.IsNullOrWhiteSpace(roomDoc.Id))
+                    {
+                        continue;
+                    }
+
+                    var trimmedRoomId = roomDoc.Id.Trim();
+                    processedRoomIds.Add(trimmedRoomId);
+
+                    try
+                    {
+                        var adminId = roomDoc.RemovedByAdminId ?? roomDoc.ModeratedBy ?? RemovedListingReportCloser.SystemReconcilerAdminId;
+                        var reviewedAtUtc = roomDoc.RemovedAtUtc ?? roomDoc.ModeratedAt ?? DateTimeOffset.UtcNow;
+
+                        await RemovedListingReportCloser.CloseOpenReportsAsync(
+                            reportRepository,
+                            trimmedRoomId,
+                            adminId,
+                            roomDoc.RemovalReason,
+                            reviewedAtUtc,
+                            cancellationToken: cancellationToken);
+
+                        await MarkReportsReconciledAsync(trimmedRoomId, cancellationToken);
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        _logger.LogWarning(
+                            ex,
+                            "Could not reconcile open listing reports for removed room {RoomId}; it will be retried.",
+                            trimmedRoomId);
+                    }
+                }
+            }
+        }
+
+        // Pass B: Sweep any remaining rooms that still have open (Pending / InReview) reports.
+        // Do NOT treat reportsReconciled = true as terminal so late/concurrent TOCTOU or post-crash
+        // reports submitted against an already-removed room are always closed automatically.
+        IReadOnlyList<string> openReportRoomIds;
+        try
+        {
+            openReportRoomIds = await reportRepository.GetRoomIdsWithOpenReportsAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Could not query rooms with open listing reports for removed-room sweep; it will be retried.");
             return;
         }
 
-        while (iterator.HasMoreResults)
+        foreach (var rawRoomId in openReportRoomIds)
         {
-            var page = await iterator.ReadNextAsync(cancellationToken);
-            foreach (var roomDoc in page)
+            if (string.IsNullOrWhiteSpace(rawRoomId))
             {
-                if (string.IsNullOrWhiteSpace(roomDoc.Id))
+                continue;
+            }
+
+            var trimmedRoomId = rawRoomId.Trim();
+            if (!processedRoomIds.Add(trimmedRoomId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var roomDoc = await ReadDetailOrNullAsync(trimmedRoomId, cancellationToken);
+                if (roomDoc is null ||
+                    (!roomDoc.IsDeleted && roomDoc.ModerationStatus != (int)ModerationStatus.Removed))
                 {
                     continue;
                 }
 
-                try
-                {
-                    var adminId = roomDoc.RemovedByAdminId ?? roomDoc.ModeratedBy ?? SystemReconcilerAdminId;
-                    var reviewedAtUtc = roomDoc.RemovedAtUtc ?? roomDoc.ModeratedAt ?? DateTimeOffset.UtcNow;
+                var adminId = roomDoc.RemovedByAdminId ?? roomDoc.ModeratedBy ?? RemovedListingReportCloser.SystemReconcilerAdminId;
+                var reviewedAtUtc = roomDoc.RemovedAtUtc ?? roomDoc.ModeratedAt ?? DateTimeOffset.UtcNow;
 
-                    await RemovedListingReportCloser.CloseOpenReportsAsync(
-                        reportRepository,
-                        roomDoc.Id,
-                        adminId,
-                        roomDoc.RemovalReason,
-                        reviewedAtUtc,
-                        cancellationToken: cancellationToken);
+                await RemovedListingReportCloser.CloseOpenReportsAsync(
+                    reportRepository,
+                    trimmedRoomId,
+                    adminId,
+                    roomDoc.RemovalReason,
+                    reviewedAtUtc,
+                    cancellationToken: cancellationToken);
 
-                    await MarkReportsReconciledAsync(roomDoc.Id, cancellationToken);
-                }
-                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                if (!roomDoc.IsDeleted && roomDoc.ReportsReconciled != true)
                 {
-                    _logger.LogWarning(
-                        ex,
-                        "Could not reconcile open listing reports for removed room {RoomId}; it will be retried.",
-                        roomDoc.Id);
+                    await MarkReportsReconciledAsync(trimmedRoomId, cancellationToken);
                 }
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not reconcile lingering open listing reports for removed room {RoomId}; it will be retried.",
+                    trimmedRoomId);
             }
         }
     }
