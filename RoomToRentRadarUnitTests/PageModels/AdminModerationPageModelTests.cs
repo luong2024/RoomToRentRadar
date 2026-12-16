@@ -883,12 +883,23 @@ public class AdminModerationPageModelTests
 
         await _sut.SelectReportsTabCommand.ExecuteAsync(null);
 
+        var openChip = _sut.ReportStatusChips.Single(c => c.Parameter == "Open");
+        var dismissedChip = _sut.ReportStatusChips.Single(c => c.Parameter == "Dismissed");
+        var targetAllChip = _sut.ReportTargetTypeChips.Single(c => c.Parameter == "All");
+        var targetUserChip = _sut.ReportTargetTypeChips.Single(c => c.Parameter == "User");
+
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.ReportStatusOpenAccessibilityText, Is.EqualTo("Open, selected"));
-            Assert.That(_sut.ReportStatusDismissedAccessibilityText, Is.EqualTo("Dismissed"));
-            Assert.That(_sut.ReportTargetAllAccessibilityText, Is.EqualTo("All, selected"));
-            Assert.That(_sut.ReportTargetUserAccessibilityText, Is.EqualTo("User"));
+            Assert.That(_sut.ReportStatusChips, Has.Count.EqualTo(4));
+            Assert.That(_sut.ReportTargetTypeChips, Has.Count.EqualTo(3));
+            Assert.That(openChip.IsSelected, Is.True);
+            Assert.That(openChip.AccessibilityText, Is.EqualTo("Open, selected"));
+            Assert.That(dismissedChip.IsSelected, Is.False);
+            Assert.That(dismissedChip.AccessibilityText, Is.EqualTo("Dismissed"));
+            Assert.That(targetAllChip.IsSelected, Is.True);
+            Assert.That(targetAllChip.AccessibilityText, Is.EqualTo("All, selected"));
+            Assert.That(targetUserChip.IsSelected, Is.False);
+            Assert.That(targetUserChip.AccessibilityText, Is.EqualTo("User"));
             Assert.That(_sut.Reports[0].AccessibilityText, Does.Contain("User").And.Contain("Chu Tro X").And.Contain("Open"));
         });
 
@@ -896,8 +907,8 @@ public class AdminModerationPageModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.ReportStatusOpenAccessibilityText, Is.EqualTo("Đang mở, đã chọn"));
-            Assert.That(_sut.ReportTargetUserAccessibilityText, Is.EqualTo("Người dùng"));
+            Assert.That(openChip.AccessibilityText, Is.EqualTo("Đang mở, đã chọn"));
+            Assert.That(targetUserChip.AccessibilityText, Is.EqualTo("Người dùng"));
             Assert.That(_sut.Reports[0].AccessibilityText, Does.Contain("Người dùng").And.Contain("Chu Tro X").And.Contain("Đang mở"));
         });
     }

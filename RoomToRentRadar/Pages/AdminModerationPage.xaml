@@ -633,146 +633,47 @@
                     <ScrollView Grid.Column="0"
                                 Orientation="Horizontal"
                                 HorizontalScrollBarVisibility="Never">
-                        <HorizontalStackLayout Spacing="6" Padding="0">
-                            <!-- Status: Open -->
-                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center"
-                                  SemanticProperties.Description="{Binding ReportStatusOpenAccessibilityText}">
-                                <Grid.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="Open" />
-                                </Grid.GestureRecognizers>
-                                <Border HeightRequest="36"
-                                        VerticalOptions="Center"
-                                        Padding="12,0"
-                                        StrokeShape="RoundRectangle 9999"
-                                        StrokeThickness="1"
-                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding IsReportStatusOpen}" Value="True">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
-                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Reports_Status_Open}"
-                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="12"
-                                           VerticalTextAlignment="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsReportStatusOpen}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                </Border>
-                            </Grid>
-
-                            <!-- Status: ActionTaken -->
-                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center"
-                                  SemanticProperties.Description="{Binding ReportStatusActionTakenAccessibilityText}">
-                                <Grid.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="ActionTaken" />
-                                </Grid.GestureRecognizers>
-                                <Border HeightRequest="36"
-                                        VerticalOptions="Center"
-                                        Padding="12,0"
-                                        StrokeShape="RoundRectangle 9999"
-                                        StrokeThickness="1"
-                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding IsReportStatusActionTaken}" Value="True">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
-                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Reports_Status_ActionTaken}"
-                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="12"
-                                           VerticalTextAlignment="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsReportStatusActionTaken}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                </Border>
-                            </Grid>
-
-                            <!-- Status: Dismissed -->
-                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center"
-                                  SemanticProperties.Description="{Binding ReportStatusDismissedAccessibilityText}">
-                                <Grid.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="Dismissed" />
-                                </Grid.GestureRecognizers>
-                                <Border HeightRequest="36"
-                                        VerticalOptions="Center"
-                                        Padding="12,0"
-                                        StrokeShape="RoundRectangle 9999"
-                                        StrokeThickness="1"
-                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding IsReportStatusDismissed}" Value="True">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
-                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Reports_Status_Dismissed}"
-                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="12"
-                                           VerticalTextAlignment="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsReportStatusDismissed}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                </Border>
-                            </Grid>
-
-                            <!-- Status: All -->
-                            <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                                  MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                                  VerticalOptions="Center"
-                                  SemanticProperties.Description="{Binding ReportStatusAllAccessibilityText}">
-                                <Grid.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding FilterReportStatusCommand}" CommandParameter="All" />
-                                </Grid.GestureRecognizers>
-                                <Border HeightRequest="36"
-                                        VerticalOptions="Center"
-                                        Padding="12,0"
-                                        StrokeShape="RoundRectangle 9999"
-                                        StrokeThickness="1"
-                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding IsReportStatusAll}" Value="True">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
-                                    <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_All}"
-                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="12"
-                                           VerticalTextAlignment="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsReportStatusAll}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                </Border>
-                            </Grid>
+                        <HorizontalStackLayout BindableLayout.ItemsSource="{Binding ReportStatusChips}"
+                                               Spacing="6"
+                                               Padding="0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminReportFilterChip">
+                                    <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                          MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                          VerticalOptions="Center"
+                                          SemanticProperties.Description="{Binding AccessibilityText}">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=FilterReportStatusCommand, x:DataType=vm:AdminModerationPageModel}"
+                                                                  CommandParameter="{Binding Parameter}" />
+                                        </Grid.GestureRecognizers>
+                                        <Border HeightRequest="36"
+                                                VerticalOptions="Center"
+                                                Padding="12,0"
+                                                StrokeShape="RoundRectangle 9999"
+                                                StrokeThickness="1"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Label Text="{Binding Label}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="12"
+                                                   VerticalTextAlignment="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
                         </HorizontalStackLayout>
                     </ScrollView>
 
@@ -798,110 +699,48 @@
                                Margin="2,0,4,0"
                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
-                        <!-- Type: All -->
-                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center"
-                              SemanticProperties.Description="{Binding ReportTargetAllAccessibilityText}">
-                            <Grid.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="All" />
-                            </Grid.GestureRecognizers>
-                            <Border HeightRequest="32"
-                                    VerticalOptions="Center"
-                                    Padding="12,0"
-                                    StrokeShape="RoundRectangle 9999"
-                                    StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                <Border.Triggers>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsReportTargetAll}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                    </DataTrigger>
-                                </Border.Triggers>
-                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Filter_All}"
-                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                       FontSize="12"
-                                       VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding IsReportTargetAll}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                            </Border>
-                        </Grid>
-
-                        <!-- Type: Listing -->
-                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center"
-                              SemanticProperties.Description="{Binding ReportTargetListingAccessibilityText}">
-                            <Grid.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="Listing" />
-                            </Grid.GestureRecognizers>
-                            <Border HeightRequest="32"
-                                    VerticalOptions="Center"
-                                    Padding="12,0"
-                                    StrokeShape="RoundRectangle 9999"
-                                    StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                <Border.Triggers>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsReportTargetListing}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                    </DataTrigger>
-                                </Border.Triggers>
-                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Reports_Target_Listing}"
-                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                       FontSize="12"
-                                       VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding IsReportTargetListing}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                            </Border>
-                        </Grid>
-
-                        <!-- Type: User -->
-                        <Grid HeightRequest="{StaticResource MinTouchTarget}"
-                              MinimumHeightRequest="{StaticResource MinTouchTarget}"
-                              VerticalOptions="Center"
-                              SemanticProperties.Description="{Binding ReportTargetUserAccessibilityText}">
-                            <Grid.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding FilterReportTargetTypeCommand}" CommandParameter="User" />
-                            </Grid.GestureRecognizers>
-                            <Border HeightRequest="32"
-                                    VerticalOptions="Center"
-                                    Padding="12,0"
-                                    StrokeShape="RoundRectangle 9999"
-                                    StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                <Border.Triggers>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsReportTargetUser}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
-                                    </DataTrigger>
-                                </Border.Triggers>
-                                <Label Text="{loc:LocalizedStrings Key=AdminMod_Reports_Target_User}"
-                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                       FontSize="12"
-                                       VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding IsReportTargetUser}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                            </Border>
-                        </Grid>
+                        <HorizontalStackLayout BindableLayout.ItemsSource="{Binding ReportTargetTypeChips}"
+                                               Spacing="6"
+                                               Padding="0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminReportFilterChip">
+                                    <Grid HeightRequest="{StaticResource MinTouchTarget}"
+                                          MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                          VerticalOptions="Center"
+                                          SemanticProperties.Description="{Binding AccessibilityText}">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=FilterReportTargetTypeCommand, x:DataType=vm:AdminModerationPageModel}"
+                                                                  CommandParameter="{Binding Parameter}" />
+                                        </Grid.GestureRecognizers>
+                                        <Border HeightRequest="32"
+                                                VerticalOptions="Center"
+                                                Padding="12,0"
+                                                StrokeShape="RoundRectangle 9999"
+                                                StrokeThickness="1"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Label Text="{Binding Label}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="12"
+                                                   VerticalTextAlignment="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
                     </HorizontalStackLayout>
                 </ScrollView>
 
