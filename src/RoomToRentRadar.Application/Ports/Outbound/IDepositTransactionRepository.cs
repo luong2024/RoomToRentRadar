@@ -27,7 +27,8 @@ public sealed record DepositIdempotencyRecord(
     bool IsAbandoned,
     DateTimeOffset LeaseExpiresAtUtc,
     string? ConcurrencyToken,
-    long LeaseVersion = 1);
+    long LeaseVersion = 1,
+    bool IsGatewayAuthorized = false);
 
 public sealed record DepositIdempotencyReserveResult(
     DepositIdempotencyReserveOutcome Outcome,

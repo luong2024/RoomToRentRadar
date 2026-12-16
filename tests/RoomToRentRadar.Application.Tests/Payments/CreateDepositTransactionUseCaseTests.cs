@@ -282,6 +282,92 @@ public sealed class CreateDepositTransactionUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_ConcurrentRetryAfterInitiatingPersistedBeforeCommit_OriginalRequestCallsGatewayExactlyOnce()
+    {
+        var (createUseCase, _, rooms, repo, gateway, _) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-race-commit"] = CreateEligibleRoom("room-race-commit", Guid.NewGuid(), deposit: 1_500_000m, availableRoomCount: 1);
+
+        var requestAReachedBeforeCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowRequestACommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var commitHookCalls = 0;
+
+        // Request A persists Initiating transaction, then pauses RIGHT BEFORE TryCommitIdempotencyAsync while its lease is still active.
+        repo.OnBeforeTryCommitAsync = async _ =>
+        {
+            if (Interlocked.Increment(ref commitHookCalls) == 1)
+            {
+                requestAReachedBeforeCommit.SetResult();
+                await allowRequestACommit.Task;
+            }
+        };
+
+        var requestATask = createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-race-commit", "idem-active-commit-race"));
+        await requestAReachedBeforeCommit.Task;
+
+        // Concurrent Request B arrives with the same Idempotency-Key while A's lease is active.
+        // Request B must receive InProgress (409) without auto-committing or mutating A's lease.
+        var conflictB = Assert.ThrowsAsync<DepositConflictException>(() =>
+            createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-race-commit", "idem-active-commit-race")));
+        Assert.That(conflictB!.Code, Is.EqualTo("request_in_progress"));
+
+        // Release Request A -> A wins TryCommitIdempotencyAsync and calls the payment gateway EXACTLY ONCE.
+        allowRequestACommit.SetResult();
+        var resultA = await requestATask;
+
+        // Subsequent retry replays the Pending transaction with PaymentUrl and makes no additional gateway call.
+        var replayC = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-race-commit", "idem-active-commit-race"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.CreateCalls, Is.EqualTo(1), "Payment gateway must be invoked exactly once.");
+            Assert.That(repo.TransactionCount, Is.EqualTo(1));
+            Assert.That(resultA.IsIdempotentReplay, Is.False);
+            Assert.That(resultA.Transaction.Status, Is.EqualTo("Pending"));
+            Assert.That(resultA.Transaction.PaymentUrl, Does.StartWith("https://test-payment.momo.vn/"));
+            Assert.That(replayC.IsIdempotentReplay, Is.True);
+            Assert.That(replayC.Transaction.TransactionId, Is.EqualTo(resultA.Transaction.TransactionId));
+            Assert.That(replayC.Transaction.PaymentUrl, Is.EqualTo(resultA.Transaction.PaymentUrl));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_CrashAfterInitiatingPersistedBeforeCommitAndLeaseExpires_RetryDispatchesGatewayExactlyOnce()
+    {
+        var (createUseCase, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+        rooms.Rooms["room-crash-init"] = CreateEligibleRoom("room-crash-init", landlordId, deposit: 1_500_000m, availableRoomCount: 1);
+
+        // Simulate Request A reserving idempotency and persisting Initiating, then crashing before TryCommitIdempotencyAsync.
+        var keyHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("idem-crash-before-gw"))).ToLowerInvariant();
+        var fp = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("create-deposit|room:room-crash-init"))).ToLowerInvariant();
+        var originalId = Guid.NewGuid();
+        var originalCode = DepositTransaction.GenerateTransactionCode(originalId, clock.CurrentUtc);
+
+        await repo.ReserveIdempotencyAsync(studentId, keyHash, fp, originalId, originalCode, "room-crash-init", clock.CurrentUtc.AddMinutes(2));
+        var orphanInitiating = DepositTransaction.CreateInitiating(
+            originalId, originalCode, studentId, landlordId, "room-crash-init", "Bright Studio Near ICTU",
+            1_500_000m, "VND", "MoMo", DepositTransaction.SandboxEnvironment, keyHash,
+            clock.CurrentUtc, clock.CurrentUtc.AddMinutes(15));
+        await repo.CreateInitiatingWithRoomCapacityAsync(orphanInitiating, 1, clock.CurrentUtc);
+
+        // Lease expires -> Request B retries with same Idempotency-Key -> takes over and invokes gateway ONCE.
+        clock.CurrentUtc = clock.CurrentUtc.AddMinutes(3);
+        var recovered = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-crash-init", "idem-crash-before-gw"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.CreateCalls, Is.EqualTo(1));
+            Assert.That(repo.TransactionCount, Is.EqualTo(1));
+            Assert.That(recovered.Transaction.TransactionId, Is.EqualTo(originalId));
+            Assert.That(recovered.Transaction.TransactionCode, Is.EqualTo(originalCode));
+            Assert.That(recovered.Transaction.Status, Is.EqualTo("Pending"));
+            Assert.That(recovered.Transaction.PaymentUrl, Does.StartWith("https://test-payment.momo.vn/"));
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_GatewayTimeout_MarksUnknownNotFailedAndPreservesOrderIdForReconciliation()
     {
         var (createUseCase, _, rooms, repo, gateway, _) = BuildSut();

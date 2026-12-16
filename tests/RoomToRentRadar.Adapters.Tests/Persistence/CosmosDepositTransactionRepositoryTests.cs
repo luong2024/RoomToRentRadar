@@ -146,7 +146,7 @@ public sealed class CosmosDepositTransactionRepositoryTests
     }
 
     [Test]
-    public async Task ReserveIdempotencyAsync_CrashAfterTransactionPersistedBeforeCommit_RecoversAndReplaysExisting()
+    public async Task ReserveIdempotencyAsync_ActiveLeaseWithInitiatingPersistedBeforeCommit_ReturnsInProgressSoOwnerCanCommitAndCallGateway()
     {
         var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
         var clock = new MutableTimeProvider(now);
@@ -155,23 +155,100 @@ public sealed class CosmosDepositTransactionRepositoryTests
         var studentId = Guid.NewGuid();
         var landlordId = Guid.NewGuid();
         var tx = CreateTx(studentId, landlordId, "room-404", now);
-        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-crash-1");
+        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-active-race");
 
-        var reserved = await repo.ReserveIdempotencyAsync(
+        var requestA = await repo.ReserveIdempotencyAsync(
             studentId, keyHash, "fp-room-404", tx.Id, tx.TransactionCode, "room-404", now.AddMinutes(2));
-        Assert.That(reserved.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
+        Assert.That(requestA.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
 
-        // Transaction persisted, then process crashed before MarkIdempotencyCommittedAsync ran.
+        // Request A persists Initiating transaction, then Request B arrives BEFORE Request A calls TryCommitIdempotencyAsync.
         await repo.CreateInitiatingWithRoomCapacityAsync(tx, 1, now);
 
+        var requestB = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-404", Guid.NewGuid(), "DEP-B", "room-404", now.AddMinutes(3));
+
+        // Request B must NOT auto-commit while A's lease is active; A must still win TryCommitIdempotencyAsync!
+        var commitA = await repo.TryCommitIdempotencyAsync(requestA.Record);
+
+        // Once A commits (gateway dispatch authorized), subsequent retries replay existing without calling gateway again.
+        var retryAfterCommit = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-404", Guid.NewGuid(), "DEP-C", "room-404", now.AddMinutes(3));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(requestB.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.InProgress));
+            Assert.That(requestB.Record.IsCommitted, Is.False);
+            Assert.That(requestB.Record.IsGatewayAuthorized, Is.False);
+            Assert.That(commitA, Is.EqualTo(DepositIdempotencyCommitOutcome.Committed));
+            Assert.That(retryAfterCommit.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.ReplayExisting));
+            Assert.That(retryAfterCommit.Record.TransactionId, Is.EqualTo(tx.Id));
+            Assert.That(retryAfterCommit.Record.IsGatewayAuthorized, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ReserveIdempotencyAsync_CrashAfterInitiatingPersistedBeforeCommitAndLeaseExpires_AllowsTakeoverForGatewayDispatch()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(now);
+        var provider = CosmosDepositTransactionsContainerProvider.CreateInMemory();
+        var repo = new CosmosDepositTransactionRepository(provider, clock);
+        var studentId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+        var tx = CreateTx(studentId, landlordId, "room-405", now);
+        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-crash-before-commit");
+
+        var requestA = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-405", tx.Id, tx.TransactionCode, "room-405", now.AddMinutes(2));
+        await repo.CreateInitiatingWithRoomCapacityAsync(tx, 1, now);
+
+        // Process crashed before TryCommitIdempotencyAsync; lease expires.
+        clock.CurrentUtc = now.AddMinutes(3);
+
+        var requestB = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-405", Guid.NewGuid(), "DEP-NEW", "room-405", clock.CurrentUtc.AddMinutes(2));
+        var staleCommitA = await repo.TryCommitIdempotencyAsync(requestA.Record);
+        var commitB = await repo.TryCommitIdempotencyAsync(requestB.Record);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(requestB.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
+            Assert.That(requestB.Record.TransactionId, Is.EqualTo(tx.Id));
+            Assert.That(requestB.Record.TransactionCode, Is.EqualTo(tx.TransactionCode));
+            Assert.That(requestB.Record.LeaseVersion, Is.EqualTo(2L));
+            Assert.That(requestB.Record.IsGatewayAuthorized, Is.False);
+            Assert.That(staleCommitA, Is.EqualTo(DepositIdempotencyCommitOutcome.LeaseLost));
+            Assert.That(commitB, Is.EqualTo(DepositIdempotencyCommitOutcome.Committed));
+        });
+    }
+
+    [Test]
+    public async Task ReserveIdempotencyAsync_ProgressedTransactionWithoutCommittedFlag_RecoversAndReplaysExisting()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(now);
+        var provider = CosmosDepositTransactionsContainerProvider.CreateInMemory();
+        var repo = new CosmosDepositTransactionRepository(provider, clock);
+        var studentId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+        var tx = CreateTx(studentId, landlordId, "room-406", now);
+        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-progressed-crash");
+
+        await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-406", tx.Id, tx.TransactionCode, "room-406", now.AddMinutes(2));
+        var persisted = (await repo.CreateInitiatingWithRoomCapacityAsync(tx, 1, now)).Transaction!;
+        persisted.MarkPending(persisted.TransactionCode, "https://test-payment.momo.vn/pay/ok", "0", "ok", now.AddSeconds(1));
+        await repo.TryUpdateTransactionAsync(persisted);
+
         var retry = await repo.ReserveIdempotencyAsync(
-            studentId, keyHash, "fp-room-404", Guid.NewGuid(), "DEP-NEW", "room-404", now.AddMinutes(3));
+            studentId, keyHash, "fp-room-406", Guid.NewGuid(), "DEP-NEW", "room-406", now.AddMinutes(3));
 
         Assert.Multiple(() =>
         {
             Assert.That(retry.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.ReplayExisting));
             Assert.That(retry.Record.TransactionId, Is.EqualTo(tx.Id));
             Assert.That(retry.Record.IsCommitted, Is.True);
+            Assert.That(retry.Record.IsGatewayAuthorized, Is.True);
         });
     }
 

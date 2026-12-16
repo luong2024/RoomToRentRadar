@@ -61,6 +61,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             TransactionCode = candidateTransactionCode,
             RoomId = normalizedRoomId,
             IsCommitted = false,
+            IsGatewayAuthorized = false,
             IsAbandoned = false,
             LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
             LeaseVersion = 1L,
@@ -86,22 +87,27 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                 return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.FingerprintMismatch, MapIdempotency(existing));
             }
 
-            if (existing.IsCommitted == true)
+            if (existing.IsCommitted == true || existing.IsGatewayAuthorized == true)
             {
                 return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(existing));
             }
 
-            // Crash recovery: if a previous request already persisted the DepositTransaction before
-            // crashing prior to marking the idempotency record committed, replay that existing transaction.
+            var leaseExpired = existing.LeaseExpiresAtUtcTicks.HasValue && existing.LeaseExpiresAtUtcTicks.Value <= nowUtc.UtcTicks;
+
+            // Distinguish a merely persisted Initiating transaction from one that has already progressed
+            // past initiation (i.e., gateway was already invoked/settled). Only auto-commit & replay
+            // if the transaction has already progressed past Initiating; NEVER auto-commit an Initiating
+            // transaction while the original lease is still active, or neither request will call the gateway.
             if (existing.TransactionId.HasValue && !string.IsNullOrWhiteSpace(existing.RoomId))
             {
                 var existingTx = await Container.ReadItemAsync(
                     DepositTransactionDocument.TransactionDocumentId(existing.TransactionId.Value),
                     DepositTransactionDocument.RoomPartitionKey(existing.RoomId),
                     cancellationToken);
-                if (existingTx is not null)
+                if (existingTx is not null && existingTx.Status != (int)DepositTransactionStatus.Initiating)
                 {
                     existing.IsCommitted = true;
+                    existing.IsGatewayAuthorized = true;
                     existing.IsAbandoned = false;
                     existing.UpdatedAtUtc = nowUtc;
                     try
@@ -117,12 +123,13 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                 }
             }
 
-            var leaseExpired = existing.LeaseExpiresAtUtcTicks.HasValue && existing.LeaseExpiresAtUtcTicks.Value <= nowUtc.UtcTicks;
             if (existing.IsAbandoned == true || leaseExpired)
             {
                 // Preserve the original transaction identity across lease recovery so an overlapping
                 // stale request and the new lease holder can never create two distinct transactions
-                // or two provider orders for the same Idempotency-Key.
+                // or two provider orders for the same Idempotency-Key. Because IsGatewayAuthorized is
+                // false and the transaction (if persisted) is still Initiating, the new lease holder
+                // safely assumes responsibility to authorize and execute the single gateway call.
                 var preservedTransactionId = existing.TransactionId.HasValue && existing.TransactionId.Value != Guid.Empty
                     ? existing.TransactionId.Value
                     : candidateTransactionId;
@@ -143,6 +150,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                     TransactionCode = preservedTransactionCode,
                     RoomId = normalizedRoomId,
                     IsCommitted = false,
+                    IsGatewayAuthorized = false,
                     IsAbandoned = false,
                     LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
                     LeaseVersion = nextLeaseVersion,
@@ -158,7 +166,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                 catch (CosmosException raced) when (raced.StatusCode == HttpStatusCode.PreconditionFailed)
                 {
                     var latest = await Container.ReadItemAsync(docId, partitionKey, cancellationToken) ?? existing;
-                    if (latest.IsCommitted == true)
+                    if (latest.IsCommitted == true || latest.IsGatewayAuthorized == true)
                     {
                         return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(latest));
                     }
@@ -188,6 +196,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
         if (existing is null ||
             existing.IsCommitted == true ||
+            existing.IsGatewayAuthorized == true ||
             existing.IsAbandoned == true ||
             existing.TransactionId != record.TransactionId ||
             (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
@@ -217,6 +226,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
         if (existing is null ||
             existing.IsCommitted == true ||
+            existing.IsGatewayAuthorized == true ||
             existing.IsAbandoned == true ||
             existing.TransactionId != record.TransactionId ||
             (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
@@ -226,6 +236,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         }
 
         existing.IsCommitted = true;
+        existing.IsGatewayAuthorized = true;
         existing.IsAbandoned = false;
         existing.UpdatedAtUtc = _timeProvider.GetUtcNow();
 
@@ -257,6 +268,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
         if (existing is null ||
             existing.IsCommitted == true ||
+            existing.IsGatewayAuthorized == true ||
             existing.TransactionId != record.TransactionId ||
             (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
             !string.Equals(existing.ETag, record.ConcurrencyToken, StringComparison.Ordinal))
@@ -776,7 +788,8 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                 ? new DateTimeOffset(doc.LeaseExpiresAtUtcTicks.Value, TimeSpan.Zero)
                 : DateTimeOffset.MinValue,
             ConcurrencyToken: doc.ETag,
-            LeaseVersion: doc.LeaseVersion ?? 1L);
+            LeaseVersion: doc.LeaseVersion ?? 1L,
+            IsGatewayAuthorized: doc.IsGatewayAuthorized == true || doc.IsCommitted == true);
 
     internal static string ComputeSha256Hex(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

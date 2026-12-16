@@ -36,6 +36,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
     private readonly HashSet<string> _webhookEvents = new(StringComparer.Ordinal);
 
     public Func<DepositTransaction, Task>? OnBeforeCreateInitiatingAsync { get; set; }
+    public Func<DepositIdempotencyRecord, Task>? OnBeforeTryCommitAsync { get; set; }
     public int TransactionCount
     {
         get
@@ -72,14 +73,21 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
                     return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.FingerprintMismatch, existing));
                 }
 
-                if (existing.IsCommitted)
+                if (existing.IsCommitted || existing.IsGatewayAuthorized)
                 {
                     return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, existing));
                 }
 
-                if (_transactions.ContainsKey(existing.TransactionId))
+                if (_transactions.TryGetValue(existing.TransactionId, out var existingTx) &&
+                    existingTx.Status != DepositTransactionStatus.Initiating)
                 {
-                    var committed = existing with { IsCommitted = true, IsAbandoned = false, ConcurrencyToken = Guid.NewGuid().ToString("N") };
+                    var committed = existing with
+                    {
+                        IsCommitted = true,
+                        IsGatewayAuthorized = true,
+                        IsAbandoned = false,
+                        ConcurrencyToken = Guid.NewGuid().ToString("N")
+                    };
                     _idempotency[key] = committed;
                     return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, committed));
                 }
@@ -114,7 +122,8 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
                 false,
                 leaseExpiresAtUtc,
                 Guid.NewGuid().ToString("N"),
-                leaseVersion);
+                leaseVersion,
+                IsGatewayAuthorized: false);
             _idempotency[key] = created;
             return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.Reserved, created));
         }
@@ -131,6 +140,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             }
 
             var active = !existing.IsCommitted &&
+                         !existing.IsGatewayAuthorized &&
                          !existing.IsAbandoned &&
                          existing.TransactionId == record.TransactionId &&
                          existing.LeaseVersion == record.LeaseVersion &&
@@ -140,30 +150,37 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
         }
     }
 
-    public Task<DepositIdempotencyCommitOutcome> TryCommitIdempotencyAsync(
+    public async Task<DepositIdempotencyCommitOutcome> TryCommitIdempotencyAsync(
         DepositIdempotencyRecord record,
         CancellationToken cancellationToken = default)
     {
+        if (OnBeforeTryCommitAsync is not null)
+        {
+            await OnBeforeTryCommitAsync(record);
+        }
+
         lock (_sync)
         {
             var key = $"{record.StudentId:N}:{record.IdempotencyKeyHash}";
             if (!_idempotency.TryGetValue(key, out var existing) ||
                 existing.IsCommitted ||
+                existing.IsGatewayAuthorized ||
                 existing.IsAbandoned ||
                 existing.TransactionId != record.TransactionId ||
                 existing.LeaseVersion != record.LeaseVersion ||
                 !string.Equals(existing.ConcurrencyToken, record.ConcurrencyToken, StringComparison.Ordinal))
             {
-                return Task.FromResult(DepositIdempotencyCommitOutcome.LeaseLost);
+                return DepositIdempotencyCommitOutcome.LeaseLost;
             }
 
             _idempotency[key] = existing with
             {
                 IsCommitted = true,
+                IsGatewayAuthorized = true,
                 IsAbandoned = false,
                 ConcurrencyToken = Guid.NewGuid().ToString("N")
             };
-            return Task.FromResult(DepositIdempotencyCommitOutcome.Committed);
+            return DepositIdempotencyCommitOutcome.Committed;
         }
     }
 
@@ -174,6 +191,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             var key = $"{record.StudentId:N}:{record.IdempotencyKeyHash}";
             if (_idempotency.TryGetValue(key, out var existing) &&
                 !existing.IsCommitted &&
+                !existing.IsGatewayAuthorized &&
                 existing.TransactionId == record.TransactionId &&
                 existing.LeaseVersion == record.LeaseVersion &&
                 string.Equals(existing.ConcurrencyToken, record.ConcurrencyToken, StringComparison.Ordinal))

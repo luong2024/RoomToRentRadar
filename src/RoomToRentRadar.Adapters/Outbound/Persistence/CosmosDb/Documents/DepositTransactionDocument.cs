@@ -119,6 +119,9 @@ public sealed class DepositTransactionDocument
     [JsonProperty("isCommitted", NullValueHandling = NullValueHandling.Ignore)]
     public bool? IsCommitted { get; set; }
 
+    [JsonProperty("isGatewayAuthorized", NullValueHandling = NullValueHandling.Ignore)]
+    public bool? IsGatewayAuthorized { get; set; }
+
     [JsonProperty("isAbandoned", NullValueHandling = NullValueHandling.Ignore)]
     public bool? IsAbandoned { get; set; }
 
