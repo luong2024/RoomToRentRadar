@@ -1,11 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Fonts;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
@@ -138,19 +141,106 @@ public sealed partial class AdminUserListItemModel : ObservableObject
 }
 
 /// <summary>
-/// Display item for an open report row in SCR-ADM-01 › Reports (UC-42, US12).
+/// Selectable string-parameterized filter chip (Status / TargetType) in SCR-ADM-01 › Reports (US20 AC1, UC-42).
+/// </summary>
+public sealed partial class AdminReportFilterChip : ObservableObject
+{
+    private readonly string _resourceKey;
+
+    public string Parameter { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityText))]
+    public partial string Label { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityText))]
+    public partial bool IsSelected { get; set; }
+
+    public string AccessibilityText => IsSelected
+        ? $"{Label}, {AppResources.GetString("Campus_Row_Selected")}"
+        : Label;
+
+    public AdminReportFilterChip(string parameter, string resourceKey, bool isSelected)
+    {
+        Parameter = parameter;
+        _resourceKey = resourceKey;
+        IsSelected = isSelected;
+        RefreshLocalizedText();
+    }
+
+    public void RefreshLocalizedText()
+    {
+        Label = AppResources.GetString(_resourceKey);
+        OnPropertyChanged(nameof(AccessibilityText));
+    }
+}
+
+/// <summary>
+/// Selectable reason filter chip in SCR-ADM-01 › Reports (US20 AC1, UC-42, BR-RPT-01, BR-RPT-09).
+/// </summary>
+public sealed partial class AdminReportReasonChip : ObservableObject
+{
+    public ReportReason? Reason { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityText))]
+    public partial string Label { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityText))]
+    public partial bool IsSelected { get; set; }
+
+    public string AccessibilityText => IsSelected
+        ? $"{Label}, {AppResources.GetString("Campus_Row_Selected")}"
+        : Label;
+
+    public AdminReportReasonChip(ReportReason? reason, bool isSelected)
+    {
+        Reason = reason;
+        IsSelected = isSelected;
+        RefreshLocalizedText();
+    }
+
+    public void RefreshLocalizedText()
+    {
+        Label = Reason.HasValue
+            ? AdminFormatting.GetReportReasonLabel(Reason.Value)
+            : AppResources.GetString("AdminMod_Filter_All");
+        OnPropertyChanged(nameof(AccessibilityText));
+    }
+}
+
+/// <summary>
+/// Display item for a unified Listing or User report row in SCR-ADM-01 › Reports (UC-42, US12, US18, US20 AC1).
 /// </summary>
 public sealed partial class AdminReportQueueItemModel : ObservableObject
 {
     public string Id { get; }
+    public ReportTargetType TargetType { get; }
     public string RoomId { get; }
+    public string TargetUserId { get; }
+    public UserRole? TargetUserRole { get; }
     public string RoomTitle { get; }
     public string ReporterName { get; }
     public ReportReason Reason { get; }
+    public ReportStatus Status { get; }
+    public ReportEnforcementAction? EnforcementAction { get; }
+    public string? ConversationId { get; }
     public string? Note { get; }
     public bool IsHighPriority { get; }
     public DateTime CreatedAtUtc { get; }
+    public DateTime? ResolvedAtUtc { get; }
+    public int Version { get; }
 
+    public bool IsListingTarget => TargetType == ReportTargetType.Listing;
+    public bool IsUserTarget => TargetType == ReportTargetType.User;
+    public string TargetTypeGlyph => IsUserTarget ? FluentUI.person_20_regular : FluentUI.home_20_regular;
+    public bool IsStatusOpen => Status == ReportStatus.Open;
+    public bool IsStatusActionTaken => Status == ReportStatus.ActionTaken;
+    public bool IsStatusDismissed => Status == ReportStatus.Dismissed;
+    public bool HasChatContext => !string.IsNullOrWhiteSpace(ConversationId);
+    public bool HasEnforcementAction => EnforcementAction.HasValue;
     public bool HasNote => !string.IsNullOrWhiteSpace(Note);
 
     [ObservableProperty]
@@ -162,17 +252,42 @@ public sealed partial class AdminReportQueueItemModel : ObservableObject
     [ObservableProperty]
     public partial string HighPriorityLabel { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string TargetTypeLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string StatusLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EnforcementActionLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ChatBadgeLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AccessibilityText { get; set; } = string.Empty;
+
     public AdminReportQueueItemModel(ReportDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         Id = dto.Id;
+        TargetType = dto.TargetType;
         RoomId = dto.RoomId ?? string.Empty;
-        RoomTitle = dto.RoomTitle ?? dto.TargetUserName ?? string.Empty;
+        TargetUserId = dto.TargetUserId ?? string.Empty;
+        TargetUserRole = dto.TargetUserRole;
+        RoomTitle = dto.TargetType == ReportTargetType.User
+            ? dto.TargetUserName ?? dto.RoomTitle ?? string.Empty
+            : dto.RoomTitle ?? dto.TargetUserName ?? string.Empty;
         ReporterName = dto.ReporterName;
         Reason = dto.Reason;
+        Status = dto.Status;
+        EnforcementAction = dto.EnforcementAction;
+        ConversationId = dto.ConversationId;
         Note = dto.Note;
         IsHighPriority = dto.IsHighPriority;
         CreatedAtUtc = dto.CreatedAtUtc;
+        ResolvedAtUtc = dto.ResolvedAtUtc;
+        Version = dto.Version;
         RefreshLocalizedText();
     }
 
@@ -185,6 +300,13 @@ public sealed partial class AdminReportQueueItemModel : ObservableObject
             ReporterName,
             AdminFormatting.FormatDate(CreatedAtUtc));
         HighPriorityLabel = AppResources.GetString("AdminMod_Report_HighPriority");
+        TargetTypeLabel = AdminFormatting.GetReportTargetTypeLabel(TargetType);
+        StatusLabel = AdminFormatting.GetReportStatusLabel(Status);
+        EnforcementActionLabel = EnforcementAction.HasValue
+            ? AdminFormatting.GetEnforcementActionLabel(EnforcementAction.Value)
+            : string.Empty;
+        ChatBadgeLabel = AppResources.GetString("AdminMod_Reports_ChatBadge");
+        AccessibilityText = $"{TargetTypeLabel}, {RoomTitle}, {StatusLabel}, {ReasonLabel}";
     }
 }
 
@@ -320,9 +442,87 @@ internal static class AdminFormatting
         ReportReason.AlreadyRented => AppResources.GetString("ReportReason_AlreadyRented"),
         ReportReason.Duplicate => AppResources.GetString("ReportReason_Duplicate"),
         ReportReason.InappropriateContent => AppResources.GetString("ReportReason_InappropriateContent"),
+        ReportReason.Harassment => AppResources.GetString("ReportReason_Harassment"),
+        ReportReason.Spam => AppResources.GetString("ReportReason_Spam"),
+        ReportReason.FakeProfile => AppResources.GetString("ReportReason_FakeProfile"),
         ReportReason.Other => AppResources.GetString("ReportReason_Other"),
         _ => reason.ToString()
     };
+
+    public static string GetReportTargetTypeLabel(ReportTargetType targetType) => targetType switch
+    {
+        ReportTargetType.Listing => AppResources.GetString("AdminMod_Reports_Target_Listing"),
+        ReportTargetType.User => AppResources.GetString("AdminMod_Reports_Target_User"),
+        _ => targetType.ToString()
+    };
+
+    public static string GetReportStatusLabel(ReportStatus status) => status switch
+    {
+        ReportStatus.Open => AppResources.GetString("AdminMod_Reports_Status_Open"),
+        ReportStatus.ActionTaken => AppResources.GetString("AdminMod_Reports_Status_ActionTaken"),
+        ReportStatus.Dismissed => AppResources.GetString("AdminMod_Reports_Status_Dismissed"),
+        _ => status.ToString()
+    };
+
+    public static string GetEnforcementActionLabel(ReportEnforcementAction action) => action switch
+    {
+        ReportEnforcementAction.SuspendListing => AppResources.GetString("AdminMod_Enforcement_SuspendListing"),
+        ReportEnforcementAction.WarnUser => AppResources.GetString("AdminMod_Enforcement_WarnUser"),
+        ReportEnforcementAction.LockUser => AppResources.GetString("AdminMod_Enforcement_LockUser"),
+        _ => action.ToString()
+    };
+
+    public static string GetListingStatusLabel(ListingStatus status) => status switch
+    {
+        ListingStatus.Available => AppResources.GetString("AdminReport_ListingStatus_Available"),
+        ListingStatus.PendingReview => AppResources.GetString("AdminReport_ListingStatus_PendingReview"),
+        ListingStatus.Rented => AppResources.GetString("AdminReport_ListingStatus_Rented"),
+        ListingStatus.Rejected => AppResources.GetString("AdminReport_ListingStatus_Rejected"),
+        ListingStatus.Suspended => AppResources.GetString("AdminReport_ListingStatus_Suspended"),
+        ListingStatus.Unpublished => AppResources.GetString("AdminReport_ListingStatus_Unpublished"),
+        _ => status.ToString()
+    };
+
+    public static string FormatReportRelativeTime(DateTime createdAtUtc, DateTime utcNow)
+    {
+        var elapsed = utcNow - createdAtUtc;
+        if (elapsed.TotalMinutes < 1)
+        {
+            return AppResources.GetString("AdminReport_Time_JustNow");
+        }
+
+        if (elapsed.TotalHours < 1)
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                AppResources.GetString("AdminReport_Time_MinutesAgo"),
+                (int)elapsed.TotalMinutes);
+        }
+
+        if (elapsed.TotalHours < 24)
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                AppResources.GetString("AdminReport_Time_HoursAgo"),
+                (int)elapsed.TotalHours);
+        }
+
+        var days = (int)elapsed.TotalDays;
+        if (days == 1)
+        {
+            return AppResources.GetString("AdminReport_Time_Yesterday");
+        }
+
+        if (days <= 7)
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                AppResources.GetString("AdminReport_Time_DaysAgo"),
+                days);
+        }
+
+        return createdAtUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture);
+    }
 
     public static string GetUserStatusLabel(
         bool isLocked,
@@ -424,6 +624,39 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     private static readonly string?[] RoleValues = [null, "Student", "Landlord", "Admin"];
     private static readonly string?[] StatusValues = [null, "PendingLandlord", "Active", "Locked", "RejectedLandlord"];
 
+    private static readonly ReportReason[] AllReportReasons =
+    [
+        ReportReason.Scam,
+        ReportReason.Harassment,
+        ReportReason.Spam,
+        ReportReason.FakeProfile,
+        ReportReason.IncorrectInformation,
+        ReportReason.AlreadyRented,
+        ReportReason.Duplicate,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    ];
+
+    private static readonly ReportReason[] ListingReportReasons =
+    [
+        ReportReason.Scam,
+        ReportReason.IncorrectInformation,
+        ReportReason.AlreadyRented,
+        ReportReason.Duplicate,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    ];
+
+    private static readonly ReportReason[] UserReportReasons =
+    [
+        ReportReason.Scam,
+        ReportReason.Harassment,
+        ReportReason.Spam,
+        ReportReason.FakeProfile,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    ];
+
     private readonly IAdminGateway _adminGateway;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
@@ -431,9 +664,13 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
     private bool _isLoadingOrRefreshing;
     private bool _suppressFilterReload;
+    private bool _isNavigating;
 
     public ObservableCollection<AdminUserListItemModel> Users { get; } = [];
     public ObservableCollection<AdminReportQueueItemModel> Reports { get; } = [];
+    public ObservableCollection<AdminReportFilterChip> ReportStatusChips { get; } = [];
+    public ObservableCollection<AdminReportFilterChip> ReportTargetTypeChips { get; } = [];
+    public ObservableCollection<AdminReportReasonChip> AvailableReportReasons { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUsersTab))]
@@ -441,6 +678,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(ShowLandlordCallHint))]
     [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
     public partial AdminModerationTab ActiveTab { get; set; } = AdminModerationTab.Users;
 
     public bool IsUsersTab => ActiveTab == AdminModerationTab.Users;
@@ -449,12 +687,15 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReportsTabTitle))]
     [NotifyPropertyChangedFor(nameof(ReportsCountText))]
+    public partial int OpenReportsCount { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReportsTotalPages))]
     [NotifyPropertyChangedFor(nameof(HasMultipleReportPages))]
     [NotifyPropertyChangedFor(nameof(CanGoNextReportsPage))]
     [NotifyPropertyChangedFor(nameof(ReportsPageIndicatorText))]
     [NotifyPropertyChangedFor(nameof(ReportsTotalSummaryText))]
-    public partial int OpenReportsCount { get; set; }
+    public partial int ReportsTotalCount { get; set; }
 
     public string UsersTabTitle => AppResources.GetString("AdminMod_Tab_Users");
 
@@ -471,11 +712,21 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
     public string EmptyTitle => IsUsersTab
         ? AppResources.GetString("AdminMod_Users_EmptyTitle")
-        : AppResources.GetString("AdminMod_Reports_EmptyTitle");
+        : HasActiveReportFilters
+            ? AppResources.GetString("AdminMod_Reports_FilteredEmpty_Title")
+            : AppResources.GetString("AdminMod_Reports_EmptyTitle");
 
     public string EmptyMessage => IsUsersTab
         ? AppResources.GetString("AdminMod_Users_EmptyMessage")
-        : AppResources.GetString("AdminMod_Reports_EmptyMessage");
+        : HasActiveReportFilters
+            ? AppResources.GetString("AdminMod_Reports_FilteredEmpty_Message")
+            : AppResources.GetString("AdminMod_Reports_EmptyMessage");
+
+    public string EmptyActionText => AppResources.GetString("AdminMod_Filter_Reset");
+
+    public ICommand? EmptyActionCommand => IsReportsTab
+        ? (HasActiveReportFilters ? ResetReportFiltersCommand : null)
+        : (HasActiveFilters ? ResetFiltersCommand : null);
 
     public bool IsOffline => State == ViewState.Offline;
 
@@ -518,7 +769,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(ReportsPageIndicatorText))]
     public partial int ReportsCurrentPage { get; set; } = 1;
 
-    public int ReportsTotalPages => Math.Max(1, (int)Math.Ceiling((double)OpenReportsCount / DefaultPageSize));
+    public int ReportsTotalPages => Math.Max(1, (int)Math.Ceiling((double)ReportsTotalCount / DefaultPageSize));
     public bool HasMultipleReportPages => ReportsTotalPages > 1;
     public bool CanGoPreviousReportsPage => ReportsCurrentPage > 1 && !IsBusyAction;
     public bool CanGoNextReportsPage => ReportsCurrentPage < ReportsTotalPages && !IsBusyAction;
@@ -532,7 +783,50 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public string ReportsTotalSummaryText => string.Format(
         CultureInfo.CurrentCulture,
         AppResources.GetString("AdminMod_Reports_TotalCount"),
-        OpenReportsCount);
+        ReportsTotalCount);
+
+    // Reports 3-way filters (US20 AC1, UC-42, BR-RPT-01, BR-RPT-09)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReportStatusOpen))]
+    [NotifyPropertyChangedFor(nameof(IsReportStatusActionTaken))]
+    [NotifyPropertyChangedFor(nameof(IsReportStatusDismissed))]
+    [NotifyPropertyChangedFor(nameof(IsReportStatusAll))]
+    [NotifyPropertyChangedFor(nameof(HasActiveReportFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyMessage))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
+    public partial ReportStatus? SelectedReportStatus { get; set; } = ReportStatus.Open;
+
+    public bool IsReportStatusOpen => SelectedReportStatus == ReportStatus.Open;
+    public bool IsReportStatusActionTaken => SelectedReportStatus == ReportStatus.ActionTaken;
+    public bool IsReportStatusDismissed => SelectedReportStatus == ReportStatus.Dismissed;
+    public bool IsReportStatusAll => !SelectedReportStatus.HasValue;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReportTargetAll))]
+    [NotifyPropertyChangedFor(nameof(IsReportTargetListing))]
+    [NotifyPropertyChangedFor(nameof(IsReportTargetUser))]
+    [NotifyPropertyChangedFor(nameof(HasActiveReportFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyMessage))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
+    public partial ReportTargetType? SelectedReportTargetType { get; set; }
+
+    public bool IsReportTargetAll => !SelectedReportTargetType.HasValue;
+    public bool IsReportTargetListing => SelectedReportTargetType == ReportTargetType.Listing;
+    public bool IsReportTargetUser => SelectedReportTargetType == ReportTargetType.User;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveReportFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyMessage))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
+    public partial ReportReason? SelectedReportReason { get; set; }
+
+    public bool HasActiveReportFilters =>
+        SelectedReportStatus != ReportStatus.Open
+        || SelectedReportTargetType.HasValue
+        || SelectedReportReason.HasValue;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanGoPreviousUsersPage))]
@@ -564,6 +858,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearchText))]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
     public partial string SearchText { get; set; } = string.Empty;
 
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
@@ -586,6 +881,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsRoleLandlord))]
     [NotifyPropertyChangedFor(nameof(IsRoleAdmin))]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
     public partial string? SelectedRole { get; set; }
 
     public bool IsRoleAll => string.IsNullOrEmpty(SelectedRole);
@@ -601,6 +897,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsStatusRejectedLandlord))]
     [NotifyPropertyChangedFor(nameof(ShowLandlordCallHint))]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionCommand))]
     public partial string? SelectedStatus { get; set; }
 
     public bool IsStatusAll => string.IsNullOrEmpty(SelectedStatus);
@@ -643,6 +940,8 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             StatusFilterOptions = BuildStatusFilterOptions();
             SelectedRoleIndex = 0;
             SelectedStatusIndex = 0;
+            InitializeReportFilterChips();
+            RebuildAvailableReportReasons();
         }
         finally
         {
@@ -1005,24 +1304,137 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private async Task OpenUserDetailAsync(AdminUserListItemModel? item)
     {
-        if (item is null || string.IsNullOrWhiteSpace(item.Id))
+        if (item is null || string.IsNullOrWhiteSpace(item.Id) || _isNavigating)
         {
             return;
         }
 
-        await _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(item.Id)}");
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(item.Id)}");
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task FilterReportStatusAsync(string? status)
+    {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
+        ReportStatus? nextStatus;
+        if (string.IsNullOrWhiteSpace(status) || string.Equals(status.Trim(), "All", StringComparison.OrdinalIgnoreCase))
+        {
+            nextStatus = null;
+        }
+        else if (Enum.TryParse<ReportStatus>(status.Trim(), ignoreCase: true, out var parsed))
+        {
+            nextStatus = parsed;
+        }
+        else
+        {
+            return Task.CompletedTask;
+        }
+
+        SelectedReportStatus = nextStatus;
+        ActiveTab = AdminModerationTab.Reports;
+        ClearFeedback();
+        return LoadReportsPageAsync(page: 1, showSpinner: false);
+    }
+
+    [RelayCommand]
+    private Task FilterReportTargetTypeAsync(string? targetType)
+    {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
+        ReportTargetType? nextTarget;
+        if (string.IsNullOrWhiteSpace(targetType) || string.Equals(targetType.Trim(), "All", StringComparison.OrdinalIgnoreCase))
+        {
+            nextTarget = null;
+        }
+        else if (Enum.TryParse<ReportTargetType>(targetType.Trim(), ignoreCase: true, out var parsed))
+        {
+            nextTarget = parsed;
+        }
+        else
+        {
+            return Task.CompletedTask;
+        }
+
+        SelectedReportTargetType = nextTarget;
+        if (SelectedReportReason.HasValue && !GetReasonsForTargetType(nextTarget).Contains(SelectedReportReason.Value))
+        {
+            SelectedReportReason = null;
+        }
+
+        RebuildAvailableReportReasons();
+        ActiveTab = AdminModerationTab.Reports;
+        ClearFeedback();
+        return LoadReportsPageAsync(page: 1, showSpinner: false);
+    }
+
+    [RelayCommand]
+    private Task SelectReportReasonAsync(AdminReportReasonChip? chip)
+    {
+        if (IsBusyAction || chip is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        SelectedReportReason = chip.Reason;
+        foreach (var item in AvailableReportReasons)
+        {
+            item.IsSelected = item.Reason == chip.Reason;
+        }
+
+        ActiveTab = AdminModerationTab.Reports;
+        ClearFeedback();
+        return LoadReportsPageAsync(page: 1, showSpinner: false);
+    }
+
+    [RelayCommand]
+    private Task ResetReportFiltersAsync()
+    {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
+        SelectedReportStatus = ReportStatus.Open;
+        SelectedReportTargetType = null;
+        SelectedReportReason = null;
+        RebuildAvailableReportReasons();
+        ActiveTab = AdminModerationTab.Reports;
+        ClearFeedback();
+        return LoadReportsPageAsync(page: 1, showSpinner: false);
     }
 
     [RelayCommand]
     private async Task OpenReportDetailAsync(AdminReportQueueItemModel? item)
     {
-        if (item is null || string.IsNullOrWhiteSpace(item.Id))
+        if (item is null || string.IsNullOrWhiteSpace(item.Id) || _isNavigating)
         {
             return;
         }
 
-        await _navigation.GoToAsync(
-            $"{AppRoutes.AdminReport}?roomId={Uri.EscapeDataString(item.RoomId)}&reportId={Uri.EscapeDataString(item.Id)}");
+        _isNavigating = true;
+        try
+        {
+            await _navigation.GoToAsync($"{AppRoutes.AdminReport}?reportId={Uri.EscapeDataString(item.Id)}");
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     protected override void OnLanguageChanged()
@@ -1035,6 +1447,21 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         foreach (var report in Reports)
         {
             report.RefreshLocalizedText();
+        }
+
+        foreach (var chip in ReportStatusChips)
+        {
+            chip.RefreshLocalizedText();
+        }
+
+        foreach (var chip in ReportTargetTypeChips)
+        {
+            chip.RefreshLocalizedText();
+        }
+
+        foreach (var chip in AvailableReportReasons)
+        {
+            chip.RefreshLocalizedText();
         }
 
         var savedRoleIndex = SelectedRoleIndex;
@@ -1058,6 +1485,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         OnPropertyChanged(nameof(ReportsCountText));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(EmptyActionText));
         OnPropertyChanged(nameof(UsersPageIndicatorText));
         OnPropertyChanged(nameof(UsersTotalSummaryText));
         OnPropertyChanged(nameof(ReportsPageIndicatorText));
@@ -1105,15 +1533,26 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     private async Task LoadReportsPageAsync(int page, bool isRefresh = false, bool showSpinner = false)
     {
         var targetPage = Math.Max(1, page);
+        var executed = false;
+        var loadedUnfilteredOpen = false;
         _isLoadingOrRefreshing = true;
         try
         {
             await RunAsync(async () =>
             {
-                var result = await _adminGateway.ListReportsAsync(
-                    status: ReportStatus.Open,
-                    pageNumber: targetPage,
-                    pageSize: DefaultPageSize);
+                executed = true;
+
+                // Snapshot active filters inside the RunAsync callback so queued filter changes
+                // cannot race and overwrite the global OpenReportsCount KPI with a filtered count.
+                var statusFilter = SelectedReportStatus;
+                var targetTypeFilter = SelectedReportTargetType;
+                var reasonFilter = SelectedReportReason;
+                var isUnfilteredOpen = statusFilter == ReportStatus.Open
+                    && !targetTypeFilter.HasValue
+                    && !reasonFilter.HasValue;
+
+                var result = await FetchReportsWithPageClampAsync(
+                    statusFilter, targetTypeFilter, reasonFilter, targetPage);
 
                 Reports.Clear();
                 foreach (var dto in result.Items)
@@ -1122,14 +1561,112 @@ public sealed partial class AdminModerationPageModel : BasePageModel
                 }
 
                 ReportsCurrentPage = Math.Max(1, result.PageNumber);
-                OpenReportsCount = Math.Max(0, result.TotalCount);
+                ReportsTotalCount = Math.Max(0, result.TotalCount);
+                loadedUnfilteredOpen = isUnfilteredOpen;
+                if (isUnfilteredOpen)
+                {
+                    OpenReportsCount = ReportsTotalCount;
+                }
+
                 return Reports.Count > 0;
             }, isRefresh: isRefresh, showSpinner: showSpinner);
+
+            if (executed && !loadedUnfilteredOpen && isRefresh && State is ViewState.Content or ViewState.Empty)
+            {
+                await PreloadOpenReportsCountAsync();
+            }
         }
         finally
         {
-            IsRefreshing = false;
-            _isLoadingOrRefreshing = false;
+            if (executed)
+            {
+                IsRefreshing = false;
+            }
+
+            _isLoadingOrRefreshing = IsLoading || IsRefreshing;
+        }
+    }
+
+    private async Task<PagedResult<ReportDto>> FetchReportsWithPageClampAsync(
+        ReportStatus? status,
+        ReportTargetType? targetType,
+        ReportReason? reason,
+        int targetPage)
+    {
+        var result = await _adminGateway.ListReportsAsync(
+            status: status,
+            pageNumber: targetPage,
+            pageSize: DefaultPageSize,
+            targetType: targetType,
+            reason: reason);
+
+        // If the last item on page > 1 was resolved, clamp back to the last valid page
+        // instead of showing a misleading empty state when earlier pages still have reports.
+        if (result.Items.Count == 0 && result.TotalCount > 0 && targetPage > 1)
+        {
+            var lastValidPage = Math.Max(1, (int)Math.Ceiling((double)result.TotalCount / DefaultPageSize));
+            var clampedPage = Math.Min(targetPage - 1, lastValidPage);
+            result = await _adminGateway.ListReportsAsync(
+                status: status,
+                pageNumber: clampedPage,
+                pageSize: DefaultPageSize,
+                targetType: targetType,
+                reason: reason);
+        }
+
+        return result;
+    }
+
+    partial void OnSelectedReportStatusChanged(ReportStatus? value) => SyncReportStatusChips();
+
+    partial void OnSelectedReportTargetTypeChanged(ReportTargetType? value) => SyncReportTargetTypeChips();
+
+    private void InitializeReportFilterChips()
+    {
+        ReportStatusChips.Clear();
+        ReportStatusChips.Add(new AdminReportFilterChip("Open", "AdminMod_Reports_Status_Open", IsReportStatusOpen));
+        ReportStatusChips.Add(new AdminReportFilterChip("ActionTaken", "AdminMod_Reports_Status_ActionTaken", IsReportStatusActionTaken));
+        ReportStatusChips.Add(new AdminReportFilterChip("Dismissed", "AdminMod_Reports_Status_Dismissed", IsReportStatusDismissed));
+        ReportStatusChips.Add(new AdminReportFilterChip("All", "AdminMod_Filter_All", IsReportStatusAll));
+
+        ReportTargetTypeChips.Clear();
+        ReportTargetTypeChips.Add(new AdminReportFilterChip("All", "AdminMod_Filter_All", IsReportTargetAll));
+        ReportTargetTypeChips.Add(new AdminReportFilterChip("Listing", "AdminMod_Reports_Target_Listing", IsReportTargetListing));
+        ReportTargetTypeChips.Add(new AdminReportFilterChip("User", "AdminMod_Reports_Target_User", IsReportTargetUser));
+    }
+
+    private void SyncReportStatusChips()
+    {
+        var activeParam = SelectedReportStatus?.ToString() ?? "All";
+        foreach (var chip in ReportStatusChips)
+        {
+            chip.IsSelected = string.Equals(chip.Parameter, activeParam, StringComparison.Ordinal);
+        }
+    }
+
+    private void SyncReportTargetTypeChips()
+    {
+        var activeParam = SelectedReportTargetType?.ToString() ?? "All";
+        foreach (var chip in ReportTargetTypeChips)
+        {
+            chip.IsSelected = string.Equals(chip.Parameter, activeParam, StringComparison.Ordinal);
+        }
+    }
+
+    private static ReportReason[] GetReasonsForTargetType(ReportTargetType? targetType) => targetType switch
+    {
+        ReportTargetType.Listing => ListingReportReasons,
+        ReportTargetType.User => UserReportReasons,
+        _ => AllReportReasons
+    };
+
+    private void RebuildAvailableReportReasons()
+    {
+        AvailableReportReasons.Clear();
+        AvailableReportReasons.Add(new AdminReportReasonChip(null, !SelectedReportReason.HasValue));
+        foreach (var reason in GetReasonsForTargetType(SelectedReportTargetType))
+        {
+            AvailableReportReasons.Add(new AdminReportReasonChip(reason, SelectedReportReason == reason));
         }
     }
 
@@ -1233,12 +1770,17 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             UsersCurrentPage = 1;
             TotalUsersCount = 0;
             ReportsCurrentPage = 1;
+            ReportsTotalCount = 0;
             OpenReportsCount = 0;
             SearchText = string.Empty;
             SelectedRole = null;
             SelectedStatus = null;
             SelectedRoleIndex = 0;
             SelectedStatusIndex = 0;
+            SelectedReportStatus = ReportStatus.Open;
+            SelectedReportTargetType = null;
+            SelectedReportReason = null;
+            RebuildAvailableReportReasons();
             CancelReject();
             ClearFeedback();
             HasContent = false;
