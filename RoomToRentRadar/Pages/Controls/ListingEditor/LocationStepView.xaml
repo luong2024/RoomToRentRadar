@@ -68,20 +68,20 @@
             </Border>
 
             <!-- The house pin: tap or drag. Isolated lifecycle keeps the Map tab untouched (ADR-006). -->
-            <editor:MapTouchGuard>
-                <Border HeightRequest="320"
-                        StrokeShape="RoundRectangle 14"
-                        StrokeThickness="1"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
-                    <controls:RoomMap IsolateInstanceLifecycle="True"
-                                      Scene="{Binding Scene}"
-                                      Camera="{Binding Camera}"
-                                      TapCommand="{Binding TapMapCommand}"
-                                      DroppedPinMovedCommand="{Binding MoveDroppedPinCommand}"
-                                      ViewportCommand="{Binding ViewportChangedCommand}" />
-                </Border>
-            </editor:MapTouchGuard>
+            <Border HeightRequest="320"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <controls:RoomMap IsolateInstanceLifecycle="True"
+                                  InteractionMode="PinPicker"
+                                  AutomationId="ListingEditorPinMap"
+                                  Scene="{Binding Scene}"
+                                  Camera="{Binding Camera}"
+                                  TapCommand="{Binding TapMapCommand}"
+                                  DroppedPinMovedCommand="{Binding MoveDroppedPinCommand}"
+                                  ViewportCommand="{Binding ViewportChangedCommand}" />
+            </Border>
 
             <HorizontalStackLayout Spacing="8">
                 <Label Text="{x:Static fonts:FluentUI.location_24_regular}"
