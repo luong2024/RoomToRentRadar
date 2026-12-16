@@ -1,0 +1,246 @@
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
+using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.DependencyInjection;
+using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.Models.Deposits;
+using RoomToRentRadar.Models.RoomDetails;
+using RoomToRentRadar.Services.Deposits;
+using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.ViewModels.Deposits;
+using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.Views.Deposits;
+using static RoomToRentRadarUnitTests.Features.Deposits.DepositAttemptStoreAndCallbackTests;
+
+namespace RoomToRentRadarUnitTests.Features.Deposits;
+
+[TestFixture]
+public sealed class DepositIntegrationRouteGuardAndLocalizationTests
+{
+    private CultureInfo _originalCulture = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _originalCulture = LocalizationResourceManager.Instance.CurrentCulture;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        LocalizationResourceManager.Instance.SetCulture(_originalCulture);
+    }
+
+    [Test]
+    public async Task RouteGuard_EnforcesStudentRoleAndPreservesGuestReturnUrlForDepositRoutes()
+    {
+        var student = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", UserRoleConstants.Student, "Local", true);
+        var landlord = new AuthUser(Guid.NewGuid(), "landlord@ictu.edu.vn", UserRoleConstants.Landlord, "Local", true);
+        var admin = new AuthUser(Guid.NewGuid(), "admin@ictu.edu.vn", UserRoleConstants.Admin, "Local", true);
+
+        var session = new FakeSessionState(user: null);
+        var guard = new RouteGuardService(session);
+
+        var guestDecision = await guard.InterceptNavigationAsync($"{AppRoutes.DepositCheckout}?roomId=room-101");
+        Assert.Multiple(() =>
+        {
+            Assert.That(guestDecision.IsAllowed, Is.False);
+            Assert.That(guestDecision.Status, Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
+            Assert.That(guestDecision.RedirectRoute, Does.StartWith($"//{AppRoutes.Login}?returnUrl="));
+            Assert.That(guestDecision.RedirectRoute, Does.Contain("deposit-checkout"));
+        });
+
+        // Student logs in -> intended destination restores checkout route cleanly.
+        var postLogin = guard.ResolvePostLoginRedirectRoute($"{AppRoutes.DepositCheckout}?roomId=room-101", student);
+        Assert.That(postLogin, Is.EqualTo($"{AppRoutes.DepositCheckout}?roomId=room-101"));
+
+        // Landlord & Admin are denied role access to both checkout and payment result.
+        Assert.Multiple(() =>
+        {
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, admin), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, admin), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+        });
+    }
+
+    [Test]
+    public async Task RoomDetailViewModel_DepositEntryPoint_HandlesGuestStudentResumeAndLandlordVisibility()
+    {
+        var studentId = Guid.NewGuid();
+        var txId = Guid.NewGuid();
+        var navigatedRoutes = new List<string>();
+
+        var room = new RoomDetailModel
+        {
+            Id = "room-101",
+            Title = "Bright Studio Near ICTU",
+            Price = 3_500_000m,
+            Deposit = 1_500_000m,
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            AvailableRoomCount = 1
+        };
+
+        var roomService = new Mock<IRoomDetailService>();
+        roomService.Setup(s => s.GetRoomDetailAsync("room-101", It.IsAny<CancellationToken>())).ReturnsAsync(room);
+
+        var sessionMock = new Mock<IAuthenticationSessionService>();
+        var currentUser = (AuthUser?)null;
+        long epoch = 1;
+        sessionMock.SetupGet(s => s.IsAuthenticated).Returns(() => currentUser is not null);
+        sessionMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+        sessionMock.SetupGet(s => s.SessionEpoch).Returns(() => epoch);
+
+        var favCoordinator = new Mock<IFavouritesCoordinator>();
+        var favReader = new Mock<IFavouriteIdsReader>();
+        favReader.Setup(f => f.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new HashSet<string>());
+        var errorHandler = new Mock<IErrorHandler>();
+        var storage = new InMemorySecureStorage();
+        using var attemptStore = new SecureDepositAttemptStore(storage, sessionMock.Object);
+
+        var vm = new RoomDetailViewModel(
+            roomService.Object,
+            errorHandler.Object,
+            sessionMock.Object,
+            favCoordinator.Object,
+            favReader.Object,
+            navigateAsync: route =>
+            {
+                navigatedRoutes.Add(route);
+                return Task.CompletedTask;
+            },
+            depositAttemptStore: attemptStore);
+
+        vm.RoomId = "room-101";
+        await vm.LoadRoomDetailsCommand.ExecuteAsync(null);
+
+        // Guest sees deposit button and tapping navigates to deposit-checkout (RouteGuard redirects guest to login).
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ShowDepositAction, Is.True);
+            Assert.That(vm.CanStartDeposit, Is.True);
+        });
+        await vm.OpenDepositCheckoutCommand.ExecuteAsync(null);
+        Assert.That(navigatedRoutes.Last(), Is.EqualTo($"{AppRoutes.DepositCheckout}?roomId=room-101"));
+
+        // Student with an active persisted deposit navigates straight to Payment Result to resume/check status.
+        currentUser = new AuthUser(studentId, "student@ictu.edu.vn", UserRoleConstants.Student, "Local", true);
+        epoch++;
+        var now = DateTimeOffset.UtcNow;
+        await attemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            studentId, "room-101", "idem-1", txId, "DEP2026", "https://test-payment.momo.vn/v2/gateway/pay?t=1",
+            "Pending", 1_500_000m, now, now.AddMinutes(15), now));
+
+        await vm.RefreshActiveDepositStatusAsync();
+        Assert.That(vm.HasActiveDepositAttempt, Is.True);
+
+        await vm.OpenDepositCheckoutCommand.ExecuteAsync(null);
+        Assert.That(navigatedRoutes.Last(), Does.StartWith($"{AppRoutes.DepositPaymentResult}?transactionId={txId:D}"));
+
+        // Landlord does not see the Student deposit button.
+        currentUser = new AuthUser(Guid.NewGuid(), "landlord@ictu.edu.vn", UserRoleConstants.Landlord, "Local", true);
+        epoch++;
+        sessionMock.Raise(s => s.CurrentUserChanged += null, sessionMock.Object, currentUser);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ShowDepositAction, Is.False);
+            Assert.That(vm.CanStartDeposit, Is.False);
+        });
+    }
+
+    [Test]
+    public void DependencyInjection_ResolvesDepositServicesAsSingletonsAndViewModelsAsTransient()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISecureStorageService, InMemorySecureStorage>();
+        services.AddSingleton<IAuthSessionState>(new FakeSessionState(null));
+        services.AddSingleton<IAuthenticationSessionService>(new Mock<IAuthenticationSessionService>().Object);
+        services.AddSingleton<INavigationService>(new Mock<INavigationService>().Object);
+        services.AddSingleton<IRoomDetailService>(new Mock<IRoomDetailService>().Object);
+        services.AddTransient<RoomToRentRadar.Infrastructure.Api.AuthenticationHeaderHandler>();
+        services.AddDepositPaymentInfrastructure();
+        services.AddDepositPaymentFeature();
+
+        using var provider = services.BuildServiceProvider();
+
+        var svc1 = provider.GetRequiredService<IDepositPaymentService>();
+        var svc2 = provider.GetRequiredService<IDepositPaymentService>();
+        var store1 = provider.GetRequiredService<IDepositAttemptStore>();
+        var store2 = provider.GetRequiredService<IDepositAttemptStore>();
+        var coord1 = provider.GetRequiredService<IDepositPaymentCallbackCoordinator>();
+        var coord2 = provider.GetRequiredService<IDepositPaymentCallbackCoordinator>();
+        var checkoutVm1 = provider.GetRequiredService<DepositCheckoutViewModel>();
+        var checkoutVm2 = provider.GetRequiredService<DepositCheckoutViewModel>();
+        var resultVm1 = provider.GetRequiredService<DepositPaymentResultViewModel>();
+        var resultVm2 = provider.GetRequiredService<DepositPaymentResultViewModel>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(svc1, Is.SameAs(svc2));
+            Assert.That(store1, Is.SameAs(store2));
+            Assert.That(coord1, Is.SameAs(coord2));
+            Assert.That(checkoutVm1, Is.Not.SameAs(checkoutVm2));
+            Assert.That(resultVm1, Is.Not.SameAs(resultVm2));
+        });
+    }
+
+    [Test]
+    public void LocalizationAndCurrencyFormatting_ProvidesDistinctEnAndViStringsForAllDepositKeys()
+    {
+        string[] requiredKeys =
+        [
+            "Deposit_RoomDetail_PayAction",
+            "Deposit_RoomDetail_ResumeAction",
+            "Deposit_Checkout_Title",
+            "Deposit_Sandbox_BadgeTitle",
+            "Deposit_Sandbox_Notice",
+            "Deposit_Checkout_ConfirmAndPay",
+            "Deposit_Result_Title",
+            "Deposit_Status_Succeeded",
+            "Deposit_Status_Pending",
+            "Deposit_Status_Unknown",
+            "Deposit_Status_Failed",
+            "Deposit_Status_Cancelled",
+            "Deposit_Status_Expired",
+            "Deposit_Status_ManualReview",
+            "Deposit_Status_Unrecognized",
+            "Deposit_Result_RefreshAction",
+            "Deposit_Result_RetryNewDepositAction",
+            "Deposit_Error_Network",
+            "Deposit_Error_SessionExpired",
+            "Deposit_Error_RoomUnavailable",
+            "Deposit_Error_TransactionNotFound",
+            "Deposit_Error_RateLimited",
+            "Deposit_Error_NavigationFailed"
+        ];
+
+        var manager = LocalizationResourceManager.Instance;
+        Assert.Multiple(() =>
+        {
+            foreach (var key in requiredKeys)
+            {
+                manager.SetCulture(new CultureInfo("en"));
+                var en = manager[key];
+                manager.SetCulture(new CultureInfo("vi"));
+                var vi = manager[key];
+
+                Assert.That(en, Is.Not.EqualTo(key), $"Missing EN translation for {key}");
+                Assert.That(vi, Is.Not.EqualTo(key), $"Missing VI translation for {key}");
+                Assert.That(vi, Is.Not.EqualTo(en), $"Expected localized VI text to differ from EN for {key}");
+            }
+
+            var enFormatted = DepositCurrencyFormatter.FormatAmount(1_500_000m, "VND", new CultureInfo("en"));
+            var viFormatted = DepositCurrencyFormatter.FormatAmount(1_500_000m, "VND", new CultureInfo("vi"));
+            Assert.That(enFormatted, Is.EqualTo("1,500,000 ₫"));
+            Assert.That(viFormatted, Is.EqualTo("1.500.000 ₫"));
+        });
+    }
+}
