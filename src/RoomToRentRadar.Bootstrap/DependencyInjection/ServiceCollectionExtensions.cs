@@ -64,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<RentalConfirmationService>();
+        services.AddScoped<PrepareRentalConfirmationCall>();
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
@@ -142,6 +143,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
         services.AddScoped<CosmosRentalConfirmationRepository>();
         services.AddScoped<IRentalConfirmationRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddScoped<IRentalConfirmationCallQueue>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddOptions<RentalConfirmationRoutingOptions>()
+            .Bind(configuration.GetSection(RentalConfirmationRoutingOptions.SectionName));
+        services.AddSingleton<IRentalProviderContactDirectory, ConfiguredRentalProviderContactDirectory>();
         services.AddSingleton<IRentalContractStorage, AzureRentalContractStorage>();
         services.AddHostedService<RentalContractCleanupService>();
         services.AddScoped<CosmosChatRepository>();

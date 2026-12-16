@@ -55,7 +55,14 @@ public sealed class RentalConfirmationIntegrationTests
                 new Dictionary<string, string?>
                 {
                     ["RateLimiting:RentalConfirmationPermitLimit"] = RentalWritePermitLimit.ToString(),
-                    ["RateLimiting:RentalConfirmationWindowSeconds"] = "300"
+                    ["RateLimiting:RentalConfirmationWindowSeconds"] = "300",
+                    ["RentalConfirmationRouting:QueueNewSubmissions"] = "true",
+                    ["RentalConfirmationRouting:Rooms:room-b:PropertyId"] = "property-a",
+                    ["RentalConfirmationRouting:Rooms:room-b:BuildingId"] = "east",
+                    ["RentalConfirmationRouting:Rooms:room-b:UnitLabel"] = "E-204",
+                    ["RentalConfirmationRouting:Properties:property-a:Buildings:east:ContactId"] = "east-contact",
+                    ["RentalConfirmationRouting:Properties:property-a:Buildings:east:PhoneNumber"] = "+842812345678",
+                    ["RentalConfirmationRouting:Properties:property-a:Buildings:east:Authorized"] = "true"
                 }));
             builder.ConfigureTestServices(services =>
             {
@@ -250,6 +257,14 @@ public sealed class RentalConfirmationIntegrationTests
         Assert.That(different.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
         Assert.That(_storage.Documents, Has.Count.EqualTo(1));
         Assert.That((await ListAsync(_owner)).Items, Has.Count.EqualTo(1));
+        using var scope = _host.Services.CreateScope();
+        var queue = scope.ServiceProvider.GetRequiredService<IRentalConfirmationCallQueue>();
+        var lease = await queue.ClaimNextAsync(CancellationToken.None);
+        Assert.That(lease?.Work, Is.EqualTo(new RentalConfirmationCallWork(retry.RequestId, 1)));
+        var prepare = scope.ServiceProvider.GetRequiredService<PrepareRentalConfirmationCall>();
+        Assert.That((await prepare.ExecuteAsync(lease!, CancellationToken.None)).Status,
+            Is.EqualTo(RentalCallPreparationStatus.MissingContact));
+        Assert.That(await queue.ClaimNextAsync(CancellationToken.None), Is.Null);
     }
 
     [Test]
@@ -261,6 +276,9 @@ public sealed class RentalConfirmationIntegrationTests
         Assert.That(failure.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
         Assert.That(await failure.Content.ReadAsStringAsync(), Does.Not.Contain("blobKey"));
         Assert.That((await ListAsync(_owner)).Items, Is.Empty);
+        using var scope = _host.Services.CreateScope();
+        var queue = scope.ServiceProvider.GetRequiredService<IRentalConfirmationCallQueue>();
+        Assert.That(await queue.ClaimNextAsync(CancellationToken.None), Is.Null);
         _storage.FailUpload = false;
         using var mismatch = await SendAsync(_owner, key, roomId: "room-b");
         Assert.That(mismatch.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
@@ -343,6 +361,56 @@ public sealed class RentalConfirmationIntegrationTests
         Assert.That(_storage.Documents, Has.Count.EqualTo(writes));
         using var contract = await GetAsync(_owner, $"{Route}/{initial.RequestId}/contract");
         Assert.That(await contract.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+        using var scope = _host.Services.CreateScope();
+        var queue = scope.ServiceProvider.GetRequiredService<IRentalConfirmationCallQueue>();
+        var work = new List<RentalConfirmationCallWork>();
+        for (var version = 1; version <= versionThree.SubmissionVersion; version++)
+        {
+            var lease = await queue.ClaimNextAsync(CancellationToken.None);
+            Assert.That(lease, Is.Not.Null);
+            work.Add(lease!.Work);
+        }
+        Assert.That(work, Is.EquivalentTo(new[]
+        {
+            new RentalConfirmationCallWork(initial.RequestId, 1),
+            new RentalConfirmationCallWork(initial.RequestId, 2),
+            new RentalConfirmationCallWork(initial.RequestId, 3)
+        }));
+        Assert.That(await queue.ClaimNextAsync(CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task CallPreparation_RejectsOldVersionAndUsesExactRoomFromResubmission()
+    {
+        using var scope = _host.Services.CreateScope();
+        var queue = scope.ServiceProvider.GetRequiredService<IRentalConfirmationCallQueue>();
+        var prepare = scope.ServiceProvider.GetRequiredService<PrepareRentalConfirmationCall>();
+        var initial = await CreateAsync(_owner, Guid.NewGuid());
+        var oldLease = await queue.ClaimNextAsync(CancellationToken.None);
+        Assert.That(oldLease?.Work, Is.EqualTo(new RentalConfirmationCallWork(initial.RequestId, 1)));
+        await MarkNeedsInformationAsync(initial.RequestId);
+
+        using var resubmitted = await SendAsync(_owner, Guid.NewGuid(), $"/{initial.RequestId}/resubmit",
+            roomId: "room-b", date: "2020-01-02", version: 1, omitFile: true);
+        Assert.That(resubmitted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var lease = await queue.ClaimNextAsync(CancellationToken.None);
+        Assert.That(lease?.Work, Is.EqualTo(new RentalConfirmationCallWork(initial.RequestId, 2)));
+        Assert.That(await queue.ClaimNextAsync(CancellationToken.None), Is.Null);
+        Assert.That((await prepare.ExecuteAsync(oldLease!, CancellationToken.None)).Status,
+            Is.EqualTo(RentalCallPreparationStatus.InactiveWork));
+        Assert.That((await prepare.ExecuteAsync(lease!, CancellationToken.None)).Status,
+            Is.EqualTo(RentalCallPreparationStatus.IncompleteDetails));
+
+        var now = DateTimeOffset.UtcNow;
+        var profile = UserProfile.CreateDefault(_owner, UserRole.Student, now);
+        profile.UpdateBasicInfo("Rental Test Tenant", null, null, null, now);
+        await scope.ServiceProvider.GetRequiredService<IUserProfileRepository>().AddAsync(profile);
+
+        var prepared = await prepare.ExecuteAsync(lease!, CancellationToken.None);
+        Assert.That(prepared.Status, Is.EqualTo(RentalCallPreparationStatus.Ready));
+        Assert.That(prepared.Details, Is.EqualTo(new RentalConfirmationCallDetails(
+            "room-b", "property-a", "east", "E-204", "Rental Test Tenant", new DateOnly(2020, 1, 2),
+            new RentalProviderContact("east-contact", "+842812345678"))));
     }
 
     private async Task MarkNeedsInformationAsync(Guid requestId)

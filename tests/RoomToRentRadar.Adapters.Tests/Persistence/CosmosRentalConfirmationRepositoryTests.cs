@@ -1,9 +1,11 @@
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Options;
 using Moq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 using RoomToRentRadar.Domain.Entities;
@@ -97,6 +99,49 @@ public sealed class CosmosRentalConfirmationRepositoryTests
         Assert.That(await repository.CommitAsync(active, request, null, CancellationToken.None), Is.True);
         Assert.That((await repository.CloseSubmissionAsync(other, otherKey, CancellationToken.None))?.RequestId, Is.EqualTo(request.RequestId));
         Assert.That(await repository.CloseSubmissionAsync(owner, key, CancellationToken.None), Is.Null);
+        Assert.That(await repository.ClaimNextAsync(CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task CallWork_ExpiredLeaseCanBeReclaimedWithANewEtag()
+    {
+        using var cosmos = CosmosDbContext.CreateInMemory();
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var options = new Mock<IOptionsMonitor<RentalConfirmationRoutingOptions>>();
+        options.SetupGet(source => source.CurrentValue).Returns(new RentalConfirmationRoutingOptions { QueueNewSubmissions = true });
+        var first = new CosmosRentalConfirmationRepository(cosmos, clock, options.Object);
+        var second = new CosmosRentalConfirmationRepository(cosmos, clock, options.Object);
+        var userId = Guid.NewGuid();
+        var request = new RentalConfirmationRequest(Guid.NewGuid(), userId, new("room-a", "Room A", null),
+            new DateOnly(2025, 12, 30), clock.Now, clock.Now, RentalConfirmationRequest.PendingConfirmation,
+            1, new("blob", "image/png", 64));
+        var submission = await first.ReserveAsync(userId, "submit:request", "fingerprint", null,
+            clock.Now.AddMinutes(10), CancellationToken.None);
+
+        Assert.That(await first.ClaimNextAsync(CancellationToken.None), Is.Null);
+        Assert.That(await first.CommitAsync(submission with { ETag = "stale" }, request, null, CancellationToken.None), Is.False);
+        Assert.That(await first.FindAsync(userId, request.RequestId, CancellationToken.None), Is.Null);
+        Assert.That(await first.ClaimNextAsync(CancellationToken.None), Is.Null);
+        Assert.That(await first.CommitAsync(submission, request, null, CancellationToken.None), Is.True);
+        var claims = await Task.WhenAll(
+            Task.Run(() => first.ClaimNextAsync(CancellationToken.None)),
+            Task.Run(() => second.ClaimNextAsync(CancellationToken.None)));
+        var original = claims.OfType<RentalConfirmationCallLease>().Single();
+        Assert.That(original.Work, Is.EqualTo(new RentalConfirmationCallWork(request.RequestId, 1)));
+        clock.Now = original.ExpiresAt.AddTicks(-1);
+        Assert.That(await second.ClaimNextAsync(CancellationToken.None), Is.Null);
+
+        clock.Now = original.ExpiresAt;
+        var renewed = await second.ClaimNextAsync(CancellationToken.None);
+        Assert.That(renewed, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(renewed!.Id, Is.EqualTo(original.Id));
+            Assert.That(renewed.UserId, Is.EqualTo(userId));
+            Assert.That(renewed.Work, Is.EqualTo(original.Work));
+            Assert.That(renewed.ExpiresAt, Is.GreaterThan(original.ExpiresAt));
+            Assert.That(renewed.ETag, Is.Not.Empty.And.Not.EqualTo(original.ETag));
+        });
     }
 
     [Test]
