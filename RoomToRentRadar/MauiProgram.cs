@@ -102,6 +102,7 @@ namespace RoomToRentRadar
                 return new BoundedFileTileCache(tiles.CacheDirectory, tiles.CacheAge, tiles.MaxCacheBytes);
             });
             builder.Services.AddSingleton<IMapTileSourceFactory, MapTileSourceFactory>();
+            builder.Services.AddSingleton<IMapFocusStore, MapFocusStore>();
             builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
             builder.Services.AddSingleton<IPushTokenProvider, MauiPushTokenProvider>();
             builder.Services.AddSingleton<INotificationBadgeService, NotificationBadgeService>();

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.MapAttributionPill"
+             AutomationId="MapAttributionPill"
+             HorizontalOptions="End"
+             VerticalOptions="End"
+             MinimumHeightRequest="{StaticResource Space48}"
+             MinimumWidthRequest="{StaticResource Space48}"
+             SemanticProperties.Hint="{strings:LocalizedStrings Key=Map_AttributionHint}">
+
+    <!-- ADR-006 / ADR-007: the map data credit. The whole 48 dp area opens the copyright page. -->
+    <ContentView.GestureRecognizers>
+        <TapGestureRecognizer Tapped="OnTapped" />
+    </ContentView.GestureRecognizers>
+
+    <Border HorizontalOptions="End"
+            VerticalOptions="End"
+            Padding="6,0"
+            StrokeThickness="0"
+            StrokeShape="RoundRectangle 4"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <Label x:Name="Credit"
+               Style="{StaticResource TextCaption}"
+               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+               AutomationProperties.IsInAccessibleTree="False" />
+    </Border>
+</ContentView>
