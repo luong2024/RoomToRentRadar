@@ -662,6 +662,21 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
             var state = MapMoMoResultCode(resultCode);
             var codeText = resultCode.ToString(CultureInfo.InvariantCulture);
             var transIdText = transId > 0 ? transId.ToString(CultureInfo.InvariantCulture) : null;
+            if (state == GatewayTransactionState.Succeeded && (transIdText is null || amount <= 0))
+            {
+                _logger.LogWarning(
+                    "Rejected signed MoMo IPN success webhook for order {OrderId} because transId ({TransId}) or amount ({Amount}) is missing or non-positive.",
+                    orderId,
+                    transId,
+                    amount);
+                return new GatewayWebhookVerificationResult(
+                    IsSignatureValid: true,
+                    IsPayloadValid: false,
+                    RejectionCode: "invalid_provider_transaction_id",
+                    RejectionReason: "Webhook success notification requires a valid positive provider transaction identifier and amount.",
+                    Event: null);
+            }
+
             var eventTimeUtc = responseTime > 0
                 ? DateTimeOffset.FromUnixTimeMilliseconds(responseTime)
                 : DateTimeOffset.UtcNow;

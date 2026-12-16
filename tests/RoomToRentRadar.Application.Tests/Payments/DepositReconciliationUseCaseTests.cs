@@ -125,6 +125,36 @@ public sealed class DepositReconciliationUseCaseTests
         Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
     }
 
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task Webhook_SuccessMissingProviderTransactionId_ThrowsBadRequestAndDoesNotFallbackToEventKey(string? missingProviderTxId)
+    {
+        var (create, webhook, _, _, rooms, repo, gateway, clock) = BuildSut();
+        rooms.Rooms["room-wh-notx"] = CreateEligibleRoom("room-wh-notx", Guid.NewGuid(), 1_500_000m);
+        var created = await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-wh-notx", "k-wh-notx"));
+
+        var eventKey = $"momo:{created.Transaction.TransactionCode}:0:0";
+        gateway.OnVerifyWebhook = _ => GatewayWebhookVerificationResult.Valid(new GatewayVerifiedWebhookEvent(
+            "MoMo", eventKey, created.Transaction.TransactionCode, created.Transaction.ProviderOrderId,
+            missingProviderTxId, 1_500_000m, "VND", GatewayTransactionState.Succeeded, clock.CurrentUtc, "0", "Success"));
+
+        var ex = Assert.ThrowsAsync<DepositWebhookVerificationException>(() =>
+            webhook.ExecuteAsync(new ProcessDepositWebhookCommand("MoMo", "{}", new Dictionary<string, string>())));
+
+        var persisted = await repo.GetByIdAsync(created.Transaction.TransactionId);
+        var receiptStored = await repo.HasProcessedWebhookEventAsync("room-wh-notx", "MoMo", eventKey);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.StatusCode, Is.EqualTo(400));
+            Assert.That(ex.Code, Is.EqualTo("invalid_provider_transaction_id"));
+            Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(persisted.ProviderTransactionId, Is.Null);
+            Assert.That(receiptStored, Is.False);
+        });
+    }
+
     [Test]
     public async Task Webhook_OutOfOrderFailureAfterSuccess_DoesNotMoveSucceededBackward()
     {

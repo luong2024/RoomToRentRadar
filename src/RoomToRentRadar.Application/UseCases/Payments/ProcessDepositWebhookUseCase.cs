@@ -168,6 +168,15 @@ public sealed class ProcessDepositWebhookUseCase : IProcessDepositWebhookUseCase
                 "currency_mismatch",
                 "Webhook currency does not match the stored deposit snapshot currency.");
         }
+
+        if (verifiedEvent.State == GatewayTransactionState.Succeeded &&
+            string.IsNullOrWhiteSpace(verifiedEvent.ProviderTransactionId))
+        {
+            throw new DepositWebhookVerificationException(
+                400,
+                "invalid_provider_transaction_id",
+                "Webhook success notification requires a valid non-empty provider transaction identifier.");
+        }
     }
 
     private static (bool StateChanged, string OutcomeCode) ApplyWebhookTransition(
@@ -179,11 +188,16 @@ public sealed class ProcessDepositWebhookUseCase : IProcessDepositWebhookUseCase
         {
             case GatewayTransactionState.Succeeded:
             {
-                var providerTxId = string.IsNullOrWhiteSpace(verifiedEvent.ProviderTransactionId)
-                    ? verifiedEvent.EventKey
-                    : verifiedEvent.ProviderTransactionId;
+                if (string.IsNullOrWhiteSpace(verifiedEvent.ProviderTransactionId))
+                {
+                    throw new DepositWebhookVerificationException(
+                        400,
+                        "invalid_provider_transaction_id",
+                        "Webhook success notification requires a valid non-empty provider transaction identifier.");
+                }
+
                 var outcome = transaction.ApplyVerifiedSuccess(
-                    providerTransactionId: providerTxId,
+                    providerTransactionId: verifiedEvent.ProviderTransactionId,
                     verifiedAmount: verifiedEvent.Amount,
                     verifiedCurrency: verifiedEvent.Currency,
                     paidAtUtc: verifiedEvent.EventTimeUtc,

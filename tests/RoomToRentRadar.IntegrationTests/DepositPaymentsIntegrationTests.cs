@@ -703,6 +703,47 @@ public sealed class DepositPaymentsIntegrationTests
         });
     }
 
+    [Test]
+    public async Task Webhook_SignedSuccessWithZeroTransId_Returns400AndAllowsSubsequentValidSuccessWebhook()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-wh-zero-tx", landlord.UserId, deposit: 1_500_000m, availableRoomCount: 1);
+
+        using var createRes = await SendCreateDepositAsync(student.AccessToken, "room-wh-zero-tx", "idem-wh-zero-tx");
+        var tx = (await createRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        // 1. Valid HMAC signature, resultCode = 0, but transId = 0 -> MUST reject with 400 and keep Pending.
+        var zeroTransIdBody = BuildSignedMoMoIpnBody(tx.TransactionCode, 1_500_000L, 0L, 0, "Successful.");
+        using var badWhRes = await PostWebhookAsync(zeroTransIdBody);
+        var badBody = await badWhRes.Content.ReadAsStringAsync();
+
+        using var checkAfterBad = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/{tx.TransactionId}", student.AccessToken);
+        var txAfterBad = (await checkAfterBad.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(badWhRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badBody, Does.Contain("invalid_provider_transaction_id"));
+            Assert.That(txAfterBad.Status, Is.EqualTo("Pending"));
+            Assert.That(txAfterBad.ProviderTransactionId, Is.Null);
+        });
+
+        // 2. Subsequent signed success webhook with real positive transId transitions cleanly to Succeeded.
+        var validBody = BuildSignedMoMoIpnBody(tx.TransactionCode, 1_500_000L, 654321L, 0, "Successful.");
+        using var validWhRes = await PostWebhookAsync(validBody);
+        using var checkAfterValid = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/{tx.TransactionId}", student.AccessToken);
+        var txAfterValid = (await checkAfterValid.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validWhRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(txAfterValid.Status, Is.EqualTo("Succeeded"));
+            Assert.That(txAfterValid.ProviderTransactionId, Is.EqualTo("654321"));
+        });
+    }
+
     private Room SeedRoom(string roomId, Guid landlordId, decimal? deposit, int? availableRoomCount = 1)
     {
         var room = new Room

@@ -278,6 +278,59 @@ public sealed class MoMoSandboxPaymentGatewayTests
         });
     }
 
+    [Test]
+    public void VerifyAndParseWebhook_SignedSuccessWithZeroTransId_RejectsInvalidPayload()
+    {
+        var options = CreateValidSandboxOptions();
+        var logger = new CapturingLogger<MoMoSandboxPaymentGateway>();
+        using var httpClient = new HttpClient();
+        var gateway = new MoMoSandboxPaymentGateway(httpClient, Options.Create(options), logger);
+
+        var rawSig = MoMoSandboxPaymentGateway.BuildIpnRawSignature(
+            accessKey: TestAccessKey,
+            amount: 1_500_000L,
+            extraData: "",
+            message: "Successful.",
+            orderId: "DEP_ORDER_ZERO_TX",
+            orderInfo: "Room deposit",
+            orderType: "momo_wallet",
+            partnerCode: TestPartnerCode,
+            payType: "qr",
+            requestId: "DEP_ORDER_ZERO_TX",
+            responseTime: 1797415300000L,
+            resultCode: 0,
+            transId: 0L);
+        var sig = MoMoSandboxPaymentGateway.ComputeHmacSha256Hex(rawSig, TestSecretKey);
+
+        var body = JsonSerializer.Serialize(new
+        {
+            partnerCode = TestPartnerCode,
+            orderId = "DEP_ORDER_ZERO_TX",
+            requestId = "DEP_ORDER_ZERO_TX",
+            amount = 1_500_000L,
+            orderInfo = "Room deposit",
+            orderType = "momo_wallet",
+            transId = 0L,
+            resultCode = 0,
+            message = "Successful.",
+            payType = "qr",
+            responseTime = 1797415300000L,
+            extraData = "",
+            signature = sig
+        });
+
+        var result = gateway.VerifyAndParseWebhook(new GatewayWebhookPayload(body, new Dictionary<string, string>()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSignatureValid, Is.True);
+            Assert.That(result.IsPayloadValid, Is.False);
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.RejectionCode, Is.EqualTo("invalid_provider_transaction_id"));
+            Assert.That(result.Event, Is.Null);
+        });
+    }
+
     [TestCase(0, GatewayTransactionState.Succeeded)]
     [TestCase(1000, GatewayTransactionState.Pending)]
     [TestCase(7000, GatewayTransactionState.Pending)]
