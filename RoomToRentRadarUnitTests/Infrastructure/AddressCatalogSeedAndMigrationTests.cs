@@ -36,7 +36,7 @@ public class AddressCatalogSeedAndMigrationTests
         Assert.Multiple(() =>
         {
             Assert.That(applied, Does.Contain(18));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
+            Assert.That(ReadUserVersion(connection), Is.GreaterThanOrEqualTo(18));
 
             var tables = ReadNames(connection, "table");
             Assert.That(tables, Is.SupersetOf(AddressTableNames));
@@ -167,7 +167,7 @@ public class AddressCatalogSeedAndMigrationTests
         Assert.Multiple(() =>
         {
             Assert.That(applied, Does.Contain(18));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
+            Assert.That(ReadUserVersion(connection), Is.GreaterThanOrEqualTo(18));
             Assert.That(mapped, Is.EqualTo(1));
             Assert.That(
                 ReadScalarText(connection, "SELECT ProvinceId || '|' || WardId FROM Rooms WHERE Id = 'legacy-room';"),

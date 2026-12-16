@@ -141,6 +141,12 @@ public static class DependencyInjection
         services.AddScoped<ILockUserUseCase, LockUserUseCase>();
         services.AddScoped<IUnlockUserUseCase, UnlockUserUseCase>();
 
+        // US21 / T21.1 — Admin Dashboard summary & Campus master-data management (BR-ADM-05..06).
+        services.AddScoped<IGetAdminDashboardSummaryUseCase, GetAdminDashboardSummaryUseCase>();
+        services.AddScoped<IListAdminCampusesUseCase, ListAdminCampusesUseCase>();
+        services.AddScoped<IGetAdminCampusUseCase, GetAdminCampusUseCase>();
+        services.AddScoped<IUpdateAdminCampusUseCase, UpdateAdminCampusUseCase>();
+
         // US12 / T12.1 + US18 / T18.1 — listing & user reports, My Reports history, and admin moderation queue (UC-15, UC-19, UC-26, UC-42, BR-RPT-01..08).
         services.AddScoped<IReportRoomUseCase, ReportRoomUseCase>();
         services.AddScoped<IReportUserUseCase, ReportUserUseCase>();

@@ -69,6 +69,20 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
                 parameters.Add(new SqliteParameter("@userId", request.UserId.Trim()));
             }
 
+            if (!string.IsNullOrWhiteSpace(request.Actor))
+            {
+                var actor = request.Actor.Trim();
+                var escapedActor = actor
+                    .ToLowerInvariant()
+                    .Replace(@"\", @"\\", StringComparison.Ordinal)
+                    .Replace("%", @"\%", StringComparison.Ordinal)
+                    .Replace("_", @"\_", StringComparison.Ordinal);
+
+                whereBuilder.Append(@" AND (UserId = @actorExact OR LOWER(COALESCE(UserEmail, '')) LIKE @actorLike ESCAPE '\')");
+                parameters.Add(new SqliteParameter("@actorExact", actor));
+                parameters.Add(new SqliteParameter("@actorLike", $"%{escapedActor}%"));
+            }
+
             if (!string.IsNullOrWhiteSpace(request.Action))
             {
                 whereBuilder.Append(" AND Action = @action");

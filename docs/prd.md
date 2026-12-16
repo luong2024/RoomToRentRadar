@@ -86,6 +86,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E8 Payment | **US17** | Pay room deposit online (extends US08 / ADR-011) *(team addition, 2026-12-15)* | TBD (not in plan sheet) | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
 | E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
+| E5 Trust | **US21** | Admin dashboard summary, campus master-data management & audit log viewer | 5 | Must |
 
 > **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 / US20 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
 
@@ -262,6 +263,15 @@ Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CH
 - AC5: A verified landlord sees only own `Succeeded` deposit receipts (no payer PII, card/provider internals or raw payloads); an Admin can list/inspect orders and resolve `RequiresReview` with `If-Match` via `ConfirmSucceeded` (only when amount/currency match, `ReviewReasonCode != TransactionVoid`, the room is still `Available`, and no other active (`Created`/`Pending`) `PaymentOrder` exists for the same `RoomId`, checked in the same `BEGIN IMMEDIATE` transaction; else `409 PAYMENT_INVALID_STATE`; a `TransactionVoid` review is rejected even if the room later becomes `Available` through normal landlord/room moderation flow) or `ResolveOffline` (trimmed note 5–500 chars; manual refund outside the system; attempts unchanged; after `TRANSACTION_VOID` following `Succeeded` the room remains `Rented` with no automatic revert and only `ResolveOffline` resolves the review), audited via `AuditLogs`; automated online refunds, wallet/escrow and landlord payouts stay out of scope.
 
 Rules: BR-PAY-01..15; ADR-015; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-50..UC-54.
+
+### US21 — Admin Dashboard, Master-Data Management & Audit Log Viewer
+*As an admin, I want an administration dashboard, master-data management, and audit log viewer, so that I can monitor platform health and trace administrative actions.*
+- AC1: Admin Dashboard displays key real-time counters: total users by role, pending landlords, active/suspended listings, open reports, and low-rated (< 2.5★) flagged listings.
+- AC2: Admin can view/update reference campus data (name, address, verified coordinates) without redeploying the server.
+- AC3: Admin can browse and filter `AuditLogs` by actor, action type, and date range with pagination.
+- AC4: All dashboard/master-data/audit endpoints enforce `AdminPolicy` and return standard `ProblemDetails` on errors.
+
+Clarifications: `T21.1` delivers the backend APIs (`BR-ADM-05..07`, `BR-AUD-01..02`, `BR-CMP-01`, `ADR-012`): `getAdminDashboardSummary` queries real-time counts from `Users`, `Rooms`, `ListingReports`, and `RoomReviews` (`AVG(Rating) < 2.5`); campus updates persist to SQLite with strong `If-Match`/`ETag` optimistic concurrency and immediately reflect in public `listCampuses`; `getAuditLogs` extends `AuditLogsController` with `actor` filtering and validation. Admin UI screens belong to `T21.2`.
 
 ## 7. Non-functional requirements
 

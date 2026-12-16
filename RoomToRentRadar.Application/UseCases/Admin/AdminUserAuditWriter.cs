@@ -13,11 +13,30 @@ internal static class AdminUserAuditWriter
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(25);
 
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         IAuditLogRepository auditLogRepository,
         string action,
         string adminUserId,
         string targetUserId,
+        DateTime utcNow,
+        string detailsJson,
+        CancellationToken ct = default) =>
+        WriteAsync(
+            auditLogRepository,
+            action,
+            entityType: "User",
+            adminUserId,
+            entityId: targetUserId,
+            utcNow,
+            detailsJson,
+            ct);
+
+    public static async Task WriteAsync(
+        IAuditLogRepository auditLogRepository,
+        string action,
+        string entityType,
+        string adminUserId,
+        string entityId,
         DateTime utcNow,
         string detailsJson,
         CancellationToken ct = default)
@@ -28,8 +47,8 @@ internal static class AdminUserAuditWriter
             userEmail: null,
             role: "Admin",
             action: action,
-            entityType: "User",
-            entityId: targetUserId,
+            entityType: entityType,
+            entityId: entityId,
             detailsJson: detailsJson,
             timestampUtc: utcNow);
 
@@ -52,7 +71,7 @@ internal static class AdminUserAuditWriter
         catch (Exception ex)
         {
             Trace.TraceWarning(
-                "Admin user audit '{0}' for user '{1}' failed: {2}", action, targetUserId, ex.GetType().Name);
+                "Admin audit '{0}' for {1} '{2}' failed: {3}", action, entityType, entityId, ex.GetType().Name);
         }
     }
 }
