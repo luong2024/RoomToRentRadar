@@ -197,6 +197,9 @@
   </data>
 
   <!-- Map Screen -->
+  <data name="Map_AttributionHint" xml:space="preserve">
+    <value>Mở trang bản quyền của OpenStreetMap</value>
+  </data>
   <data name="Map_Title" xml:space="preserve">
     <value>Bản đồ tìm phòng</value>
   </data>
@@ -2075,6 +2078,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Đang báo cáo {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Tối đa 10 tin nhắn gần nhất trong cuộc trò chuyện này sẽ được gửi kèm để quản trị viên xem xét.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
@@ -2536,6 +2542,9 @@
   <data name="AdminReport_SessionExpired" xml:space="preserve">
     <value>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</value>
   </data>
+  <data name="AdminReport_ForbiddenRoleError" xml:space="preserve">
+    <value>Bạn không có quyền thực hiện thao tác này trên tài khoản này.</value>
+  </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Vừa xong</value>
   </data>
@@ -2560,6 +2569,165 @@
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>Xem chi tiết tin đăng: {0}</value>
   </data>
+  <data name="AdminReport_OpenUser_Description" xml:space="preserve">
+    <value>Xem chi tiết tài khoản: {0}</value>
+  </data>
+  <data name="AdminReport_CallSubject_Description" xml:space="preserve">
+    <value>Gọi cho {0}</value>
+  </data>
+  <data name="AdminReport_Section_TargetListing" xml:space="preserve">
+    <value>Tin đăng bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_Landlord" xml:space="preserve">
+    <value>Chủ trọ đăng tin</value>
+  </data>
+  <data name="AdminReport_Section_TargetUser" xml:space="preserve">
+    <value>Tài khoản bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ReportDetails" xml:space="preserve">
+    <value>Chi tiết báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ChatSnippet" xml:space="preserve">
+    <value>Bằng chứng cuộc trò chuyện</value>
+  </data>
+  <data name="AdminReport_Section_ResolutionSummary" xml:space="preserve">
+    <value>Kết quả xử lý</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_One" xml:space="preserve">
+    <value>1 báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_Many" xml:space="preserve">
+    <value>{0} báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Zero" xml:space="preserve">
+    <value>0 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_One" xml:space="preserve">
+    <value>1 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Many" xml:space="preserve">
+    <value>{0} vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_MemberSinceFormat" xml:space="preserve">
+    <value>Thành viên từ {0}</value>
+  </data>
+  <data name="AdminReport_NoNote" xml:space="preserve">
+    <value>Người báo cáo không để lại ghi chú.</value>
+  </data>
+  <data name="AdminReport_Chat_RoomContextFormat" xml:space="preserve">
+    <value>Tin đăng: {0}</value>
+  </data>
+  <data name="AdminReport_Chat_ReportedUserTag" xml:space="preserve">
+    <value>Người bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ReporterTag" xml:space="preserve">
+    <value>Người báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ViewRoom" xml:space="preserve">
+    <value>Xem tin đăng</value>
+  </data>
+  <data name="AdminReport_Chat_EmptyMessages" xml:space="preserve">
+    <value>Không có tin nhắn nào trước thời điểm báo cáo.</value>
+  </data>
+  <data name="AdminReport_Enforcement_Heading" xml:space="preserve">
+    <value>Biện pháp xử lý</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord" xml:space="preserve">
+    <value>Cảnh báo chủ trọ</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing" xml:space="preserve">
+    <value>Tạm ngưng tin đăng</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing_Desc" xml:space="preserve">
+    <value>Ẩn ngay tin đăng này khỏi kết quả tìm kiếm.</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser" xml:space="preserve">
+    <value>Cảnh báo người dùng</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến tài khoản này.</value>
+  </data>
+  <data name="AdminReport_Action_LockUser" xml:space="preserve">
+    <value>Khóa tài khoản người dùng</value>
+  </data>
+  <data name="AdminReport_Action_LockUser_Desc" xml:space="preserve">
+    <value>Khóa tài khoản và thu hồi toàn bộ phiên đăng nhập.</value>
+  </data>
+  <data name="AdminReport_Action_RequiredError" xml:space="preserve">
+    <value>Vui lòng chọn biện pháp xử lý.</value>
+  </data>
+  <data name="AdminReport_Impact_Suspend" xml:space="preserve">
+    <value>Tạm ngưng sẽ ẩn tin đăng ngay lập tức và gửi lý do đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Impact_Lock" xml:space="preserve">
+    <value>Khóa tài khoản sẽ chặn đăng nhập ngay lập tức, thu hồi mọi phiên và thông báo cho người dùng.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadySuspended" xml:space="preserve">
+    <value>Tin đăng này đã bị tạm ngưng trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadyLocked" xml:space="preserve">
+    <value>Tài khoản này đã bị quản trị viên khóa trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Note_OptionalLabel" xml:space="preserve">
+    <value>Ghi chú xử lý (tùy chọn)</value>
+  </data>
+  <data name="AdminReport_Note_RequiredLabel" xml:space="preserve">
+    <value>Lý do xử lý (bắt buộc)</value>
+  </data>
+  <data name="AdminReport_Note_OptionalPlaceholder" xml:space="preserve">
+    <value>Nhập ghi chú bổ sung khi bỏ qua báo cáo (không bắt buộc)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do vi phạm và biện pháp xử lý...</value>
+  </data>
+  <data name="AdminReport_Note_SuspendPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do tạm ngưng tin đăng (tối thiểu 5 ký tự)...</value>
+  </data>
+  <data name="AdminReport_Note_MinSuspendError" xml:space="preserve">
+    <value>Lý do tạm ngưng tin đăng phải có ít nhất 5 ký tự.</value>
+  </data>
+  <data name="AdminReport_Button_Dismiss" xml:space="preserve">
+    <value>Bỏ qua báo cáo</value>
+  </data>
+  <data name="AdminReport_Button_Warn" xml:space="preserve">
+    <value>Cảnh báo &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Suspend" xml:space="preserve">
+    <value>Tạm ngưng tin &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Lock" xml:space="preserve">
+    <value>Khóa tài khoản &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Toast_Dismissed" xml:space="preserve">
+    <value>Đã bỏ qua báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Warned" xml:space="preserve">
+    <value>Đã gửi cảnh báo và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Suspended" xml:space="preserve">
+    <value>Đã tạm ngưng tin đăng và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Locked" xml:space="preserve">
+    <value>Đã khóa tài khoản và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_ResolvedByFormat" xml:space="preserve">
+    <value>Xử lý bởi {0} · {1}</value>
+  </data>
+  <data name="AdminReport_ResolvedOnFormat" xml:space="preserve">
+    <value>Xử lý lúc {0}</value>
+  </data>
+  <data name="AdminReport_ResolutionNote_Label" xml:space="preserve">
+    <value>Ghi chú quản trị viên</value>
+  </data>
+  <data name="AdminReport_NotFound_Title" xml:space="preserve">
+    <value>Không tìm thấy báo cáo</value>
+  </data>
+  <data name="AdminReport_NotFound_Message" xml:space="preserve">
+    <value>Không thể tải báo cáo này hoặc báo cáo không còn tồn tại.</value>
+  </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Đăng tin phòng</value>
   </data>
@@ -2579,7 +2747,7 @@
     <value>Xem lại tin đăng</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Đã gửi tin</value>
+    <value>Đã đăng tin</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Đã lưu nháp</value>
@@ -2609,10 +2777,10 @@
     <value>Tiếp tục</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Gửi duyệt</value>
+    <value>Đăng tin</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Đang gửi…</value>
+    <value>Đang đăng tin…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Sửa</value>
@@ -2735,13 +2903,25 @@
     <value>Địa chỉ</value>
   </data>
   <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
-    <value>Số nhà và tên đường</value>
+    <value>Số nhà, ngõ hoặc mốc dễ tìm</value>
+  </data>
+  <data name="ListingEditor_Location_Province" xml:space="preserve">
+    <value>Tỉnh / thành phố</value>
+  </data>
+  <data name="ListingEditor_Location_ProvincePlaceholder" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
   </data>
   <data name="ListingEditor_Location_Ward" xml:space="preserve">
-    <value>Phường/xã</value>
+    <value>Phường / xã</value>
   </data>
   <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
-    <value>VD: Tân Thịnh</value>
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_Location_Hamlet" xml:space="preserve">
+    <value>Thôn / đường (không bắt buộc)</value>
+  </data>
+  <data name="ListingEditor_Location_HamletPlaceholder" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
   </data>
   <data name="ListingEditor_Location_District" xml:space="preserve">
     <value>Quận/huyện/TP</value>
@@ -2840,16 +3020,16 @@
     <value>{0} ảnh thường, {1} ảnh 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Tin đăng sẽ được gửi duyệt và thường được duyệt trong vòng 24 giờ.</value>
+    <value>Tin của bạn sẽ được đăng công khai ngay sau khi xác nhận.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Sẽ được gửi duyệt</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Sẵn sàng đăng tin</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Đã gửi tin để duyệt</value>
+    <value>Đăng tin thành công</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Tin của bạn đang chờ duyệt (thường dưới 24 giờ). Tin sẽ hiển thị trong mục Phòng của tôi.</value>
+    <value>Tin của bạn đã được hiển thị công khai. Quản lý tin trong mục Tin đăng của tôi.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Đăng nhập để đăng tin phòng.</value>
@@ -2861,7 +3041,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và gửi duyệt được sau khi tài khoản được xác minh.</value>
+    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và đăng tin được sau khi tài khoản được xác minh.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Đang kiểm tra tài khoản…</value>
@@ -2972,10 +3152,10 @@
     <value>Không có kết nối mạng. Bản nháp vẫn an toàn; vui lòng thử lại.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
+    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để đăng tin.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Không gửi được tin đăng. Vui lòng thử lại.</value>
+    <value>Không đăng được tin. Vui lòng thử lại.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>Tệp lớn hơn 10 MB.</value>
@@ -3083,9 +3263,6 @@
   <data name="MyListings_Status_Suspended" xml:space="preserve">
     <value>Tạm đình chỉ</value>
   </data>
-  <data name="MyListings_NeedsReReview" xml:space="preserve">
-    <value>Đang kiểm tra thay đổi</value>
-  </data>
   <data name="MyListings_UpdatedFormat" xml:space="preserve">
     <value>Cập nhật {0}</value>
   </data>
@@ -3120,7 +3297,7 @@
     <value>Tài khoản của bạn đang chờ xác minh</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và gửi duyệt lại sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
+    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và đánh dấu phòng còn trống sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Kiểm tra thông tin liên hệ</value>
@@ -3155,9 +3332,6 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Đăng lại</value>
   </data>
-  <data name="MyListings_Action_Resubmit" xml:space="preserve">
-    <value>Gửi duyệt lại</value>
-  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Cần tài khoản đã xác minh</value>
   </data>
@@ -3190,15 +3364,6 @@
   </data>
   <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
     <value>Tin đăng sẽ hiển thị lại với sinh viên.</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
-    <value>Gửi duyệt lại?</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
-    <value>Tin đăng của bạn sẽ được gửi lại vào hàng đợi kiểm duyệt.</value>
-  </data>
-  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
-    <value>Lý do từ người kiểm duyệt: {0}</value>
   </data>
   <data name="HouseRulesEditor_Title" xml:space="preserve">
     <value>Nội quy phòng</value>
@@ -3571,7 +3736,46 @@
     <value>Không có báo cáo mở</value>
   </data>
   <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
-    <value>Tất cả tin đăng bị báo cáo đã được xử lý.</value>
+    <value>Tất cả báo cáo tin đăng và người dùng đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Title" xml:space="preserve">
+    <value>Không có báo cáo phù hợp</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Thử đổi bộ lọc trạng thái, đối tượng hoặc lý do.</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_TypeLabel" xml:space="preserve">
+    <value>Đối tượng</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_ReasonLabel" xml:space="preserve">
+    <value>Lý do</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Open" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="AdminMod_Reports_Status_ActionTaken" xml:space="preserve">
+    <value>Đã xử lý</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Dismissed" xml:space="preserve">
+    <value>Đã bỏ qua</value>
+  </data>
+  <data name="AdminMod_Reports_Target_Listing" xml:space="preserve">
+    <value>Tin đăng</value>
+  </data>
+  <data name="AdminMod_Reports_Target_User" xml:space="preserve">
+    <value>Người dùng</value>
+  </data>
+  <data name="AdminMod_Reports_ChatBadge" xml:space="preserve">
+    <value>Tin nhắn</value>
+  </data>
+  <data name="AdminMod_Enforcement_SuspendListing" xml:space="preserve">
+    <value>Đã tạm ngưng tin</value>
+  </data>
+  <data name="AdminMod_Enforcement_WarnUser" xml:space="preserve">
+    <value>Đã cảnh báo</value>
+  </data>
+  <data name="AdminMod_Enforcement_LockUser" xml:space="preserve">
+    <value>Đã khóa tài khoản</value>
   </data>
   <data name="AdminMod_Report_HighPriority" xml:space="preserve">
     <value>Ưu tiên cao</value>
@@ -3905,5 +4109,59 @@
   </data>
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Chưa đánh giá</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleProvince" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleWard" xml:space="preserve">
+    <value>Chọn phường/xã</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleHamlet" xml:space="preserve">
+    <value>Chọn thôn hoặc đường</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Search" xml:space="preserve">
+    <value>Tìm theo tên</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Loading" xml:space="preserve">
+    <value>Đang tải…</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
+    <value>Không có địa điểm phù hợp.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Clear" xml:space="preserve">
+    <value>Xóa</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Hamlet" xml:space="preserve">
+    <value>Thôn</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Street" xml:space="preserve">
+    <value>Đường</value>
+  </data>
+  <data name="ListingEditor_Location_ReselectArea" xml:space="preserve">
+    <value>Vui lòng chọn lại khu vực.</value>
+  </data>
+  <data name="ListingEditor_Err_Province" xml:space="preserve">
+    <value>Chọn tỉnh/thành phố.</value>
+  </data>
+  <data name="ListingEditor_Err_WardSelection" xml:space="preserve">
+    <value>Chọn phường/xã.</value>
+  </data>
+  <data name="ListingEditor_Err_AddressLoad" xml:space="preserve">
+    <value>Không thể tải danh mục địa chỉ. Vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_Err_InvalidAddressSelection" xml:space="preserve">
+    <value>Lựa chọn địa chỉ không hợp lệ. Vui lòng chọn lại.</value>
+  </data>
+  <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
+    <value>Chỉ có thể đăng tin tại Thái Nguyên.</value>
+  </data>
+  <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
+    <value>Bản đồ vị trí phòng. Chạm để mở trên bản đồ.</value>
   </data>
 </root>

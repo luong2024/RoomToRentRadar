@@ -27,32 +27,26 @@ public sealed class MyListingPresentationTests
     [TestCase(ListingStatus.Available, MyListingTransitionAction.MarkAvailable, false)]
     [TestCase(ListingStatus.Available, MyListingTransitionAction.Unpublish, true)]
     [TestCase(ListingStatus.Available, MyListingTransitionAction.Republish, false)]
-    [TestCase(ListingStatus.Available, MyListingTransitionAction.Resubmit, false)]
     [TestCase(ListingStatus.Rented, MyListingTransitionAction.MarkRented, false)]
     [TestCase(ListingStatus.Rented, MyListingTransitionAction.MarkAvailable, true)]
     [TestCase(ListingStatus.Rented, MyListingTransitionAction.Unpublish, true)]
     [TestCase(ListingStatus.Rented, MyListingTransitionAction.Republish, false)]
-    [TestCase(ListingStatus.Rented, MyListingTransitionAction.Resubmit, false)]
     [TestCase(ListingStatus.Unpublished, MyListingTransitionAction.MarkRented, false)]
     [TestCase(ListingStatus.Unpublished, MyListingTransitionAction.MarkAvailable, false)]
     [TestCase(ListingStatus.Unpublished, MyListingTransitionAction.Unpublish, false)]
     [TestCase(ListingStatus.Unpublished, MyListingTransitionAction.Republish, true)]
-    [TestCase(ListingStatus.Unpublished, MyListingTransitionAction.Resubmit, false)]
     [TestCase(ListingStatus.Rejected, MyListingTransitionAction.MarkRented, false)]
     [TestCase(ListingStatus.Rejected, MyListingTransitionAction.MarkAvailable, false)]
     [TestCase(ListingStatus.Rejected, MyListingTransitionAction.Unpublish, false)]
     [TestCase(ListingStatus.Rejected, MyListingTransitionAction.Republish, false)]
-    [TestCase(ListingStatus.Rejected, MyListingTransitionAction.Resubmit, true)]
     [TestCase(ListingStatus.Suspended, MyListingTransitionAction.MarkRented, false)]
     [TestCase(ListingStatus.Suspended, MyListingTransitionAction.MarkAvailable, false)]
     [TestCase(ListingStatus.Suspended, MyListingTransitionAction.Unpublish, false)]
     [TestCase(ListingStatus.Suspended, MyListingTransitionAction.Republish, false)]
-    [TestCase(ListingStatus.Suspended, MyListingTransitionAction.Resubmit, true)]
     [TestCase(ListingStatus.PendingReview, MyListingTransitionAction.MarkRented, false)]
     [TestCase(ListingStatus.PendingReview, MyListingTransitionAction.MarkAvailable, false)]
     [TestCase(ListingStatus.PendingReview, MyListingTransitionAction.Unpublish, false)]
     [TestCase(ListingStatus.PendingReview, MyListingTransitionAction.Republish, false)]
-    [TestCase(ListingStatus.PendingReview, MyListingTransitionAction.Resubmit, false)]
     public void CanApply_Matrix_MatchesStateMachine(
         ListingStatus status,
         MyListingTransitionAction action,
@@ -62,11 +56,10 @@ public sealed class MyListingPresentationTests
     }
 
     [TestCase(MyListingTransitionAction.MarkRented, false)]
-    [TestCase(MyListingTransitionAction.MarkAvailable, false)]
+    [TestCase(MyListingTransitionAction.MarkAvailable, true)]
     [TestCase(MyListingTransitionAction.Unpublish, false)]
     [TestCase(MyListingTransitionAction.Republish, true)]
-    [TestCase(MyListingTransitionAction.Resubmit, true)]
-    public void RequiresVerifiedLandlord_OnlyForRepublishAndResubmit(
+    public void RequiresVerifiedLandlord_ForRepublishAndMarkAvailable(
         MyListingTransitionAction action,
         bool expected)
     {
@@ -222,7 +215,7 @@ public sealed class MyListingPresentationTests
     {
         AppResources.Culture = English;
         var card = new MyListingCardItem(
-            CreateDto(ListingStatus.Available, needsReReview: true, statusReason: "Photos need to be clearer"),
+            CreateDto(ListingStatus.Available, statusReason: "Photos need to be clearer"),
             isLandlordVerified: true,
             culture: English);
 
@@ -233,8 +226,8 @@ public sealed class MyListingPresentationTests
         Assert.That(card.CanUnpublish, Is.True);
         Assert.That(card.CanMarkAvailable, Is.False);
         Assert.That(card.CanRepublish, Is.False);
-        Assert.That(card.CanResubmit, Is.False);
-        Assert.That(card.NeedsReReview, Is.True);
+        Assert.That(card.HasAnyAction, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
         Assert.That(card.Status, Is.EqualTo(ListingStatus.Available));
         Assert.That(card.StatusReasonText, Is.EqualTo("Reason: Photos need to be clearer"));
         Assert.That(card.HasStatusReason, Is.True);
@@ -297,13 +290,12 @@ public sealed class MyListingPresentationTests
     {
         AppResources.Culture = Vietnamese;
         var card = new MyListingCardItem(
-            CreateDto(ListingStatus.Available, needsReReview: true, statusReason: "Ảnh mờ"),
+            CreateDto(ListingStatus.Available, statusReason: "Ảnh mờ"),
             isLandlordVerified: true,
             culture: Vietnamese);
 
         Assert.That(card.StatusLabel, Is.EqualTo("Đang hiển thị"));
         Assert.That(card.PriceText, Is.EqualTo("2,5 tr/tháng"));
-        Assert.That(card.NeedsReReviewText, Is.EqualTo("Đang kiểm tra thay đổi"));
         Assert.That(card.StatusReasonText, Is.EqualTo("Lý do: Ảnh mờ"));
         Assert.That(card.UpdatedText, Does.StartWith("Cập nhật "));
         Assert.That(card.AccessibilityText, Does.Contain("Đang hiển thị"));
@@ -322,9 +314,32 @@ public sealed class MyListingPresentationTests
         Assert.That(card.CanUnpublish, Is.True);
         Assert.That(card.CanMarkRented, Is.False);
         Assert.That(card.CanRepublish, Is.False);
-        Assert.That(card.CanResubmit, Is.False);
+        Assert.That(card.HasAnyAction, Is.True);
         Assert.That(card.IsMarkAvailableEnabled, Is.True);
         Assert.That(card.IsUnpublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
+    }
+
+    [Test]
+    public void Card_Rented_UnverifiedLandlord_MarkAvailableLockedAndHintShown()
+    {
+        AppResources.Culture = English;
+        var card = new MyListingCardItem(CreateDto(ListingStatus.Rented), isLandlordVerified: false, culture: English);
+        var raised = new List<string?>();
+        card.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        Assert.That(card.CanMarkAvailable, Is.True);
+        Assert.That(card.IsMarkAvailableEnabled, Is.False);
+        Assert.That(card.CanUnpublish, Is.True);
+        Assert.That(card.IsUnpublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.True);
+
+        card.SetLandlordVerified(true);
+
+        Assert.That(card.IsMarkAvailableEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsMarkAvailableEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.ShowRequiresVerifiedHint)));
     }
 
     // ── Listing card: verification-gated actions ───────────────────────────────
@@ -337,23 +352,51 @@ public sealed class MyListingPresentationTests
         var verified = new MyListingCardItem(CreateDto(ListingStatus.Unpublished), isLandlordVerified: true, culture: English);
 
         Assert.That(unverified.CanRepublish, Is.True);
-        Assert.That(unverified.CanResubmit, Is.False);
         Assert.That(unverified.IsRepublishEnabled, Is.False);
+        Assert.That(unverified.ShowRequiresVerifiedHint, Is.True);
         Assert.That(verified.IsRepublishEnabled, Is.True);
+        Assert.That(verified.ShowRequiresVerifiedHint, Is.False);
     }
 
-    [TestCase(ListingStatus.Rejected)]
-    [TestCase(ListingStatus.Suspended)]
-    public void Card_RejectedOrSuspended_ResubmitShownButGatedByVerification(ListingStatus status)
+    [Test]
+    public void Card_Suspended_ShowsStatusReasonAndExposesZeroActions()
     {
         AppResources.Culture = English;
-        var unverified = new MyListingCardItem(CreateDto(status), isLandlordVerified: false, culture: English);
-        var verified = new MyListingCardItem(CreateDto(status), isLandlordVerified: true, culture: English);
+        var english = new MyListingCardItem(
+            CreateDto(ListingStatus.Suspended, statusReason: "Reported as scam"),
+            isLandlordVerified: true,
+            culture: English);
 
-        Assert.That(unverified.CanResubmit, Is.True);
-        Assert.That(unverified.CanRepublish, Is.False);
-        Assert.That(unverified.IsResubmitEnabled, Is.False);
-        Assert.That(verified.IsResubmitEnabled, Is.True);
+        Assert.That(english.StatusLabel, Is.EqualTo("Suspended"));
+        Assert.That(english.HasStatusReason, Is.True);
+        Assert.That(english.StatusReasonText, Is.EqualTo("Reason: Reported as scam"));
+        AssertZeroActions(english);
+
+        AppResources.Culture = Vietnamese;
+        var vietnamese = new MyListingCardItem(
+            CreateDto(ListingStatus.Suspended, statusReason: "Bị báo cáo"),
+            isLandlordVerified: true,
+            culture: Vietnamese);
+
+        Assert.That(vietnamese.StatusLabel, Is.EqualTo("Tạm đình chỉ"));
+        Assert.That(vietnamese.HasStatusReason, Is.True);
+        Assert.That(vietnamese.StatusReasonText, Is.EqualTo("Lý do: Bị báo cáo"));
+        AssertZeroActions(vietnamese);
+    }
+
+    [TestCase(ListingStatus.PendingReview)]
+    [TestCase(ListingStatus.Rejected)]
+    public void Card_LegacyPendingOrRejected_RendersLocalizedStatusBadgeWithZeroActions(ListingStatus status)
+    {
+        AppResources.Culture = English;
+        var english = new MyListingCardItem(CreateDto(status), isLandlordVerified: true, culture: English);
+        var vietnamese = new MyListingCardItem(CreateDto(status), isLandlordVerified: true, culture: Vietnamese);
+
+        Assert.That(english.StatusLabel, Is.EqualTo(AppResources.GetString($"MyListings_Status_{status}", English)));
+        Assert.That(vietnamese.StatusLabel, Is.EqualTo(AppResources.GetString($"MyListings_Status_{status}", Vietnamese)));
+        Assert.That(english.StatusLabel, Is.Not.EqualTo(vietnamese.StatusLabel));
+        AssertZeroActions(english);
+        AssertZeroActions(vietnamese);
     }
 
     [Test]
@@ -362,13 +405,8 @@ public sealed class MyListingPresentationTests
         AppResources.Culture = English;
         var card = new MyListingCardItem(CreateDto(ListingStatus.PendingReview), isLandlordVerified: true, culture: English);
 
-        Assert.That(card.CanMarkRented, Is.False);
-        Assert.That(card.CanMarkAvailable, Is.False);
-        Assert.That(card.CanUnpublish, Is.False);
-        Assert.That(card.CanRepublish, Is.False);
-        Assert.That(card.CanResubmit, Is.False);
+        AssertZeroActions(card);
         Assert.That(card.IsMarkRentedEnabled, Is.False);
-        Assert.That(card.IsResubmitEnabled, Is.False);
     }
 
     [Test]
@@ -386,10 +424,11 @@ public sealed class MyListingPresentationTests
         Assert.That(card.IsMarkAvailableEnabled, Is.False);
         Assert.That(card.IsUnpublishEnabled, Is.False);
         Assert.That(card.IsRepublishEnabled, Is.False);
-        Assert.That(card.IsResubmitEnabled, Is.False);
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsActionBusy)));
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsMarkRentedEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsMarkAvailableEnabled)));
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsUnpublishEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsRepublishEnabled)));
     }
 
     [Test]
@@ -404,9 +443,10 @@ public sealed class MyListingPresentationTests
 
         Assert.That(card.IsLandlordVerified, Is.True);
         Assert.That(card.IsRepublishEnabled, Is.True);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsLandlordVerified)));
         Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsRepublishEnabled)));
-        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.IsResubmitEnabled)));
+        Assert.That(raised, Does.Contain(nameof(MyListingCardItem.ShowRequiresVerifiedHint)));
     }
 
     // ── Live language switch ───────────────────────────────────────────────────
@@ -416,7 +456,7 @@ public sealed class MyListingPresentationTests
     {
         AppResources.Culture = English;
         var card = new MyListingCardItem(
-            CreateDto(ListingStatus.Available, needsReReview: true, statusReason: "Photos need to be clearer"),
+            CreateDto(ListingStatus.Available, statusReason: "Photos need to be clearer"),
             isLandlordVerified: true,
             culture: English);
 
@@ -426,7 +466,7 @@ public sealed class MyListingPresentationTests
         Assert.That(card.StatusLabel, Is.EqualTo("Đang hiển thị"));
         Assert.That(card.PriceText, Is.EqualTo("2,5 tr/tháng"));
         Assert.That(card.UpdatedText, Does.StartWith("Cập nhật "));
-        Assert.That(card.NeedsReReviewText, Is.EqualTo("Đang kiểm tra thay đổi"));
+        Assert.That(card.StatusReasonText, Is.EqualTo("Lý do: Photos need to be clearer"));
         Assert.That(card.AccessibilityText, Does.Contain("Đang hiển thị"));
         Assert.That(card.AccessibilityText, Does.Contain("2,5 tr/tháng"));
 
@@ -436,7 +476,21 @@ public sealed class MyListingPresentationTests
         Assert.That(card.StatusLabel, Is.EqualTo("Live"));
         Assert.That(card.PriceText, Is.EqualTo("2.5M/mo"));
         Assert.That(card.UpdatedText, Does.StartWith("Updated "));
-        Assert.That(card.NeedsReReviewText, Is.EqualTo("Changes under review"));
+        Assert.That(card.StatusReasonText, Is.EqualTo("Reason: Photos need to be clearer"));
+    }
+
+    private static void AssertZeroActions(MyListingCardItem card)
+    {
+        Assert.That(card.CanMarkRented, Is.False);
+        Assert.That(card.CanMarkAvailable, Is.False);
+        Assert.That(card.CanUnpublish, Is.False);
+        Assert.That(card.CanRepublish, Is.False);
+        Assert.That(card.IsMarkRentedEnabled, Is.False);
+        Assert.That(card.IsMarkAvailableEnabled, Is.False);
+        Assert.That(card.IsUnpublishEnabled, Is.False);
+        Assert.That(card.IsRepublishEnabled, Is.False);
+        Assert.That(card.HasAnyAction, Is.False);
+        Assert.That(card.ShowRequiresVerifiedHint, Is.False);
     }
 
     // ── Resource vocabulary completeness ───────────────────────────────────────
@@ -453,7 +507,6 @@ public sealed class MyListingPresentationTests
         "MyListings_Status_Rejected",
         "MyListings_Status_Unpublished",
         "MyListings_Status_Suspended",
-        "MyListings_NeedsReReview",
         "MyListings_UpdatedFormat",
         "MyListings_StatusReasonFormat",
         "MyListings_ChipFormat",
@@ -477,7 +530,6 @@ public sealed class MyListingPresentationTests
         "MyListings_Action_MarkAvailable",
         "MyListings_Action_Unpublish",
         "MyListings_Action_Republish",
-        "MyListings_Action_Resubmit",
         "MyListings_RequiresVerifiedHint",
         "MyListings_FilterDescription",
         "MyListings_Confirm",
@@ -488,7 +540,13 @@ public sealed class MyListingPresentationTests
         "MyListings_Confirm_Unpublish_Title",
         "MyListings_Confirm_Unpublish_Message",
         "MyListings_Confirm_Republish_Title",
-        "MyListings_Confirm_Republish_Message",
+        "MyListings_Confirm_Republish_Message"
+    ];
+
+    private static readonly string[] RemovedResourceKeys =
+    [
+        "MyListings_NeedsReReview",
+        "MyListings_Action_Resubmit",
         "MyListings_Confirm_Resubmit_Title",
         "MyListings_Confirm_Resubmit_Message",
         "MyListings_Confirm_ResubmitReasonFormat"
@@ -506,29 +564,66 @@ public sealed class MyListingPresentationTests
         }
     }
 
+    [Test]
+    public void MyListingsRemovedKeys_AreAbsentFromBothResxFiles()
+    {
+        var (enKeys, viKeys) = LoadResourceKeys();
+
+        foreach (var key in RemovedResourceKeys)
+        {
+            Assert.That(enKeys, Does.Not.Contain(key), $"Removed key '{key}' still exists in AppResources.resx");
+            Assert.That(viKeys, Does.Not.Contain(key), $"Removed key '{key}' still exists in AppResources.vi.resx");
+        }
+    }
+
+    [Test]
+    public void MyListingsPendingMessage_MentionsAccountVerificationAndNotResubmission()
+    {
+        var (enValues, viValues) = LoadResourceValues();
+
+        Assert.That(enValues, Does.ContainKey("MyListings_Pending_Message"));
+        Assert.That(viValues, Does.ContainKey("MyListings_Pending_Message"));
+
+        var english = enValues["MyListings_Pending_Message"];
+        var vietnamese = viValues["MyListings_Pending_Message"];
+
+        Assert.That(english, Does.Contain("verifies your account"));
+        Assert.That(english, Does.Contain("marking a room as available"));
+        Assert.That(english, Does.Not.Contain("resubmit").IgnoreCase);
+        Assert.That(vietnamese, Does.Contain("xác minh tài khoản"));
+        Assert.That(vietnamese, Does.Contain("còn trống"));
+        Assert.That(vietnamese, Does.Not.Contain("gửi duyệt lại").IgnoreCase);
+    }
+
     private static (HashSet<string> English, HashSet<string> Vietnamese) LoadResourceKeys()
     {
+        var (enResx, viResx) = FindResxPaths();
+        return (ReadKeys(enResx), ReadKeys(viResx));
+    }
+
+    private static (Dictionary<string, string> English, Dictionary<string, string> Vietnamese) LoadResourceValues()
+    {
+        var (enResx, viResx) = FindResxPaths();
+        return (ReadValues(enResx), ReadValues(viResx));
+    }
+
+    private static (string English, string Vietnamese) FindResxPaths()
+    {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        string? enResx = null;
-        string? viResx = null;
         while (dir != null)
         {
             var enCandidate = Path.Combine(dir.FullName, "RoomToRentRadar", "Resources", "Strings", "AppResources.resx");
             var viCandidate = Path.Combine(dir.FullName, "RoomToRentRadar", "Resources", "Strings", "AppResources.vi.resx");
             if (File.Exists(enCandidate) && File.Exists(viCandidate))
             {
-                enResx = enCandidate;
-                viResx = viCandidate;
-                break;
+                return (enCandidate, viCandidate);
             }
 
             dir = dir.Parent;
         }
 
-        Assert.That(enResx, Is.Not.Null, "AppResources.resx path was not found.");
-        Assert.That(viResx, Is.Not.Null, "AppResources.vi.resx path was not found.");
-
-        return (ReadKeys(enResx!), ReadKeys(viResx!));
+        Assert.Fail("AppResources.resx / AppResources.vi.resx path was not found.");
+        return (string.Empty, string.Empty);
     }
 
     private static HashSet<string> ReadKeys(string path) =>
@@ -538,6 +633,14 @@ public sealed class MyListingPresentationTests
             .Where(k => !string.IsNullOrEmpty(k))
             .Select(k => k!)
             .ToHashSet();
+
+    private static Dictionary<string, string> ReadValues(string path) =>
+        XDocument.Load(path)
+            .Descendants("data")
+            .Where(d => !string.IsNullOrEmpty(d.Attribute("name")?.Value))
+            .ToDictionary(
+                d => d.Attribute("name")!.Value,
+                d => d.Element("value")?.Value ?? string.Empty);
 
     private static MyListingSummaryDto CreateDto(
         ListingStatus status,

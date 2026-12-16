@@ -6,7 +6,7 @@ namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
 /// <summary>
 /// T00.14 Phase 5 (AC-1): every gateway method maps 1:1 to an operationId in docs/api/openapi.yaml
-/// via [ApiOperation]; 50 operations across 10 interfaces (PLAN §5.3).
+/// via [ApiOperation]; 67 operations across 13 feature interfaces (PLAN §5.3 + later feature tasks).
 /// </summary>
 [TestFixture]
 public class GatewayOperationMapTests
@@ -44,11 +44,11 @@ public class GatewayOperationMapTests
         "createRoomReview",
         "updateRoomReview",
         "deleteRoomReview",
-        // T08.8 address catalog read API is backend-only; T08.9 wires the client gateway/mock.
-        "listAddressProvinces",
-        "listAddressWards",
-        "listAddressHamlets",
-        "getAddressCatalogVersion"
+        // T21.1 backend-only until T21.2 wires the MAUI admin dashboard & campus gateway.
+        "getAdminDashboardSummary",
+        "listAdminCampuses",
+        "getAdminCampus",
+        "updateAdminCampus"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
@@ -57,6 +57,7 @@ public class GatewayOperationMapTests
         ("IRoomGateway", 6),
         ("IRoomReviewGateway", 4),
         ("ICampusGateway", 1),
+        ("IAddressCatalogGateway", 4),
         ("IDirectionsGateway", 1),
         ("IFavouriteGateway", 3),
         ("ISavedSearchGateway", 5),
@@ -162,14 +163,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is51Methods_In11Interfaces()
+    public void GatewayCount_Is68Methods_In13Interfaces()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(12),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4) and IRoomReviewGateway (T16.2).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(64),
-                "64 openapi operations belong to the feature gateways.");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(13),
+                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4), IRoomReviewGateway (T16.2) and IAddressCatalogGateway (T08.9).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(68),
+                "68 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, 2 US18 report operations wired in T18.1, 4 US08 address catalog operations wired in T08.9, and getReportDetail wired in T20.1).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

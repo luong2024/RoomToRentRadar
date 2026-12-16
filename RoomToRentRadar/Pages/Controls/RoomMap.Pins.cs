@@ -26,7 +26,7 @@ public sealed partial class RoomMap
     // Zoom changes smaller than this do not move any pin into or out of a group.
     private const double RegroupZoomShare = 0.02;
 
-    private readonly MemoryLayer _pinLayer = new("pins") { Style = null };
+    private MemoryLayer _pinLayer = null!;
     private double _groupedMetersPerDip;
 
     static RoomMap() => MapRenderer.RegisterStyleRenderer(typeof(RoomPinStyle), new RoomPinRenderer());
@@ -52,15 +52,15 @@ public sealed partial class RoomMap
     private void DrawPins()
     {
         var scene = Scene ?? MapScene.Empty;
-        if (_drag is { Target: DragTarget.DroppedPin } && (!scene.CanDragDroppedPin || scene.DroppedPin is null))
+        if (_gestures.Target == DragTarget.DroppedPin && (!scene.CanDragDroppedPin || scene.DroppedPin is null))
         {
-            _drag = null;
+            DropHeld();
         }
 
         // The house pin follows the finger until the page answers with the new scene.
-        if (_drag is { Target: DragTarget.DroppedPin, Position: { } droppedAt } && scene.DroppedPin is { } moving)
+        if (_held is { Target: DragTarget.DroppedPin } held && scene.DroppedPin is { } moving)
         {
-            scene = scene with { DroppedPin = moving with { Position = droppedAt } };
+            scene = scene with { DroppedPin = moving with { Position = held.Position } };
         }
 
         _groupedMetersPerDip = MetersPerDip();
@@ -159,7 +159,10 @@ public sealed partial class RoomMap
         private const float Tail = 6;
         private const float GroupRadius = 18;
 
-        private readonly ConcurrentDictionary<(string Label, PinKind Kind), SKPath> _bodies = new();
+        // Labels are prices and counts, so a long session sees many; each shape holds native memory.
+        private const int ShapeCapacity = 256;
+
+        private readonly BoundedResourceCache<(string Label, PinKind Kind), SKPath> _bodies = new(ShapeCapacity);
         private readonly ConcurrentDictionary<RatingTier, PinLook> _roomLooks = new();
         private readonly Lazy<SKTypeface> _typeface = new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold));
         private readonly Lazy<PinLook> _selected;
@@ -206,19 +209,21 @@ public sealed partial class RoomMap
                 PinKind.Group => _group.Value,
                 _ => GetRoomLook(pin.RatingTier)
             };
-            var body = _bodies.GetOrAdd((pin.Label, pin.Kind), key => Body(key.Label, key.Kind, look));
             var (x, y) = viewport.WorldToScreenXY(point.Point.X, point.Point.Y);
             // A price pin points at the room with its tail; a bubble sits on the spot itself.
             var textMiddle = pin.Kind == PinKind.Group ? 0 : -Tail - look.Height / 2;
 
             canvas.Save();
             canvas.Translate((float)x, (float)y);
-            canvas.Save();
-            canvas.Translate(0, 1.5f);
-            canvas.DrawPath(body, _shadow);
-            canvas.Restore();
-            canvas.DrawPath(body, look.Fill);
-            canvas.DrawPath(body, look.Outline);
+            _bodies.Use((pin.Label, pin.Kind), key => Body(key.Label, key.Kind, look), body =>
+            {
+                canvas.Save();
+                canvas.Translate(0, 1.5f);
+                canvas.DrawPath(body, _shadow);
+                canvas.Restore();
+                canvas.DrawPath(body, look.Fill);
+                canvas.DrawPath(body, look.Outline);
+            });
             var metrics = look.Font.Metrics;
             canvas.DrawText(pin.Label, 0, textMiddle - (metrics.Ascent + metrics.Descent) / 2,
                 SKTextAlign.Center, look.Font, look.Text);

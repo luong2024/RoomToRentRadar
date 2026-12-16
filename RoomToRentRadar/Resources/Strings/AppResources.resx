@@ -197,6 +197,9 @@
   </data>
 
   <!-- Map Screen -->
+  <data name="Map_AttributionHint" xml:space="preserve">
+    <value>Opens the OpenStreetMap copyright page</value>
+  </data>
   <data name="Map_Title" xml:space="preserve">
     <value>Map Explorer</value>
   </data>
@@ -2074,6 +2077,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Reporting {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Up to 10 recent messages from this conversation will be shared with moderators for review.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
@@ -2535,6 +2541,9 @@
   <data name="AdminReport_SessionExpired" xml:space="preserve">
     <value>Your session has expired. Please sign in again.</value>
   </data>
+  <data name="AdminReport_ForbiddenRoleError" xml:space="preserve">
+    <value>You do not have permission to perform this action on this account.</value>
+  </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Just now</value>
   </data>
@@ -2559,6 +2568,165 @@
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>View listing details: {0}</value>
   </data>
+  <data name="AdminReport_OpenUser_Description" xml:space="preserve">
+    <value>View account details: {0}</value>
+  </data>
+  <data name="AdminReport_CallSubject_Description" xml:space="preserve">
+    <value>Call {0}</value>
+  </data>
+  <data name="AdminReport_Section_TargetListing" xml:space="preserve">
+    <value>Reported listing</value>
+  </data>
+  <data name="AdminReport_Section_Landlord" xml:space="preserve">
+    <value>Listing owner</value>
+  </data>
+  <data name="AdminReport_Section_TargetUser" xml:space="preserve">
+    <value>Reported account</value>
+  </data>
+  <data name="AdminReport_Section_ReportDetails" xml:space="preserve">
+    <value>Report details</value>
+  </data>
+  <data name="AdminReport_Section_ChatSnippet" xml:space="preserve">
+    <value>Conversation evidence</value>
+  </data>
+  <data name="AdminReport_Section_ResolutionSummary" xml:space="preserve">
+    <value>Resolution summary</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_One" xml:space="preserve">
+    <value>1 open report</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_Many" xml:space="preserve">
+    <value>{0} open reports</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Zero" xml:space="preserve">
+    <value>0 prior violations</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_One" xml:space="preserve">
+    <value>1 prior violation</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Many" xml:space="preserve">
+    <value>{0} prior violations</value>
+  </data>
+  <data name="AdminReport_MemberSinceFormat" xml:space="preserve">
+    <value>Member since {0}</value>
+  </data>
+  <data name="AdminReport_NoNote" xml:space="preserve">
+    <value>No additional note provided.</value>
+  </data>
+  <data name="AdminReport_Chat_RoomContextFormat" xml:space="preserve">
+    <value>Listing: {0}</value>
+  </data>
+  <data name="AdminReport_Chat_ReportedUserTag" xml:space="preserve">
+    <value>Reported user</value>
+  </data>
+  <data name="AdminReport_Chat_ReporterTag" xml:space="preserve">
+    <value>Reporter</value>
+  </data>
+  <data name="AdminReport_Chat_ViewRoom" xml:space="preserve">
+    <value>View listing</value>
+  </data>
+  <data name="AdminReport_Chat_EmptyMessages" xml:space="preserve">
+    <value>No messages were recorded before this report.</value>
+  </data>
+  <data name="AdminReport_Enforcement_Heading" xml:space="preserve">
+    <value>Enforcement action</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord" xml:space="preserve">
+    <value>Warn landlord</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord_Desc" xml:space="preserve">
+    <value>Send an official warning notice to the landlord.</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing" xml:space="preserve">
+    <value>Suspend listing</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing_Desc" xml:space="preserve">
+    <value>Hide this listing from search immediately.</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser" xml:space="preserve">
+    <value>Warn user</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser_Desc" xml:space="preserve">
+    <value>Send an official warning notice to this account.</value>
+  </data>
+  <data name="AdminReport_Action_LockUser" xml:space="preserve">
+    <value>Lock user account</value>
+  </data>
+  <data name="AdminReport_Action_LockUser_Desc" xml:space="preserve">
+    <value>Lock account and revoke all active sessions.</value>
+  </data>
+  <data name="AdminReport_Action_RequiredError" xml:space="preserve">
+    <value>Please select an enforcement action.</value>
+  </data>
+  <data name="AdminReport_Impact_Suspend" xml:space="preserve">
+    <value>Suspending hides this listing immediately and notifies the landlord with your reason.</value>
+  </data>
+  <data name="AdminReport_Impact_Lock" xml:space="preserve">
+    <value>Locking blocks sign-in immediately, revokes all active tokens, and notifies the user.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadySuspended" xml:space="preserve">
+    <value>This listing is already suspended. Resolving will record this action without re-suspending.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadyLocked" xml:space="preserve">
+    <value>This account is already locked by an admin. Resolving will record this action without re-locking.</value>
+  </data>
+  <data name="AdminReport_Note_OptionalLabel" xml:space="preserve">
+    <value>Resolution note (optional)</value>
+  </data>
+  <data name="AdminReport_Note_RequiredLabel" xml:space="preserve">
+    <value>Enforcement reason (required)</value>
+  </data>
+  <data name="AdminReport_Note_OptionalPlaceholder" xml:space="preserve">
+    <value>Add an optional internal note for dismissal...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredPlaceholder" xml:space="preserve">
+    <value>Explain the violation and enforcement reason...</value>
+  </data>
+  <data name="AdminReport_Note_SuspendPlaceholder" xml:space="preserve">
+    <value>Explain why this listing is suspended (at least 5 characters)...</value>
+  </data>
+  <data name="AdminReport_Note_MinSuspendError" xml:space="preserve">
+    <value>Suspension reason must be at least 5 characters.</value>
+  </data>
+  <data name="AdminReport_Button_Dismiss" xml:space="preserve">
+    <value>Dismiss report</value>
+  </data>
+  <data name="AdminReport_Button_Warn" xml:space="preserve">
+    <value>Warn &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Button_Suspend" xml:space="preserve">
+    <value>Suspend listing &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Button_Lock" xml:space="preserve">
+    <value>Lock account &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Toast_Dismissed" xml:space="preserve">
+    <value>Report dismissed.</value>
+  </data>
+  <data name="AdminReport_Toast_Warned" xml:space="preserve">
+    <value>Warning sent and report resolved.</value>
+  </data>
+  <data name="AdminReport_Toast_Suspended" xml:space="preserve">
+    <value>Listing suspended and report resolved.</value>
+  </data>
+  <data name="AdminReport_Toast_Locked" xml:space="preserve">
+    <value>Account locked and report resolved.</value>
+  </data>
+  <data name="AdminReport_ResolvedByFormat" xml:space="preserve">
+    <value>Resolved by {0} · {1}</value>
+  </data>
+  <data name="AdminReport_ResolvedOnFormat" xml:space="preserve">
+    <value>Resolved on {0}</value>
+  </data>
+  <data name="AdminReport_ResolutionNote_Label" xml:space="preserve">
+    <value>Admin note</value>
+  </data>
+  <data name="AdminReport_NotFound_Title" xml:space="preserve">
+    <value>Report not found</value>
+  </data>
+  <data name="AdminReport_NotFound_Message" xml:space="preserve">
+    <value>This report could not be loaded or no longer exists.</value>
+  </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Post a listing</value>
   </data>
@@ -2578,7 +2746,7 @@
     <value>Review your listing</value>
   </data>
   <data name="ListingEditor_Header_Submitted" xml:space="preserve">
-    <value>Listing submitted</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_DraftSaved" xml:space="preserve">
     <value>Draft saved</value>
@@ -2608,10 +2776,10 @@
     <value>Continue</value>
   </data>
   <data name="ListingEditor_Submit" xml:space="preserve">
-    <value>Submit for review</value>
+    <value>Publish listing</value>
   </data>
   <data name="ListingEditor_Submitting" xml:space="preserve">
-    <value>Sending…</value>
+    <value>Publishing…</value>
   </data>
   <data name="ListingEditor_Edit" xml:space="preserve">
     <value>Edit</value>
@@ -2734,13 +2902,25 @@
     <value>Address line</value>
   </data>
   <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
-    <value>House number and street</value>
+    <value>House number, alley or landmark</value>
+  </data>
+  <data name="ListingEditor_Location_Province" xml:space="preserve">
+    <value>Province / city</value>
+  </data>
+  <data name="ListingEditor_Location_ProvincePlaceholder" xml:space="preserve">
+    <value>Select province</value>
   </data>
   <data name="ListingEditor_Location_Ward" xml:space="preserve">
-    <value>Ward</value>
+    <value>Ward / commune</value>
   </data>
   <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
-    <value>e.g. Tân Thịnh</value>
+    <value>Select ward</value>
+  </data>
+  <data name="ListingEditor_Location_Hamlet" xml:space="preserve">
+    <value>Hamlet / street (optional)</value>
+  </data>
+  <data name="ListingEditor_Location_HamletPlaceholder" xml:space="preserve">
+    <value>Select hamlet or street</value>
   </data>
   <data name="ListingEditor_Location_District" xml:space="preserve">
     <value>District / city</value>
@@ -2839,16 +3019,16 @@
     <value>{0} standard photos, {1} photos 360°</value>
   </data>
   <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
-    <value>Your listing is sent for review and is usually approved within 24 hours.</value>
+    <value>Your listing will be published immediately once you confirm.</value>
   </data>
-  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
-    <value>Will be sent for review</value>
+  <data name="ListingEditor_Review_PublishStatus" xml:space="preserve">
+    <value>Ready to publish</value>
   </data>
   <data name="ListingEditor_Success_Title" xml:space="preserve">
-    <value>Listing submitted for review</value>
+    <value>Listing published</value>
   </data>
   <data name="ListingEditor_Success_Message" xml:space="preserve">
-    <value>Your listing is pending review (usually under 24 hours). It will appear in My listings.</value>
+    <value>Your listing is now live. Manage it in My listings.</value>
   </data>
   <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
     <value>Sign in to post a listing.</value>
@@ -2860,7 +3040,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
-    <value>You can prepare the form, but uploading and submitting unlock after our team verifies your account.</value>
+    <value>You can prepare the form, but photo uploads and publishing unlock after our team verifies your account.</value>
   </data>
   <data name="ListingEditor_Access_Checking" xml:space="preserve">
     <value>Checking your account…</value>
@@ -2971,10 +3151,10 @@
     <value>No internet connection. Your draft is safe; please try again.</value>
   </data>
   <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
-    <value>Your session expired. Your draft is safe – sign in again to submit.</value>
+    <value>Your session expired. Your draft is safe – sign in again to publish.</value>
   </data>
   <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
-    <value>Could not submit the listing. Please try again.</value>
+    <value>Could not publish the listing. Please try again.</value>
   </data>
   <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
     <value>The file is larger than 10 MB.</value>
@@ -3082,9 +3262,6 @@
   <data name="MyListings_Status_Suspended" xml:space="preserve">
     <value>Suspended</value>
   </data>
-  <data name="MyListings_NeedsReReview" xml:space="preserve">
-    <value>Changes under review</value>
-  </data>
   <data name="MyListings_UpdatedFormat" xml:space="preserve">
     <value>Updated {0}</value>
   </data>
@@ -3119,7 +3296,7 @@
     <value>Your account is awaiting verification</value>
   </data>
   <data name="MyListings_Pending_Message" xml:space="preserve">
-    <value>You can check your contact details and prepare room photos now. Posting, republishing and resubmitting stay locked until an admin verifies your account.</value>
+    <value>You can check your contact details and prepare room photos now. Posting, republishing and marking a room as available stay locked until an admin verifies your account.</value>
   </data>
   <data name="MyListings_CheckContactDetails" xml:space="preserve">
     <value>Check my contact details</value>
@@ -3154,9 +3331,6 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Republish</value>
   </data>
-  <data name="MyListings_Action_Resubmit" xml:space="preserve">
-    <value>Resubmit</value>
-  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Requires a verified account</value>
   </data>
@@ -3189,15 +3363,6 @@
   </data>
   <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
     <value>The listing will become available to students again.</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
-    <value>Resubmit for review?</value>
-  </data>
-  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
-    <value>Your listing will be sent back to the moderation queue.</value>
-  </data>
-  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
-    <value>Reason from the reviewer: {0}</value>
   </data>
   <data name="HouseRulesEditor_Title" xml:space="preserve">
     <value>House rules</value>
@@ -3570,7 +3735,46 @@
     <value>No open reports</value>
   </data>
   <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
-    <value>All reported listings have been reviewed.</value>
+    <value>All listing and user reports have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Title" xml:space="preserve">
+    <value>No matching reports</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Try a different status, target type, or reason filter.</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_TypeLabel" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_ReasonLabel" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="AdminMod_Reports_Status_ActionTaken" xml:space="preserve">
+    <value>Action taken</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Dismissed" xml:space="preserve">
+    <value>Dismissed</value>
+  </data>
+  <data name="AdminMod_Reports_Target_Listing" xml:space="preserve">
+    <value>Listing</value>
+  </data>
+  <data name="AdminMod_Reports_Target_User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="AdminMod_Reports_ChatBadge" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="AdminMod_Enforcement_SuspendListing" xml:space="preserve">
+    <value>Listing suspended</value>
+  </data>
+  <data name="AdminMod_Enforcement_WarnUser" xml:space="preserve">
+    <value>Warning issued</value>
+  </data>
+  <data name="AdminMod_Enforcement_LockUser" xml:space="preserve">
+    <value>Account locked</value>
   </data>
   <data name="AdminMod_Report_HighPriority" xml:space="preserve">
     <value>High priority</value>
@@ -3904,5 +4108,59 @@
   </data>
   <data name="Map_Legend_Unrated" xml:space="preserve">
     <value>Unrated</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleProvince" xml:space="preserve">
+    <value>Select province</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleWard" xml:space="preserve">
+    <value>Select ward</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_TitleHamlet" xml:space="preserve">
+    <value>Select hamlet or street</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Search" xml:space="preserve">
+    <value>Search by name</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Loading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Empty" xml:space="preserve">
+    <value>No matching places.</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Hamlet" xml:space="preserve">
+    <value>Hamlet</value>
+  </data>
+  <data name="ListingEditor_AddressPicker_Street" xml:space="preserve">
+    <value>Street</value>
+  </data>
+  <data name="ListingEditor_Location_ReselectArea" xml:space="preserve">
+    <value>Please select your area again.</value>
+  </data>
+  <data name="ListingEditor_Err_Province" xml:space="preserve">
+    <value>Select a province.</value>
+  </data>
+  <data name="ListingEditor_Err_WardSelection" xml:space="preserve">
+    <value>Select a ward.</value>
+  </data>
+  <data name="ListingEditor_Err_AddressLoad" xml:space="preserve">
+    <value>Could not load the address list. Please try again.</value>
+  </data>
+  <data name="ListingEditor_Err_InvalidAddressSelection" xml:space="preserve">
+    <value>That address selection is not valid. Please choose again.</value>
+  </data>
+  <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
+    <value>Listings can only be posted in Thái Nguyên.</value>
+  </data>
+  <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
+    <value>Map of the room’s location. Tap to open it on the map.</value>
   </data>
 </root>

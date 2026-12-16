@@ -165,14 +165,14 @@
                 </VerticalStackLayout>
             </Border>
 
-            <!-- The listing is sent for review, never shown as published (UC-30) -->
+            <!-- The listing is published directly as Available (UC-30 / ADR-011) -->
             <HorizontalStackLayout Spacing="8">
-                <Label Text="{x:Static fonts:FluentUI.clock_24_regular}"
+                <Label Text="{x:Static fonts:FluentUI.checkmark_circle_24_regular}"
                        FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                        FontSize="16"
                        VerticalTextAlignment="Center"
-                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
-                <Label Text="{Binding ReviewStatusPendingText}"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                <Label Text="{Binding ReviewPublishStatusText}"
                        Style="{StaticResource TextCaption}"
                        VerticalTextAlignment="Center" />
             </HorizontalStackLayout>

@@ -4,7 +4,6 @@
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
              xmlns:enums="clr-namespace:RoomToRentRadar.Domain.Enums;assembly=RoomToRentRadar.Domain"
-             xmlns:maps="clr-namespace:RoomToRentRadar.Services.Maps.Core"
              xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
              xmlns:fonts="clr-namespace:Fonts"
              x:Class="RoomToRentRadar.Pages.Controls.MapPanels.DirectionsPanel"
@@ -207,10 +206,10 @@
         </Border>
     </VerticalStackLayout>
 
-    <!-- Above the sheet: back to the user's position, and the credit of the route (ADR-007). -->
+    <!-- Above the sheet: back to the user's position. The room below is for the map's credit (ADR-007). -->
     <VerticalStackLayout Grid.Row="1"
                          VerticalOptions="End"
-                         Padding="12,0,12,8"
+                         Padding="12,0,12,56"
                          Spacing="{StaticResource Space8}"
                          InputTransparent="True"
                          CascadeInputTransparent="False">
@@ -227,18 +226,10 @@
                                  Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
             </Button.ImageSource>
         </Button>
-        <Border HorizontalOptions="End"
-                Padding="6,2"
-                StrokeThickness="0"
-                StrokeShape="RoundRectangle 4"
-                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-            <Label Style="{StaticResource TextCaption}"
-                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                   Text="{x:Static maps:MapTileSettings.RouteAttribution}" />
-        </Border>
     </VerticalStackLayout>
 
-    <Border Grid.Row="2"
+    <Border x:Name="Sheet"
+            Grid.Row="2"
             StrokeThickness="0"
             Padding="16"
             Shadow="{StaticResource Elevation2Shadow}"

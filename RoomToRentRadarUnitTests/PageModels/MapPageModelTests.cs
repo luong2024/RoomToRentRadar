@@ -1627,11 +1627,12 @@ public partial class MapPageModelTests
 
     // ----------------------------------------------------------------- helpers
 
-    private MapPageModel CreateModel(ISavedSearchDraftStore? savedSearchDraftStore = null) => new(
+    private MapPageModel CreateModel(ISavedSearchDraftStore? savedSearchDraftStore = null, IMapFocusStore? mapFocus = null) => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
         () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>(), _houseRulesAcknowledgement),
         _directions, Substitute.For<IScreenService>(), TimeSpan.Zero,
-        savedSearchDraftStore: savedSearchDraftStore);
+        savedSearchDraftStore: savedSearchDraftStore,
+        mapFocus: mapFocus);
 
     private void Grant(GeoPoint position)
     {

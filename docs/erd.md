@@ -103,16 +103,20 @@ erDiagram
 
 `PK` primary key · `FK` foreign key · `UQ` unique · `NN` not null · `IX` index.
 
-### 4.1 `Campuses` (reference, seeded)
+### 4.1 `Campuses` (reference, seeded, Admin-editable)
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | Short code, e.g. `ICTU`. |
 | Name | TEXT | NN | "Trường ĐH Công nghệ Thông tin và Truyền thông" |
 | ShortName | TEXT | NN | "ICTU" |
+| Address | TEXT | NULL | Street/campus address (added in migration `0020`, US21 AC2) |
 | Latitude | REAL | NN | ICTU = 21.5851 |
 | Longitude | REAL | NN | ICTU = 105.8066 |
+| IsCoordinatesVerified | INTEGER | NN DEFAULT 0 | `1` when Admin verified coordinates (migration `0020`, US21 AC2) |
 | IsDefault | INTEGER | NN | exactly one row = 1 (BR-CMP-01) |
 | SortOrder | INTEGER | NN | |
+| UpdatedAtUtc | TEXT | NULL | Last Admin update timestamp UTC (migration `0020`) |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` for Admin updates (migration `0020`, ADR-012) |
 
 **Seed data** (coordinates from OpenStreetMap/Nominatim, collected 2026-11-11; `ICTU` keeps the project baseline from `AGENTS.md` — OSM gives `21.58602, 105.80664`, a ~100 m difference). Coordinates are the main campus building; the team should verify them on a map before the pilot and correct the seed file if needed. All are in Thái Nguyên city, so no extra rules apply.
 
@@ -531,6 +535,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
 | 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 | 0019 | `0019_report_moderation_context.sql` | `ListingReports.EnforcementAction`, `ListingReports.ConversationId`, CHECK constraints + reason/conversation indexes | T20.1 | Thien |
+| 0020 | `0020_campus_master_data.sql` | `Campuses.Address`, `IsCoordinatesVerified`, `UpdatedAtUtc`, `Version` | T21.1 | Duyen |
 
 Rules:
 
