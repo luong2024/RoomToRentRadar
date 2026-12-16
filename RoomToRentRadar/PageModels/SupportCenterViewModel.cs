@@ -314,12 +314,20 @@ public partial class SupportCenterViewModel : ObservableObject
         _toastCts?.Cancel();
         _toastCts = new CancellationTokenSource();
         var token = _toastCts.Token;
+        var syncContext = SynchronizationContext.Current;
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(4000, token);
-                ToastMessage = string.Empty;
+                if (syncContext is not null)
+                {
+                    syncContext.Post(_ => ToastMessage = string.Empty, null);
+                }
+                else
+                {
+                    ToastMessage = string.Empty;
+                }
             }
             catch (OperationCanceledException) { }
         }, token);
