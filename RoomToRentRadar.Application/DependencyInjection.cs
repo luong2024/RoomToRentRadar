@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Addresses;
 using RoomToRentRadar.Application.UseCases.Admin;
+using RoomToRentRadar.Application.Assistant;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
@@ -154,6 +155,9 @@ public static class DependencyInjection
         services.AddScoped<IListReportsUseCase, ListReportsUseCase>();
         services.AddScoped<IGetReportDetailUseCase, GetReportDetailUseCase>();
         services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
+
+        services.AddSingleton<IAiToolRegistry, AiToolRegistry>();
+        services.AddSingleton<AiSystemPromptBuilder>();
 
         return services;
     }

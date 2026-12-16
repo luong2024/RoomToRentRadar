@@ -485,6 +485,53 @@ See `RoomToRentRadar.Datastore.Sqlite/Context/SqliteDbContext.cs`. IX on `Timest
 
 IX `(RoomId, CreatedAtUtc DESC, Id DESC)` (newest-first paging); IX `(StudentId)`.
 
+### 4.21 `AssistantConversations` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID |
+| UserId | TEXT | FK→Users ON DELETE CASCADE, NN | Owner (anti-IDOR; Guests are not persisted) |
+| Title | TEXT | NN, CHECK(length ≤ 120) | Derived from first user message |
+| CreatedAtUtc | TEXT | NN | |
+| UpdatedAtUtc | TEXT | NN | |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` |
+
+IX `(UserId, UpdatedAtUtc DESC)`.
+
+### 4.22 `AssistantMessages` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID |
+| ConversationId | TEXT | FK→AssistantConversations ON DELETE CASCADE, NN | |
+| Sender | TEXT | NN, CHECK IN (`User`, `Assistant`) | |
+| Content | TEXT | NN, CHECK(length ≤ 4000) | |
+| ClientActionsJson | TEXT | NULL | Serialized `AssistantClientActionDto[]` |
+| PendingActionId | TEXT | FK→AssistantPendingActions ON DELETE SET NULL, NULL | Links message to its Confirmation Card |
+| CreatedAtUtc | TEXT | NN | |
+
+IX `(ConversationId, CreatedAtUtc ASC, Id ASC)`.
+
+### 4.23 `AssistantPendingActions` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | `actionId` GUID |
+| ConversationId | TEXT | FK→AssistantConversations ON DELETE CASCADE, NN | |
+| UserId | TEXT | FK→Users ON DELETE CASCADE, NN | Only creator may confirm/cancel (`BR-AI-02`) |
+| EffectiveRole | TEXT | NN, CHECK IN (`Student`, `Landlord`, `Admin`) | Role snapshot at propose time |
+| ToolName | TEXT | NN | e.g. `change_listing_status` |
+| ArgumentsJson | TEXT | NN | Validated tool arguments |
+| PreviewTitle | TEXT | NN | Card heading |
+| PreviewSummary | TEXT | NN | Human-readable summary |
+| ChangesJson | TEXT | NN | Serialized `AssistantChangePreviewDto[]` |
+| TargetEntityId | TEXT | NN | e.g. `roomId` |
+| TargetConcurrencyToken | TEXT | NULL | `If-Match` / version snapshot (`BR-AI-03`) |
+| Status | TEXT | NN, CHECK IN (`Pending`, `Confirmed`, `Cancelled`, `Expired`) | |
+| ExpiresAtUtc | TEXT | NN | CreatedAt + 5 min (`BR-AI-02`) |
+| ResolvedAtUtc | TEXT | NULL | |
+| CreatedAtUtc | TEXT | NN | |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` (atomic single-use) |
+
+IX `(UserId, Status, ExpiresAtUtc)`; IX `(ConversationId)`.
+
 ## 5. Client-side cache (SQLite on device)
 
 Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; schema owned by the client adapters project ([ADR-004](adr/adr-004-client-offline-cache.md)). Contains **no** secrets (tokens live in `SecureStorage`).
@@ -536,6 +583,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 | 0019 | `0019_report_moderation_context.sql` | `ListingReports.EnforcementAction`, `ListingReports.ConversationId`, CHECK constraints + reason/conversation indexes | T20.1 | Thien |
 | 0020 | `0020_campus_master_data.sql` | `Campuses.Address`, `IsCoordinatesVerified`, `UpdatedAtUtc`, `Version` | T21.1 | Duyen |
+| 0021 | `0021_ai_assistant.sql` | `AssistantConversations`, `AssistantMessages`, `AssistantPendingActions` + indexes | T17.2 | — |
 
 Rules:
 

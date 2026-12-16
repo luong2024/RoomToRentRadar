@@ -22,6 +22,7 @@ using RoomToRentRadar.Application;
 using RoomToRentRadar.Datastore.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Configurations;
 using RoomToRentRadar.Infrastructure;
+using RoomToRentRadar.Infrastructure.Adapters.Ai;
 using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
@@ -192,6 +193,10 @@ if (!mailSettings.IsConfigured)
     Console.WriteLine("DEVELOPMENT WARNING: Mail SMTP settings are incomplete; email verification sends will fail with 503 EMAIL_DELIVERY_FAILED until configured in appsettings.Development.local.json.");
 }
 
+var aiAssistantSettings = builder.Configuration.GetSection(AiAssistantSettings.SectionName).Get<AiAssistantSettings>()
+    ?? new AiAssistantSettings();
+aiAssistantSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
+
 builder.Services.AddInfrastructure(
     jwtSettings,
     mediaSettings: mediaSettings,
@@ -201,7 +206,8 @@ builder.Services.AddInfrastructure(
     pushSettings: pushSettings,
     useMockGoogleAuth: useMockGoogleAuth,
     googleAuthSettings: googleAuthSettings,
-    mailSettings: mailSettings);
+    mailSettings: mailSettings,
+    aiAssistantSettings: aiAssistantSettings);
 
 // ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();

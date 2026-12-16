@@ -280,6 +280,20 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
 
+#### UC-50 Chat with Role-Aware AI Assistant (US17)
+- **Main:** User taps the persistent AI FAB above the bottom navigation bar → opens `SCR-AI-01` (`AppRoutes.Assistant`) with role-scoped quick-prompt chips → sends a natural-language message (`sendAssistantMessage`) → server resolves `EffectiveRole` (`Guest` / `Student` / `Landlord` / `Admin`) from JWT, exposes only allowed tools to `IAiAssistantProviderPort`, executes up to 3 read/client-action tool rounds, persists the turn in SQLite (for authenticated users), and returns `reply`, `clientActions[]`, and optional `pendingAction` → client `IAiActionDispatcher` applies allowed navigation/filter/draft actions.
+- **A1 (Guest):** Stateless turn (client sends up to 10 recent turns); read-only public search/detail/compare/filter/map actions only; requesting Saved/Landlord/Admin prompts sign-in or declines.
+- **E1:** Message empty or > 1,000 chars → `400 VALIDATION_FAILED`. **E2:** Cross-role tool attempt → `403 AI_TOOL_FORBIDDEN` + audit log. **E3:** LLM quota exceeded → `429 AI_QUOTA_EXCEEDED` (client shows graceful fallback). **E4:** LLM provider timeout/unavailable → `503 AI_PROVIDER_UNAVAILABLE` (client shows graceful fallback). **Rules:** BR-AI-01, BR-AI-04, BR-AI-05, BR-AI-06.
+
+#### UC-51 Confirm or Cancel AI Mutating Action (US17)
+- **Main:** When a landlord asks to change a listing status (`Available` / `Rented` / `Unpublished`), Phase 1 validates ownership/state and returns a `PendingAction` preview card (listing title, old → new status, expiry) without mutating DB → user taps *Confirm* → client calls `confirmAssistantAction` → server re-checks `UserId`, role, TTL (5 min), and `Pending` status, invokes the real transition UseCase with `If-Match`, marks the pending action `Confirmed`, logs to `AuditLogs`, and returns the result.
+- **A1 (Cancel):** User taps *Cancel* → `cancelAssistantAction` marks the pending action `Cancelled`; no listing change occurs.
+- **E1:** Action not found or owned by another user → `404 AI_ACTION_NOT_FOUND` / `403 AI_TOOL_FORBIDDEN`. **E2:** Expired (> 5 min) → `410 AI_ACTION_EXPIRED`. **E3:** Already confirmed/cancelled (replay) → `409 AI_ACTION_ALREADY_RESOLVED`. **E4:** Listing modified concurrently → `412 ETAG_MISMATCH` / `409 CONCURRENCY_CONFLICT`. **Rules:** BR-AI-02, BR-AI-03.
+
+#### UC-52 Browse AI Assistant Conversation History (US17)
+- **Main:** Signed-in user opens `SCR-AI-01` → loads recent conversations (`listAssistantConversations`) and messages (`getAssistantConversationMessages`, including linked `PendingAction` status badges) from SQLite, or starts a new conversation.
+- **E1:** Unauthenticated (`Guest`) → `401 UNAUTHORIZED`. **E2:** Accessing another user's conversation → `404 NOT_FOUND` (anti-IDOR). **Rules:** BR-AI-01, BR-AI-02.
+
 ---
 
 ## 4. Traceability matrix
@@ -302,6 +316,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US17 | UC-50, UC-51, UC-52 | SCR-AI-01 | `sendAssistantMessage`, `listAssistantConversations`, `getAssistantConversationMessages`, `confirmAssistantAction`, `cancelAssistantAction` |
 | US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |
 | US20 | UC-42 | SCR-ADM-01, SCR-ADM-03 | `listReports`, `getReportDetail`, `resolveReport`, `reportUser` (optional `conversationId`) |
