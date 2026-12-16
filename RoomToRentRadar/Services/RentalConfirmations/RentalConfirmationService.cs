@@ -13,6 +13,8 @@ public interface IRentalConfirmationService
     Task<RentalConfirmation> SubmitAsync(RentalSubmission submission, CancellationToken cancellationToken);
     Task<RentalConfirmationPage> GetHistoryAsync(string? cursor, CancellationToken cancellationToken);
     Task<RentalConfirmation> GetDetailAsync(Guid requestId, CancellationToken cancellationToken);
+    Task<RentalConfirmation?> FindSubmissionResultAsync(RentalSubmission submission, CancellationToken cancellationToken);
+    Task<RentalConfirmation?> CloseSubmissionAsync(RentalSubmission submission, CancellationToken cancellationToken);
 }
 
 public sealed class RentalRequestException(
@@ -66,10 +68,36 @@ public sealed class RentalConfirmationService(HttpClient httpClient) : IRentalCo
         return await SendAsync<RentalConfirmation>(request, HttpStatusCode.OK, cancellationToken);
     }
 
-    private async Task<T> SendAsync<T>(HttpRequestMessage request, HttpStatusCode expected, CancellationToken cancellationToken)
+    public Task<RentalConfirmation?> FindSubmissionResultAsync(RentalSubmission submission, CancellationToken cancellationToken) =>
+        ResolveSubmissionAsync(submission, close: false, cancellationToken);
+
+    public Task<RentalConfirmation?> CloseSubmissionAsync(RentalSubmission submission, CancellationToken cancellationToken) =>
+        ResolveSubmissionAsync(submission, close: true, cancellationToken);
+
+    private async Task<RentalConfirmation?> ResolveSubmissionAsync(
+        RentalSubmission submission, bool close, CancellationToken cancellationToken)
+    {
+        var path = $"{Path}/submissions/{submission.Key:D}" + (close ? "/close" : "");
+        if (submission.RequestId is { } id)
+            path += $"?requestId={id:D}";
+        using var request = new HttpRequestMessage(close ? HttpMethod.Post : HttpMethod.Get, path);
+        if (submission.SessionUserId is { } userId)
+            request.Options.Set(AuthenticationHeaderHandler.RequiredSession, (userId, submission.SessionEpoch));
+
+        return await SendAsync<RentalConfirmation>(request, HttpStatusCode.OK, cancellationToken,
+            close ? HttpStatusCode.NoContent : HttpStatusCode.NotFound);
+    }
+
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, HttpStatusCode expected, CancellationToken cancellationToken) where T : class =>
+        (await SendAsync<T>(request, expected, cancellationToken, null))!;
+
+    private async Task<T?> SendAsync<T>(HttpRequestMessage request, HttpStatusCode expected, CancellationToken cancellationToken,
+        HttpStatusCode? emptyResult)
         where T : class
     {
         using var response = await httpClient.SendAsync(request, cancellationToken);
+        if (response.StatusCode == emptyResult)
+            return null;
         if (response.StatusCode == expected)
             return await response.Content.ReadFromJsonAsync<T>(cancellationToken)
                 ?? throw new JsonException("The rental confirmation response was empty.");

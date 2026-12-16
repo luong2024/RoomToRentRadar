@@ -25,7 +25,8 @@ public sealed record RentalHistoryItem(Guid RequestId, string RoomTitle, string 
 }
 
 public sealed partial class RentalConfirmationHistoryViewModel(
-    IRentalConfirmationService service, INavigationService navigation, IAuthSessionState session)
+    IRentalConfirmationService service, INavigationService navigation, IAuthSessionState session,
+    PendingRentalSubmissions pendingSubmissions)
     : RentalScreenViewModel(session)
 {
     private string? _cursor;
@@ -49,7 +50,12 @@ public sealed partial class RentalConfirmationHistoryViewModel(
         if (IsLoading)
             return Task.CompletedTask;
         _retryNextPage = false;
-        return LoadAsync(token => service.GetHistoryAsync(null, token), page => ApplyPage(page, append: false));
+        return LoadAsync(async token =>
+        {
+            var page = await service.GetHistoryAsync(null, token);
+            await pendingSubmissions.ReconcileAsync(service, token);
+            return page;
+        }, page => ApplyPage(page, append: false));
     }
 
     [RelayCommand]
