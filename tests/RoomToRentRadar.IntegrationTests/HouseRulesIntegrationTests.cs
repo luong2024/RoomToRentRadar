@@ -306,6 +306,84 @@ public class HouseRulesIntegrationTests
         Assert.That(session2Res.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
     }
 
+    [Test]
+    public async Task PutHouseRules_WithExpandedStructuredFields_PersistsVersionHistoryAndValidatesCurfew()
+    {
+        var landlordAuth = await RegisterAndLoginAsync($"landlord.expanded.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var room = new Room
+        {
+            Id = $"room-expanded-{Guid.NewGuid():N}",
+            Title = "Expanded House Rules Test Room",
+            Price = 1800000m,
+            Area = 22,
+            Address = "Thai Nguyen",
+            LandlordId = landlordAuth.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var invalidCurfewRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:30 - 06:00",
+                GuestPolicy: "Until 22:00",
+                CookingRules: "Allowed",
+                ParkingRules: "1 motorbike",
+                ExpectedVersion: 0,
+                AccessHoursType: RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew,
+                CurfewTime: null));
+        Assert.That(invalidCurfewRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var expandedRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:30 - 06:00",
+                GuestPolicy: "Conditional",
+                CookingRules: "Allowed",
+                ParkingRules: "1 motorbike",
+                AdditionalRules: ["No smoking"],
+                ChangeNote: "Add structured lease & pet rules",
+                ExpectedVersion: 0,
+                AccessHoursType: RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew,
+                CurfewTime: "23:00",
+                LivesWithLandlord: false,
+                AllowsPets: false,
+                AllowsCooking: true,
+                VisitorPolicy: RoomToRentRadar.Domain.Enums.VisitorPolicy.Conditional,
+                VisitorConditions: "Before 21:30",
+                TenantGenderPreference: RoomToRentRadar.Domain.Enums.TenantGenderPreference.Female,
+                MinimumLeaseMonths: 6,
+                PaymentCycleMonths: 3,
+                HasRentalContract: true));
+        Assert.That(expandedRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var expandedDto = (await expandedRes.Content.ReadFromJsonAsync<RoomHouseRulesDto>())!;
+
+        var historyAfterExpanded = await _client.GetFromJsonAsync<List<HouseRulesVersionDto>>(
+            $"/api/v1/rooms/{room.Id}/house-rules/versions");
+
+        Assert.That(historyAfterExpanded, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(expandedDto.Version, Is.EqualTo(1));
+            Assert.That(expandedDto.AccessHoursType, Is.EqualTo(RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew));
+            Assert.That(expandedDto.CurfewTime, Is.EqualTo("23:00"));
+            Assert.That(expandedDto.LivesWithLandlord, Is.False);
+            Assert.That(expandedDto.AllowsPets, Is.False);
+            Assert.That(expandedDto.AllowsCooking, Is.True);
+            Assert.That(expandedDto.VisitorPolicy, Is.EqualTo(RoomToRentRadar.Domain.Enums.VisitorPolicy.Conditional));
+            Assert.That(expandedDto.VisitorConditions, Is.EqualTo("Before 21:30"));
+            Assert.That(expandedDto.TenantGenderPreference, Is.EqualTo(RoomToRentRadar.Domain.Enums.TenantGenderPreference.Female));
+            Assert.That(expandedDto.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(expandedDto.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(expandedDto.HasRentalContract, Is.True);
+            Assert.That(historyAfterExpanded!.First().Version, Is.EqualTo(1));
+            Assert.That(historyAfterExpanded.First().PaymentCycleMonths, Is.EqualTo(3));
+        });
+    }
+
     private async Task<string> CreateAdminAccessTokenAsync()
     {
         using var scope = _factory.Services.CreateScope();

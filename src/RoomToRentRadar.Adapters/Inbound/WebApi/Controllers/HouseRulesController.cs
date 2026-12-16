@@ -2,8 +2,10 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Domain.Enums;
@@ -12,6 +14,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 
 [ApiController]
 [Route("api/v1/rooms/{roomId}/house-rules")]
+[EnableRateLimiting(RateLimitingPolicies.HouseRules)]
 [Produces("application/json")]
 public sealed class HouseRulesController : ControllerBase
 {
@@ -88,16 +91,27 @@ public sealed class HouseRulesController : ControllerBase
             ?? UserRoleExtensions.LandlordRoleName;
 
         var command = new UpdateHouseRulesCommand(
-            roomId,
-            actorUserId,
-            roleClaim,
-            request.ExpectedVersion,
-            request.QuietHours,
-            request.GuestPolicy,
-            request.CookingRules,
-            request.ParkingRules,
-            request.AdditionalRules,
-            request.ChangeNote);
+            RoomId: roomId,
+            ActorUserId: actorUserId,
+            ActorRole: roleClaim,
+            ExpectedVersion: request.ExpectedVersion,
+            QuietHours: request.QuietHours,
+            GuestPolicy: request.GuestPolicy,
+            CookingRules: request.CookingRules,
+            ParkingRules: request.ParkingRules,
+            AdditionalRules: request.AdditionalRules,
+            ChangeNote: request.ChangeNote,
+            AccessHoursType: request.AccessHoursType,
+            CurfewTime: request.CurfewTime,
+            LivesWithLandlord: request.LivesWithLandlord,
+            AllowsPets: request.AllowsPets,
+            AllowsCooking: request.AllowsCooking,
+            VisitorPolicy: request.VisitorPolicy,
+            VisitorConditions: request.VisitorConditions,
+            TenantGenderPreference: request.TenantGenderPreference,
+            MinimumLeaseMonths: request.MinimumLeaseMonths,
+            PaymentCycleMonths: request.PaymentCycleMonths,
+            HasRentalContract: request.HasRentalContract);
 
         var result = await _updateHouseRulesUseCase.ExecuteAsync(command, cancellationToken);
         return Ok(result);
