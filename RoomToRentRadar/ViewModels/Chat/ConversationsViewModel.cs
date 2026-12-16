@@ -37,6 +37,8 @@ public sealed partial class ConversationsViewModel : ObservableObject
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
     }
 
+    internal Func<string, Task>? OpenInBubbleAsync { get; set; }
+
     public ObservableCollection<ConversationListItem> Conversations { get; } = [];
 
     [ObservableProperty]
@@ -84,6 +86,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
         _isActive = false;
         _realtimeClient.SyncTickReceived -= OnSyncTickReceived;
         Interlocked.Exchange(ref _loadCts, null)?.Cancel();
+        IsBusy = false;
         await _realtimeClient.StopAsync();
     }
 
@@ -112,6 +115,12 @@ public sealed partial class ConversationsViewModel : ObservableObject
     {
         if (item is null)
         {
+            return;
+        }
+
+        if (OpenInBubbleAsync is { } open)
+        {
+            await open(item.ConversationId);
             return;
         }
 

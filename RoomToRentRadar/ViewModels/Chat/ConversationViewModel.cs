@@ -34,6 +34,18 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
     }
 
+    internal async Task<bool> DeleteAsync()
+    {
+        var result = await _conversationService.DeleteConversationAsync(ConversationId);
+        if (result.IsSuccess)
+        {
+            return true;
+        }
+
+        ErrorMessage = result.ErrorMessage ?? "Unable to delete the conversation.";
+        return false;
+    }
+
     public ObservableCollection<ChatMessageItem> Messages { get; } = [];
 
     [ObservableProperty]
@@ -101,6 +113,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
         _isActive = false;
         _realtimeClient.SyncTickReceived -= OnSyncTickReceived;
         Interlocked.Exchange(ref _loadCts, null)?.Cancel();
+        IsBusy = false;
         await _realtimeClient.StopAsync();
     }
 

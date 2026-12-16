@@ -10,7 +10,7 @@ namespace RoomToRentRadar.Services.Chat;
 /// HTTP-backed conversation operations. The service owns wire DTOs so view models
 /// remain independent of the backend's JSON contract.
 /// </summary>
-public sealed class ConversationService(IApiClient apiClient, IPatchApiClient patchApiClient) : IConversationService
+public sealed class ConversationService(IApiClient apiClient, IPatchApiClient patchApiClient, IDeleteApiClient deleteApiClient) : IConversationService
 {
     private const int MaxPageSize = 50;
 
@@ -72,6 +72,23 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
                 () => apiClient.GetAsync<ConversationResponse>($"api/conversations/{Uri.EscapeDataString(conversationId.Trim())}", cancellationToken),
                 MapDetail);
 
+    public async Task<ChatResult<bool>> DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await deleteApiClient.DeleteAsync($"api/conversations/{Uri.EscapeDataString(conversationId)}", cancellationToken);
+            return ChatResult<bool>.Success(true);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode is { } status)
+        {
+            return ChatFailure<bool>(status);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or WebException or OperationCanceledException)
+        {
+            return ChatResult<bool>.Failure("Unable to reach the chat service. Please try again.");
+        }
+    }
+
     public Task<ChatResult<int>> GetUnreadCountAsync(CancellationToken cancellationToken = default) =>
         ExecuteAsync(
             () => apiClient.GetAsync<UnreadCountResponse>("api/conversations/unread-count", cancellationToken),
@@ -112,7 +129,7 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
         {
             return ChatFailure<TModel>(status);
         }
-        catch (HttpRequestException)
+        catch (Exception exception) when (exception is HttpRequestException or WebException or OperationCanceledException)
         {
             return ChatResult<TModel>.Failure("Unable to reach the chat service. Please try again.");
         }

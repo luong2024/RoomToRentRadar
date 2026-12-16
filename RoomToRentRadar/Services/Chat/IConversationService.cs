@@ -21,6 +21,8 @@ public interface IConversationService
         string conversationId,
         CancellationToken cancellationToken = default);
 
+    Task<ChatResult<bool>> DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default);
+
     Task<ChatResult<int>> GetUnreadCountAsync(CancellationToken cancellationToken = default);
 
     Task<ChatResult<ConversationDetailModel>> MarkAsReadAsync(
