@@ -160,8 +160,8 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
             }
 
             var now = _timeProvider.GetUtcNow();
-            current.RecordReconciliationAttempt(now);
             ApplyQueryResult(current, queryResult, now);
+            current.RecordReconciliationAttempt(now);
 
             if (await _repository.TryUpdateTransactionAsync(current, cancellationToken))
             {
@@ -179,21 +179,12 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         DepositTransaction initial,
         CancellationToken cancellationToken)
     {
-        var current = initial;
         for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
         {
-            if (attempt > 0)
-            {
-                var reloaded = await _repository.GetByIdAsync(initial.Id, cancellationToken);
-                if (reloaded is null)
-                {
-                    return null;
-                }
-
-                current = reloaded;
-            }
-
-            if (current.IsTerminal)
+            // Always reload a clean persisted snapshot so a failed reconciliation attempt
+            // can never accidentally persist partial in-memory mutations.
+            var current = await _repository.GetByIdAsync(initial.Id, cancellationToken);
+            if (current is null || current.IsTerminal)
             {
                 return null;
             }
