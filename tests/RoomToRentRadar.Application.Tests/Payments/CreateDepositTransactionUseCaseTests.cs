@@ -180,6 +180,108 @@ public sealed class CreateDepositTransactionUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_ExpiredIdempotencyLeaseConcurrentTakeover_CreatesSingleTransactionAndSingleGatewayCall()
+    {
+        var (createUseCase, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-multi"] = CreateEligibleRoom("room-multi", Guid.NewGuid(), deposit: 1_500_000m, availableRoomCount: 3);
+
+        var request1ReachedBeforeCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowRequest1Proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var createHookCalls = 0;
+
+        // Request 1 passes IsIdempotencyLeaseActiveAsync, then stalls RIGHT BEFORE CreateInitiatingWithRoomCapacityAsync.
+        repo.OnBeforeCreateInitiatingAsync = async _ =>
+        {
+            if (Interlocked.Increment(ref createHookCalls) == 1)
+            {
+                request1ReachedBeforeCreate.SetResult();
+                await allowRequest1Proceed.Task;
+            }
+        };
+
+        var request1Task = createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-multi", "idem-expired-race"));
+        await request1ReachedBeforeCreate.Task;
+
+        // Lease expires while Request 1 is stalled; Request 2 takes over the same Idempotency-Key.
+        clock.CurrentUtc = clock.CurrentUtc.AddMinutes(3);
+        var request2Task = createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-multi", "idem-expired-race"));
+
+        // Release Request 1 concurrently so both compete to create/commit the same idempotency key.
+        allowRequest1Proceed.SetResult();
+
+        CreateDepositTransactionResult? res1 = null;
+        DepositConflictException? conflict1 = null;
+        try
+        {
+            res1 = await request1Task;
+        }
+        catch (DepositConflictException ex)
+        {
+            conflict1 = ex;
+        }
+
+        var res2 = await request2Task;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.CreateCalls, Is.EqualTo(1), "Stale lease holder must never invoke the payment gateway.");
+            Assert.That(repo.TransactionCount, Is.EqualTo(1), "Expired lease race must never create two transactions for the same Idempotency-Key.");
+            Assert.That(res2.Transaction.Status, Is.EqualTo("Pending"));
+            if (res1 is not null)
+            {
+                Assert.That(res1.Transaction.TransactionId, Is.EqualTo(res2.Transaction.TransactionId));
+                Assert.That(res1.IsIdempotentReplay, Is.True);
+            }
+            else
+            {
+                Assert.That(conflict1, Is.Not.Null);
+                Assert.That(conflict1!.Code, Is.EqualTo("request_in_progress"));
+            }
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_StaleLeasePausedBeforeRoomLookup_BlockedBeforeTouchingRoomOrGateway()
+    {
+        var (createUseCase, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-multi"] = CreateEligibleRoom("room-multi", Guid.NewGuid(), deposit: 1_500_000m, availableRoomCount: 3);
+
+        var request1EnteredLookup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRequest1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookupCount = 0;
+
+        rooms.OnBeforeGetAsync = async _ =>
+        {
+            if (Interlocked.Increment(ref lookupCount) == 1)
+            {
+                request1EnteredLookup.SetResult();
+                await releaseRequest1.Task;
+            }
+        };
+
+        var request1Task = createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-multi", "idem-stale-precheck"));
+        await request1EnteredLookup.Task;
+
+        // Lease expires -> Request 2 takes over, completes, and succeeds.
+        clock.CurrentUtc = clock.CurrentUtc.AddMinutes(3);
+        var res2 = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-multi", "idem-stale-precheck"));
+
+        // Release stale Request 1 after Request 2 already committed.
+        releaseRequest1.SetResult();
+        var ex1 = Assert.ThrowsAsync<DepositConflictException>(() => request1Task);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex1!.Code, Is.EqualTo("request_in_progress"));
+            Assert.That(res2.Transaction.Status, Is.EqualTo("Pending"));
+            Assert.That(gateway.CreateCalls, Is.EqualTo(1));
+            Assert.That(repo.TransactionCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_GatewayTimeout_MarksUnknownNotFailedAndPreservesOrderIdForReconciliation()
     {
         var (createUseCase, _, rooms, repo, gateway, _) = BuildSut();

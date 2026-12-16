@@ -10,6 +10,12 @@ public enum DepositIdempotencyReserveOutcome
     InProgress = 3
 }
 
+public enum DepositIdempotencyCommitOutcome
+{
+    Committed = 0,
+    LeaseLost = 1
+}
+
 public sealed record DepositIdempotencyRecord(
     Guid StudentId,
     string IdempotencyKeyHash,
@@ -20,7 +26,8 @@ public sealed record DepositIdempotencyRecord(
     bool IsCommitted,
     bool IsAbandoned,
     DateTimeOffset LeaseExpiresAtUtc,
-    string? ConcurrencyToken);
+    string? ConcurrencyToken,
+    long LeaseVersion = 1);
 
 public sealed record DepositIdempotencyReserveResult(
     DepositIdempotencyReserveOutcome Outcome,
@@ -72,7 +79,11 @@ public interface IDepositTransactionRepository
         DateTimeOffset leaseExpiresAtUtc,
         CancellationToken cancellationToken = default);
 
-    Task MarkIdempotencyCommittedAsync(
+    Task<bool> IsIdempotencyLeaseActiveAsync(
+        DepositIdempotencyRecord record,
+        CancellationToken cancellationToken = default);
+
+    Task<DepositIdempotencyCommitOutcome> TryCommitIdempotencyAsync(
         DepositIdempotencyRecord record,
         CancellationToken cancellationToken = default);
 

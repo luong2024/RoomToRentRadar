@@ -122,6 +122,9 @@ public sealed class DepositTransactionDocument
     [JsonProperty("leaseExpiresAtUtcTicks", NullValueHandling = NullValueHandling.Ignore)]
     public long? LeaseExpiresAtUtcTicks { get; set; }
 
+    [JsonProperty("leaseVersion", NullValueHandling = NullValueHandling.Ignore)]
+    public long? LeaseVersion { get; set; }
+
     // Room capacity fields (transactionId(N) -> studentId(N))
     [JsonProperty("activeSlots", NullValueHandling = NullValueHandling.Ignore)]
     public Dictionary<string, string>? ActiveSlots { get; set; }

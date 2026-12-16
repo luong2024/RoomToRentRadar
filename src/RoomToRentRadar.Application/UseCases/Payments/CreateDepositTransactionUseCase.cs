@@ -131,6 +131,15 @@ public sealed class CreateDepositTransactionUseCase : ICreateDepositTransactionU
                 utcNow: createdAt,
                 expiresAtUtc: expiresAt);
 
+            var leaseStillActive = await _repository.IsIdempotencyLeaseActiveAsync(reservation.Record, cancellationToken);
+            if (!leaseStillActive)
+            {
+                throw new DepositConflictException(
+                    "request_in_progress",
+                    "The idempotency reservation lease expired or was superseded by a newer request. Please retry shortly.",
+                    retryAfterSeconds: 5);
+            }
+
             var roomReservation = await _repository.CreateInitiatingWithRoomCapacityAsync(
                 initiatingTx,
                 effectiveCapacity,
@@ -150,16 +159,59 @@ public sealed class CreateDepositTransactionUseCase : ICreateDepositTransactionU
                         "This room currently has no remaining deposit reservation capacity.");
 
                 case DepositRoomReservationOutcome.DuplicateTransaction:
-                    await _repository.MarkIdempotencyCommittedAsync(reservation.Record, cancellationToken);
+                {
                     var duplicate = roomReservation.Transaction
                         ?? await _repository.GetByIdAsync(initiatingTx.Id, cancellationToken)
                         ?? initiatingTx;
-                    return new CreateDepositTransactionResult(duplicate.ToDto(), IsIdempotentReplay: true);
+
+                    var commitOutcome = await _repository.TryCommitIdempotencyAsync(reservation.Record, cancellationToken);
+                    if (commitOutcome == DepositIdempotencyCommitOutcome.Committed)
+                    {
+                        if (duplicate.Status == DepositTransactionStatus.Initiating)
+                        {
+                            // This request won the atomic lease commit fence after a superseded request
+                            // inserted the Initiating record without calling the gateway.
+                            persistedTx = duplicate;
+                            break;
+                        }
+
+                        return new CreateDepositTransactionResult(duplicate.ToDto(), IsIdempotentReplay: true);
+                    }
+
+                    // Lost lease: NEVER invoke the payment gateway.
+                    var latest = await _repository.GetByIdAsync(initiatingTx.Id, cancellationToken) ?? duplicate;
+                    if (latest.Status != DepositTransactionStatus.Initiating)
+                    {
+                        return new CreateDepositTransactionResult(latest.ToDto(), IsIdempotentReplay: true);
+                    }
+
+                    throw new DepositConflictException(
+                        "request_in_progress",
+                        "A newer request holds the idempotency reservation for this deposit transaction. Please retry shortly.",
+                        retryAfterSeconds: 5);
+                }
 
                 case DepositRoomReservationOutcome.Reserved:
+                {
                     persistedTx = roomReservation.Transaction ?? initiatingTx;
-                    await _repository.MarkIdempotencyCommittedAsync(reservation.Record, cancellationToken);
+                    var commitOutcome = await _repository.TryCommitIdempotencyAsync(reservation.Record, cancellationToken);
+                    if (commitOutcome != DepositIdempotencyCommitOutcome.Committed)
+                    {
+                        // Lost lease right after inserting Initiating: MUST NOT call the payment gateway.
+                        var latest = await _repository.GetByIdAsync(persistedTx.Id, cancellationToken) ?? persistedTx;
+                        if (latest.Status != DepositTransactionStatus.Initiating)
+                        {
+                            return new CreateDepositTransactionResult(latest.ToDto(), IsIdempotentReplay: true);
+                        }
+
+                        throw new DepositConflictException(
+                            "request_in_progress",
+                            "The idempotency reservation lease was superseded before gateway initiation. Please retry shortly.",
+                            retryAfterSeconds: 5);
+                    }
+
                     break;
+                }
 
                 default:
                     throw new InvalidOperationException($"Unexpected room reservation outcome '{roomReservation.Outcome}'.");

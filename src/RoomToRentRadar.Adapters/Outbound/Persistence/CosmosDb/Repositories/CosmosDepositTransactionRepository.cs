@@ -63,6 +63,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             IsCommitted = false,
             IsAbandoned = false,
             LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
+            LeaseVersion = 1L,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc
         };
@@ -119,6 +120,17 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             var leaseExpired = existing.LeaseExpiresAtUtcTicks.HasValue && existing.LeaseExpiresAtUtcTicks.Value <= nowUtc.UtcTicks;
             if (existing.IsAbandoned == true || leaseExpired)
             {
+                // Preserve the original transaction identity across lease recovery so an overlapping
+                // stale request and the new lease holder can never create two distinct transactions
+                // or two provider orders for the same Idempotency-Key.
+                var preservedTransactionId = existing.TransactionId.HasValue && existing.TransactionId.Value != Guid.Empty
+                    ? existing.TransactionId.Value
+                    : candidateTransactionId;
+                var preservedTransactionCode = !string.IsNullOrWhiteSpace(existing.TransactionCode)
+                    ? existing.TransactionCode
+                    : candidateTransactionCode;
+                var nextLeaseVersion = (existing.LeaseVersion ?? 1L) + 1L;
+
                 var replacement = new DepositTransactionDocument
                 {
                     Id = docId,
@@ -127,12 +139,13 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                     StudentId = studentId,
                     IdempotencyKeyHash = idempotencyKeyHash,
                     RequestFingerprint = requestFingerprint,
-                    TransactionId = candidateTransactionId,
-                    TransactionCode = candidateTransactionCode,
+                    TransactionId = preservedTransactionId,
+                    TransactionCode = preservedTransactionCode,
                     RoomId = normalizedRoomId,
                     IsCommitted = false,
                     IsAbandoned = false,
                     LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
+                    LeaseVersion = nextLeaseVersion,
                     CreatedAtUtc = existing.CreatedAtUtc ?? nowUtc,
                     UpdatedAtUtc = nowUtc
                 };
@@ -158,33 +171,72 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         }
     }
 
-    public async Task MarkIdempotencyCommittedAsync(
+    public async Task<bool> IsIdempotencyLeaseActiveAsync(
         DepositIdempotencyRecord record,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(record);
+        if (string.IsNullOrWhiteSpace(record.ConcurrencyToken))
+        {
+            return false;
+        }
+
         await _containerProvider.EnsureContainerAsync(cancellationToken);
 
         var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(record.StudentId);
         var docId = DepositTransactionDocument.IdempotencyDocumentId(record.IdempotencyKeyHash);
         var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
-        if (existing is null || existing.IsCommitted == true)
+        if (existing is null ||
+            existing.IsCommitted == true ||
+            existing.IsAbandoned == true ||
+            existing.TransactionId != record.TransactionId ||
+            (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
+            !string.Equals(existing.ETag, record.ConcurrencyToken, StringComparison.Ordinal))
         {
-            return;
+            return false;
+        }
+
+        var nowTicks = _timeProvider.GetUtcNow().UtcTicks;
+        return !existing.LeaseExpiresAtUtcTicks.HasValue || existing.LeaseExpiresAtUtcTicks.Value > nowTicks;
+    }
+
+    public async Task<DepositIdempotencyCommitOutcome> TryCommitIdempotencyAsync(
+        DepositIdempotencyRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (string.IsNullOrWhiteSpace(record.ConcurrencyToken))
+        {
+            return DepositIdempotencyCommitOutcome.LeaseLost;
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(record.StudentId);
+        var docId = DepositTransactionDocument.IdempotencyDocumentId(record.IdempotencyKeyHash);
+        var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
+        if (existing is null ||
+            existing.IsCommitted == true ||
+            existing.IsAbandoned == true ||
+            existing.TransactionId != record.TransactionId ||
+            (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
+            !string.Equals(existing.ETag, record.ConcurrencyToken, StringComparison.Ordinal))
+        {
+            return DepositIdempotencyCommitOutcome.LeaseLost;
         }
 
         existing.IsCommitted = true;
         existing.IsAbandoned = false;
-        existing.TransactionId = record.TransactionId;
-        existing.TransactionCode = record.TransactionCode;
         existing.UpdatedAtUtc = _timeProvider.GetUtcNow();
 
         try
         {
-            await Container.ReplaceItemAsync(existing, docId, partitionKey, existing.ETag, cancellationToken);
+            await Container.ReplaceItemAsync(existing, docId, partitionKey, record.ConcurrencyToken, cancellationToken);
+            return DepositIdempotencyCommitOutcome.Committed;
         }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
         {
-            // Another concurrent completion updated the record.
+            return DepositIdempotencyCommitOutcome.LeaseLost;
         }
     }
 
@@ -192,12 +244,22 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         DepositIdempotencyRecord record,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(record);
+        if (string.IsNullOrWhiteSpace(record.ConcurrencyToken))
+        {
+            return;
+        }
+
         await _containerProvider.EnsureContainerAsync(cancellationToken);
 
         var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(record.StudentId);
         var docId = DepositTransactionDocument.IdempotencyDocumentId(record.IdempotencyKeyHash);
         var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
-        if (existing is null || existing.IsCommitted == true || existing.TransactionId != record.TransactionId)
+        if (existing is null ||
+            existing.IsCommitted == true ||
+            existing.TransactionId != record.TransactionId ||
+            (existing.LeaseVersion ?? 1L) != record.LeaseVersion ||
+            !string.Equals(existing.ETag, record.ConcurrencyToken, StringComparison.Ordinal))
         {
             return;
         }
@@ -207,9 +269,9 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
         try
         {
-            await Container.ReplaceItemAsync(existing, docId, partitionKey, existing.ETag, cancellationToken);
+            await Container.ReplaceItemAsync(existing, docId, partitionKey, record.ConcurrencyToken, cancellationToken);
         }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
         {
             // Ignore concurrent lease takeover.
         }
@@ -696,7 +758,8 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             LeaseExpiresAtUtc: doc.LeaseExpiresAtUtcTicks.HasValue
                 ? new DateTimeOffset(doc.LeaseExpiresAtUtcTicks.Value, TimeSpan.Zero)
                 : DateTimeOffset.MinValue,
-            ConcurrencyToken: doc.ETag);
+            ConcurrencyToken: doc.ETag,
+            LeaseVersion: doc.LeaseVersion ?? 1L);
 
     internal static string ComputeSha256Hex(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

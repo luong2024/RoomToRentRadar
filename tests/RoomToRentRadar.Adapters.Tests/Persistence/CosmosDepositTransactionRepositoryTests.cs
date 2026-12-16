@@ -176,6 +176,101 @@ public sealed class CosmosDepositTransactionRepositoryTests
     }
 
     [Test]
+    public async Task ReserveIdempotencyAsync_ExpiredLeaseTakeover_PreservesTransactionIdentityAndFencesStaleOwner()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(now);
+        var container = new InMemoryCosmosContainer<DepositTransactionDocument>();
+        var provider = new CosmosDepositTransactionsContainerProvider(container);
+        var repo = new CosmosDepositTransactionRepository(provider, clock);
+        var studentId = Guid.NewGuid();
+        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-lease-expiry");
+
+        var originalTxId = Guid.NewGuid();
+        var originalTxCode = DepositTransaction.GenerateTransactionCode(originalTxId, now);
+
+        var first = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-505", originalTxId, originalTxCode, "room-505", now.AddMinutes(2));
+        Assert.That(first.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
+        Assert.That(first.Record.LeaseVersion, Is.EqualTo(1L));
+
+        // Lease expires while Request 1 is stalled; Request 2 retries concurrently with a different candidate ID.
+        clock.CurrentUtc = now.AddMinutes(3);
+        var second = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-505", Guid.NewGuid(), "DEP-SHOULD-NOT-REPLACE", "room-505", clock.CurrentUtc.AddMinutes(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
+            Assert.That(second.Record.TransactionId, Is.EqualTo(originalTxId), "Takeover must preserve original TransactionId.");
+            Assert.That(second.Record.TransactionCode, Is.EqualTo(originalTxCode), "Takeover must preserve original TransactionCode.");
+            Assert.That(second.Record.LeaseVersion, Is.EqualTo(2L));
+            Assert.That(second.Record.ConcurrencyToken, Is.Not.EqualTo(first.Record.ConcurrencyToken));
+        });
+
+        // Stale Request 1 can no longer verify ownership, abandon Request 2's lease, or commit.
+        var staleActive = await repo.IsIdempotencyLeaseActiveAsync(first.Record);
+        await repo.AbandonIdempotencyAsync(first.Record);
+        var staleCommit = await repo.TryCommitIdempotencyAsync(first.Record);
+
+        // Active Request 2 still owns the lease and wins the atomic commit fence.
+        var ownerActive = await repo.IsIdempotencyLeaseActiveAsync(second.Record);
+        var ownerCommit = await repo.TryCommitIdempotencyAsync(second.Record);
+        var secondCommitAttempt = await repo.TryCommitIdempotencyAsync(second.Record);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(staleActive, Is.False);
+            Assert.That(staleCommit, Is.EqualTo(DepositIdempotencyCommitOutcome.LeaseLost));
+            Assert.That(ownerActive, Is.True);
+            Assert.That(ownerCommit, Is.EqualTo(DepositIdempotencyCommitOutcome.Committed));
+            Assert.That(secondCommitAttempt, Is.EqualTo(DepositIdempotencyCommitOutcome.LeaseLost));
+        });
+    }
+
+    [Test]
+    public async Task ReserveIdempotencyAsync_ConcurrentTakeoverAfterLeaseExpiry_OnlyOneCallerWinsLease()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(now);
+        var container = new InMemoryCosmosContainer<DepositTransactionDocument>();
+        var provider = new CosmosDepositTransactionsContainerProvider(container);
+        var repo = new CosmosDepositTransactionRepository(provider, clock);
+        var studentId = Guid.NewGuid();
+        var keyHash = CosmosDepositTransactionRepository.ComputeSha256Hex("idem-concurrent-takeover");
+        var originalTxId = Guid.NewGuid();
+        var originalTxCode = DepositTransaction.GenerateTransactionCode(originalTxId, now);
+
+        var initial = await repo.ReserveIdempotencyAsync(
+            studentId, keyHash, "fp-room-606", originalTxId, originalTxCode, "room-606", now.AddMinutes(2));
+        Assert.That(initial.Outcome, Is.EqualTo(DepositIdempotencyReserveOutcome.Reserved));
+
+        clock.CurrentUtc = now.AddMinutes(5);
+
+        var concurrentTakeovers = await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
+            Task.Run(() => repo.ReserveIdempotencyAsync(
+                studentId,
+                keyHash,
+                "fp-room-606",
+                Guid.NewGuid(),
+                $"DEP-CANDIDATE-{i}",
+                "room-606",
+                clock.CurrentUtc.AddMinutes(2)))));
+
+        var winners = concurrentTakeovers.Where(r => r.Outcome == DepositIdempotencyReserveOutcome.Reserved).ToArray();
+        var inProgress = concurrentTakeovers.Where(r => r.Outcome == DepositIdempotencyReserveOutcome.InProgress).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(winners.Length, Is.EqualTo(1));
+            Assert.That(inProgress.Length, Is.EqualTo(5));
+            Assert.That(winners[0].Record.TransactionId, Is.EqualTo(originalTxId));
+            Assert.That(winners[0].Record.TransactionCode, Is.EqualTo(originalTxCode));
+            Assert.That(winners[0].Record.LeaseVersion, Is.EqualTo(2L));
+        });
+    }
+
+    [Test]
     public async Task ListPendingForReconciliationAsync_ReturnsOnlyStaleInFlightTransactions()
     {
         var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);

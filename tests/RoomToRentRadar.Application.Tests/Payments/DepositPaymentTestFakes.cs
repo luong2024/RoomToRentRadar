@@ -13,8 +13,17 @@ internal sealed class MutableTestTimeProvider(DateTimeOffset initial) : TimeProv
 internal sealed class FakeRoomReader : IRoomReader
 {
     public Dictionary<string, Room> Rooms { get; } = new(StringComparer.Ordinal);
-    public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Rooms.TryGetValue(id, out var room) ? room : null);
+    public Func<string, Task>? OnBeforeGetAsync { get; set; }
+
+    public async Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (OnBeforeGetAsync is not null)
+        {
+            await OnBeforeGetAsync(id);
+        }
+
+        return Rooms.TryGetValue(id, out var room) ? room : null;
+    }
 }
 
 internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDepositTransactionRepository
@@ -25,6 +34,18 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
     private readonly Dictionary<string, Dictionary<string, Guid>> _activeRoomSlots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<Guid>> _succeededRoomSlots = new(StringComparer.Ordinal);
     private readonly HashSet<string> _webhookEvents = new(StringComparer.Ordinal);
+
+    public Func<DepositTransaction, Task>? OnBeforeCreateInitiatingAsync { get; set; }
+    public int TransactionCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _transactions.Count;
+            }
+        }
+    }
 
     public Task<DepositIdempotencyReserveResult> ReserveIdempotencyAsync(
         Guid studentId,
@@ -40,6 +61,10 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
         {
             var key = $"{studentId:N}:{idempotencyKeyHash}";
             var now = clock.GetUtcNow();
+            var txIdToUse = candidateTransactionId;
+            var txCodeToUse = candidateTransactionCode;
+            var leaseVersion = 1L;
+
             if (_idempotency.TryGetValue(key, out var existing))
             {
                 if (!string.Equals(existing.RequestFingerprint, requestFingerprint, StringComparison.Ordinal))
@@ -54,7 +79,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
 
                 if (_transactions.ContainsKey(existing.TransactionId))
                 {
-                    var committed = existing with { IsCommitted = true, IsAbandoned = false };
+                    var committed = existing with { IsCommitted = true, IsAbandoned = false, ConcurrencyToken = Guid.NewGuid().ToString("N") };
                     _idempotency[key] = committed;
                     return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, committed));
                 }
@@ -63,36 +88,83 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
                 {
                     return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.InProgress, existing));
                 }
+
+                // Preserve existing transaction identity and bump fencing version on lease takeover.
+                if (existing.TransactionId != Guid.Empty)
+                {
+                    txIdToUse = existing.TransactionId;
+                }
+
+                if (!string.IsNullOrWhiteSpace(existing.TransactionCode))
+                {
+                    txCodeToUse = existing.TransactionCode;
+                }
+
+                leaseVersion = existing.LeaseVersion + 1L;
             }
 
             var created = new DepositIdempotencyRecord(
                 studentId,
                 idempotencyKeyHash,
                 requestFingerprint,
-                candidateTransactionId,
-                candidateTransactionCode,
+                txIdToUse,
+                txCodeToUse,
                 roomId,
                 false,
                 false,
                 leaseExpiresAtUtc,
-                Guid.NewGuid().ToString("N"));
+                Guid.NewGuid().ToString("N"),
+                leaseVersion);
             _idempotency[key] = created;
             return Task.FromResult(new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.Reserved, created));
         }
     }
 
-    public Task MarkIdempotencyCommittedAsync(DepositIdempotencyRecord record, CancellationToken cancellationToken = default)
+    public Task<bool> IsIdempotencyLeaseActiveAsync(DepositIdempotencyRecord record, CancellationToken cancellationToken = default)
     {
         lock (_sync)
         {
             var key = $"{record.StudentId:N}:{record.IdempotencyKeyHash}";
-            if (_idempotency.TryGetValue(key, out var existing))
+            if (!_idempotency.TryGetValue(key, out var existing))
             {
-                _idempotency[key] = existing with { IsCommitted = true, IsAbandoned = false };
+                return Task.FromResult(false);
             }
-        }
 
-        return Task.CompletedTask;
+            var active = !existing.IsCommitted &&
+                         !existing.IsAbandoned &&
+                         existing.TransactionId == record.TransactionId &&
+                         existing.LeaseVersion == record.LeaseVersion &&
+                         string.Equals(existing.ConcurrencyToken, record.ConcurrencyToken, StringComparison.Ordinal) &&
+                         existing.LeaseExpiresAtUtc > clock.GetUtcNow();
+            return Task.FromResult(active);
+        }
+    }
+
+    public Task<DepositIdempotencyCommitOutcome> TryCommitIdempotencyAsync(
+        DepositIdempotencyRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            var key = $"{record.StudentId:N}:{record.IdempotencyKeyHash}";
+            if (!_idempotency.TryGetValue(key, out var existing) ||
+                existing.IsCommitted ||
+                existing.IsAbandoned ||
+                existing.TransactionId != record.TransactionId ||
+                existing.LeaseVersion != record.LeaseVersion ||
+                !string.Equals(existing.ConcurrencyToken, record.ConcurrencyToken, StringComparison.Ordinal))
+            {
+                return Task.FromResult(DepositIdempotencyCommitOutcome.LeaseLost);
+            }
+
+            _idempotency[key] = existing with
+            {
+                IsCommitted = true,
+                IsAbandoned = false,
+                ConcurrencyToken = Guid.NewGuid().ToString("N")
+            };
+            return Task.FromResult(DepositIdempotencyCommitOutcome.Committed);
+        }
     }
 
     public Task AbandonIdempotencyAsync(DepositIdempotencyRecord record, CancellationToken cancellationToken = default)
@@ -100,26 +172,39 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
         lock (_sync)
         {
             var key = $"{record.StudentId:N}:{record.IdempotencyKeyHash}";
-            if (_idempotency.TryGetValue(key, out var existing) && !existing.IsCommitted)
+            if (_idempotency.TryGetValue(key, out var existing) &&
+                !existing.IsCommitted &&
+                existing.TransactionId == record.TransactionId &&
+                existing.LeaseVersion == record.LeaseVersion &&
+                string.Equals(existing.ConcurrencyToken, record.ConcurrencyToken, StringComparison.Ordinal))
             {
-                _idempotency[key] = existing with { IsAbandoned = true };
+                _idempotency[key] = existing with
+                {
+                    IsAbandoned = true,
+                    ConcurrencyToken = Guid.NewGuid().ToString("N")
+                };
             }
         }
 
         return Task.CompletedTask;
     }
 
-    public Task<DepositRoomReservationResult> CreateInitiatingWithRoomCapacityAsync(
+    public async Task<DepositRoomReservationResult> CreateInitiatingWithRoomCapacityAsync(
         DepositTransaction transaction,
         int effectiveRoomCapacity,
         DateTimeOffset utcNow,
         CancellationToken cancellationToken = default)
     {
+        if (OnBeforeCreateInitiatingAsync is not null)
+        {
+            await OnBeforeCreateInitiatingAsync(transaction);
+        }
+
         lock (_sync)
         {
             if (_transactions.TryGetValue(transaction.Id, out var dup))
             {
-                return Task.FromResult(new DepositRoomReservationResult(DepositRoomReservationOutcome.DuplicateTransaction, Clone(dup)));
+                return new DepositRoomReservationResult(DepositRoomReservationOutcome.DuplicateTransaction, Clone(dup));
             }
 
             if (!_activeRoomSlots.TryGetValue(transaction.RoomId, out var active))
@@ -136,19 +221,19 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
 
             if (active.Values.Contains(transaction.StudentId))
             {
-                return Task.FromResult(new DepositRoomReservationResult(DepositRoomReservationOutcome.StudentAlreadyHasActiveDeposit, null));
+                return new DepositRoomReservationResult(DepositRoomReservationOutcome.StudentAlreadyHasActiveDeposit, null);
             }
 
             if (active.Count + succeeded.Count >= effectiveRoomCapacity)
             {
-                return Task.FromResult(new DepositRoomReservationResult(DepositRoomReservationOutcome.RoomCapacityReached, null));
+                return new DepositRoomReservationResult(DepositRoomReservationOutcome.RoomCapacityReached, null);
             }
 
             var stored = Clone(transaction);
             stored.SetConcurrencyToken(Guid.NewGuid().ToString("N"));
             _transactions[stored.Id] = stored;
             active[stored.Id.ToString("N")] = stored.StudentId;
-            return Task.FromResult(new DepositRoomReservationResult(DepositRoomReservationOutcome.Reserved, Clone(stored)));
+            return new DepositRoomReservationResult(DepositRoomReservationOutcome.Reserved, Clone(stored));
         }
     }
 
