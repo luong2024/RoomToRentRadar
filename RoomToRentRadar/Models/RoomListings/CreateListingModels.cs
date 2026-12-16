@@ -167,6 +167,7 @@ public sealed record CreateListingRequest(
     public IReadOnlyList<ListingPhotoItem>? PanoramaPhotos { get; init; }
     public bool? PublishImmediately { get; init; }
     public int? CoverPhotoIndex { get; init; }
+    public string? IdempotencyKey { get; init; }
 }
 
 /// <summary>

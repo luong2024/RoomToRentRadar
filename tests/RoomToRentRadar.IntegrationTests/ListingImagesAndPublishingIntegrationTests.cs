@@ -74,17 +74,19 @@ public sealed class ListingImagesAndPublishingIntegrationTests
             Assert.That(retriedCreate.ListingId, Is.EqualTo(created.ListingId));
         });
 
-        // Verify unpublished listing is hidden from Explore, Search, Map, and Public Gallery
+        // Verify unpublished listing is hidden from Explore, Search, Map, Public Gallery, and Public Room Detail (404)
         var beforeExplore = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?campusId=campus-ictu");
         var beforeSearch = await _client.GetFromJsonAsync<SearchRoomsResult>("/api/rooms");
         var beforeMap = await SearchMapAsync(EnclosingIctuPolygon());
         var beforePublicGallery = await _client.GetFromJsonAsync<RoomGalleryResponse>($"/api/v1/rooms/{created.ListingId}/gallery");
+        using var beforePublicDetail = await _client.GetAsync($"/api/rooms/{created.ListingId}");
         Assert.Multiple(() =>
         {
             Assert.That(beforeExplore!.Items.Select(i => i.Id), Does.Not.Contain(created.ListingId));
             Assert.That(beforeSearch!.Items.Select(i => i.Id), Does.Not.Contain(created.ListingId));
             Assert.That(beforeMap.Items.Select(i => i.Id), Does.Not.Contain(created.ListingId));
             Assert.That(beforePublicGallery!.TotalCount, Is.Zero);
+            Assert.That(beforePublicDetail.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         });
 
         // 2. Upload 2 Standard + 1 Panorama360 via Gallery API (with failed upload + retry + Idempotency-Key)
@@ -677,6 +679,82 @@ public sealed class ListingImagesAndPublishingIntegrationTests
         });
     }
 
+    [Test]
+    public async Task UnpublishThenRepublish_TogglesPublicDetail404And200_AndLegacyManagerGalleryResolvesLegacyPhotos()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        var listingId = await CreateUnpublishedAndUploadPhotosAsync(landlord.AccessToken, standardCount: 3, panoCount: 0);
+
+        // Publish -> public detail returns 200
+        using (var pubReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{listingId}/publish"))
+        {
+            pubReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+            using var pubRes = await _client.SendAsync(pubReq);
+            Assert.That(pubRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        using (var liveDetail = await _client.GetAsync($"/api/rooms/{listingId}"))
+        {
+            Assert.That(liveDetail.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // Unpublish -> public detail MUST return 404 (no draft/hidden detail leakage)
+        using (var unpubReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{listingId}/unpublish"))
+        {
+            unpubReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+            using var unpubRes = await _client.SendAsync(unpubReq);
+            Assert.That(unpubRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        using (var hiddenDetail = await _client.GetAsync($"/api/rooms/{listingId}"))
+        {
+            Assert.That(hiddenDetail.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
+
+        // Re-publish directly -> returns 200 and public detail is visible again
+        using (var repubReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{listingId}/publish"))
+        {
+            repubReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+            using var repubRes = await _client.SendAsync(repubReq);
+            Assert.That(repubRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        using (var visibleAgain = await _client.GetAsync($"/api/rooms/{listingId}"))
+        {
+            Assert.That(visibleAgain.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // Legacy unseeded room -> manager gallery endpoint resolves legacy ImageUrls
+        var legacyRoomId = $"legacy-mgr-{Guid.NewGuid():N}";
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = legacyRoomId,
+            CampusId = "campus-ictu",
+            LandlordId = landlord.UserId,
+            Title = "Legacy Unseeded Manager Room",
+            Address = "10 Legacy Road",
+            Price = 1_800_000m,
+            Area = 20,
+            RoomType = "BoardingRoom",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ImageUrls = ["https://cdn.example/legacy-a.jpg", "https://cdn.example/legacy-b.jpg", "https://cdn.example/legacy-c.jpg"],
+            ThumbnailUrl = "https://cdn.example/legacy-b.jpg"
+        });
+
+        using var mgrReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{legacyRoomId}/gallery/manage");
+        mgrReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var mgrRes = await _client.SendAsync(mgrReq);
+        Assert.That(mgrRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var mgrGallery = (await mgrRes.Content.ReadFromJsonAsync<RoomGalleryResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(mgrGallery.TotalCount, Is.EqualTo(3));
+            Assert.That(mgrGallery.Photos.Single(p => p.IsCover).Url, Is.EqualTo("https://cdn.example/legacy-b.jpg"));
+        });
+    }
+
     private async Task<string> CreateUnpublishedAndUploadPhotosAsync(string token, int standardCount, int panoCount)
     {
         using var form = CreateDraftForm("Published Test Listing", "21.5855", "105.8075");
@@ -786,11 +864,10 @@ public sealed class ListingImagesAndPublishingIntegrationTests
         string title,
         string? latitude,
         string? longitude,
-        bool withExtendedT086Fields = false)
+        bool withExtendedT086Fields = true)
     {
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(title), "title");
-        content.Add(new StringContent("15 Z115 Street, Thai Nguyen"), "address");
         content.Add(new StringContent("2500000"), "monthlyRentVnd");
         content.Add(new StringContent("2500000"), "depositVnd");
         content.Add(new StringContent("24"), "areaM2");
@@ -807,11 +884,18 @@ public sealed class ListingImagesAndPublishingIntegrationTests
         {
             content.Add(new StringContent("2"), "availableRoomCount");
             content.Add(new StringContent("2"), "maxOccupants");
+            content.Add(new StringContent("19"), "provinceCode");
+            content.Add(new StringContent("01840"), "wardCode");
+            content.Add(new StringContent("15 Z115 Street"), "streetAddress");
             content.Add(new StringContent("""{"contactName":"Tran Van B","contactPhone":"0912345678","contactZalo":"0912345678","landlordType":"Owner"}"""), "contactInformation");
             content.Add(new StringContent("""{"electricityFee":{"amount":3500,"billingType":"PerKwh"}}"""), "fees");
-            content.Add(new StringContent("""{"bathroomType":"Private"}"""), "facilities");
-            content.Add(new StringContent("""{"allowsPets":false,"allowsCooking":true}"""), "rentalRules");
+            content.Add(new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities");
+            content.Add(new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules");
             content.Add(new StringContent("""["wifi","aircon"]"""), "amenities");
+        }
+        else
+        {
+            content.Add(new StringContent("15 Z115 Street, Thai Nguyen"), "address");
         }
 
         return content;

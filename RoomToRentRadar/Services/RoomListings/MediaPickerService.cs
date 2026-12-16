@@ -59,7 +59,7 @@ public class MediaPickerService : IMediaPickerService
         {
             var picked = await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions
             {
-                Title = "Chọn hình ảnh phòng (tối thiểu 3 ảnh)",
+                Title = "Select room photos (minimum 3 photos)",
                 SelectionLimit = ListingFormValidator.MaxPhotosCount
             });
 
@@ -79,7 +79,7 @@ public class MediaPickerService : IMediaPickerService
 
             var options = new PickOptions
             {
-                PickerTitle = "Chọn hình ảnh phòng (tối thiểu 3 ảnh)",
+                PickerTitle = "Select room photos (minimum 3 photos)",
                 FileTypes = customFileType
             };
 

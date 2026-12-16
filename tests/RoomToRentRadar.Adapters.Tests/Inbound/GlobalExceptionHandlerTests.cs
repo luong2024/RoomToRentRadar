@@ -21,6 +21,9 @@ public class GlobalExceptionHandlerTests
             new ValidationException("CampusId", "Campus ID is required."),
             StatusCodes.Status400BadRequest);
         yield return new TestCaseData(
+            new ListingDomainException("electricityFee", "electricityFee amount must be a whole VND amount."),
+            StatusCodes.Status400BadRequest);
+        yield return new TestCaseData(
             new InvalidEmailException("Invalid email."),
             StatusCodes.Status400BadRequest);
         yield return new TestCaseData(
@@ -88,6 +91,28 @@ public class GlobalExceptionHandlerTests
             Assert.That(problemDetails, Is.Not.Null);
             Assert.That(problemDetails!.Status, Is.EqualTo(expectedStatusCode));
             Assert.That(problemDetails.Instance, Is.EqualTo("/api/v1/auth/login"));
+        });
+    }
+
+    [Test]
+    public async Task TryHandleAsync_ListingDomainException_IncludesFieldErrorsExtension()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/landlord/listings";
+        using var bodyStream = new MemoryStream();
+        context.Response.Body = bodyStream;
+
+        var exception = new ListingDomainException("contactPhone", "Contact phone is invalid.");
+        await _handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        bodyStream.Position = 0;
+        using var json = await JsonDocument.ParseAsync(bodyStream);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+            Assert.That(json.RootElement.GetProperty("errors").GetProperty("contactPhone")[0].GetString(),
+                Is.EqualTo("Contact phone is invalid."));
         });
     }
 }

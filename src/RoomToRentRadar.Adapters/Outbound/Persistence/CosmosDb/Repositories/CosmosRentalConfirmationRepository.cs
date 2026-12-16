@@ -15,6 +15,7 @@ public sealed class CosmosRentalConfirmationRepository(
     private const string ReservationKind = "reservation";
     private const string ReceiptKind = "receipt";
     private const string RetryableKind = "retryable";
+    private const string ClosedKind = "closed";
     private const string CleanupKind = "cleanup";
     private ICosmosContainer<RentalConfirmationDocument> Container => context.RentalConfirmations;
 
@@ -86,12 +87,46 @@ public sealed class CosmosRentalConfirmationRepository(
                 }
             }
 
+            if (existing?.Fingerprint.Length == 0)
+                throw new RentalConfirmationException(409, "submission_closed");
             if (existing is not null && existing.Fingerprint != fingerprint)
                 throw new RentalConfirmationException(409, "idempotency_key_reused");
             if (existing?.Result is not null)
                 return existing;
             throw new RentalConfirmationException(409, "submission_in_progress");
         }
+    }
+
+    public async Task<RentalConfirmationRequest?> CloseSubmissionAsync(
+        Guid userId, string id, CancellationToken cancellationToken)
+    {
+        var partition = userId.ToString("N");
+        // A closed key must remain claimed so a delayed upload cannot create a new reservation.
+        var closed = new RentalConfirmationDocument { Id = id, UserId = partition, Kind = ClosedKind, Fingerprint = "" };
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var existing = await FindSubmissionAsync(userId, id, cancellationToken);
+            if (existing?.Result is { } result)
+                return result;
+            if (existing?.Fingerprint == closed.Fingerprint)
+                return null;
+            if (existing is { CanRetry: false })
+                break;
+
+            try
+            {
+                if (existing is null)
+                    await Container.CreateItemAsync(closed, partition, cancellationToken);
+                else
+                    await Container.ReplaceItemAsync(closed, id, partition, existing.ETag, cancellationToken);
+                return null;
+            }
+            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+            {
+                // Re-read the winner before reporting that the key was closed.
+            }
+        }
+        throw new RentalConfirmationException(409, "submission_in_progress");
     }
 
     public Task<bool> CommitAsync(

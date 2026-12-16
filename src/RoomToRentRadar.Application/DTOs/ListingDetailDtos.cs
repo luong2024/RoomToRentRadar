@@ -176,21 +176,12 @@ public static class ListingDetailDtoMapper
 
     public static ContactInformationDto? ToPublicMaskedDto(
         ContactInformation? contact,
-        bool isAvailable,
+        bool isPubliclyVisible,
         bool isUserVerified)
     {
-        if (contact is null)
+        if (contact is null || !isPubliclyVisible)
         {
             return null;
-        }
-
-        if (!isAvailable)
-        {
-            return new ContactInformationDto(
-                contact.ContactName,
-                string.Empty,
-                null,
-                contact.LandlordType.ToString());
         }
 
         return new ContactInformationDto(

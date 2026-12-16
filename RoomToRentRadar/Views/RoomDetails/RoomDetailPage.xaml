@@ -615,6 +615,8 @@
                                 Text="{Binding FavoriteErrorMessage}"
                                 TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
 
+                            <Button Text="{loc:Translate Rental_FormTitle}" Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding OpenRentalConfirmationCommand}" />
                             <VerticalStackLayout IsVisible="{Binding HasComparison}" Spacing="8">
                                 <Button Text="{loc:Translate Key=Comparison_Add}"
                                         Style="{StaticResource MainScreenPrimaryAction}" CornerRadius="14" MinimumHeightRequest="48"

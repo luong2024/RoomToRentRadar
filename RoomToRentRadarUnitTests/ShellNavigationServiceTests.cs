@@ -90,6 +90,29 @@ public class ShellNavigationServiceTests
             DepositText = "500000"
         };
         vm.SelectRoomType("BoardingRoom");
+        vm.Extended.GeocodeDebounceDelay = TimeSpan.FromMinutes(10);
+        vm.Extended.AvailableRoomCountText = "1";
+        vm.Extended.MaxOccupantsText = "2";
+        vm.Extended.SelectedProvince = new AdministrativeProvinceModel("19", "Tỉnh Thái Nguyên");
+        vm.Extended.SelectedWard = new AdministrativeWardModel("05437", "Xã Quyết Thắng", "19");
+        vm.Extended.StreetAddress = "12 Z115 Street";
+        vm.Extended.RegisterManualLocationSelected();
+        vm.Extended.ContactName = "Landlord A";
+        vm.Extended.ContactPhone = "0912345678";
+        vm.Extended.LandlordType = "Owner";
+        vm.Extended.SelectWashingMachine("Shared");
+        vm.Extended.SelectBathroom("Private");
+        vm.Extended.SelectKitchen("Private");
+        vm.Extended.SelectParking("Shared");
+        vm.Extended.SelectAccessHours("Unrestricted");
+        vm.Extended.SelectLivesWithLandlord("false");
+        vm.Extended.SelectAllowsPets("false");
+        vm.Extended.SelectAllowsCooking("true");
+        vm.Extended.SelectVisitorPolicy("Allowed");
+        vm.Extended.SelectTenantGender("Any");
+        vm.Extended.SelectedMinimumLeaseOption = ListingExtendedFormState.MinimumLeaseOptions[3];
+        vm.Extended.SelectedPaymentCycleOption = ListingExtendedFormState.PaymentCycleOptions[1];
+        vm.Extended.SelectHasRentalContract("true");
         for (var i = 0; i < 3; i++)
         {
             vm.Photos.Add(new ListingPhotoItem

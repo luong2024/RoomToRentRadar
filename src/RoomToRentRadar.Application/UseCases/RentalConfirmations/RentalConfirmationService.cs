@@ -22,9 +22,7 @@ public sealed class RentalConfirmationService(
     {
         var now = clock.GetUtcNow();
         roomId = roomId?.Trim();
-        var operationId = requestId.HasValue
-            ? $"resubmit:{userId:N}:{requestId:N}:{key:N}"
-            : $"submit:{userId:N}:{key:N}";
+        var operationId = OperationId(userId, requestId, key);
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             roomId, moveInDate, expectedVersion, upload?.MediaType,
@@ -114,6 +112,18 @@ public sealed class RentalConfirmationService(
         await repository.FindAsync(userId, requestId, cancellationToken)
         ?? throw new RentalConfirmationException(404, "request_not_found");
 
+    public async Task<RentalConfirmationRequest?> FindSubmissionResultAsync(
+        Guid userId, Guid? requestId, Guid key, CancellationToken cancellationToken) =>
+        (await repository.FindSubmissionAsync(userId, OperationId(userId, requestId, key), cancellationToken))?.Result;
+
+    public Task<RentalConfirmationRequest?> CloseSubmissionAsync(
+        Guid userId, Guid? requestId, Guid key, CancellationToken cancellationToken) =>
+        repository.CloseSubmissionAsync(userId, OperationId(userId, requestId, key), cancellationToken);
+
+    private static string OperationId(Guid userId, Guid? requestId, Guid key) => requestId.HasValue
+        ? $"resubmit:{userId:N}:{requestId:N}:{key:N}"
+        : $"submit:{userId:N}:{key:N}";
+
     public async Task<(Stream Content, string MediaType)> OpenContractAsync(
         Guid userId, Guid requestId, CancellationToken cancellationToken)
     {
@@ -158,6 +168,8 @@ public sealed class RentalConfirmationService(
     {
         if (submission is null)
             return null;
+        if (submission.Fingerprint.Length == 0)
+            throw new RentalConfirmationException(409, "submission_closed");
         if (submission.Fingerprint != fingerprint)
             throw new RentalConfirmationException(409, "idempotency_key_reused");
 

@@ -251,6 +251,65 @@ public sealed class ExtendedListingIntegrationTests
     }
 
     [Test]
+    public async Task DefaultOfficialValidation_RejectsLegacyPayloadAndDirectApiScalarBypassAttempts()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+
+        // 1. Legacy payload omitting extended fields must be rejected by default without config overrides
+        using var legacyForm = BuildBaseForm(3);
+        using var legacyResponse = await _client.PostAsync("/api/v1/landlord/listings", legacyForm);
+        using var legacyProblem = JsonDocument.Parse(await legacyResponse.Content.ReadAsStringAsync());
+
+        // 2. Direct API bypass attempt with short title, low rent, excessive deposit, out-of-range area, and long description
+        using var bypassForm = BuildFullExtendedForm(3);
+        using var badScalarForm = new MultipartFormDataContent();
+        foreach (var part in bypassForm)
+        {
+            var name = part.Headers.ContentDisposition?.Name?.Trim('"');
+            if (name is "title" or "monthlyRentVnd" or "depositVnd" or "areaM2" or "description")
+            {
+                continue;
+            }
+            if (part.Headers.ContentDisposition?.FileName is { } fileName)
+            {
+                badScalarForm.Add(part, name!, fileName.Trim('"'));
+            }
+            else
+            {
+                badScalarForm.Add(part, name!);
+            }
+        }
+        badScalarForm.Add(new StringContent("TooShort"), "title");
+        badScalarForm.Add(new StringContent("50000"), "monthlyRentVnd");
+        badScalarForm.Add(new StringContent("200000000"), "depositVnd");
+        badScalarForm.Add(new StringContent("3"), "areaM2");
+        badScalarForm.Add(new StringContent(new string('d', 2001)), "description");
+
+        using var bypassResponse = await _client.PostAsync("/api/v1/landlord/listings", badScalarForm);
+        using var bypassProblem = JsonDocument.Parse(await bypassResponse.Content.ReadAsStringAsync());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("availableRoomCount", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("provinceCode", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("contactInformation", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("facilities", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("rentalRules", out _), Is.True);
+            Assert.That(legacyProblem.RootElement.GetProperty("errors").TryGetProperty("coordinates", out _), Is.True);
+
+            Assert.That(bypassResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("title", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("monthlyRentVnd", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("depositVnd", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("areaM2", out _), Is.True);
+            Assert.That(bypassProblem.RootElement.GetProperty("errors").TryGetProperty("description", out _), Is.True);
+            Assert.That(_factory.ListingImageStorage.StoredUrls, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task StrictCreateMode_RejectsLegacyPayloadMissingExtendedRequiredFields()
     {
         using var strictFactory = _factory.WithWebHostBuilder(builder =>
@@ -327,6 +386,178 @@ public sealed class ExtendedListingIntegrationTests
             Assert.That(detail.Latitude, Is.EqualTo(21.0333));
             Assert.That(detail.Longitude, Is.EqualTo(105.8222));
             Assert.That(room!.AdministrativeAddress!.ProvinceCode, Is.EqualTo("01"));
+        });
+    }
+
+    [Test]
+    public async Task CreateAndUpdate_MassAssignmentOfPrivilegedFields_IsIgnoredByBackend()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        var spoofedOwnerId = Guid.NewGuid();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+
+        using var createForm = BuildFullExtendedForm(0);
+        createForm.Add(new StringContent("false"), "publishImmediately");
+        createForm.Add(new StringContent("true"), "isVerified");
+        createForm.Add(new StringContent("true"), "isPublished");
+        createForm.Add(new StringContent("Available"), "status");
+        createForm.Add(new StringContent("Verified"), "moderationStatus");
+        createForm.Add(new StringContent(spoofedOwnerId.ToString()), "landlordId");
+
+        using var createResp = await _client.PostAsync("/api/v1/landlord/listings", createForm);
+        Assert.That(createResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = (await createResp.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+        var storedAfterCreate = await _factory.RoomRepository.GetByIdAsync(created.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.IsVerified, Is.False);
+            Assert.That(created.IsPublished, Is.False);
+            Assert.That(created.IsPubliclyVisible, Is.False);
+            Assert.That(storedAfterCreate!.LandlordId, Is.EqualTo(landlord.UserId));
+            Assert.That(storedAfterCreate.IsVerified, Is.False);
+            Assert.That(storedAfterCreate.ModerationStatus, Is.EqualTo(ModerationStatus.Unpublished));
+        });
+
+        using var updateForm = new MultipartFormDataContent();
+        updateForm.Add(new StringContent("Mass Assignment Check Title"), "title");
+        updateForm.Add(new StringContent("2500000"), "monthlyRentVnd");
+        updateForm.Add(new StringContent("1000000"), "depositVnd");
+        updateForm.Add(new StringContent("25"), "areaM2");
+        updateForm.Add(new StringContent("BoardingRoom"), "roomType");
+        updateForm.Add(new StringContent("true"), "isVerified");
+        updateForm.Add(new StringContent("Verified"), "moderationStatus");
+        updateForm.Add(new StringContent(spoofedOwnerId.ToString()), "landlordId");
+
+        using var updateResp = await _client.PutAsync($"/api/v1/landlord/listings/{created.ListingId}", updateForm);
+        Assert.That(updateResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var storedAfterUpdate = await _factory.RoomRepository.GetByIdAsync(created.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(storedAfterUpdate!.LandlordId, Is.EqualTo(landlord.UserId));
+            Assert.That(storedAfterUpdate.IsVerified, Is.False);
+            Assert.That(storedAfterUpdate.ModerationStatus, Is.EqualTo(ModerationStatus.Unpublished));
+        });
+    }
+
+    [Test]
+    public async Task UnpublishAndRepublishLifecycle_TogglesPublicVisibilityAndContactMaskingWithoutAdminApproval()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+
+        // 1. Direct publish on Create without Admin approval
+        using var createForm = BuildFullExtendedForm(3);
+        using var createResp = await _client.PostAsync("/api/v1/landlord/listings", createForm);
+        Assert.That(createResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = (await createResp.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.IsPublished, Is.True);
+            Assert.That(created.IsVerified, Is.False);
+            Assert.That(created.IsPubliclyVisible, Is.True);
+        });
+
+        // 2. Update availableRoomCount -> 0
+        using var roomCountForm = new MultipartFormDataContent();
+        roomCountForm.Add(new StringContent("Extended room listing"), "title");
+        roomCountForm.Add(new StringContent("2500000"), "monthlyRentVnd");
+        roomCountForm.Add(new StringContent("2500000"), "depositVnd");
+        roomCountForm.Add(new StringContent("25"), "areaM2");
+        roomCountForm.Add(new StringContent("BoardingRoom"), "roomType");
+        roomCountForm.Add(new StringContent("0"), "availableRoomCount");
+        using var countResp = await _client.PutAsync($"/api/v1/landlord/listings/{created.ListingId}", roomCountForm);
+        Assert.That(countResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 3. Unpublish -> public detail returns 404 (hidden)
+        using var unpublishResp = await _client.PostAsync($"/api/v1/landlord/listings/{created.ListingId}/unpublish", null);
+        Assert.That(unpublishResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        using var anonClient = _factory.CreateClient();
+        using var hiddenDetailResp = await anonClient.GetAsync($"/api/rooms/{created.ListingId}");
+        Assert.That(hiddenDetailResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        // 4. Re-publish directly without Admin approval -> public detail visible again with contact masking intact
+        using var republishResp = await _client.PostAsJsonAsync($"/api/v1/landlord/listings/{created.ListingId}/publish", new { });
+        Assert.That(republishResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var republished = (await republishResp.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        var anonDetail = await anonClient.GetFromJsonAsync<RoomDetailsDto>($"/api/rooms/{created.ListingId}");
+        var verifiedToken = await CreateVerifiedStudentTokenAsync();
+        using var verifiedClient = _factory.CreateClient();
+        verifiedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", verifiedToken);
+        var verifiedDetail = await verifiedClient.GetFromJsonAsync<RoomDetailsDto>($"/api/rooms/{created.ListingId}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(republished.IsPublished, Is.True);
+            Assert.That(republished.IsPubliclyVisible, Is.True);
+            Assert.That(anonDetail!.AvailableRoomCount, Is.Zero);
+            Assert.That(anonDetail.ContactInformation!.ContactPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+            Assert.That(anonDetail.ContactInformation.ContactZalo, Is.Null);
+            Assert.That(verifiedDetail!.ContactInformation!.ContactPhone, Is.EqualTo("0901234567"));
+            Assert.That(verifiedDetail.ContactInformation.ContactZalo, Is.EqualTo("0901234567"));
+        });
+    }
+
+    [Test]
+    public async Task CrossTenantAuthorization_BlocksAnonymousStudentAndOtherLandlordAcrossUs08Endpoints()
+    {
+        var owner = await RegisterAndLoginAsync("LANDLORD");
+        var otherLandlord = await RegisterAndLoginAsync("LANDLORD");
+        var student = await RegisterAndLoginAsync("STUDENT");
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
+        using var createForm = BuildFullExtendedForm(3);
+        using var createResp = await _client.PostAsync("/api/v1/landlord/listings", createForm);
+        Assert.That(createResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = (await createResp.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        // 1. Anonymous caller -> 401
+        using var anonClient = _factory.CreateClient();
+        using var anonList = await anonClient.GetAsync("/api/v1/landlord/listings");
+        using var anonDetail = await anonClient.GetAsync($"/api/v1/landlord/listings/{created.ListingId}/detail");
+        using var anonPublish = await anonClient.PostAsJsonAsync($"/api/v1/landlord/listings/{created.ListingId}/publish", new { });
+        using var anonUnpublish = await anonClient.PostAsync($"/api/v1/landlord/listings/{created.ListingId}/unpublish", null);
+
+        // 2. Student caller -> 403
+        using var studentClient = _factory.CreateClient();
+        studentClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", student.AccessToken);
+        using var studentList = await studentClient.GetAsync("/api/v1/landlord/listings");
+        using var studentCreate = await studentClient.PostAsync("/api/v1/landlord/listings", BuildFullExtendedForm(3));
+        using var studentUnpublish = await studentClient.PostAsync($"/api/v1/landlord/listings/{created.ListingId}/unpublish", null);
+
+        // 3. Other Landlord caller -> 404/403 (concealed / forbidden) and zero mutation
+        using var otherClient = _factory.CreateClient();
+        otherClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherLandlord.AccessToken);
+        using var otherDetail = await otherClient.GetAsync($"/api/v1/landlord/listings/{created.ListingId}/detail");
+        using var otherCoords = await otherClient.GetAsync($"/api/v1/landlord/listings/{created.ListingId}");
+        using var otherUpdate = await otherClient.PutAsync($"/api/v1/landlord/listings/{created.ListingId}", BuildFullExtendedForm(0));
+        using var otherPublish = await otherClient.PostAsJsonAsync($"/api/v1/landlord/listings/{created.ListingId}/publish", new { });
+        using var otherUnpublish = await otherClient.PostAsync($"/api/v1/landlord/listings/{created.ListingId}/unpublish", null);
+
+        var roomAfterAttempts = await _factory.RoomRepository.GetByIdAsync(created.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(anonList.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(anonDetail.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(anonPublish.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(anonUnpublish.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            Assert.That(studentList.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(studentCreate.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(studentUnpublish.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            Assert.That(otherDetail.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(otherCoords.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(otherUpdate.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(otherPublish.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(otherUnpublish.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.Forbidden));
+
+            Assert.That(roomAfterAttempts!.LandlordId, Is.EqualTo(owner.UserId));
+            Assert.That(roomAfterAttempts.IsPublished, Is.True);
         });
     }
 
