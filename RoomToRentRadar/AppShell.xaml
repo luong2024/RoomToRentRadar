@@ -255,11 +255,19 @@
 
     <ShellContent
         Title="Messages"
+        Shell.FlyoutItemIsVisible="False"
         Icon="{StaticResource IconProjects}"
         ContentTemplate="{DataTemplate chatViews:ConversationsPage}"
         Route="{x:Static routes:AppRoutes.Conversations}"
         SemanticProperties.Description="View rental room conversations"
         SemanticProperties.Hint="Open messages" />
+
+    <MenuItem
+        x:Name="OpenMessagesMenuItem"
+        Clicked="OnOpenMessagesClicked"
+        IconImageSource="{StaticResource IconProjects}"
+        Shell.FlyoutItemIsVisible="False"
+        Text="Messages" />
 
     <ShellContent
         x:Name="AdminModerationShellContent"

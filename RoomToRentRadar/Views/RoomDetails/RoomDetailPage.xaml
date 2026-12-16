@@ -1152,8 +1152,13 @@
                                     TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                 <Label
                                     FontSize="13"
+                                    IsVisible="{Binding HasLandlordContact}"
                                     Text="{Binding DisplayPhoneNumber}"
                                     TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                                <Label
+                                    IsVisible="{Binding ShowContactVerificationHint}"
+                                    Style="{StaticResource Caption}"
+                                    Text="Verify your account to see contact options." />
                             </VerticalStackLayout>
 
                             <Button
@@ -1164,7 +1169,7 @@
                                 FontAttributes="Bold"
                                 FontSize="12.5"
                                 HeightRequest="40"
-                                IsEnabled="{Binding CanMessageLandlord}"
+                                IsVisible="{Binding CanMessageLandlord}"
                                 Padding="14,0"
                                 Text="Message"
                                 TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
@@ -1178,7 +1183,7 @@
                                 FontAttributes="Bold"
                                 FontSize="12.5"
                                 HeightRequest="40"
-                                IsEnabled="{Binding CanCallLandlord}"
+                                IsVisible="{Binding CanCallLandlord}"
                                 Padding="14,0"
                                 TextColor="White"
                                 Text="{loc:Translate G4_Room_17}" />

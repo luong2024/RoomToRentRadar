@@ -26,6 +26,8 @@ namespace RoomToRentRadar
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
         private volatile bool _isSigningOut;
+        private readonly ChatBubble? _chatBubble;
+        private Grid? _chatBubbleHost;
 
         public AppShell() : this(null, null)
         {
@@ -65,7 +67,8 @@ namespace RoomToRentRadar
             AuthPage authPage,
             ProfilePage profilePage,
             IAuthenticationSessionService sessionService,
-            IRouteGuardService routeGuardService)
+            IRouteGuardService routeGuardService,
+            ChatBubble chatBubble)
         {
             LocalizationResourceManager.Instance.SetCulture(new CultureInfo("en"));
             InitializeComponent();
@@ -73,6 +76,7 @@ namespace RoomToRentRadar
             _routeGuardService = routeGuardService;
             UpdateAuthVisibility();
 
+            _chatBubble = chatBubble;
             RoomListingsShellContent.Content = roomListingsPage;
             AuthShellContent.Content = authPage;
             ProfileShellContent.Content = profilePage;
@@ -95,6 +99,82 @@ namespace RoomToRentRadar
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
             UpdateAuthVisibility();
+        }
+
+        protected override void OnNavigated(ShellNavigatedEventArgs args)
+        {
+            base.OnNavigated(args);
+            UpdateChatBubble();
+        }
+
+        protected override bool OnBackButtonPressed()
+        {
+            if (Navigation.ModalStack.Count == 0 && _chatBubble?.IsOpen == true)
+            {
+                _ = _chatBubble.CloseAsync();
+                return true;
+            }
+
+            return base.OnBackButtonPressed();
+        }
+
+        internal async Task<bool> TryOpenChatAsync(string? conversationId)
+        {
+            UpdateChatBubble();
+            if (_chatBubble is null || _chatBubbleHost is null)
+            {
+                return false;
+            }
+
+            FlyoutIsPresented = false;
+            await _chatBubble.ShowAsync(conversationId);
+            return true;
+        }
+
+        private async void OnOpenMessagesClicked(object? sender, EventArgs args) =>
+            await TryOpenChatAsync(null);
+
+        private void UpdateChatBubble()
+        {
+            var user = _sessionService?.CurrentUser;
+            var canUseChat = user?.CanUseChat == true;
+            Shell.SetFlyoutItemIsVisible(OpenMessagesMenuItem, canUseChat);
+            if (_chatBubble is null)
+            {
+                return;
+            }
+
+            _chatBubble.SetUser(canUseChat ? user!.Id : null);
+            if (canUseChat && !_isLogoutInProgress && Navigation.ModalStack.Count == 0 &&
+                CurrentPage is ContentPage page && page is not ConversationPage &&
+                page is not ConversationsPage && page.Content is { } content)
+            {
+                if (ReferenceEquals(page.Content, _chatBubbleHost))
+                {
+                    return;
+                }
+
+                _chatBubbleHost?.Remove(_chatBubble);
+                if (content is not ChatBubbleHost host)
+                {
+                    page.Content = null;
+                    host = new ChatBubbleHost();
+                    host.Add(content);
+                    page.Content = host;
+                }
+
+                _chatBubbleHost = host;
+                host.Add(_chatBubble);
+                return;
+            }
+
+            _chatBubbleHost?.Remove(_chatBubble);
+            _chatBubbleHost = null;
+            _ = _chatBubble.CloseAsync();
+        }
+
+        private sealed class ChatBubbleHost : Grid
+        {
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
@@ -364,6 +444,7 @@ namespace RoomToRentRadar
 
         private void UpdateAuthVisibility()
         {
+            UpdateChatBubble();
             var isAuthenticated = _sessionService?.IsAuthenticated == true;
             if (ProfileShellContent != null)
             {
@@ -466,6 +547,7 @@ namespace RoomToRentRadar
             }
 
             _isLogoutInProgress = true;
+            UpdateChatBubble();
             try
             {
                 FlyoutIsPresented = false;
@@ -485,6 +567,7 @@ namespace RoomToRentRadar
             {
                 _isSigningOut = false;
                 _isLogoutInProgress = false;
+                UpdateChatBubble();
             }
         }
 

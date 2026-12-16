@@ -15,6 +15,14 @@ public partial class ProfilePage : ContentPage
         BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
+    private async void OnOpenMessagesClicked(object? sender, EventArgs e)
+    {
+        if (Shell.Current is AppShell shell)
+        {
+            await shell.TryOpenChatAsync(null);
+        }
+    }
+
     private void OnToggleQrMenuClicked(object? sender, EventArgs e) => QrMenu.IsVisible = !QrMenu.IsVisible;
 
     private async void OnCaptureCitizenIdClicked(object? sender, EventArgs e)

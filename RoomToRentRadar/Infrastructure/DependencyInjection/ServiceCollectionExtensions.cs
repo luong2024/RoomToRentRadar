@@ -77,7 +77,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IConversationService, ConversationService>();
         services.AddSingleton<IMessageService, MessageService>();
         services.AddSingleton<IConversationMetadataResolver, ConversationMetadataResolver>();
-        services.AddSingleton<IChatRealtimeClient, PollingChatRealtimeClient>();
+        services.AddTransient<IChatRealtimeClient, PollingChatRealtimeClient>();
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -160,6 +160,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonPage>();
         services.AddTransient<ViewingAppointmentsViewModel>();
         services.AddTransient<ViewingAppointmentsPage>();
+        services.AddTransient<ChatBubble>();
         services.AddTransient<ConversationsViewModel>();
         services.AddTransient<ConversationsPage>();
         services.AddTransient<ConversationViewModel>();

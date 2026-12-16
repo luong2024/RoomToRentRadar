@@ -42,8 +42,6 @@ public sealed class PollingChatRealtimeClient : IChatRealtimeClient
         {
             _lifecycleGate.Release();
         }
-
-        RaiseSyncTick();
     }
 
     public async Task StopAsync()

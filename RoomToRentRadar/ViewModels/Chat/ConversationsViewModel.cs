@@ -129,12 +129,12 @@ public sealed partial class ConversationsViewModel : ObservableObject
 
     private async Task LoadPageAsync(bool reset)
     {
-        if (!_sessionService.IsAuthenticated)
+        if (_sessionService.CurrentUser?.CanUseChat != true)
         {
             Conversations.Clear();
             IsEmpty = true;
             HasMore = false;
-            ErrorMessage = "Please sign in to view messages.";
+            ErrorMessage = "Verify your account to view messages.";
             OnPropertyChanged(nameof(HasConversations));
             return;
         }

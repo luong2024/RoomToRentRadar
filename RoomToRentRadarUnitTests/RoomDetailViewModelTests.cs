@@ -635,21 +635,26 @@ public class RoomDetailViewModelTests
         _serviceMock.Verify(s => s.GetSimilarRoomsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Test]
-    public void RoomInformation_ShouldRemainVisible_WhenUserIsNotLoggedIn()
+    [TestCase(null, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public void LandlordPhone_ShouldBeVisibleOnlyForVerifiedAccounts(bool? isVerified, bool expectedVisible)
     {
-        // Arrange
-        _viewModel.Room = new RoomDetailModel
-        {
-            LandlordPhone = "0987654321"
-        };
-        // Assert
-        Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("0987654321"));
+        AuthUser? user = isVerified is bool verified
+            ? new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = verified }
+            : null;
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(user);
+        _viewModel.Room = new RoomDetailModel { LandlordPhone = "0987654321" };
+
+        Assert.That(_viewModel.HasLandlordContact, Is.EqualTo(expectedVisible));
+        Assert.That(_viewModel.DisplayPhoneNumber == "0987654321", Is.EqualTo(expectedVisible));
     }
 
     [Test]
     public void HasLandlordContact_WhenBackendReturnsMaskedPhone_IsFalse()
     {
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
         _viewModel.Room = new RoomDetailModel
         {
             LandlordPhone = "*** (Authentication required)"
