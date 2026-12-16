@@ -9,6 +9,7 @@ using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Maps;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls;
+using RoomToRentRadar.Shared.Dtos;
 using RoomToRentRadar.Utilities;
 using MapPolygon = Microsoft.Maui.Controls.Maps.Polygon;
 
@@ -18,15 +19,21 @@ public partial class MapSearchPage : ContentPage
 {
     private static readonly Location IctuCenter = new(21.5850, 105.8066);
     private readonly MapSearchViewModel _viewModel;
+    private readonly SafetyZonesViewModel _safetyZones;
     private readonly PolygonOverlayDrawable _drawable = new();
+    private readonly List<MapPolygon> _safetyPolygons = [];
+    private MapPolygon? _searchPolygon;
 
     public MapSearchViewModel ViewModel => _viewModel;
 
-    public MapSearchPage(MapSearchViewModel viewModel)
+    public MapSearchPage(MapSearchViewModel viewModel, SafetyZonesViewModel safetyZones)
     {
         _viewModel = viewModel;
+        _safetyZones = safetyZones;
         BindingContext = _viewModel;
         InitializeComponent();
+        SafetyZoneControls.BindingContext = _safetyZones;
+        _safetyZones.PropertyChanged += OnSafetyZonesChanged;
 
         PolygonCanvas.Drawable = _drawable;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -35,6 +42,50 @@ public partial class MapSearchPage : ContentPage
         _viewModel.RoomDetailNavigationRequested += OnRoomDetailNavigationRequested;
 
         CenterMapOnIctu();
+    }
+
+    private void OnSafetyZonesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(SafetyZonesViewModel.IsEnabled) or nameof(SafetyZonesViewModel.Zones)))
+            return;
+
+        foreach (var polygon in _safetyPolygons)
+            CampusMap.MapElements.Remove(polygon);
+        _safetyPolygons.Clear();
+
+        if (!_safetyZones.IsEnabled) return;
+
+        foreach (var zone in _safetyZones.Zones)
+        {
+            var color = Color.FromArgb(SafetyZoneTiers.Get(zone.Properties.Tier.Trim()).ColorHex);
+            var polygon = new MapPolygon
+            {
+                StrokeColor = color,
+                StrokeWidth = 2,
+                FillColor = color.WithAlpha((float)Math.Clamp(zone.Properties.FillOpacity, 0, 1))
+            };
+            foreach (var point in zone.Geometry.Coordinates[0])
+                polygon.Geopath.Add(new Location(point[1], point[0]));
+
+            CampusMap.MapElements.Insert(_safetyPolygons.Count, polygon);
+            _safetyPolygons.Add(polygon);
+        }
+    }
+
+    private void OnCampusMapClicked(object? sender, MapClickedEventArgs e)
+    {
+        if (!_viewModel.IsDrawingMode)
+            _safetyZones.SelectZone(e.Location.Latitude, e.Location.Longitude);
+    }
+
+    private void ReplaceSearchPolygon(MapPolygon? polygon = null)
+    {
+        if (_searchPolygon is not null)
+            CampusMap.MapElements.Remove(_searchPolygon);
+
+        _searchPolygon = polygon;
+        if (polygon is not null)
+            CampusMap.MapElements.Add(polygon);
     }
 
     private void CenterMapOnIctu()
@@ -66,7 +117,7 @@ public partial class MapSearchPage : ContentPage
         if (!_viewModel.IsDrawingMode || e.Touches.Length == 0)
             return;
 
-        CampusMap.MapElements.Clear();
+        ReplaceSearchPolygon();
         CampusMap.Pins.Clear();
         _drawable.Reset(e.Touches[0]);
         PolygonCanvas.Invalidate();
@@ -126,8 +177,7 @@ public partial class MapSearchPage : ContentPage
 
         var closedGeoJsonRing = GeoPolygonHelper.BuildClosedGeoJsonRing(vertices);
 
-        CampusMap.MapElements.Clear();
-        CampusMap.MapElements.Add(mapPolygon);
+        ReplaceSearchPolygon(mapPolygon);
         _drawable.Clear();
         PolygonCanvas.Invalidate();
 
@@ -205,8 +255,7 @@ public partial class MapSearchPage : ContentPage
                 vertexCount++;
             }
 
-            CampusMap.MapElements.Clear();
-            CampusMap.MapElements.Add(mapPolygon);
+            ReplaceSearchPolygon(mapPolygon);
             _drawable.Clear();
             PolygonCanvas.Invalidate();
 
@@ -242,7 +291,7 @@ public partial class MapSearchPage : ContentPage
 
     private void OnClearPolygonClicked(object? sender, EventArgs e)
     {
-        CampusMap.MapElements.Clear();
+        ReplaceSearchPolygon();
         CampusMap.Pins.Clear();
         _drawable.Clear();
         PolygonCanvas.Invalidate();
