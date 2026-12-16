@@ -42,7 +42,8 @@ public sealed class CancelAssistantActionUseCase : ICancelAssistantActionUseCase
         }
 
         var nowUtc = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-        var context = new AiExecutionContext(command.ActorUserId, action.EffectiveRole, false, command.Locale);
+        // BR-AI-01: audit caller's actual JWT role, not the target action's role.
+        var context = new AiExecutionContext(command.ActorUserId, command.EffectiveRole, false, command.Locale);
         var expectedVersion = action.Version;
         try
         {

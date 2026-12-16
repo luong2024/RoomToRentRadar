@@ -126,9 +126,10 @@ public sealed class AssistantController : ControllerBase
         [FromQuery] string locale = "vi",
         CancellationToken ct = default)
     {
-        var userId = User.GetRequiredUserId();
+        var (userId, role, _) = ResolveCaller(User);
+        var requiredUserId = userId ?? User.GetRequiredUserId();
         var result = await _cancelAction.ExecuteAsync(
-            new CancelAssistantActionCommand(actionId, userId, locale),
+            new CancelAssistantActionCommand(actionId, requiredUserId, role, locale),
             ct);
         return Ok(result);
     }

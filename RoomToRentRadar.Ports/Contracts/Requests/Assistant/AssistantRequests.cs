@@ -1,4 +1,4 @@
-﻿using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Ports.Contracts.Requests.Assistant;
 
@@ -29,6 +29,7 @@ public sealed record ConfirmAssistantActionCommand(
 public sealed record CancelAssistantActionCommand(
     string ActionId,
     string ActorUserId,
+    AssistantEffectiveRole EffectiveRole,
     string Locale = "vi");
 
 public sealed record ListAssistantConversationsQuery(
