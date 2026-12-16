@@ -216,33 +216,44 @@
                               ColumnDefinitions="Auto, *, Auto, Auto"
                               ColumnSpacing="12"
                               VerticalOptions="Center"
-                              AutomationId="AccountAppearanceRow">
+                              AutomationId="AccountAppearanceRow"
+                              SemanticProperties.Description="{Binding AppearanceRowDescription}">
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding OpenThemeSheetCommand}" />
                             </Grid.GestureRecognizers>
 
-                            <Image Grid.Column="0" WidthRequest="20" HeightRequest="20" VerticalOptions="Center">
+                            <Image Grid.Column="0"
+                                   WidthRequest="20"
+                                   HeightRequest="20"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False">
                                 <Image.Source>
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.dark_theme_24_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="20"
-                                                     Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Grid.Column="1" Text="{Binding ItemAppearanceText}"
                                    FontSize="15"
                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                                   VerticalOptions="Center" />
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False" />
                             <Label Grid.Column="2" Text="{Binding ThemeName}"
                                    FontSize="14"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                                   VerticalOptions="Center" />
-                            <Image Grid.Column="3" WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False" />
+                            <Image Grid.Column="3"
+                                   WidthRequest="16"
+                                   HeightRequest="16"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False">
                                 <Image.Source>
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="16"
-                                                     Color="{StaticResource Slate400}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                 </Image.Source>
                             </Image>
                         </Grid>
@@ -707,7 +718,7 @@
                                 <FontImageSource Glyph="{x:Static fonts:FluentUI.dark_theme_24_regular}"
                                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Size="{StaticResource Space24}"
-                                                 Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                             </Image.Source>
                         </Image>
                         <Label Grid.Column="1"
@@ -740,7 +751,7 @@
                                         </DataTrigger>
                                     </Border.Triggers>
                                     <Border.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AccountPageModel}}, Path=SelectThemeCommand}"
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AccountPageModel}}, Path=SelectThemeCommand, x:DataType=vm:AccountPageModel}"
                                                               CommandParameter="{Binding Code}" />
                                     </Border.GestureRecognizers>
 

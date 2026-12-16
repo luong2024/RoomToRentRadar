@@ -765,10 +765,35 @@ public class AccountPageModelTests
         {
             Assert.That(model.ItemAppearanceText, Is.EqualTo("Giao diện"));
             Assert.That(model.ThemeName, Is.EqualTo("Tối"));
+            Assert.That(model.AppearanceRowDescription, Is.EqualTo("Giao diện: Tối"));
             Assert.That(model.ThemeSheetTitleText, Is.EqualTo("Giao diện"));
         });
 
         model.SelectThemeCommand.Execute("unsupported");
         Assert.That(themeService.CurrentTheme, Is.EqualTo("dark"));
+    }
+
+    [Test]
+    public void AccountSheets_OpeningThemeOrLanguageSheet_ClosesTheOtherSheet()
+    {
+        var language = CreateLanguageMock("en");
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+
+        model.OpenLanguageSheetCommand.Execute(null);
+        Assert.That(model.IsLanguageSheetOpen, Is.True);
+
+        model.OpenThemeSheetCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsThemeSheetOpen, Is.True);
+            Assert.That(model.IsLanguageSheetOpen, Is.False);
+        });
+
+        model.OpenLanguageSheetCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsLanguageSheetOpen, Is.True);
+            Assert.That(model.IsThemeSheetOpen, Is.False);
+        });
     }
 }

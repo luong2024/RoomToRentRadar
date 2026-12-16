@@ -73,6 +73,7 @@ public partial class AccountPageModel : ObservableObject
         GetLanguageDisplayName(AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AppearanceRowDescription))]
     public partial string ThemeName { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -118,6 +119,7 @@ public partial class AccountPageModel : ObservableObject
     public string ItemMyCampusText => AppResources.GetString("Account_Item_MyCampus");
     public string ItemLanguageText => AppResources.GetString("Account_Item_Language");
     public string ItemAppearanceText => AppResources.GetString("Account_Item_Appearance");
+    public string AppearanceRowDescription => $"{ItemAppearanceText}: {ThemeName}";
     public string ItemPersonalDetailsText => AppResources.GetString("Account_Item_PersonalDetails");
     public string ItemSavedSearchesText => AppResources.GetString("Account_Item_SavedSearches");
     public string ItemNotificationsText => AppResources.GetString("Account_Item_Notifications");
@@ -209,6 +211,7 @@ public partial class AccountPageModel : ObservableObject
         OnPropertyChanged(nameof(ItemMyCampusText));
         OnPropertyChanged(nameof(ItemLanguageText));
         OnPropertyChanged(nameof(ItemAppearanceText));
+        OnPropertyChanged(nameof(AppearanceRowDescription));
         OnPropertyChanged(nameof(ItemPersonalDetailsText));
         OnPropertyChanged(nameof(ItemSavedSearchesText));
         OnPropertyChanged(nameof(ItemNotificationsText));
@@ -448,6 +451,7 @@ public partial class AccountPageModel : ObservableObject
     [RelayCommand]
     private void OpenLanguageSheet()
     {
+        IsThemeSheetOpen = false;
         RefreshLanguageOptions();
         IsLanguageSheetOpen = true;
     }
@@ -483,6 +487,7 @@ public partial class AccountPageModel : ObservableObject
     [RelayCommand]
     private void OpenThemeSheet()
     {
+        IsLanguageSheetOpen = false;
         RefreshThemeState();
         IsThemeSheetOpen = true;
     }
