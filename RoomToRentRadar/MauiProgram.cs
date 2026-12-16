@@ -93,6 +93,8 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ICultureApplier, LocalizedStringsCultureApplier>();
             builder.Services.AddSingleton<ILanguageService, LanguageService>();
             builder.Services.AddSingleton<LanguageSessionBridge>();
+            builder.Services.AddSingleton<IThemeApplier, MauiThemeApplier>();
+            builder.Services.AddSingleton<IThemeService, ThemeService>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
             // One tile cache and one download client for every map (ADR-014).
             builder.Services.AddSingleton(_ => MapTileOptions.ForAppCache(FileSystem.CacheDirectory));
