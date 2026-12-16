@@ -33,6 +33,9 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         if (exception is RentalConfirmationException rental && rental.Code == "submission_in_progress")
             httpContext.Response.Headers.RetryAfter = "5";
 
+        if (exception is DepositConflictException { RetryAfterSeconds: > 0 } depositConflict)
+            httpContext.Response.Headers.RetryAfter = depositConflict.RetryAfterSeconds.Value.ToString();
+
         var (statusCode, title, detail, extensions) = MapException(exception);
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
@@ -385,11 +388,113 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 viewingTransitionEx.Message,
                 null),
 
+            DepositValidationException depositValidationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Deposit Request",
+                depositValidationEx.Message,
+                BuildDepositErrorExtensions(depositValidationEx.Code, depositValidationEx.FieldName, depositValidationEx.Message)),
+
+            InvalidDepositTransactionException invalidDepositEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Deposit Transaction",
+                invalidDepositEx.Message,
+                BuildDepositErrorExtensions(invalidDepositEx.Code, invalidDepositEx.FieldName, invalidDepositEx.Message)),
+
+            DepositAccessDeniedException depositForbiddenEx => (
+                StatusCodes.Status403Forbidden,
+                "Deposit Access Denied",
+                depositForbiddenEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositForbiddenEx.Code }),
+
+            DepositNotFoundException depositNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Deposit Transaction Not Found",
+                depositNotFoundEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositNotFoundEx.Code }),
+
+            DepositConflictException depositConflictEx => (
+                StatusCodes.Status409Conflict,
+                "Deposit Transaction Conflict",
+                depositConflictEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositConflictEx.Code }),
+
+            InvalidDepositStateTransitionException depositStateEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Deposit State Transition",
+                depositStateEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositStateEx.Code }),
+
+            DepositAmountMismatchException depositMismatchEx => (
+                StatusCodes.Status409Conflict,
+                "Deposit Amount Mismatch",
+                depositMismatchEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositMismatchEx.Code }),
+
+            DepositWebhookVerificationException webhookEx => (
+                webhookEx.StatusCode,
+                webhookEx.StatusCode == StatusCodes.Status401Unauthorized
+                    ? "Webhook Signature Verification Failed"
+                    : "Invalid Payment Webhook",
+                webhookEx.Message,
+                new Dictionary<string, object?> { ["code"] = webhookEx.Code }),
+
+            DepositGatewayUnavailableException gatewayUnavailableEx => (
+                gatewayUnavailableEx.IsTimeout
+                    ? StatusCodes.Status504GatewayTimeout
+                    : StatusCodes.Status503ServiceUnavailable,
+                gatewayUnavailableEx.IsTimeout
+                    ? "Payment Gateway Timeout"
+                    : "Payment Gateway Unavailable",
+                gatewayUnavailableEx.Message,
+                BuildGatewayUnavailableExtensions(gatewayUnavailableEx)),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal Server Error",
                 "An unexpected error occurred while processing the request.",
                 null)
         };
+    }
+
+    private static IDictionary<string, object?> BuildDepositErrorExtensions(
+        string code,
+        string? fieldName,
+        string message)
+    {
+        var extensions = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["code"] = code
+        };
+
+        if (!string.IsNullOrWhiteSpace(fieldName))
+        {
+            extensions["errors"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                [fieldName] = [message]
+            };
+        }
+
+        return extensions;
+    }
+
+    private static IDictionary<string, object?> BuildGatewayUnavailableExtensions(
+        DepositGatewayUnavailableException exception)
+    {
+        var extensions = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["code"] = exception.Code
+        };
+
+        if (exception.TransactionId.HasValue)
+        {
+            extensions["transactionId"] = exception.TransactionId.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(exception.TransactionCode))
+        {
+            extensions["transactionCode"] = exception.TransactionCode;
+        }
+
+        return extensions;
     }
 }
