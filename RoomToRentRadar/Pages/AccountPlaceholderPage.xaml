@@ -157,7 +157,7 @@
                                    VerticalOptions="Center" />
                             <Label Grid.Column="2" Text="{Binding CampusName}"
                                    FontSize="14"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                                    VerticalOptions="Center" />
                             <Image Grid.Column="3" WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
                                 <Image.Source>
@@ -196,7 +196,7 @@
                                    VerticalOptions="Center" />
                             <Label Grid.Column="2" Text="{Binding LanguageName}"
                                    FontSize="14"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                                    VerticalOptions="Center" />
                             <Image Grid.Column="3" WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
                                 <Image.Source>
@@ -270,7 +270,7 @@
                                 <Label Grid.Column="2" Text="{Binding SavedSearchesCount}"
                                        IsVisible="{Binding HasSavedSearches}"
                                        FontSize="14"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                                        VerticalOptions="Center" />
                                 <Image Grid.Column="3" WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
                                     <Image.Source>

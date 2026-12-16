@@ -100,8 +100,8 @@
     <Color x:Key="TextSecondaryLight">#475569</Color>
     <Color x:Key="TextSecondaryDark">#CBD5E1</Color>
 
-    <Color x:Key="TextMutedLight">#94A3B8</Color>
-    <Color x:Key="TextMutedDark">#64748B</Color>
+    <Color x:Key="TextMutedLight">#526174</Color>
+    <Color x:Key="TextMutedDark">#94A3B8</Color>
 
     <Color x:Key="TextInverseLight">#FFFFFF</Color>
     <Color x:Key="TextInverseDark">#0B131E</Color>
@@ -109,7 +109,7 @@
     <Color x:Key="TextBrandLight">#163A5F</Color>
     <Color x:Key="TextBrandDark">#5CE1D6</Color>
 
-    <Color x:Key="TextPlaceholderLight">#64748B</Color>
+    <Color x:Key="TextPlaceholderLight">#5B6B7F</Color>
     <Color x:Key="TextPlaceholderDark">#94A3B8</Color>
 
     <!-- Actions & Interactive -->
