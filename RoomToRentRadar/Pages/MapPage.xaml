@@ -456,10 +456,10 @@
             </Border>
         </VerticalStackLayout>
 
-        <!-- Bottom cards. The padding below them keeps the map attribution visible (ADR-006). -->
+        <!-- Bottom cards. The padding below them keeps the map attribution tap target clear (ADR-014). -->
         <VerticalStackLayout Grid.Row="0"
                              VerticalOptions="End"
-                             Padding="12,0,12,28"
+                             Padding="12,0,12,60"
                              Spacing="{StaticResource Space8}"
                              IsVisible="{Binding IsNoPanel}"
                              InputTransparent="True"
