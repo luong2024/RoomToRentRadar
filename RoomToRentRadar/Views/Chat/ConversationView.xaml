@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="RoomToRentRadar.Views.Chat.ConversationView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.Chat"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Chat"
+    x:DataType="vm:ConversationViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="0">
+
+        <Grid
+            Grid.Row="0"
+            Padding="{OnIdiom Default='16,12', Desktop='24,16'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="12">
+            <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="18"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{Binding RoomTitle}" />
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="13"
+                    IsVisible="{Binding HasRoomPrice}"
+                    Text="{Binding RoomPriceText}"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+            </VerticalStackLayout>
+            <ActivityIndicator
+                Grid.Column="1"
+                HeightRequest="22"
+                IsRunning="{Binding IsBusy}"
+                IsVisible="{Binding IsBusy}"
+                VerticalOptions="Center"
+                WidthRequest="22"
+                Color="{StaticResource PrimaryBrand}" />
+            <BoxView
+                Grid.ColumnSpan="2"
+                HeightRequest="1"
+                VerticalOptions="End"
+                Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
+
+        <Border
+            Grid.Row="1"
+            Margin="12,8,12,0"
+            Padding="12,8"
+            BackgroundColor="#FEF2F2"
+            IsVisible="{Binding HasError}"
+            Stroke="#FCA5A5"
+            StrokeShape="RoundRectangle 12"
+            StrokeThickness="1">
+            <Label FontSize="13" Text="{Binding ErrorMessage}" TextColor="#B91C1C" />
+        </Border>
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="0">
+            <Button
+                Grid.Row="0"
+                Margin="0,8,0,0"
+                BackgroundColor="Transparent"
+                Command="{Binding LoadOlderCommand}"
+                FontSize="13"
+                HeightRequest="34"
+                HorizontalOptions="Center"
+                IsVisible="{Binding CanLoadOlder}"
+                Padding="14,0"
+                Text="Load earlier messages"
+                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+            <CollectionView
+                x:Name="MessageList"
+                Grid.Row="1"
+                Margin="{OnIdiom Default='12,8', Desktop='20,8'}"
+                ItemSizingStrategy="MeasureAllItems"
+                ItemsSource="{Binding Messages}"
+                SelectionMode="None">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout ItemSpacing="4" Orientation="Vertical" />
+                </CollectionView.ItemsLayout>
+
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout
+                        HorizontalOptions="Center"
+                        Padding="28"
+                        Spacing="10"
+                        VerticalOptions="Center">
+                        <Border
+                            HeightRequest="72"
+                            HorizontalOptions="Center"
+                            StrokeShape="Ellipse"
+                            StrokeThickness="0"
+                            WidthRequest="72"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}">
+                            <Label
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="34"
+                                HorizontalOptions="Center"
+                                Text="{x:Static f:FluentUI.chat_24_regular}"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                VerticalOptions="Center" />
+                        </Border>
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="16"
+                            HorizontalTextAlignment="Center"
+                            Text="No messages yet" />
+                        <Label
+                            HorizontalTextAlignment="Center"
+                            Style="{StaticResource Caption}"
+                            Text="Say hello to start the conversation." />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ChatMessageItem">
+                        <VerticalStackLayout Margin="0,2" Spacing="2">
+
+                            <Border
+                                Padding="14,9"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                HorizontalOptions="Start"
+                                MaximumWidthRequest="{OnIdiom Default=290, Desktop=520}"
+                                StrokeShape="RoundRectangle 18,18,18,4"
+                                StrokeThickness="0">
+                                <Border.Triggers>
+                                    <DataTrigger
+                                        Binding="{Binding IsMine}"
+                                        TargetType="Border"
+                                        Value="True">
+                                        <Setter Property="HorizontalOptions" Value="End" />
+                                        <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                                        <Setter Property="StrokeShape">
+                                            <Setter.Value>
+                                                <RoundRectangle CornerRadius="18,18,4,18" />
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label
+                                    FontSize="15"
+                                    LineBreakMode="WordWrap"
+                                    Text="{Binding Content}">
+                                    <Label.Triggers>
+                                        <DataTrigger
+                                            Binding="{Binding IsMine}"
+                                            TargetType="Label"
+                                            Value="True">
+                                            <Setter Property="TextColor" Value="White" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+
+                            <Grid
+                                Margin="6,0"
+                                ColumnDefinitions="Auto,Auto"
+                                ColumnSpacing="6"
+                                HorizontalOptions="Start">
+                                <Grid.Triggers>
+                                    <DataTrigger
+                                        Binding="{Binding IsMine}"
+                                        TargetType="Grid"
+                                        Value="True">
+                                        <Setter Property="HorizontalOptions" Value="End" />
+                                    </DataTrigger>
+                                </Grid.Triggers>
+                                <Label
+                                    FontSize="11"
+                                    Style="{StaticResource Caption}"
+                                    Text="{Binding SentAtText}" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontSize="11"
+                                    IsVisible="{Binding IsSending}"
+                                    Style="{StaticResource Caption}"
+                                    Text="Sending…" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontAttributes="Bold"
+                                    FontSize="11"
+                                    IsVisible="{Binding IsFailed}"
+                                    Text="Not sent"
+                                    TextColor="#B91C1C" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
+
+        <Grid
+            Grid.Row="3"
+            Padding="{OnIdiom Default='12,10', Desktop='20,12'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="10">
+            <BoxView
+                Grid.ColumnSpan="2"
+                HeightRequest="1"
+                VerticalOptions="Start"
+                Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+
+            <Border
+                Padding="16,0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                MinimumHeightRequest="44"
+                StrokeShape="RoundRectangle 22"
+                StrokeThickness="0">
+                <Entry
+                    BackgroundColor="Transparent"
+                    FontSize="15"
+                    MaxLength="2000"
+                    Placeholder="Write a message"
+                    ReturnCommand="{Binding SendCommand}"
+                    ReturnType="Send"
+                    Text="{Binding Draft}"
+                    VerticalOptions="Center" />
+            </Border>
+
+            <Button
+                Grid.Column="1"
+                BackgroundColor="{StaticResource PrimaryBrand}"
+                Command="{Binding SendCommand}"
+                CornerRadius="22"
+                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                FontSize="20"
+                HeightRequest="44"
+                Padding="0"
+                SemanticProperties.Description="Send message"
+                Text="{x:Static f:FluentUI.send_24_regular}"
+                TextColor="White"
+                VerticalOptions="End"
+                WidthRequest="44">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroupList>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="Opacity" Value="0.4" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </VisualStateManager.VisualStateGroups>
+            </Button>
+        </Grid>
+    </Grid>
+</ContentView>
