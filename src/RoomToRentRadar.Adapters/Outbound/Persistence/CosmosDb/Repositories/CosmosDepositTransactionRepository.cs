@@ -1,0 +1,703 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Azure.Cosmos;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+
+namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+
+/// <summary>
+/// Cosmos DB persistence adapter for sandbox deposit transactions.
+/// Uses single-partition transactional batches and ETag optimistic concurrency to enforce
+/// atomic idempotency, room capacity reservation, and duplicate webhook suppression.
+/// </summary>
+public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepository
+{
+    private const int MaxCapacityConcurrencyRetries = 8;
+
+    private readonly IDepositTransactionsContainerProvider _containerProvider;
+    private readonly TimeProvider _timeProvider;
+
+    private ICosmosContainer<DepositTransactionDocument> Container => _containerProvider.DepositTransactions;
+
+    public CosmosDepositTransactionRepository(
+        IDepositTransactionsContainerProvider containerProvider,
+        TimeProvider timeProvider)
+    {
+        _containerProvider = containerProvider ?? throw new ArgumentNullException(nameof(containerProvider));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+    }
+
+    public async Task<DepositIdempotencyReserveResult> ReserveIdempotencyAsync(
+        Guid studentId,
+        string idempotencyKeyHash,
+        string requestFingerprint,
+        Guid candidateTransactionId,
+        string candidateTransactionCode,
+        string roomId,
+        DateTimeOffset leaseExpiresAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(studentId);
+        var docId = DepositTransactionDocument.IdempotencyDocumentId(idempotencyKeyHash);
+        var normalizedRoomId = roomId.Trim();
+        var nowUtc = _timeProvider.GetUtcNow();
+
+        var reservationDoc = new DepositTransactionDocument
+        {
+            Id = docId,
+            PartitionKey = partitionKey,
+            Kind = DepositTransactionDocument.IdempotencyKind,
+            StudentId = studentId,
+            IdempotencyKeyHash = idempotencyKeyHash,
+            RequestFingerprint = requestFingerprint,
+            TransactionId = candidateTransactionId,
+            TransactionCode = candidateTransactionCode,
+            RoomId = normalizedRoomId,
+            IsCommitted = false,
+            IsAbandoned = false,
+            LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
+            CreatedAtUtc = nowUtc,
+            UpdatedAtUtc = nowUtc
+        };
+
+        try
+        {
+            var created = await Container.CreateItemAsync(reservationDoc, partitionKey, cancellationToken);
+            return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.Reserved, MapIdempotency(created));
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
+            if (existing is null)
+            {
+                return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.InProgress, MapIdempotency(reservationDoc));
+            }
+
+            if (!string.Equals(existing.RequestFingerprint, requestFingerprint, StringComparison.Ordinal))
+            {
+                return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.FingerprintMismatch, MapIdempotency(existing));
+            }
+
+            if (existing.IsCommitted == true)
+            {
+                return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(existing));
+            }
+
+            // Crash recovery: if a previous request already persisted the DepositTransaction before
+            // crashing prior to marking the idempotency record committed, replay that existing transaction.
+            if (existing.TransactionId.HasValue && !string.IsNullOrWhiteSpace(existing.RoomId))
+            {
+                var existingTx = await Container.ReadItemAsync(
+                    DepositTransactionDocument.TransactionDocumentId(existing.TransactionId.Value),
+                    DepositTransactionDocument.RoomPartitionKey(existing.RoomId),
+                    cancellationToken);
+                if (existingTx is not null)
+                {
+                    existing.IsCommitted = true;
+                    existing.IsAbandoned = false;
+                    existing.UpdatedAtUtc = nowUtc;
+                    try
+                    {
+                        var committed = await Container.ReplaceItemAsync(existing, docId, partitionKey, existing.ETag, cancellationToken);
+                        return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(committed));
+                    }
+                    catch (CosmosException raced) when (raced.StatusCode == HttpStatusCode.PreconditionFailed)
+                    {
+                        var latest = await Container.ReadItemAsync(docId, partitionKey, cancellationToken) ?? existing;
+                        return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(latest));
+                    }
+                }
+            }
+
+            var leaseExpired = existing.LeaseExpiresAtUtcTicks.HasValue && existing.LeaseExpiresAtUtcTicks.Value <= nowUtc.UtcTicks;
+            if (existing.IsAbandoned == true || leaseExpired)
+            {
+                var replacement = new DepositTransactionDocument
+                {
+                    Id = docId,
+                    PartitionKey = partitionKey,
+                    Kind = DepositTransactionDocument.IdempotencyKind,
+                    StudentId = studentId,
+                    IdempotencyKeyHash = idempotencyKeyHash,
+                    RequestFingerprint = requestFingerprint,
+                    TransactionId = candidateTransactionId,
+                    TransactionCode = candidateTransactionCode,
+                    RoomId = normalizedRoomId,
+                    IsCommitted = false,
+                    IsAbandoned = false,
+                    LeaseExpiresAtUtcTicks = leaseExpiresAtUtc.ToUniversalTime().UtcTicks,
+                    CreatedAtUtc = existing.CreatedAtUtc ?? nowUtc,
+                    UpdatedAtUtc = nowUtc
+                };
+
+                try
+                {
+                    var replaced = await Container.ReplaceItemAsync(replacement, docId, partitionKey, existing.ETag, cancellationToken);
+                    return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.Reserved, MapIdempotency(replaced));
+                }
+                catch (CosmosException raced) when (raced.StatusCode == HttpStatusCode.PreconditionFailed)
+                {
+                    var latest = await Container.ReadItemAsync(docId, partitionKey, cancellationToken) ?? existing;
+                    if (latest.IsCommitted == true)
+                    {
+                        return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.ReplayExisting, MapIdempotency(latest));
+                    }
+
+                    return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.InProgress, MapIdempotency(latest));
+                }
+            }
+
+            return new DepositIdempotencyReserveResult(DepositIdempotencyReserveOutcome.InProgress, MapIdempotency(existing));
+        }
+    }
+
+    public async Task MarkIdempotencyCommittedAsync(
+        DepositIdempotencyRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(record.StudentId);
+        var docId = DepositTransactionDocument.IdempotencyDocumentId(record.IdempotencyKeyHash);
+        var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
+        if (existing is null || existing.IsCommitted == true)
+        {
+            return;
+        }
+
+        existing.IsCommitted = true;
+        existing.IsAbandoned = false;
+        existing.TransactionId = record.TransactionId;
+        existing.TransactionCode = record.TransactionCode;
+        existing.UpdatedAtUtc = _timeProvider.GetUtcNow();
+
+        try
+        {
+            await Container.ReplaceItemAsync(existing, docId, partitionKey, existing.ETag, cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            // Another concurrent completion updated the record.
+        }
+    }
+
+    public async Task AbandonIdempotencyAsync(
+        DepositIdempotencyRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var partitionKey = DepositTransactionDocument.IdempotencyPartitionKey(record.StudentId);
+        var docId = DepositTransactionDocument.IdempotencyDocumentId(record.IdempotencyKeyHash);
+        var existing = await Container.ReadItemAsync(docId, partitionKey, cancellationToken);
+        if (existing is null || existing.IsCommitted == true || existing.TransactionId != record.TransactionId)
+        {
+            return;
+        }
+
+        existing.IsAbandoned = true;
+        existing.UpdatedAtUtc = _timeProvider.GetUtcNow();
+
+        try
+        {
+            await Container.ReplaceItemAsync(existing, docId, partitionKey, existing.ETag, cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            // Ignore concurrent lease takeover.
+        }
+    }
+
+    public async Task<DepositRoomReservationResult> CreateInitiatingWithRoomCapacityAsync(
+        DepositTransaction transaction,
+        int effectiveRoomCapacity,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (effectiveRoomCapacity <= 0)
+        {
+            return new DepositRoomReservationResult(DepositRoomReservationOutcome.RoomCapacityReached, null);
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var roomPartition = DepositTransactionDocument.RoomPartitionKey(transaction.RoomId);
+        var txDocId = DepositTransactionDocument.TransactionDocumentId(transaction.Id);
+        var capDocId = DepositTransactionDocument.RoomCapacityDocumentId(transaction.RoomId);
+        var txKey = transaction.Id.ToString("N");
+        var studentKey = transaction.StudentId.ToString("N");
+
+        for (var attempt = 0; attempt < MaxCapacityConcurrencyRetries; attempt++)
+        {
+            var existingCap = await Container.ReadItemAsync(capDocId, roomPartition, cancellationToken);
+            var activeSlots = existingCap?.ActiveSlots is not null
+                ? new Dictionary<string, string>(existingCap.ActiveSlots, StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            var succeededIds = existingCap?.SucceededTransactionIds is not null
+                ? new List<string>(existingCap.SucceededTransactionIds)
+                : [];
+
+            if (activeSlots.ContainsKey(txKey) || succeededIds.Contains(txKey, StringComparer.Ordinal))
+            {
+                var existingTx = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+                return new DepositRoomReservationResult(
+                    DepositRoomReservationOutcome.DuplicateTransaction,
+                    existingTx?.ToDomain());
+            }
+
+            if (activeSlots.Values.Any(existingStudent => string.Equals(existingStudent, studentKey, StringComparison.Ordinal)))
+            {
+                return new DepositRoomReservationResult(DepositRoomReservationOutcome.StudentAlreadyHasActiveDeposit, null);
+            }
+
+            if (activeSlots.Count + succeededIds.Count >= effectiveRoomCapacity)
+            {
+                return new DepositRoomReservationResult(DepositRoomReservationOutcome.RoomCapacityReached, null);
+            }
+
+            activeSlots[txKey] = studentKey;
+            var updatedCap = new DepositTransactionDocument
+            {
+                Id = capDocId,
+                PartitionKey = roomPartition,
+                Kind = DepositTransactionDocument.RoomCapacityKind,
+                RoomId = transaction.RoomId,
+                ActiveSlots = activeSlots,
+                SucceededTransactionIds = succeededIds,
+                CreatedAtUtc = existingCap?.CreatedAtUtc ?? utcNow.ToUniversalTime(),
+                UpdatedAtUtc = utcNow.ToUniversalTime()
+            };
+
+            var txDoc = DepositTransactionDocument.FromDomain(transaction);
+            var operations = new List<CosmosBatchOperation<DepositTransactionDocument>>
+            {
+                CosmosBatchOperation<DepositTransactionDocument>.Create(txDocId, txDoc),
+                existingCap is null
+                    ? CosmosBatchOperation<DepositTransactionDocument>.Create(capDocId, updatedCap)
+                    : CosmosBatchOperation<DepositTransactionDocument>.Replace(capDocId, updatedCap, existingCap.ETag)
+            };
+
+            try
+            {
+                await Container.ExecuteTransactionalBatchAsync(roomPartition, operations, cancellationToken);
+                var persistedTx = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+                await UpsertLookupIndexesAsync(transaction, utcNow, cancellationToken);
+                return new DepositRoomReservationResult(
+                    DepositRoomReservationOutcome.Reserved,
+                    persistedTx?.ToDomain() ?? transaction);
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+            {
+                // Concurrent room capacity modification — retry with fresh capacity state.
+                continue;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+            {
+                var existingTx = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+                if (existingTx is not null)
+                {
+                    await UpsertLookupIndexesAsync(existingTx.ToDomain(), utcNow, cancellationToken);
+                    return new DepositRoomReservationResult(
+                        DepositRoomReservationOutcome.DuplicateTransaction,
+                        existingTx.ToDomain());
+                }
+
+                // Another student created cap:{roomId} concurrently; loop to re-check capacity.
+            }
+        }
+
+        return new DepositRoomReservationResult(DepositRoomReservationOutcome.RoomCapacityReached, null);
+    }
+
+    public async Task<DepositTransaction?> GetByIdAsync(
+        Guid transactionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (transactionId == Guid.Empty)
+        {
+            return null;
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var idIndex = await Container.ReadItemAsync(
+            DepositTransactionDocument.IdIndexDocumentId(transactionId),
+            DepositTransactionDocument.IdIndexPartitionKey(transactionId),
+            cancellationToken);
+
+        if (idIndex is not null && !string.IsNullOrWhiteSpace(idIndex.RoomId))
+        {
+            var txDoc = await Container.ReadItemAsync(
+                DepositTransactionDocument.TransactionDocumentId(transactionId),
+                DepositTransactionDocument.RoomPartitionKey(idIndex.RoomId),
+                cancellationToken);
+            if (txDoc is not null)
+            {
+                return txDoc.ToDomain();
+            }
+        }
+
+        // Fallback query in case the index document was interrupted right after room batch creation.
+        var definition = new QueryDefinition(
+            "SELECT TOP 1 * FROM c WHERE c.kind = @kind AND c.transactionId = @txId")
+            .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
+            .WithParameter("@txId", transactionId);
+        var query = new CosmosReadQuery<DepositTransactionDocument>(
+            definition,
+            docs => docs
+                .Where(d => string.Equals((string?)d["kind"], DepositTransactionDocument.TransactionKind, StringComparison.Ordinal) &&
+                            Guid.TryParse((string?)d["transactionId"], out var parsed) && parsed == transactionId)
+                .Take(1)
+                .ToArray());
+
+        var matches = await Container.QueryAsync(query, cancellationToken);
+        return matches.Count > 0 ? matches[0].ToDomain() : null;
+    }
+
+    public async Task<DepositTransaction?> GetByTransactionCodeAsync(
+        string transactionCode,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(transactionCode))
+        {
+            return null;
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var trimmedCode = transactionCode.Trim();
+        var codeIndex = await Container.ReadItemAsync(
+            DepositTransactionDocument.CodeIndexDocumentId(trimmedCode),
+            DepositTransactionDocument.CodeIndexPartitionKey(trimmedCode),
+            cancellationToken);
+
+        if (codeIndex is not null && codeIndex.TransactionId.HasValue && !string.IsNullOrWhiteSpace(codeIndex.RoomId))
+        {
+            var txDoc = await Container.ReadItemAsync(
+                DepositTransactionDocument.TransactionDocumentId(codeIndex.TransactionId.Value),
+                DepositTransactionDocument.RoomPartitionKey(codeIndex.RoomId),
+                cancellationToken);
+            if (txDoc is not null)
+            {
+                return txDoc.ToDomain();
+            }
+        }
+
+        var definition = new QueryDefinition(
+            "SELECT TOP 1 * FROM c WHERE c.kind = @kind AND c.transactionCode = @code")
+            .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
+            .WithParameter("@code", trimmedCode);
+        var query = new CosmosReadQuery<DepositTransactionDocument>(
+            definition,
+            docs => docs
+                .Where(d => string.Equals((string?)d["kind"], DepositTransactionDocument.TransactionKind, StringComparison.Ordinal) &&
+                            string.Equals((string?)d["transactionCode"], trimmedCode, StringComparison.Ordinal))
+                .Take(1)
+                .ToArray());
+
+        var matches = await Container.QueryAsync(query, cancellationToken);
+        return matches.Count > 0 ? matches[0].ToDomain() : null;
+    }
+
+    public async Task<bool> TryUpdateTransactionAsync(
+        DepositTransaction transaction,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var roomPartition = DepositTransactionDocument.RoomPartitionKey(transaction.RoomId);
+        var txDocId = DepositTransactionDocument.TransactionDocumentId(transaction.Id);
+        var txDoc = DepositTransactionDocument.FromDomain(transaction);
+
+        var operations = new List<CosmosBatchOperation<DepositTransactionDocument>>
+        {
+            CosmosBatchOperation<DepositTransactionDocument>.Replace(txDocId, txDoc, transaction.ConcurrencyToken)
+        };
+
+        await AppendCapacitySyncIfNeededAsync(roomPartition, transaction, operations, cancellationToken);
+
+        try
+        {
+            await Container.ExecuteTransactionalBatchAsync(roomPartition, operations, cancellationToken);
+            var refreshed = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+            if (refreshed is not null)
+            {
+                transaction.SetConcurrencyToken(refreshed.ETag);
+            }
+
+            return true;
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    public async Task<DepositWebhookApplyResult> TryApplyWebhookAndUpdateAsync(
+        DepositTransaction transaction,
+        DepositWebhookRecord webhookRecord,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(webhookRecord);
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var roomPartition = DepositTransactionDocument.RoomPartitionKey(transaction.RoomId);
+        var txDocId = DepositTransactionDocument.TransactionDocumentId(transaction.Id);
+        var eventHash = ComputeSha256Hex(webhookRecord.EventKey);
+        var webhookDocId = DepositTransactionDocument.WebhookReceiptDocumentId(webhookRecord.Provider, eventHash);
+
+        var webhookDoc = new DepositTransactionDocument
+        {
+            Id = webhookDocId,
+            PartitionKey = roomPartition,
+            Kind = DepositTransactionDocument.WebhookReceiptKind,
+            TransactionId = transaction.Id,
+            TransactionCode = transaction.TransactionCode,
+            RoomId = transaction.RoomId,
+            Provider = webhookRecord.Provider,
+            EventKey = webhookRecord.EventKey,
+            ProviderTransactionId = webhookRecord.ProviderTransactionId,
+            ProviderResponseCode = webhookRecord.ProviderResponseCode,
+            ProcessedAtUtc = webhookRecord.ProcessedAtUtc.ToUniversalTime()
+        };
+
+        var txDoc = DepositTransactionDocument.FromDomain(transaction);
+        var operations = new List<CosmosBatchOperation<DepositTransactionDocument>>
+        {
+            CosmosBatchOperation<DepositTransactionDocument>.Create(webhookDocId, webhookDoc),
+            CosmosBatchOperation<DepositTransactionDocument>.Replace(txDocId, txDoc, transaction.ConcurrencyToken)
+        };
+
+        await AppendCapacitySyncIfNeededAsync(roomPartition, transaction, operations, cancellationToken);
+
+        try
+        {
+            await Container.ExecuteTransactionalBatchAsync(roomPartition, operations, cancellationToken);
+            var refreshed = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+            var updated = refreshed?.ToDomain() ?? transaction;
+            return new DepositWebhookApplyResult(DepositWebhookApplyOutcome.Applied, updated);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            var existingReceipt = await Container.ReadItemAsync(webhookDocId, roomPartition, cancellationToken);
+            if (existingReceipt is not null)
+            {
+                var latestTx = await Container.ReadItemAsync(txDocId, roomPartition, cancellationToken);
+                return new DepositWebhookApplyResult(DepositWebhookApplyOutcome.DuplicateEvent, latestTx?.ToDomain());
+            }
+
+            return new DepositWebhookApplyResult(DepositWebhookApplyOutcome.ConcurrencyConflict, null);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            return new DepositWebhookApplyResult(DepositWebhookApplyOutcome.ConcurrencyConflict, null);
+        }
+    }
+
+    public async Task<bool> HasProcessedWebhookEventAsync(
+        string roomId,
+        string provider,
+        string eventKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(eventKey))
+        {
+            return false;
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var roomPartition = DepositTransactionDocument.RoomPartitionKey(roomId);
+        var webhookDocId = DepositTransactionDocument.WebhookReceiptDocumentId(provider, ComputeSha256Hex(eventKey));
+        var doc = await Container.ReadItemAsync(webhookDocId, roomPartition, cancellationToken);
+        return doc is not null;
+    }
+
+    public async Task<IReadOnlyList<DepositTransaction>> ListPendingForReconciliationAsync(
+        DateTimeOffset staleBeforeUtc,
+        int maxCount,
+        CancellationToken cancellationToken = default)
+    {
+        if (maxCount <= 0)
+        {
+            return [];
+        }
+
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var cutoff = staleBeforeUtc.ToUniversalTime();
+        var definition = new QueryDefinition(
+            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND (c.status = @initiating OR c.status = @pending OR c.status = @unknown) AND c.updatedAtUtc <= @cutoff ORDER BY c.updatedAtUtc ASC")
+            .WithParameter("@limit", maxCount)
+            .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
+            .WithParameter("@initiating", (int)DepositTransactionStatus.Initiating)
+            .WithParameter("@pending", (int)DepositTransactionStatus.Pending)
+            .WithParameter("@unknown", (int)DepositTransactionStatus.Unknown)
+            .WithParameter("@cutoff", cutoff);
+
+        var query = new CosmosReadQuery<DepositTransactionDocument>(
+            definition,
+            docs => docs
+                .Where(d =>
+                {
+                    if (!string.Equals((string?)d["kind"], DepositTransactionDocument.TransactionKind, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    var status = (int?)d["status"];
+                    if (status is not ((int)DepositTransactionStatus.Initiating
+                        or (int)DepositTransactionStatus.Pending
+                        or (int)DepositTransactionStatus.Unknown))
+                    {
+                        return false;
+                    }
+
+                    var updatedToken = d["updatedAtUtc"];
+                    if (updatedToken is null)
+                    {
+                        return false;
+                    }
+
+                    var updatedAt = updatedToken.ToObject<DateTimeOffset>();
+                    return updatedAt <= cutoff;
+                })
+                .OrderBy(d => d["updatedAtUtc"]!.ToObject<DateTimeOffset>())
+                .Take(maxCount)
+                .ToArray());
+
+        var documents = await Container.QueryAsync(query, cancellationToken);
+        return documents.Select(d => d.ToDomain()).ToArray();
+    }
+
+    private async Task AppendCapacitySyncIfNeededAsync(
+        string roomPartition,
+        DepositTransaction transaction,
+        List<CosmosBatchOperation<DepositTransactionDocument>> operations,
+        CancellationToken cancellationToken)
+    {
+        var capDocId = DepositTransactionDocument.RoomCapacityDocumentId(transaction.RoomId);
+        var capDoc = await Container.ReadItemAsync(capDocId, roomPartition, cancellationToken);
+        if (capDoc is null)
+        {
+            return;
+        }
+
+        var txKey = transaction.Id.ToString("N");
+        var activeSlots = capDoc.ActiveSlots is not null
+            ? new Dictionary<string, string>(capDoc.ActiveSlots, StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
+        var succeededIds = capDoc.SucceededTransactionIds is not null
+            ? new List<string>(capDoc.SucceededTransactionIds)
+            : [];
+
+        var changed = false;
+
+        switch (transaction.Status)
+        {
+            case DepositTransactionStatus.Succeeded:
+                if (activeSlots.Remove(txKey))
+                {
+                    changed = true;
+                }
+
+                if (!succeededIds.Contains(txKey, StringComparer.Ordinal))
+                {
+                    succeededIds.Add(txKey);
+                    changed = true;
+                }
+
+                break;
+
+            case DepositTransactionStatus.Failed:
+            case DepositTransactionStatus.Expired:
+            case DepositTransactionStatus.RequiresManualReview:
+                if (activeSlots.Remove(txKey))
+                {
+                    changed = true;
+                }
+
+                break;
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        var updatedCap = new DepositTransactionDocument
+        {
+            Id = capDocId,
+            PartitionKey = roomPartition,
+            Kind = DepositTransactionDocument.RoomCapacityKind,
+            RoomId = transaction.RoomId,
+            ActiveSlots = activeSlots,
+            SucceededTransactionIds = succeededIds,
+            CreatedAtUtc = capDoc.CreatedAtUtc,
+            UpdatedAtUtc = transaction.UpdatedAtUtc
+        };
+
+        operations.Add(CosmosBatchOperation<DepositTransactionDocument>.Replace(capDocId, updatedCap, capDoc.ETag));
+    }
+
+    private async Task UpsertLookupIndexesAsync(
+        DepositTransaction transaction,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken)
+    {
+        var idIndexDoc = new DepositTransactionDocument
+        {
+            Id = DepositTransactionDocument.IdIndexDocumentId(transaction.Id),
+            PartitionKey = DepositTransactionDocument.IdIndexPartitionKey(transaction.Id),
+            Kind = DepositTransactionDocument.IdIndexKind,
+            TransactionId = transaction.Id,
+            TransactionCode = transaction.TransactionCode,
+            RoomId = transaction.RoomId,
+            StudentId = transaction.StudentId,
+            CreatedAtUtc = utcNow.ToUniversalTime()
+        };
+
+        var codeIndexDoc = new DepositTransactionDocument
+        {
+            Id = DepositTransactionDocument.CodeIndexDocumentId(transaction.TransactionCode),
+            PartitionKey = DepositTransactionDocument.CodeIndexPartitionKey(transaction.TransactionCode),
+            Kind = DepositTransactionDocument.CodeIndexKind,
+            TransactionId = transaction.Id,
+            TransactionCode = transaction.TransactionCode,
+            RoomId = transaction.RoomId,
+            StudentId = transaction.StudentId,
+            CreatedAtUtc = utcNow.ToUniversalTime()
+        };
+
+        await Container.UpsertItemAsync(idIndexDoc, idIndexDoc.PartitionKey, cancellationToken);
+        await Container.UpsertItemAsync(codeIndexDoc, codeIndexDoc.PartitionKey, cancellationToken);
+    }
+
+    private static DepositIdempotencyRecord MapIdempotency(DepositTransactionDocument doc) =>
+        new(
+            StudentId: doc.StudentId ?? Guid.Empty,
+            IdempotencyKeyHash: doc.IdempotencyKeyHash ?? string.Empty,
+            RequestFingerprint: doc.RequestFingerprint ?? string.Empty,
+            TransactionId: doc.TransactionId ?? Guid.Empty,
+            TransactionCode: doc.TransactionCode ?? string.Empty,
+            RoomId: doc.RoomId ?? string.Empty,
+            IsCommitted: doc.IsCommitted == true,
+            IsAbandoned: doc.IsAbandoned == true,
+            LeaseExpiresAtUtc: doc.LeaseExpiresAtUtcTicks.HasValue
+                ? new DateTimeOffset(doc.LeaseExpiresAtUtcTicks.Value, TimeSpan.Zero)
+                : DateTimeOffset.MinValue,
+            ConcurrencyToken: doc.ETag);
+
+    internal static string ComputeSha256Hex(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+}
