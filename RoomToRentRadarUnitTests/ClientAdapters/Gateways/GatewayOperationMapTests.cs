@@ -38,17 +38,11 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        "getAuditLogs",
         // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
-        "deleteRoomReview",
-        // T21.1 backend-only until T21.2 wires the MAUI admin dashboard & campus gateway.
-        "getAdminDashboardSummary",
-        "listAdminCampuses",
-        "getAdminCampus",
-        "updateAdminCampus"
+        "deleteRoomReview"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
@@ -65,7 +59,7 @@ public class GatewayOperationMapTests
         ("IChatGateway", 6),
         ("IMyListingGateway", 13),
         ("IReportGateway", 3),
-        ("IAdminGateway", 17),
+        ("IAdminGateway", 22),
         ("IProfileGateway", 1)
     ];
 
@@ -163,14 +157,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is68Methods_In13Interfaces()
+    public void GatewayCount_Is73Methods_In13Interfaces()
     {
         Assert.Multiple(() =>
         {
             Assert.That(GatewayInterfaces, Has.Length.EqualTo(13),
                 "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4), IRoomReviewGateway (T16.2) and IAddressCatalogGateway (T08.9).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(68),
-                "68 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, 2 US18 report operations wired in T18.1, 4 US08 address catalog operations wired in T08.9, and getReportDetail wired in T20.1).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(73),
+                "73 openapi operations belong to the feature gateways (including 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;
