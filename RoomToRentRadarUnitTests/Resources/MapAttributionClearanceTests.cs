@@ -17,15 +17,34 @@ public sealed class MapAttributionClearanceTests
         var card = XDocument.Load(Path.Combine(app, "Pages", "MapPage.xaml")).Descendants()
             .Single(element => (string?)element.Attribute(Name) == "PreviewPanel");
         var cardBottom = double.Parse(card.Attribute("Margin")!.Value.Split(',')[3], CultureInfo.InvariantCulture);
-        var pill = XDocument.Load(Path.Combine(app, "Pages", "Controls", "MapAttributionPill.xaml")).Root!;
-        var tokens = XDocument.Load(Path.Combine(app, "Resources", "Styles", "Spacing.xaml")).Descendants();
+
+        Assert.That(cardBottom, Is.GreaterThanOrEqualTo(GetRequiredCreditClearance(app)));
+    }
+
+    [Test]
+    public void BottomCards_BottomPadding_ClearsTheWholeCreditTapArea()
+    {
+        var app = Path.Combine(FindRepositoryRoot(), "RoomToRentRadar");
+        var bottomCards = XDocument.Load(Path.Combine(app, "Pages", "MapPage.xaml")).Descendants()
+            .Single(element =>
+                element.Name.LocalName == "VerticalStackLayout"
+                && (string?)element.Attribute("VerticalOptions") == "End"
+                && (string?)element.Attribute("IsVisible") == "{Binding IsNoPanel}");
+        var paddingBottom = double.Parse(bottomCards.Attribute("Padding")!.Value.Split(',')[3], CultureInfo.InvariantCulture);
+
+        Assert.That(paddingBottom, Is.GreaterThanOrEqualTo(GetRequiredCreditClearance(app)));
+    }
+
+    private static double GetRequiredCreditClearance(string appDir)
+    {
+        var pill = XDocument.Load(Path.Combine(appDir, "Pages", "Controls", "MapAttributionPill.xaml")).Root!;
+        var tokens = XDocument.Load(Path.Combine(appDir, "Resources", "Styles", "Spacing.xaml")).Descendants();
         var token = pill.Attribute("MinimumHeightRequest")!.Value["{StaticResource ".Length..^1];
         var pillHeight = double.Parse(
             tokens.Single(element => element.Attributes().Any(attribute => attribute.Value == token)).Value,
             CultureInfo.InvariantCulture);
         var pillBottom = AttributionLayoutCalculator.Compute(MapAttributionMode.Standard, 0).BottomMargin;
-
-        Assert.That(cardBottom, Is.GreaterThanOrEqualTo(pillBottom + pillHeight));
+        return pillBottom + pillHeight;
     }
 
     private static string FindRepositoryRoot()

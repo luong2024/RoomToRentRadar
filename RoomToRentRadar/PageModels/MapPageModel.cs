@@ -440,7 +440,7 @@ public partial class MapPageModel : BasePageModel
         _showingRequestedRoom = true;
         _aroundUser = false;
         _searchScreenWhenReady = true;
-        MoveCamera(position, MapFocusStore.RoomViewWidthMeters);
+        MoveCamera(position, IMapFocusStore.RoomViewWidthMeters);
     }
 
     /// <summary>Called when the page is left: the position is only used on screen (BR-LOC-02).</summary>

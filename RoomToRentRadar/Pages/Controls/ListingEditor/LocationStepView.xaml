@@ -67,7 +67,7 @@
                 </Grid>
             </Border>
 
-            <!-- The house pin: tap or drag. Isolated lifecycle keeps the Map tab untouched (ADR-006). -->
+            <!-- The house pin: tap or drag (ADR-014). -->
             <Border HeightRequest="320"
                     StrokeShape="RoundRectangle 14"
                     StrokeThickness="1"

@@ -6,7 +6,6 @@ public partial class MapAttributionPill : ContentView
 {
     public MapAttributionPill() => InitializeComponent();
 
-    /// <summary>Shows the credit where the calculator placed it.</summary>
     public void Show(AttributionPresentation presentation)
     {
         IsVisible = presentation.IsVisible;

@@ -10,6 +10,5 @@ public partial class DirectionsPanel : Grid
 
     public event EventHandler? SheetHeightChanged;
 
-    /// <summary>The part of the screen the bottom sheet covers.</summary>
     public double SheetHeight => Sheet.IsVisible ? Math.Max(0, Sheet.Height) : 0;
 }

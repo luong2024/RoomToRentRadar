@@ -22,7 +22,7 @@ public partial class MapPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(model.Camera!.Center, Is.EqualTo(RoomSpot));
-            Assert.That(model.Camera.WidthMeters, Is.EqualTo(MapFocusStore.RoomViewWidthMeters));
+            Assert.That(model.Camera.WidthMeters, Is.EqualTo(IMapFocusStore.RoomViewWidthMeters));
         });
     }
 
@@ -71,6 +71,23 @@ public partial class MapPageModelTests
         {
             Assert.That(_model.Panel, Is.EqualTo(MapPanel.Preview));
             Assert.That(_model.Camera!.Center, Is.EqualTo(RoomSpot));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_Guest_ConsumesPendingRoomFocusSoItDoesNotLeakToNextSignIn()
+    {
+        var focus = new MapFocusStore();
+        focus.Request(RoomSpot);
+        _session.CurrentRole.Returns((string?)null);
+        var model = CreateModel(mapFocus: focus);
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsGuest, Is.True);
+            Assert.That(focus.Consume(), Is.Null);
         });
     }
 }

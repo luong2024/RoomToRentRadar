@@ -5,6 +5,9 @@ namespace RoomToRentRadar.Services.Maps.Core;
 /// <summary>A room another screen asks the map tab to show (T05.6).</summary>
 public interface IMapFocusStore
 {
+    /// <summary>The ground width of a view centred on one room.</summary>
+    public const double RoomViewWidthMeters = 600;
+
     void Request(GeoPoint position);
 
     /// <summary>The requested place, once; null when nothing is waiting.</summary>
@@ -13,9 +16,6 @@ public interface IMapFocusStore
 
 public sealed class MapFocusStore : IMapFocusStore
 {
-    /// <summary>The ground width of a view centred on one room.</summary>
-    public const double RoomViewWidthMeters = 600;
-
     private GeoPoint? _requested;
 
     public void Request(GeoPoint position) => _requested = position;
