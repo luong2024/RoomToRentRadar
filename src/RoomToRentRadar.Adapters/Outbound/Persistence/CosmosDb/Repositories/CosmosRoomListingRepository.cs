@@ -72,7 +72,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         CancellationToken cancellationToken = default)
     {
         var totalRu = 0.0;
-        var filter = "c.campusId = @campusId AND c.status = @status AND c.verificationStatus != @rejectedStatus AND (c.verificationStatus = @verificationStatus OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+        var filter = "c.campusId = @campusId AND c.status = @status AND c.verificationStatus != @rejectedStatus AND (c.verificationStatus = @verificationStatus OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND (NOT IS_DEFINED(c.isRemoved) OR c.isRemoved = false)";
         var countDefinition = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {filter}")
             .WithParameter("@campusId", campusId)
             .WithParameter("@status", (int)ListingRoomStatus.Available)
@@ -148,7 +148,13 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         HideAsync(roomId, maximumProjectionVersion: null, cancellationToken);
 
     private async Task<IReadOnlyList<string>> HideAsync(
-        string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken, long? stampProjectionVersion = null)
+        string roomId,
+        long? maximumProjectionVersion,
+        CancellationToken cancellationToken,
+        long? stampProjectionVersion = null,
+        string? ensureTombstoneCampusId = null,
+        bool markAsRemoved = false,
+        IReadOnlyList<string>? additionalTombstoneCampusIds = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         const string activeProjection = "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
@@ -160,37 +166,73 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
         var query = new QueryDefinition($"SELECT VALUE c.campusId FROM c WHERE c.id = @id AND {activeProjection}")
             .WithParameter("@id", roomId);
-        var campusIds = new HashSet<string>(StringComparer.Ordinal);
+        var existingCampusIds = new HashSet<string>(StringComparer.Ordinal);
         using var iterator = _listingsContainer.GetItemQueryIterator<string>(query);
 
         while (iterator.HasMoreResults)
         {
             var page = await iterator.ReadNextAsync(cancellationToken);
-            campusIds.UnionWith(page);
+            foreach (var cid in page)
+            {
+                if (!string.IsNullOrWhiteSpace(cid))
+                {
+                    existingCampusIds.Add(cid.Trim());
+                }
+            }
         }
 
-        var patch = stampProjectionVersion.HasValue
-            ? new[]
-            {
-                PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
-                PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
-                PatchOperation.Set("/isPublished", false),
-                PatchOperation.Set("/projectionVersion", stampProjectionVersion.Value)
-            }
-            : new[]
-            {
-                PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
-                PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
-                PatchOperation.Set("/isPublished", false)
-            };
+        var patchOps = new List<PatchOperation>
+        {
+            PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
+            PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
+            PatchOperation.Set("/isPublished", false)
+        };
+        if (stampProjectionVersion.HasValue)
+        {
+            patchOps.Add(PatchOperation.Set("/projectionVersion", stampProjectionVersion.Value));
+        }
+        if (markAsRemoved)
+        {
+            patchOps.Add(PatchOperation.Set("/isRemoved", true));
+        }
 
-        foreach (var campusId in campusIds)
+        var campusesNeedingTombstone = new HashSet<string>(StringComparer.Ordinal);
+        var affectedCampuses = new HashSet<string>(existingCampusIds, StringComparer.Ordinal);
+
+        if (stampProjectionVersion.HasValue)
+        {
+            if (!string.IsNullOrWhiteSpace(ensureTombstoneCampusId))
+            {
+                var trimmedCampus = ensureTombstoneCampusId.Trim();
+                if (!existingCampusIds.Contains(trimmedCampus))
+                {
+                    campusesNeedingTombstone.Add(trimmedCampus);
+                }
+            }
+
+            if (additionalTombstoneCampusIds is not null)
+            {
+                foreach (var previousCampusId in additionalTombstoneCampusIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(previousCampusId))
+                    {
+                        var trimmedPrev = previousCampusId.Trim();
+                        if (!existingCampusIds.Contains(trimmedPrev))
+                        {
+                            campusesNeedingTombstone.Add(trimmedPrev);
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach (var campusId in existingCampusIds)
         {
             try
             {
                 await ExecuteWriteAsync(roomId, "hide-listing-projection", () =>
                     _listingsContainer.PatchItemAsync<RoomListingDocument>(
-                        roomId, new PartitionKey(campusId), patch,
+                        roomId, new PartitionKey(campusId), patchOps,
                         new PatchItemRequestOptions
                         {
                             FilterPredicate = patchFilter,
@@ -200,11 +242,113 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             }
             catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
             {
-                // A missing, deleted or newer projection doesn't need to be hidden by this request.
+                if (markAsRemoved && stampProjectionVersion.HasValue)
+                {
+                    // For removed listings, fall back to CAS tombstone upsert so a concurrent writer
+                    // cannot leave a visible projection or bypass the removed tombstone fence.
+                    campusesNeedingTombstone.Add(campusId);
+                }
+                // Otherwise a missing, deleted or newer projection doesn't need to be hidden by this request.
             }
         }
 
-        return campusIds.ToList();
+        foreach (var campusId in campusesNeedingTombstone)
+        {
+            await UpsertHiddenTombstoneAsync(
+                roomId,
+                campusId,
+                stampProjectionVersion!.Value,
+                markAsRemoved,
+                cancellationToken);
+            affectedCampuses.Add(campusId);
+        }
+
+        return affectedCampuses.ToList();
+    }
+
+    private async Task UpsertHiddenTombstoneAsync(
+        string roomId,
+        string campusId,
+        long projectionVersion,
+        bool markAsRemoved,
+        CancellationToken cancellationToken)
+    {
+        var partitionKey = new PartitionKey(campusId);
+        for (var attempt = 1; attempt <= MaxWriteAttempts; attempt++)
+        {
+            var existing = await ReadOrNullAsync<RoomListingDocument>(_listingsContainer, roomId, partitionKey, cancellationToken);
+            try
+            {
+                if (existing is null)
+                {
+                    var tombstone = new RoomListingDocument
+                    {
+                        Id = roomId,
+                        CampusId = campusId,
+                        Status = (int)ListingRoomStatus.Hidden,
+                        VerificationStatus = (int)VerificationStatus.Unverified,
+                        IsPublished = false,
+                        IsDeleted = false,
+                        IsRemoved = markAsRemoved,
+                        ProjectionVersion = projectionVersion
+                    };
+                    await ExecuteWriteAsync(
+                        roomId,
+                        "create-hidden-projection-tombstone",
+                        () => _listingsContainer.CreateItemAsync(tombstone, partitionKey, cancellationToken: cancellationToken),
+                        cancellationToken);
+                    return;
+                }
+
+                if (!markAsRemoved && existing.ProjectionVersion > projectionVersion)
+                {
+                    return;
+                }
+
+                if (existing.Status == (int)ListingRoomStatus.Hidden &&
+                    existing.VerificationStatus == (int)VerificationStatus.Unverified &&
+                    !existing.IsPublished &&
+                    (!markAsRemoved || existing.IsRemoved) &&
+                    existing.ProjectionVersion >= projectionVersion)
+                {
+                    return;
+                }
+
+                existing.Status = (int)ListingRoomStatus.Hidden;
+                existing.VerificationStatus = (int)VerificationStatus.Unverified;
+                existing.IsPublished = false;
+                if (markAsRemoved)
+                {
+                    existing.IsRemoved = true;
+                }
+                existing.ProjectionVersion = Math.Max(existing.ProjectionVersion, projectionVersion);
+
+                await ExecuteWriteAsync(
+                    roomId,
+                    "replace-hidden-projection-tombstone",
+                    () => _listingsContainer.ReplaceItemAsync(
+                        existing,
+                        roomId,
+                        partitionKey,
+                        new ItemRequestOptions { IfMatchEtag = existing.ETag },
+                        cancellationToken),
+                    cancellationToken);
+                return;
+            }
+            catch (CosmosException ex) when (
+                (ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound) &&
+                attempt < MaxWriteAttempts)
+            {
+                _logger.LogInformation(
+                    "Projection changed concurrently while writing hidden tombstone for room {RoomId} in campus {CampusId}; retrying CAS attempt {Attempt}.",
+                    roomId,
+                    campusId,
+                    attempt);
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Could not write hidden projection tombstone for room '{roomId}' in campus '{campusId}'.");
     }
 
     public async Task ReconcilePendingVisibilityAsync(
@@ -235,7 +379,9 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
 
                 try
                 {
-                    var campusIds = await HideAsync(room.Id, room.ProjectionVersion, cancellationToken);
+                    var campusIds = room.ModerationStatus == (int)ModerationStatus.Removed
+                        ? await HideRemovedRoomAsync(room.ToDomain(), syncId, cancellationToken)
+                        : await HideAsync(room.Id, room.ProjectionVersion, cancellationToken);
                     var campusesToInvalidate = new HashSet<string>(
                         campusIds.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()),
                         StringComparer.Ordinal);
@@ -272,7 +418,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             return Array.Empty<string>();
         }
 
-        if (currentDetail.ToDomain().IsDisplayable)
+        if (currentDetail.ToDomain().IsDisplayable ||
+            currentDetail.ModerationStatus != (int)ModerationStatus.Removed)
         {
             return Array.Empty<string>();
         }
@@ -297,29 +444,12 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             intent.RoomId,
             intent.Sequence,
             cancellationToken,
-            stampProjectionVersion: intent.Sequence);
+            stampProjectionVersion: intent.Sequence,
+            ensureTombstoneCampusId: campusId,
+            markAsRemoved: true,
+            additionalTombstoneCampusIds: intent.PreviousCampusIds);
 
-        // Monotonically advance ProjectionVersion on the authoritative RoomDocument so older publish intents are fenced out.
-        var versionGuard = FormattableString.Invariant(
-            $"FROM c WHERE NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {intent.Sequence}");
-        try
-        {
-            await ExecuteWriteAsync(intent.RoomId, "stamp-removed-projection-version", () =>
-                _roomsContainer.PatchItemAsync<RoomDocument>(
-                    intent.RoomId,
-                    new PartitionKey(intent.RoomId),
-                    [PatchOperation.Set("/projectionVersion", intent.Sequence)],
-                    new PatchItemRequestOptions
-                    {
-                        FilterPredicate = versionGuard,
-                        EnableContentResponseOnWrite = false
-                    },
-                    cancellationToken), cancellationToken);
-        }
-        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
-        {
-            // A higher projectionVersion is already stamped or room was deleted.
-        }
+        await StampRemovedProjectionVersionAsync(intent.RoomId, intent.Sequence, cancellationToken);
 
         await CompleteIntentAsync(intent, cancellationToken);
 
@@ -332,6 +462,34 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
 
         return affectedCampuses.ToList();
+    }
+
+    private async Task StampRemovedProjectionVersionAsync(
+        string roomId,
+        long sequence,
+        CancellationToken cancellationToken)
+    {
+        // Monotonically advance ProjectionVersion on the authoritative RoomDocument so older publish intents are fenced out.
+        var versionGuard = FormattableString.Invariant(
+            $"FROM c WHERE NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {sequence}");
+        try
+        {
+            await ExecuteWriteAsync(roomId, "stamp-removed-projection-version", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    roomId,
+                    new PartitionKey(roomId),
+                    [PatchOperation.Set("/projectionVersion", sequence)],
+                    new PatchItemRequestOptions
+                    {
+                        FilterPredicate = versionGuard,
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            // A higher projectionVersion is already stamped or room was deleted.
+        }
     }
 
     public async Task MarkReportsReconciledAsync(string roomId, CancellationToken cancellationToken = default)
@@ -477,7 +635,13 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
 
         var doc = listing.ToDocument();
-        var intent = await CreateOrGetModerationPublishIntentAsync(listing.Id, doc.CampusId, doc, syncId, cancellationToken);
+        var intent = await CreateOrGetModerationPublishIntentAsync(
+            listing.Id,
+            doc.CampusId,
+            doc,
+            currentDetail.ProjectionVersion,
+            syncId,
+            cancellationToken);
 
         // If a concurrent worker already transitioned this same syncId into compensation HideOperation,
         // complete the hide compensation instead of publishing stale data.
@@ -603,7 +767,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
 
             // Persist durable compensation HideOperation BEFORE hiding, and only mark Completed AFTER HideAsync succeeds.
             var hideIntent = await TransitionIntentToHideAsync(intent, cancellationToken);
-            var hiddenCampuses = await ExecuteCompensationHideIntentAsync(hideIntent, cancellationToken);
+            var hiddenCampuses = await ExecuteCompensationHideIntentAsync(hideIntent, cancellationToken, latestDetail);
             affectedCampuses.UnionWith(hiddenCampuses);
             return affectedCampuses.ToList();
         }
@@ -614,8 +778,39 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
 
     private async Task<IReadOnlyList<string>> ExecuteCompensationHideIntentAsync(
         RoomProjectionSyncDocument hideIntent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RoomDocument? authoritativeDetail = null)
     {
+        var currentDetail = authoritativeDetail ?? await ReadDetailOrNullAsync(hideIntent.RoomId, cancellationToken);
+        if (currentDetail?.ModerationStatus == (int)ModerationStatus.Removed)
+        {
+            var campusId = !string.IsNullOrWhiteSpace(hideIntent.CampusId)
+                ? hideIntent.CampusId.Trim()
+                : currentDetail.CampusId?.Trim();
+
+            var removedCampuses = await HideAsync(
+                hideIntent.RoomId,
+                hideIntent.Sequence,
+                cancellationToken,
+                stampProjectionVersion: hideIntent.Sequence,
+                ensureTombstoneCampusId: campusId,
+                markAsRemoved: true,
+                additionalTombstoneCampusIds: hideIntent.PreviousCampusIds);
+
+            await StampRemovedProjectionVersionAsync(hideIntent.RoomId, hideIntent.Sequence, cancellationToken);
+            await CompleteIntentAsync(hideIntent, cancellationToken);
+
+            var affected = new HashSet<string>(
+                removedCampuses.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()),
+                StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(campusId))
+            {
+                affected.Add(campusId);
+            }
+
+            return affected.ToList();
+        }
+
         var hiddenCampuses = await HideAsync(hideIntent.RoomId, hideIntent.Sequence, cancellationToken);
         await CompleteIntentAsync(hideIntent, cancellationToken);
         return hiddenCampuses;
@@ -750,7 +945,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             "c.status = @status",
             "c.verificationStatus != @rejectedStatus",
             "(c.verificationStatus = @verificationStatus OR c.isPublished = true)",
-            "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
+            "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)",
+            "(NOT IS_DEFINED(c.isRemoved) OR c.isRemoved = false)"
         };
 
         if (filter.MinPrice.HasValue)
@@ -913,7 +1109,12 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         await CompleteIntentAsync(intent, cancellationToken);
     }
 
-    public async Task ReconcilePendingAsync(CancellationToken cancellationToken = default)
+    public Task ReconcilePendingAsync(CancellationToken cancellationToken = default) =>
+        ReconcilePendingAsync(cacheInvalidator: null, cancellationToken);
+
+    public async Task ReconcilePendingAsync(
+        IRoomListingCacheInvalidator? cacheInvalidator,
+        CancellationToken cancellationToken = default)
     {
         var query = new QueryDefinition("SELECT * FROM c WHERE c.state = @state")
             .WithParameter("@state", RoomProjectionSyncDocument.PendingState);
@@ -945,21 +1146,43 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                     else if (string.Equals(intent.Operation, ModerationPublishOperation, StringComparison.Ordinal))
                     {
                         var currentDetail = await ReadDetailOrNullAsync(intent.RoomId, cancellationToken);
+                        IReadOnlyList<string> affectedCampuses;
                         if (!IsEligibleForPublication(currentDetail, intent.SyncId))
                         {
-                            // Superseded (e.g., landlord edited back to Pending or room was rejected):
+                            // Superseded (e.g., landlord edited back to Pending, or room was rejected/removed):
                             // NEVER overwrite Room with stale approval snapshot; ensure any partial projection is hidden durably.
                             var hideIntent = await TransitionIntentToHideAsync(intent, cancellationToken);
-                            await ExecuteCompensationHideIntentAsync(hideIntent, cancellationToken);
+                            affectedCampuses = await ExecuteCompensationHideIntentAsync(hideIntent, cancellationToken, currentDetail);
                         }
                         else
                         {
-                            await ExecuteModerationPublishIntentAsync(intent, cancellationToken);
+                            affectedCampuses = await ExecuteModerationPublishIntentAsync(intent, cancellationToken);
+                        }
+
+                        if (cacheInvalidator is not null)
+                        {
+                            foreach (var campusId in affectedCampuses)
+                            {
+                                if (!string.IsNullOrWhiteSpace(campusId))
+                                {
+                                    await cacheInvalidator.InvalidateCampusAsync(campusId.Trim(), cancellationToken);
+                                }
+                            }
                         }
                     }
                     else if (string.Equals(intent.Operation, HideOperation, StringComparison.Ordinal))
                     {
-                        await ExecuteCompensationHideIntentAsync(intent, cancellationToken);
+                        var hiddenCampuses = await ExecuteCompensationHideIntentAsync(intent, cancellationToken);
+                        if (cacheInvalidator is not null)
+                        {
+                            foreach (var campusId in hiddenCampuses)
+                            {
+                                if (!string.IsNullOrWhiteSpace(campusId))
+                                {
+                                    await cacheInvalidator.InvalidateCampusAsync(campusId.Trim(), cancellationToken);
+                                }
+                            }
+                        }
                     }
                     else
                     {
@@ -988,7 +1211,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             try
             {
                 var response = await container.ReadItemAsync<T>(id, partitionKey, cancellationToken: cancellationToken);
-                return response.Resource;
+                return response?.Resource;
             }
             catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
@@ -1166,6 +1389,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         string roomId,
         string campusId,
         RoomListingDocument listing,
+        long currentProjectionVersion,
         Guid? syncId,
         CancellationToken cancellationToken)
     {
@@ -1198,7 +1422,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                 PreviousCampusIds = previousCampusIds,
                 Operation = ModerationPublishOperation,
                 Listing = listing,
-                Sequence = (existing?.Sequence ?? 0) + 1,
+                Sequence = Math.Max(existing?.Sequence ?? 0, currentProjectionVersion) + 1,
                 SyncId = syncId,
                 State = RoomProjectionSyncDocument.PendingState,
                 CreatedAtUtc = DateTime.UtcNow
@@ -1325,6 +1549,11 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
 
     private async Task CompleteIntentAsync(RoomProjectionSyncDocument intent, CancellationToken cancellationToken)
     {
+        if (string.Equals(intent.State, RoomProjectionSyncDocument.CompletedState, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         try
         {
             intent.State = RoomProjectionSyncDocument.CompletedState;
@@ -1335,6 +1564,15 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             _logger.LogInformation("A newer projection sync intent exists for room {RoomId}; leaving it pending for reconciliation.", intent.RoomId);
         }
     }
+
+    private static bool IsRemovedTombstone<T>(T document)
+        where T : class, IProjectionVersionedDocument =>
+        document switch
+        {
+            RoomListingDocument listing => listing.IsRemoved,
+            RoomDocument room => room.ModerationStatus == (int)ModerationStatus.Removed,
+            _ => false
+        };
 
     private async Task WriteProjectionIfNewerAsync<T>(
         Container container,
@@ -1350,7 +1588,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         for (var attempt = 1; attempt <= MaxWriteAttempts; attempt++)
         {
             var existing = await ReadOrNullAsync<T>(container, id, partitionKey, cancellationToken);
-            if (existing is not null && existing.ProjectionVersion >= sequence)
+            if (existing is not null && (IsRemovedTombstone(existing) || existing.ProjectionVersion >= sequence))
             {
                 return;
             }
@@ -1409,7 +1647,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                 }
                 return;
             }
-            catch (CosmosException ex) when ((ex.StatusCode == System.Net.HttpStatusCode.NotFound || ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed) && attempt < MaxWriteAttempts)
+            catch (CosmosException ex) when ((ex.StatusCode == System.Net.HttpStatusCode.Conflict || ex.StatusCode == System.Net.HttpStatusCode.NotFound || ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed) && attempt < MaxWriteAttempts)
             {
                 _logger.LogInformation("Projection changed for room {RoomId}; retrying fenced delete.", id);
             }

@@ -18,6 +18,13 @@ public interface IInMemoryRoomListingProjectionSink
 
     Task<IReadOnlyList<string>> HideAsync(string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken = default) =>
         HideAsync(roomId, cancellationToken);
+
+    Task<IReadOnlyList<string>> HideRemovedAsync(
+        string roomId,
+        string? campusId,
+        long projectionVersion,
+        CancellationToken cancellationToken = default) =>
+        HideAsync(roomId, projectionVersion, cancellationToken);
 }
 
 public sealed class InMemoryRoomModerationProjectionSynchronizer : IRoomModerationProjectionSynchronizer
@@ -44,6 +51,8 @@ public sealed class InMemoryRoomModerationProjectionSynchronizer : IRoomModerati
         // has been concurrently updated back to Pending by a landlord.
         var current = _roomRepository.GetSnapshotById(room.Id);
         if (current is null ||
+            current.IsRemoved ||
+            _roomRepository.IsRemovedTombstone(current.Id) ||
             !current.IsDisplayable ||
             current.ModerationStatus != ModerationStatus.Approved ||
             (syncId.HasValue && current.PendingSyncId != syncId.Value))
@@ -64,7 +73,18 @@ public sealed class InMemoryRoomModerationProjectionSynchronizer : IRoomModerati
             {
                 if (_projectionSink is not null)
                 {
-                    await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+                    if (latest?.ModerationStatus == ModerationStatus.Removed || _roomRepository.IsRemovedTombstone(current.Id))
+                    {
+                        await _projectionSink.HideRemovedAsync(
+                            current.Id,
+                            latest?.CampusId ?? current.CampusId,
+                            sequence,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+                    }
                 }
             }
         }
@@ -154,7 +174,7 @@ public sealed class InMemoryRoomModerationProjectionSynchronizer : IRoomModerati
 
         if (_projectionSink is not null)
         {
-            var hidden = await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+            var hidden = await _projectionSink.HideRemovedAsync(current.Id, current.CampusId, sequence, cancellationToken);
             foreach (var campusId in hidden)
             {
                 if (!string.IsNullOrWhiteSpace(campusId))

@@ -13,6 +13,8 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
 {
     private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _allocatedSequences = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedTombstones = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string RoomId, Guid SyncId), long> _syncSequences = new();
     private readonly object _mutationLock = new();
     private long _etagSequence;
@@ -136,6 +138,19 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         }
     }
 
+    internal bool IsRemovedTombstone(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        lock (_mutationLock)
+        {
+            return _removedTombstones.Contains(roomId.Trim());
+        }
+    }
+
     internal long GetOrAllocateSyncSequence(string roomId, Guid? syncId)
     {
         var key = roomId.Trim();
@@ -146,8 +161,10 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
                 return existingSeq;
             }
 
-            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
-            var next = current + 1;
+            var currentAllocated = _allocatedSequences.TryGetValue(key, out var alloc) ? alloc : 0;
+            var currentVersion = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            var next = Math.Max(currentAllocated, currentVersion) + 1;
+            _allocatedSequences[key] = next;
             if (syncId.HasValue)
             {
                 _syncSequences[(key.ToLowerInvariant(), syncId.Value)] = next;
@@ -166,7 +183,9 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         var key = roomId.Trim();
         lock (_mutationLock)
         {
-            if (!_rooms.TryGetValue(key, out var existing) ||
+            if (_removedTombstones.Contains(key) ||
+                !_rooms.TryGetValue(key, out var existing) ||
+                existing.IsRemoved ||
                 !existing.IsDisplayable)
             {
                 return false;
@@ -184,6 +203,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             }
 
             _projectionVersions[key] = sequence;
+            _allocatedSequences[key] = Math.Max(_allocatedSequences.GetValueOrDefault(key), sequence);
             return true;
         }
     }
@@ -209,12 +229,22 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             }
 
             var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            if (existing.ModerationStatus == ModerationStatus.Removed)
+            {
+                _removedTombstones.Add(key);
+                var next = Math.Max(current, sequence);
+                _projectionVersions[key] = next;
+                _allocatedSequences[key] = Math.Max(_allocatedSequences.GetValueOrDefault(key), next);
+                return true;
+            }
+
             if (sequence < current)
             {
                 return false;
             }
 
             _projectionVersions[key] = sequence;
+            _allocatedSequences[key] = Math.Max(_allocatedSequences.GetValueOrDefault(key), sequence);
             return true;
         }
     }

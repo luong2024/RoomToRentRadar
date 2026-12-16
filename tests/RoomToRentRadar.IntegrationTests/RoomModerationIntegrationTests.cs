@@ -846,6 +846,86 @@ public class RoomModerationIntegrationTests
         });
     }
 
+    [Test]
+    public async Task RemoveReportedListing_WhenInFlightPublishResumesAndCrashesBeforeCompensation_RemainsHiddenFromExploreAndDetails()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.p1.crash@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.p1.crash@ictu.edu.vn");
+
+        var room = CreatePendingRoom("room-p1-crash-recovery", "campus-ictu", landlord.UserId);
+        _factory.RoomRepository.Upsert(room);
+
+        // Persist Approved moderation state with a pending publication syncId, WITHOUT writing projection yet.
+        using var scope = _factory.Services.CreateScope();
+        var moderationRepository = scope.ServiceProvider.GetRequiredService<IRoomModerationRepository>();
+        var projectionSynchronizer = scope.ServiceProvider.GetRequiredService<IRoomModerationProjectionSynchronizer>();
+
+        var approvedRoom = (await moderationRepository.GetByIdForModerationAsync(room.Id))!;
+        approvedRoom.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        await moderationRepository.SaveModerationAsync(approvedRoom);
+        var publishSyncId = approvedRoom.PendingSyncId;
+        Assert.That(_factory.RoomListingRepository.GetById(room.Id), Is.Null);
+
+        var publishReachedUpsert = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStalePublish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _factory.RoomListingRepository.BeforeUpsertHook = async (_, _) =>
+        {
+            publishReachedUpsert.TrySetResult();
+            await releaseStalePublish.Task;
+        };
+        _factory.RoomListingRepository.AfterUpsertHook = (_, _) =>
+            throw new IOException("Simulated publish worker crash before compensation.");
+
+        try
+        {
+            // 1. Start in-flight publication intent (allocates sequence = 1) and pause right before writing projection.
+            var stalePublishTask = projectionSynchronizer.PublishApprovedAsync(approvedRoom, publishSyncId);
+            await publishReachedUpsert.Task;
+
+            // 2. Admin removes the listing via HTTP API -> creates hidden removed tombstone at sequence = 2.
+            var removeRes = await SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/admin/rooms/{room.Id}/remove",
+                adminToken,
+                new RemoveReportedListingRequest("Tin đăng vi phạm bị admin gỡ khi publish đang treo"));
+            Assert.That(removeRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(_factory.RoomListingRepository.IsRemovedTombstone(room.Id), Is.True);
+                Assert.That(_factory.RoomListingRepository.GetProjectionVersion(room.Id), Is.EqualTo(2));
+                Assert.That(_factory.RoomListingRepository.GetById(room.Id)?.IsDisplayable, Is.False);
+            });
+
+            // 3. Stale publish resumes, attempts UpsertAsync(seq = 1), and crashes before compensation runs.
+            releaseStalePublish.TrySetResult();
+            Assert.ThrowsAsync<IOException>(async () => await stalePublishTask);
+        }
+        finally
+        {
+            _factory.RoomListingRepository.BeforeUpsertHook = null;
+            _factory.RoomListingRepository.AfterUpsertHook = null;
+        }
+
+        // 4. Verify the removed listing remains completely hidden from Explore/Search and Detail endpoints.
+        var exploreRes = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu");
+        Assert.That(exploreRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var explorePage = (await exploreRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+        var detailV1Res = await _client.GetAsync($"/api/v1/rooms/{room.Id}");
+        var detailLegacyRes = await _client.GetAsync($"/api/rooms/{room.Id}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(explorePage.Items.Any(item => item.Id == room.Id), Is.False);
+            Assert.That(detailV1Res.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(detailLegacyRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(_factory.RoomListingRepository.IsRemovedTombstone(room.Id), Is.True);
+            Assert.That(_factory.RoomListingRepository.GetProjectionVersion(room.Id), Is.EqualTo(2));
+            Assert.That(_factory.RoomListingRepository.GetById(room.Id)?.IsDisplayable, Is.False);
+        });
+    }
+
     private static Room CreatePendingRoom(string id, string campusId, Guid landlordId) =>
         new()
         {

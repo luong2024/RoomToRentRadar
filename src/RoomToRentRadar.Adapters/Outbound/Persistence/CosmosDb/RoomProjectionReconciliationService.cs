@@ -47,7 +47,8 @@ public sealed class RoomProjectionReconciliationService : BackgroundService
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var repository = scope.ServiceProvider.GetRequiredService<CosmosRoomListingRepository>();
-            await repository.ReconcilePendingAsync(stoppingToken);
+            var cacheInvalidator = scope.ServiceProvider.GetService<IRoomListingCacheInvalidator>();
+            await repository.ReconcilePendingAsync(cacheInvalidator, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

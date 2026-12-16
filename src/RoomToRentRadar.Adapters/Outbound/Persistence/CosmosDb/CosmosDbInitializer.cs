@@ -787,7 +787,8 @@ public sealed class CosmosDbInitializer
         Container roomsContainer,
         CancellationToken cancellationToken)
     {
-        var query = new QueryDefinition("SELECT * FROM c WHERE NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false");
+        var query = new QueryDefinition(
+            "SELECT * FROM c WHERE (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND (NOT IS_DEFINED(c.isRemoved) OR c.isRemoved = false)");
         using var iterator = listingsContainer.GetItemQueryIterator<RoomListingDocument>(query);
         var synchronizedCount = 0;
 
@@ -796,6 +797,11 @@ public sealed class CosmosDbInitializer
             var page = await iterator.ReadNextAsync(cancellationToken);
             foreach (var listing in page)
             {
+                if (listing.IsRemoved)
+                {
+                    _logger.LogDebug("Skipped removed listing tombstone {RoomId} during startup synchronization.", listing.Id);
+                    continue;
+                }
                 var existingDetail = await ReadItemOrNullAsync<RoomDocument>(
                     roomsContainer,
                     listing.Id,
