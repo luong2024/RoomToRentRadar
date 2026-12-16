@@ -291,6 +291,68 @@ public class BootstrapSmokeTests
         });
     }
 
+    [Test]
+    public void DepositPaymentServices_ResolveInSandboxModeAndRejectProductionEndpoints()
+    {
+        var sandboxConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["CosmosDb:DatabaseName"] = "BootstrapTestDb",
+            ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+            ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+            ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret,
+            ["DepositPayment:Enabled"] = "true",
+            ["DepositPayment:Environment"] = "Sandbox",
+            ["DepositPayment:Provider"] = "MoMo",
+            ["DepositPayment:PartnerCode"] = "SANDBOX_PARTNER",
+            ["DepositPayment:AccessKey"] = "SANDBOX_ACCESS",
+            ["DepositPayment:SecretKey"] = "SANDBOX_SECRET",
+            ["DepositPayment:CreatePaymentUrl"] = "https://test-payment.momo.vn/v2/gateway/api/create",
+            ["DepositPayment:QueryTransactionUrl"] = "https://test-payment.momo.vn/v2/gateway/api/query",
+            ["DepositPayment:RedirectUrl"] = "https://sandbox.local/return",
+            ["DepositPayment:IpnUrl"] = "https://sandbox.local/api/v1/payments/momo/webhook"
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplicationUseCases()
+            .AddOutboundAdapters(sandboxConfig)
+            .AddRoomDetailServices(sandboxConfig)
+            .AddDepositPaymentFeature(sandboxConfig);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        var scoped = scope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scoped.GetRequiredService<ICreateDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IProcessDepositWebhookUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IReconcileDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IReconcilePendingDepositsUseCase>(), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<DepositsController>(scoped), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<PaymentWebhooksController>(scoped), Is.Not.Null);
+        });
+
+        var productionConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["DepositPayment:Enabled"] = "false",
+            ["DepositPayment:Environment"] = "Production",
+            ["DepositPayment:CreatePaymentUrl"] = "https://payment.momo.vn/v2/gateway/api/create",
+            ["DepositPayment:QueryTransactionUrl"] = "https://payment.momo.vn/v2/gateway/api/query"
+        }).Build();
+
+        var prodServices = new ServiceCollection();
+        prodServices.AddLogging();
+        prodServices.AddDepositPaymentFeature(productionConfig);
+        using var prodProvider = prodServices.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() =>
+            _ = prodProvider.GetRequiredService<IOptions<RoomToRentRadar.Adapters.Outbound.Payments.DepositPaymentOptions>>().Value);
+    }
+
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;
