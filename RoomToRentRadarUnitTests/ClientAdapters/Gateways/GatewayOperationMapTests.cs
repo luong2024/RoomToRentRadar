@@ -48,7 +48,13 @@ public class GatewayOperationMapTests
         "getAdminDashboardSummary",
         "listAdminCampuses",
         "getAdminCampus",
-        "updateAdminCampus"
+        "updateAdminCampus",
+        // T17.1/T17.2 backend-only until T17.3 wires IAiAssistantGateway & client action dispatcher.
+        "sendAssistantMessage",
+        "listAssistantConversations",
+        "getAssistantConversationMessages",
+        "confirmAssistantAction",
+        "cancelAssistantAction"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
