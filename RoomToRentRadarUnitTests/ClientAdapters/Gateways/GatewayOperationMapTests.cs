@@ -43,7 +43,12 @@ public class GatewayOperationMapTests
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
-        "deleteRoomReview"
+        "deleteRoomReview",
+        // T21.1 backend-only until T21.2 wires the MAUI admin dashboard & campus gateway.
+        "getAdminDashboardSummary",
+        "listAdminCampuses",
+        "getAdminCampus",
+        "updateAdminCampus"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
