@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Infrastructure.Adapters.Ai;
 using RoomToRentRadar.Infrastructure.Adapters.Events;
 using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
@@ -31,7 +32,8 @@ public static class DependencyInjection
         PushSettings? pushSettings = null,
         bool useMockGoogleAuth = false,
         GoogleAuthSettings? googleAuthSettings = null,
-        MailSettings? mailSettings = null)
+        MailSettings? mailSettings = null,
+        AiAssistantSettings? aiAssistantSettings = null)
     {
         if (jwtSettings != null)
         {
@@ -109,6 +111,19 @@ public static class DependencyInjection
         var effectiveMailSettings = mailSettings ?? new MailSettings();
         services.AddSingleton(effectiveMailSettings);
         services.TryAddSingleton<IEmailSenderPort, SmtpEmailSenderAdapter>();
+
+        // ADR-015 / US17 (T17.1): provider-agnostic AI assistant LLM port (mock Development-only per BR-AI-05).
+        var effectiveAiSettings = aiAssistantSettings ?? new AiAssistantSettings();
+        services.AddSingleton(effectiveAiSettings);
+        if (effectiveAiSettings.IsMockProvider)
+        {
+            services.TryAddSingleton<IAiAssistantProviderPort, MockAiAssistantProviderAdapter>();
+        }
+        else
+        {
+            services.TryAddSingleton<IAiAssistantProviderPort>(
+                new UnconfiguredAiAssistantProviderAdapter(effectiveAiSettings.Provider));
+        }
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
         // InMemoryRoomRepository still lives in this (production) assembly but is deliberately NOT
