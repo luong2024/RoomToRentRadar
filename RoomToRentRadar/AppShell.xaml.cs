@@ -11,6 +11,7 @@ using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Shared.Services;
@@ -45,6 +46,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            RegisterRentalConfirmationRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -81,6 +83,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            RegisterRentalConfirmationRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -92,6 +95,13 @@ namespace RoomToRentRadar
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
             UpdateAuthVisibility();
+        }
+
+        private static void RegisterRentalConfirmationRoutes()
+        {
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)

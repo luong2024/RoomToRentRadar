@@ -267,6 +267,9 @@
                             </VerticalStackLayout>
                         </VerticalStackLayout>
 
+                        <Button Text="{loc:Translate Rental_HistoryTitle}" Style="{StaticResource SecondaryButton}"
+                                IsVisible="{Binding IsStudent}" Clicked="OnRentalHistoryClicked" />
+
                         <!-- G4_Profile_10 -->
                         <VerticalStackLayout IsVisible="{Binding IsStudent}" Spacing="8">
                             <VerticalStackLayout Spacing="4">

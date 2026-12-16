@@ -10,6 +10,9 @@ namespace RoomToRentRadar.Infrastructure.Api;
 /// </summary>
 public class AuthenticationHeaderHandler : DelegatingHandler
 {
+    internal static readonly HttpRequestOptionsKey<(Guid UserId, long Epoch)> RequiredSession =
+        new("RoomToRentRadar.RequiredSession");
+
     private readonly IAuthenticationSessionService _sessionService;
 
     public AuthenticationHeaderHandler(IAuthenticationSessionService sessionService)
@@ -28,10 +31,16 @@ public class AuthenticationHeaderHandler : DelegatingHandler
         CancellationToken cancellationToken)
     {
         RequestSessionScope.VerifyCurrent();
+        var isSessionBound = request.Options.TryGetValue(RequiredSession, out var required);
+        if (isSessionBound && !IsSameActiveSession(required.UserId, required.Epoch))
+            throw new OperationCanceledException("The request's account session has ended.");
+
         var initialSessionEpoch = _sessionService.SessionEpoch;
         var initialUserId = _sessionService.CurrentUser?.Id;
         var token = await _sessionService.GetAccessTokenAsync(cancellationToken);
         RequestSessionScope.VerifyCurrent();
+        if (isSessionBound && !IsSameActiveSession(required.UserId, required.Epoch))
+            throw new OperationCanceledException("The request's account session has ended.");
         initialUserId ??= _sessionService.CurrentUser?.Id;
 
         if (!string.IsNullOrWhiteSpace(token))
@@ -84,6 +93,8 @@ public class AuthenticationHeaderHandler : DelegatingHandler
                 {
                     using (clonedRequest)
                     {
+                        if (isSessionBound && !IsSameActiveSession(required.UserId, required.Epoch))
+                            return response;
                         clonedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", retryToken);
                         response.Dispose();
                         return await base.SendAsync(clonedRequest, cancellationToken);
