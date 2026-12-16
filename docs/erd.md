@@ -463,10 +463,10 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 |---|---|---|---|
 | Id | TEXT | PK | |
 | UserId | TEXT | FK→Users ON DELETE CASCADE, NN | |
-| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
+| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage`; *Chặng B (US17/ADR-015) appends `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved`* |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report` |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report`; *Chặng B (US17/ADR-015) adds `PaymentOrder`* |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -627,7 +627,7 @@ A verified terminal failure for this attempt moves only this attempt `Initiated`
 | Id | TEXT | PK | GUID (`N`) |
 | Provider | TEXT | NN, CHECK IN (`'SepayGateway'`, `'Mock'`) | `PaymentProvider` |
 | ProviderEventKey | TEXT | | nullable; normalized provider event key for accepted events; may be NULL on `Rejected`/`RejectedAuth` rows when an unauthenticated payload has no parseable event id; partial unique dedupe applies only to `Accepted` rows |
-| PayloadSha256 | TEXT | NN | SHA-256 hex of the normalized payload; raw body is never stored |
+| PayloadSha256 | TEXT | NN | SHA-256 hex of the normalized payload (or of the raw body for rejected-auth rows, where no normalized payload exists); raw body is never stored |
 | PaymentOrderId | TEXT | FK→PaymentOrders.Id ON DELETE RESTRICT | nullable until correlated |
 | PaymentAttemptId | TEXT | FK→PaymentAttempts.Id ON DELETE RESTRICT | nullable until matched |
 | AuthenticationResult | TEXT | NN, CHECK IN (`'Accepted'`, `'Rejected'`) | IPN `X-Secret-Key` check outcome |
@@ -650,6 +650,8 @@ Indexes:
 - `IX_PaymentWebhookEvents_ProcessingStatus_ReceivedAtUtc (ProcessingStatus, ReceivedAtUtc)` — review/ops queries.
 
 **Zero PII rule:** `PaymentWebhookEvents` stores only whitelisted normalized fields plus `PayloadSha256`. Never store the raw JSON body, HTTP headers, secrets, `card_number`, or `card_holder_name`. Rejected-auth rows record `AuthenticationResult = 'Rejected'`, `ProcessingStatus = 'RejectedAuth'` and `PayloadSha256` without raw payload/headers; `ProviderEventKey` may be `NULL` when an unauthenticated payload has no parseable event id.
+
+**Wire vs normalized (BR-PAY-09):** the webhook receives SePay Payment Gateway's raw snake_case wire JSON (`notification_type`, `order.order_invoice_number`, `order.order_amount`, `order.order_currency`, `order.order_status`, `transaction.transaction_id`, `transaction.transaction_status`, `transaction.transaction_amount`, `transaction.transaction_currency`, plus provider fields such as `card_number`/`card_holder_name` that are discarded). The controller reads the raw body and verifies `X-Secret-Key` with `FixedTimeEquals` before any parsing/model binding, so missing/invalid credentials always return `401` (`Rejected`/`RejectedAuth`) even for empty or malformed bodies. Only after authentication are whitelisted fields normalized into the internal camelCase `SepayIpnRequest` that populates the normalized columns above (e.g. `ProviderOrderInvoiceNumber` ← `order.order_invoice_number`, `ProviderTransactionRef` ← `transaction.transaction_id`); `ProviderEventKey` is derived from the wire identifiers because the provider payload has no top-level event id.
 
 **Unknown-order rows:** when an accepted IPN's provider order reference/transaction matches no `PaymentOrder`/`PaymentAttempt`, append an accepted `PaymentWebhookEvents` row with `PaymentOrderId = NULL`, `PaymentAttemptId = NULL`, `ProcessingStatus = 'UnmatchedOrder'`, normalized fields + `PayloadSha256` only, and `NoteCode = 'UnmatchedReference'`; return `200` ack `received: true`, `processingStatus: UnmatchedOrder`, `paymentOrderId: null`; make no `PaymentOrder`/`Room`/`Notification` mutation and retain the evidence. `RequiresReview` + `ReviewReasonCode = 'UnmatchedReference'` is reserved for a correlated known order whose evidence conflicts with its known attempt/order references (or conflicting transaction reference).
 

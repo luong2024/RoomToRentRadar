@@ -15,7 +15,11 @@ info:
     Conventions match docs/api/openapi.yaml: JSON camelCase, enums as strings, dates ISO-8601 UTC,
     money as integer VND, errors as application/problem+json (RFC 9457 ProblemDetails + errorCode),
     offset paging (pageNumber / pageSize max 50), strong ETag responses and If-Match required for
-    state changes (ADR-012). The x-runtime-sync-delta manifest at the end of this file lists the exact
+    state changes (ADR-012). Exception (BR-PAY-09): POST /api/webhooks/payments/sepay receives the raw
+    SePay Payment Gateway IPN JSON in snake_case (documentation-only schema SepayIpnWirePayload); the
+    API reads that raw body and authenticates X-Secret-Key with FixedTimeEquals before parsing, then
+    normalizes whitelisted fields into the internal camelCase SepayIpnRequest, which is never
+    model-bound from HTTP. The x-runtime-sync-delta manifest at the end of this file lists the exact
     deltas required for the atomic promotion.
 servers:
   - url: http://10.0.2.2:5000
@@ -302,12 +306,28 @@ paths:
       summary: Authenticate, normalize, dedupe and apply a SePay Payment Gateway IPN (US17 AC3, AC4, BR-PAY-09..11)
       description: |
         SePay Payment Gateway IPN endpoint exposed publicly through Microsoft Dev Tunnels HTTPS in the demo
-        (ADR-013). The X-Secret-Key header (Payments:IpnSecretKey, distinct from the checkout secret) is
-        compared in constant time with CryptographicOperations.FixedTimeEquals. A missing or invalid secret
-        returns 401, records an append-only PaymentWebhookEvents row with AuthenticationResult = Rejected and
-        ProcessingStatus = RejectedAuth, and makes no payment state change; ProviderEventKey may be NULL on such
-        RejectedAuth rows when an unauthenticated payload has no parseable event id (rejected-auth rows still
-        record Rejected/RejectedAuth and PayloadSha256 without storing raw payload or headers).
+        (ADR-013).
+        Wire vs normalized boundary (BR-PAY-09): the request body is the raw SePay Payment Gateway IPN JSON in
+        snake_case (documented by the documentation-only wire schema SepayIpnWirePayload: notification_type,
+        order.order_invoice_number, order.order_amount, order.order_currency, order.order_status,
+        transaction.transaction_id, transaction.transaction_status, transaction.transaction_amount,
+        transaction.transaction_currency, plus provider PII fields that are discarded). The controller reads
+        the raw request body manually and never model-binds it to SepayIpnRequest or any validated camelCase
+        DTO, so ASP.NET Core model binding can never reject a request with 400 VALIDATION_FAILED before
+        authentication. Step 1 is always the X-Secret-Key header (Payments:IpnSecretKey, distinct from the
+        checkout secret) compared in constant time with CryptographicOperations.FixedTimeEquals against the
+        raw body: a missing or invalid secret returns 401 even when the body is empty, malformed or
+        snake_case, records an append-only PaymentWebhookEvents row with AuthenticationResult = Rejected and
+        ProcessingStatus = RejectedAuth (PayloadSha256 only; raw payload and headers are never stored), and
+        makes no payment state change; ProviderEventKey may be NULL on such RejectedAuth rows when the
+        unauthenticated payload has no parseable event id.
+        Step 2 runs only after successful authentication: SepayPaymentGatewayAdapter parses the snake_case
+        body and normalizes whitelisted fields into the internal camelCase SepayIpnRequest (never the wire
+        format; notificationId is the adapter-derived stable provider event key because the wire payload has
+        no top-level event id). Non-whitelisted wire fields (card_number, card_holder_name, card_expiry,
+        card_brand, customer, user_agent, ip_address, order_description, custom_data, ...) are discarded
+        immediately and never stored or logged. The rest of this description describes the normalized event
+        once authentication and normalization have succeeded.
         Accepted events are stored append-only with whitelisted normalized fields plus PayloadSha256 only
         (never raw JSON, HTTP headers, secrets, card_number or card_holder_name). Events are deduplicated by
         (Provider, ProviderEventKey); a duplicate returns 200 with ProcessingStatus = DuplicateIgnored and no
@@ -340,9 +360,10 @@ paths:
       x-gateway-scope: non-client
       requestBody:
         required: true
+        description: Raw SePay Payment Gateway IPN JSON in the provider snake_case wire format (SepayIpnWirePayload). Read as raw body and authenticated with X-Secret-Key before any parsing or model binding (BR-PAY-09); the API never binds this body to a validated camelCase DTO.
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/SepayIpnRequest' }
+            schema: { $ref: '#/components/schemas/SepayIpnWirePayload' }
       responses:
         '200':
           description: IPN acknowledged (Applied, DuplicateIgnored, NeedsReview, UnmatchedOrder or Received); UnmatchedOrder returns paymentOrderId = null with no order mutation
@@ -834,32 +855,73 @@ components:
         webhookEvents:
           type: array
           items: { $ref: '#/components/schemas/AdminPaymentWebhookEventDto' }
+    # Documentation-only mirror of the raw SePay Payment Gateway IPN JSON wire payload (provider-owned,
+    # snake_case). It is NOT model-bound by ASP.NET Core and intentionally has NO Ports.Contracts record,
+    # so ContractsOpenApiSyncTests never compares it; the controller authenticates X-Secret-Key against the
+    # raw body before parsing and normalizes whitelisted fields into SepayIpnRequest (camelCase, internal).
+    SepayIpnWirePayload:
+      type: object
+      description: Documentation-only schema of the raw SePay Payment Gateway IPN JSON body (snake_case, provider-owned). The API reads this body raw and authenticates X-Secret-Key (BR-PAY-09) before parsing; it is never model-bound to a validated DTO and cannot trigger a framework 400 VALIDATION_FAILED before authentication. Only whitelisted fields are normalized into SepayIpnRequest; all other wire fields are discarded immediately and never stored or logged.
+      properties:
+        timestamp: { type: integer, description: Unix timestamp when SePay sent the notification }
+        notification_type: { type: string, enum: [ORDER_PAID, TRANSACTION_VOID], description: Provider notification type (normalized to notificationType) }
+        order: { $ref: '#/components/schemas/SepayIpnWireOrder' }
+        transaction: { $ref: '#/components/schemas/SepayIpnWireTransaction' }
+        customer: { type: object, description: Provider customer object (id, customer_id); discarded during normalization, never stored }
+    SepayIpnWireOrder:
+      type: object
+      description: Provider-owned wire order object (snake_case). Extra provider fields are ignored and never stored.
+      properties:
+        id: { type: string, description: SePay internal order id; not stored }
+        order_id: { type: string, description: Provider order code; not stored }
+        order_invoice_number: { type: string, description: 'Provider invoice number matching PaymentAttempt.ProviderOrderRef (RTR-{OrderId12}-A{n}); normalized to order.orderInvoiceNumber' }
+        order_amount: { type: string, description: Raw reported order amount string; normalized to order.orderAmount and compared server-side against PaymentOrder.AmountVnd }
+        order_currency: { type: string, description: Reported order currency string; normalized to order.orderCurrency and must match VND }
+        order_status: { type: string, description: 'Provider order status, e.g. CAPTURED or CANCELLED; normalized to order.orderStatus' }
+        order_description: { type: string, description: Provider order description; discarded during normalization, never stored }
+        user_agent: { type: string, description: Payer browser user agent; discarded during normalization, never stored }
+        ip_address: { type: string, description: Payer IP address; discarded during normalization, never stored }
+        custom_data: { type: array, items: {}, description: Provider custom data; discarded during normalization, never stored }
+    SepayIpnWireTransaction:
+      type: object
+      description: Provider-owned wire transaction object (snake_case). card_number, card_holder_name and other card/customer fields are discarded immediately during normalization and never stored or logged.
+      properties:
+        id: { type: string, description: SePay internal transaction id; not stored }
+        transaction_id: { type: string, description: Provider transaction reference; normalized to transaction.transactionId }
+        payment_method: { type: string, description: Provider payment method; not stored }
+        transaction_type: { type: string, description: 'Provider transaction type, e.g. PAYMENT; not stored' }
+        transaction_date: { type: string, description: Provider transaction date; not stored }
+        transaction_status: { type: string, description: 'Provider transaction status, e.g. APPROVED; normalized to transaction.transactionStatus' }
+        transaction_amount: { type: string, description: Raw reported transaction amount string; normalized to transaction.transactionAmount and compared server-side }
+        transaction_currency: { type: string, description: Reported transaction currency string; normalized to transaction.transactionCurrency and must match VND }
+        card_number: { type: string, description: Masked card number sent by SePay; discarded immediately during normalization, never stored or logged }
+        card_holder_name: { type: string, description: Card holder name sent by SePay; discarded immediately during normalization, never stored or logged }
     SepayIpnRequest:
       type: object
-      description: Whitelisted normalized SePay Payment Gateway IPN payload. The server stores only these normalized fields plus PayloadSha256; raw JSON, HTTP headers, secrets, card_number and card_holder_name are never stored.
+      description: Internal normalized (camelCase) whitelisted projection produced by SepayPaymentGatewayAdapter after the raw SePay snake_case wire payload (SepayIpnWirePayload) is authenticated (X-Secret-Key, BR-PAY-09) and parsed. It is NOT the HTTP wire format and is never model-bound from the request; it is the normalized projection passed to IProcessSepayWebhookUseCase and matches the Ports contract record checked by ContractsOpenApiSyncTests in Stage B. notificationId is the adapter-derived stable provider event key (the wire payload has no top-level event id). The server stores only these normalized fields plus PayloadSha256; raw JSON, HTTP headers, secrets, card_number and card_holder_name are never stored.
       required: [notificationId, notificationType, order, transaction]
       properties:
-        notificationId: { type: string, description: Provider event id used for ProviderEventKey dedupe }
-        notificationType: { type: string, enum: [ORDER_PAID, TRANSACTION_VOID], description: Whitelisted provider notification type }
+        notificationId: { type: string, description: Adapter-derived stable provider event identity used for ProviderEventKey dedupe (derived from whitelisted wire identifiers; not a top-level wire field) }
+        notificationType: { type: string, enum: [ORDER_PAID, TRANSACTION_VOID], description: Whitelisted provider notification type (normalized from wire notification_type) }
         order: { $ref: '#/components/schemas/SepayIpnOrderDto' }
         transaction: { $ref: '#/components/schemas/SepayIpnTransactionDto' }
     SepayIpnOrderDto:
       type: object
       required: [orderInvoiceNumber, orderAmount, orderCurrency, orderStatus]
       properties:
-        orderInvoiceNumber: { type: string, description: 'Provider order reference matching ProviderOrderRef (RTR-{OrderId12}-A{n})' }
-        orderAmount: { type: string, description: Raw reported amount string parsed and compared server-side against PaymentOrder.AmountVnd }
-        orderCurrency: { type: string, description: Reported currency string; must match VND }
-        orderStatus: { type: string, description: 'Normalized provider order status, e.g. CAPTURED' }
+        orderInvoiceNumber: { type: string, description: 'Normalized from wire order.order_invoice_number; provider order reference matching ProviderOrderRef (RTR-{OrderId12}-A{n})' }
+        orderAmount: { type: string, description: Normalized from wire order.order_amount; raw reported amount string parsed and compared server-side against PaymentOrder.AmountVnd }
+        orderCurrency: { type: string, description: Normalized from wire order.order_currency; reported currency string that must match VND }
+        orderStatus: { type: string, description: 'Normalized from wire order.order_status; normalized provider order status, e.g. CAPTURED' }
     SepayIpnTransactionDto:
       type: object
-      description: Normalized transaction fields only; never includes card number, card holder name or other PII.
+      description: Normalized transaction fields only (normalized from wire transaction.* snake_case fields); never includes card number, card holder name or other PII.
       required: [transactionId, transactionStatus, transactionAmount, transactionCurrency]
       properties:
-        transactionId: { type: string }
-        transactionStatus: { type: string, description: 'Normalized provider transaction status, e.g. APPROVED or VOID' }
-        transactionAmount: { type: string, description: Raw reported transaction amount string parsed and compared server-side }
-        transactionCurrency: { type: string, description: Reported transaction currency string }
+        transactionId: { type: string, description: Normalized from wire transaction.transaction_id }
+        transactionStatus: { type: string, description: 'Normalized from wire transaction.transaction_status; normalized provider transaction status, e.g. APPROVED or VOID' }
+        transactionAmount: { type: string, description: Normalized from wire transaction.transaction_amount; raw reported transaction amount string parsed and compared server-side }
+        transactionCurrency: { type: string, description: Normalized from wire transaction.transaction_currency; reported transaction currency string }
     SepayIpnAckDto:
       type: object
       description: 'IPN acknowledgement; received is true on 200. UnmatchedOrder (accepted event with no matching PaymentOrder/PaymentAttempt) returns processingStatus UnmatchedOrder and paymentOrderId null with no order/room/notification mutation.'
@@ -937,4 +999,4 @@ x-runtime-sync-delta:
     - parameters
     - responses
     - schemas
-  syncTestUpdatesNote: "Future promotion updates ProblemCodesOpenApiSyncTests (10 new errorCode examples), ContractEnumsOpenApiSyncTests (registers the 5 Chặng A payment Domain enums PaymentOrderStatus, PaymentAttemptStatus, PaymentPurposeType, PaymentProvider, PaymentReviewResolutionAction, appends 4 NotificationType values, and adds PaymentOrder to NotificationTargetType), ContractsOpenApiSyncTests (payment request/response records), GatewayOperationMapTests (counts 15 interfaces / 73 methods and permanently excludes the 3 non-client operationIds alongside existing server-only operations), and HttpGatewayStubsTests; CompareContractsAndMockTests anchor (/api/rooms/compare to /api/rooms/{roomId}) stays unchanged."
+  syncTestUpdatesNote: "Future promotion updates ProblemCodesOpenApiSyncTests (10 new errorCode examples), ContractEnumsOpenApiSyncTests (registers the 5 Chặng A payment Domain enums PaymentOrderStatus, PaymentAttemptStatus, PaymentPurposeType, PaymentProvider, PaymentReviewResolutionAction, appends 4 NotificationType values, and adds PaymentOrder to NotificationTargetType), ContractsOpenApiSyncTests (payment request/response records; the normalized camelCase SepayIpnRequest/SepayIpnOrderDto/SepayIpnTransactionDto records match their same-named schemas, while the documentation-only snake_case wire schemas SepayIpnWirePayload/SepayIpnWireOrder/SepayIpnWireTransaction intentionally have no Ports.Contracts records so the test scan ignores them — the controller reads the raw body and never model-binds the wire payload, preserving BR-PAY-09 auth-before-parse), GatewayOperationMapTests (assertions are exact counts: 13 interfaces / 68 methods on develop2 become 16 interfaces / 77 methods, i.e. delta +3 interfaces / +9 methods, and the 3 non-client operationIds are permanently excluded alongside existing server-only operations), and HttpGatewayStubsTests; CompareContractsAndMockTests anchor (/api/rooms/compare to /api/rooms/{roomId}) stays unchanged."
