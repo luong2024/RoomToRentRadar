@@ -28,4 +28,5 @@ File naming: `adr-<NNN>-<kebab-case-title>.md` (the number is a permanent ID, no
 | [ADR-012](adr-012-api-contract-and-error-model.md) | Design-first OpenAPI, ProblemDetails + errorCode, offset paging, ETag concurrency | Accepted | 2026-11-11 |
 | [ADR-013](adr-013-hosting-and-environments.md) | Environments and demo setup — course scope (laptop + Dev Tunnels, no public hosting) | Accepted (revised) | 2026-11-12 |
 | [ADR-014](adr-014-unified-openstreetmap-architecture.md) | One OpenStreetMap component for every map screen (extends ADR-006) | Accepted | 2026-12-14 |
-| [ADR-015](adr-015-payment-architecture.md) | Online room deposit payment architecture, lifecycle and SePay Gateway integration (extends ADR-011) | Proposed | 2026-12-15 |
+| [ADR-015](adr-015-role-aware-ai-assistant.md) | Role-aware AI assistant architecture (LLM port, 2-phase confirmation & SQLite history) | Accepted | 2026-12-16 |
+| [ADR-016](adr-016-payment-architecture.md) | Online room deposit payment architecture, lifecycle and SePay Gateway integration (extends ADR-011) | Proposed | 2026-12-15 |

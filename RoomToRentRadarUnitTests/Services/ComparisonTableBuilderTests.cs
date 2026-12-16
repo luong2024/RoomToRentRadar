@@ -76,15 +76,18 @@ public class ComparisonTableBuilderTests
             // SafetyScore: r2 highest (5/5)
             Assert.That(Row(ComparisonRowKind.SafetyScore).Cells.Select(c => c.IsBestValue), Is.EqualTo(new[] { false, true, false }));
 
-            // Union amenities in fixed Amenity enum order: AirConditioner (1), Wifi (4), Desk (10)
+            // Union amenities: differing amenities first (AirConditioner (1), Desk (10)), then shared (Wifi (4))
             var amenityRows = table.Rows.Where(r => r.Kind == ComparisonRowKind.Amenity).ToList();
             Assert.That(amenityRows, Has.Count.EqualTo(3));
             Assert.That(amenityRows[0].Label, Is.EqualTo(AppResources.GetString("Amenity_AirConditioner", EnUs)));
+            Assert.That(amenityRows[0].HasDifference, Is.True);
             Assert.That(amenityRows[0].Cells.Select(c => c.HasAmenity), Is.EqualTo(new bool?[] { false, true, false }));
-            Assert.That(amenityRows[1].Label, Is.EqualTo(AppResources.GetString("Amenity_Wifi", EnUs)));
-            Assert.That(amenityRows[1].Cells.Select(c => c.HasAmenity), Is.EqualTo(new bool?[] { true, true, true }));
-            Assert.That(amenityRows[2].Label, Is.EqualTo(AppResources.GetString("Amenity_Desk", EnUs)));
-            Assert.That(amenityRows[2].Cells.Select(c => c.HasAmenity), Is.EqualTo(new bool?[] { true, false, false }));
+            Assert.That(amenityRows[1].Label, Is.EqualTo(AppResources.GetString("Amenity_Desk", EnUs)));
+            Assert.That(amenityRows[1].HasDifference, Is.True);
+            Assert.That(amenityRows[1].Cells.Select(c => c.HasAmenity), Is.EqualTo(new bool?[] { true, false, false }));
+            Assert.That(amenityRows[2].Label, Is.EqualTo(AppResources.GetString("Amenity_Wifi", EnUs)));
+            Assert.That(amenityRows[2].HasDifference, Is.False);
+            Assert.That(amenityRows[2].Cells.Select(c => c.HasAmenity), Is.EqualTo(new bool?[] { true, true, true }));
         });
     }
 
@@ -172,6 +175,110 @@ public class ComparisonTableBuilderTests
             Assert.That(doc.BestValueBadgeText, Is.EqualTo("Tốt nhất"));
             Assert.That(table.Rows.First(r => r.Kind == ComparisonRowKind.Rent).Cells[0].DisplayText, Is.EqualTo("2,5 tr/tháng"));
             Assert.That(table.Rows.First(r => r.Kind == ComparisonRowKind.Distance).Cells[0].DisplayText, Is.EqualTo("0,9 km"));
+            Assert.That(doc.InsightsTitle, Is.Not.Null.And.Not.Empty);
+            Assert.That(doc.SectionTitles, Is.Not.Null.And.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void Build_WithValueMetricsAndIncompleteUtilities_AppliesBrCpr04BestValueDeltasAndBreakdownRows()
+    {
+        static CompareRoomDto BuildWithMetrics(
+            string id,
+            string title,
+            long rent,
+            long deposit,
+            double area,
+            double distanceKm,
+            long? electricity,
+            long? water,
+            WaterPriceUnit waterUnit,
+            long? internet,
+            long? parking,
+            string? otherFeesNote,
+            IReadOnlyList<Amenity> amenities)
+        {
+            var calc = RoomToRentRadar.Domain.Services.RoomValueMetricsCalculator.Calculate(
+                rent, deposit, area, electricity, water, waterUnit, internet, parking, otherFeesNote);
+            var bd = calc.MonthlyCostBreakdown;
+            return new CompareRoomDto(
+                id, title, null, ListingStatus.Available, rent, deposit, area, RoomType.BoardingRoom,
+                distanceKm, amenities, 4, true, bd.EstimatedMonthlyTotalVnd,
+                new CompareRoomValueMetricsDto(
+                    calc.RentPerM2Vnd,
+                    calc.EstimatedMonthlyCostPerM2Vnd,
+                    calc.EstimatedMoveInCostVnd,
+                    new MonthlyCostBreakdownDto(
+                        bd.MonthlyRentVnd, bd.ElectricityPriceVndPerKwh, bd.AssumedElectricityKwh,
+                        bd.EstimatedElectricityVnd, bd.WaterPriceVnd, bd.WaterPriceUnit,
+                        bd.AssumedWaterCubicMeters, bd.EstimatedWaterVnd, bd.InternetFeeVnd,
+                        bd.ParkingFeeVnd, bd.OtherFeesNote, bd.HasOtherFeesNote,
+                        bd.IsUtilityPricingComplete, bd.EstimatedMonthlyTotalVnd)));
+        }
+
+        // Room A: incomplete utilities -> looks cheapest on Est/m² (85k) but MUST NOT win EstMonthlyCostPerM2 (BR-CPR-04)!
+        // Room B: complete utilities -> 118k/m² (loses to C)
+        // Room C: complete utilities -> 108k/m² (wins EstMonthlyCostPerM2 among complete rooms!)
+        var dto = new ComparisonDto("ICTU",
+        [
+            BuildWithMetrics("a", "Incomplete Room", 1_700_000, 1_700_000, 20, 1.5,
+                null, null, WaterPriceUnit.PerCubicMeter, null, null, null, [Amenity.Wifi]),
+            BuildWithMetrics("b", "Complete B", 2_400_000, 2_400_000, 25, 0.8,
+                3_500, 50_000, WaterPriceUnit.PerPerson, 100_000, 50_000, "Trash 20k", [Amenity.Wifi, Amenity.WashingMachine]),
+            BuildWithMetrics("c", "Complete C", 2_700_000, 2_700_000, 30, 1.2,
+                3_500, null, WaterPriceUnit.Included, 100_000, 0, null, [Amenity.Wifi, Amenity.AirConditioner])
+        ]);
+
+        var table = ComparisonTableBuilder.Build(dto, "ICTU", EnUs);
+        ComparisonRowModel Row(ComparisonRowKind kind) => table.Rows.Single(r => r.Kind == kind);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.HasCostBreakdown, Is.True);
+            Assert.That(table.HasIncompleteUtilities, Is.True);
+            Assert.That(table.HasAnyOtherFeesNote, Is.True);
+            Assert.That(table.EffectiveInsights.HasCaution, Is.True);
+
+            // Rent/m²: A = 85k, B = 96k, C = 90k -> A wins Rent/m² (doesn't depend on utilities)
+            Assert.That(Row(ComparisonRowKind.RentPerM2).Cells.Select(c => c.IsBestValue), Is.EqualTo(new[] { true, false, false }));
+
+            // EstimatedMonthlyCostPerM2 (BR-CPR-04): A is incomplete -> excluded & IsCaution=true; C (105k) beats B (118k)
+            var estPerM2 = Row(ComparisonRowKind.EstimatedMonthlyCostPerM2);
+            Assert.That(estPerM2.Cells.Select(c => c.IsBestValue), Is.EqualTo(new[] { false, false, true }));
+            Assert.That(estPerM2.Cells[0].IsCaution, Is.True);
+            Assert.That(estPerM2.Cells[0].SubText, Is.Not.Null.And.Not.Empty);
+
+            // EstimatedMoveInCost: A = 3.4M, B = 4.8M, C = 5.4M -> A wins, B has +1.4M delta
+            var moveIn = Row(ComparisonRowKind.EstimatedMoveInCost);
+            Assert.That(moveIn.Cells.Select(c => c.IsBestValue), Is.EqualTo(new[] { true, false, false }));
+            Assert.That(moveIn.Cells[1].DeltaText, Does.StartWith("+"));
+
+            // Distance delta on non-winning rooms
+            var distance = Row(ComparisonRowKind.Distance);
+            Assert.That(distance.Cells[1].IsBestValue, Is.True);
+            Assert.That(distance.Cells[0].DeltaText, Is.EqualTo("+0.7 km"));
+            Assert.That(distance.Cells[2].DeltaText, Is.EqualTo("+0.4 km"));
+
+            // Area delta on non-winning rooms
+            var area = Row(ComparisonRowKind.Area);
+            Assert.That(area.Cells[2].IsBestValue, Is.True);
+            Assert.That(area.Cells[0].DeltaText, Is.EqualTo("-10 m²"));
+
+            // Breakdown rows emitted and hidden when collapsed
+            Assert.That(table.Rows.Any(r => r.Kind == ComparisonRowKind.UtilityElectricity && r.IsBreakdownRow), Is.True);
+            Assert.That(table.Rows.Any(r => r.Kind == ComparisonRowKind.UtilityWater && r.IsBreakdownRow), Is.True);
+            Assert.That(table.Rows.Any(r => r.Kind == ComparisonRowKind.UtilityOtherFees && r.IsBreakdownRow), Is.True);
+
+            var collapsed = ComparisonTableBuilder.FilterRows(table, showDifferencesOnly: false, isBreakdownExpanded: false);
+            var expanded = ComparisonTableBuilder.FilterRows(table, showDifferencesOnly: false, isBreakdownExpanded: true);
+            var diffOnly = ComparisonTableBuilder.FilterRows(table, showDifferencesOnly: true, isBreakdownExpanded: false);
+
+            Assert.That(collapsed.Any(r => r.IsBreakdownRow), Is.False);
+            Assert.That(expanded.Any(r => r.IsBreakdownRow), Is.True);
+            Assert.That(diffOnly.Any(r => r.Kind == ComparisonRowKind.RoomType), Is.False, "Identical RoomType row must be hidden in differences-only mode.");
+            Assert.That(diffOnly.Any(r => r.Kind == ComparisonRowKind.Amenity && r.Label == AppResources.GetString("Amenity_Wifi", EnUs)), Is.False,
+                "Shared Wifi amenity must be hidden in differences-only mode.");
+            Assert.That(diffOnly.Any(r => r.Kind == ComparisonRowKind.Amenity && r.Label == AppResources.GetString("Amenity_WashingMachine", EnUs)), Is.True);
         });
     }
 }

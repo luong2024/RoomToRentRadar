@@ -7,7 +7,7 @@ CONTEXT NOTE (2026-11-12) — scope change log, newest last:
 - 2026-11-12: course scope — Android only, no store/APK distribution, no public hosting (NFR-09, ADR-013).
 - Story points for US14/US15 are not in the plan sheet yet (business-analysis.md OQ-1).
 - AC text of US01–US13 is copied from the plan sheet; never reword it — clarifications go below each story.
-- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-015, docs/api/openapi.payment.proposed.yaml); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
+- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-016, docs/api/openapi.payment.proposed.yaml); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
 -->
 
 | Field | Value |
@@ -97,7 +97,7 @@ nearby-amenities map layer, area security data/crime map, roommate matching, odd
 
 > Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features (shown as "Not verified" on direct-published listings until confirmed by Admin; a standalone Admin safety audit is post-MVP) — see `BR-LST-08`.
 
-Automated online refunds, wallet/escrow holding of funds and automated landlord payouts remain out of scope — deposit exceptions go through `RequiresReview` and manual `ResolveOffline` ([ADR-015](adr/adr-015-payment-architecture.md), `BR-PAY-14`).
+Automated online refunds, wallet/escrow holding of funds and automated landlord payouts remain out of scope — deposit exceptions go through `RequiresReview` and manual `ResolveOffline` ([ADR-016](adr/adr-016-payment-architecture.md), `BR-PAY-14`).
 
 ## 6. Functional requirements (by story)
 
@@ -236,6 +236,16 @@ Rules: `BR-CHT-01..07`, [ADR-009](adr/adr-009-in-app-chat.md). Text only in MVP.
 
 Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--formatting-rules-en-us-vi-vn), SCR-ACC-03; UC-25.
 
+### US17 — Role-Aware AI Assistant *(team addition)*
+*As a user (student, landlord, or admin), I want a role-aware AI assistant inside the app that can navigate screens and execute actions on my behalf, so that I can complete tasks faster through natural language.*
+- AC1: The assistant is accessible from a persistent entry point and adapts its capabilities strictly to the signed-in role (`Guest` / `Student` / `Landlord` / `Admin`); it never bypasses server RBAC.
+- AC2: For Students, the assistant can search/filter rooms, navigate to Map/Detail/Compare/Saved screens, explain room value comparisons, and pre-fill search filters.
+- AC3: For Landlords, the assistant can navigate to listing management, draft listing info/house rules, and trigger status changes (`Available` / `Rented` / `Unpublished`).
+- AC4: For Admins, the assistant can summarize pending landlords/open reports and navigate directly to review/resolution screens.
+- AC5: Every mutating action requires explicit user confirmation (preview card + Confirm/Cancel) before execution; when offline or LLM quota fails, a graceful fallback message is shown (mock adapter available in Development).
+
+Clarifications: `BR-AI-01..06`, `ADR-015`, `SCR-AI-01`. Authenticated users persist chat history and pending confirmation actions in SQLite; `Guest` runs stateless per session. Landlord drafts pre-fill `ListingEditorPage` / `HouseRulesEditorPage`; `change_listing_status` uses 2-phase confirmation (`POST /api/assistant/actions/{actionId}/confirm`) with `If-Match`. Admin tools are read/summarize + navigate only.
+
 ### US18 — Report listings & abusive users + My Reports
 *As a signed-in user, I want to report both suspicious listings and abusive users and track the status of reports I submitted, so that I know my reports are being handled transparently.*
 - AC1: Signed-in users can report a listing (existing flow) OR a user (landlord/student from listing detail or chat) by selecting a category reason and adding a note (required for Other).
@@ -258,11 +268,11 @@ Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CH
 *As a signed-in student, I want to pay a room deposit online so that I can reserve a verified room safely.*
 - AC1: A signed-in student can start an online deposit for an `Available` room whose `DepositVnd > 0` owned by a verified, non-locked landlord; the server snapshots `AmountVnd = Rooms.DepositVnd` (`Currency = VND`, client never sends amount/currency), creates a single active payment order that holds the room exclusively for 15 minutes, allows one active order per student, and returns a short-lived system-browser checkout launch URL (the raw launch URL is returned once on order/attempt creation and never persisted or re-served; only its SHA-256 hash is stored, so a new launch URL requires a new payment attempt).
 - AC2: The student can open the SePay Payment Gateway Sandbox checkout page in the system browser, retry with up to 3 payment attempts per order, cancel an active order only after the server verifies with SePay that it is not `CAPTURED`, and view server-authoritative payment order status/history (the browser return deep-link is only a UX signal; no offline cache is used as truth for payment status). Each new attempt returns a fresh one-time launch URL; `getMyPaymentOrder`, idempotent create replay and cancel return no launch URL; a failed attempt marks only that attempt `Failed` and the order stays active while attempts and time remain (retry allowed); the order becomes `Failed` only on a verified order-level terminal failure or when the final 3rd attempt fails and no attempts remain; timeouts never mark `Failed`.
-- AC3: Payment success applies only from an authenticated SePay IPN (`X-Secret-Key`) or trusted reconciliation (amount, currency `VND`, and reference match for an active order (`Created`/`Pending`) matching any attempt's `ProviderOrderRef`): one atomic SQLite transaction marks the payment order and matched attempt `Succeeded` (other non-terminal attempts `Expired`), moves the room `Available → Rented` (ADR-015 extends ADR-011), and creates bilingual in-app/push notifications (`DepositPaymentSucceeded` for the student, `RoomDepositReceived` for the landlord, `targetType = PaymentOrder`).
+- AC3: Payment success applies only from an authenticated SePay IPN (`X-Secret-Key`) or trusted reconciliation (amount, currency `VND`, and reference match for an active order (`Created`/`Pending`) matching any attempt's `ProviderOrderRef`): one atomic SQLite transaction marks the payment order and matched attempt `Succeeded` (other non-terminal attempts `Expired`), moves the room `Available → Rented` (ADR-016 extends ADR-011), and creates bilingual in-app/push notifications (`DepositPaymentSucceeded` for the student, `RoomDepositReceived` for the landlord, `targetType = PaymentOrder`).
 - AC4: Duplicate, mismatched, late or voided payment evidence is never silently accepted: duplicate IPN is acknowledged idempotently without double effects; amount/currency mismatch, late success after `Expired`/`Cancelled`/`Failed`, `TRANSACTION_VOID` after `Succeeded`, a room no longer `Available`, or concurrent contradictory evidence for a known order moves the order to `RequiresReview`; an IPN whose reference matches no order is recorded as `UnmatchedOrder` with no order mutation; an invalid/missing `X-Secret-Key` returns `401` with no state change and is logged as `RejectedAuth` without raw JSON or PII (rejected-auth rows may store a null provider event key when no parseable event id exists). A verified terminal provider failure for one attempt marks only that attempt `Failed`; the order becomes `Failed` only on a verified order-level terminal failure or final 3rd attempt failure (hold released, other non-terminal attempts `Expired`), and timeouts never mark attempt/order `Failed`.
 - AC5: A verified landlord sees only own `Succeeded` deposit receipts (no payer PII, card/provider internals or raw payloads); an Admin can list/inspect orders and resolve `RequiresReview` with `If-Match` via `ConfirmSucceeded` (only when amount/currency match, `ReviewReasonCode != TransactionVoid`, the room is still `Available`, and no other active (`Created`/`Pending`) `PaymentOrder` exists for the same `RoomId`, checked in the same `BEGIN IMMEDIATE` transaction; else `409 PAYMENT_INVALID_STATE`; a `TransactionVoid` review is rejected even if the room later becomes `Available` through normal landlord/room moderation flow) or `ResolveOffline` (trimmed note 5–500 chars; manual refund outside the system; attempts unchanged; after `TRANSACTION_VOID` following `Succeeded` the room remains `Rented` with no automatic revert and only `ResolveOffline` resolves the review), audited via `AuditLogs`; automated online refunds, wallet/escrow and landlord payouts stay out of scope.
 
-Rules: BR-PAY-01..15; ADR-015; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-50..UC-54.
+Rules: BR-PAY-01..15; ADR-016; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-53..UC-57.
 
 ### US21 — Admin Dashboard, Master-Data Management & Audit Log Viewer
 *As an admin, I want an administration dashboard, master-data management, and audit log viewer, so that I can monitor platform health and trace administrative actions.*

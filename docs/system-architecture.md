@@ -8,7 +8,7 @@ CONTEXT NOTE (2026-11-12): §3 describes the TARGET solution; §10 lists what ex
 | Field | Value |
 |---|---|
 | Status | Draft v1.0 — 2026-11-11 |
-| Decisions | [adr/](adr/index.md) (ADR-001 … ADR-015) |
+| Decisions | [adr/](adr/index.md) (ADR-001 … ADR-016) |
 | Hard rules | `.agents/GUARDRAILS.md` (this document explains *how*; GUARDRAILS is the enforcement checklist) |
 
 > **For AI agents:** §3 is the authoritative **project/folder map** and §4 the dependency rule. Put new code only where §3 says. If a file has no obvious home, stop and ask.
@@ -207,8 +207,8 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
 | `IClock` | `SystemClock` | testable time (replace `DateTime.UtcNow` in new code) |
 | `IPasswordHasherPort`, `IJwtTokenServicePort`, `IGoogleIdTokenVerifierPort`, `ISecurityAuditLoggerPort` | exist | ADR-005 |
-| `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` | `SqlitePaymentOrderRepository`, `SqlitePaymentWebhookEventRepository` | US15, ADR-015; BR-PAY-04/09/10/15 |
-| `IPaymentProviderPort` | `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter` (Development/CI only) | US15, ADR-015; BR-PAY-05/08/12/13; mock off by default, fail-fast outside Development |
+| `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` | `SqlitePaymentOrderRepository`, `SqlitePaymentWebhookEventRepository` | US15, ADR-016; BR-PAY-04/09/10/15 |
+| `IPaymentProviderPort` | `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter` (Development/CI only) | US15, ADR-016; BR-PAY-05/08/12/13; mock off by default, fail-fast outside Development |
 
 ### 6.4 Background jobs (`BackgroundService`)
 | Job | Schedule | Work |
@@ -217,13 +217,13 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
 | `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
-| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down (matched attempt `Succeeded`, other non-terminal attempts `Expired`), expire stale active orders with +5 min grace on provider 5xx/timeout (marking non-terminal attempts `Expired` when provider healthy), record unknown-order evidence as `UnmatchedOrder` without order mutation, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-015) |
+| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down (matched attempt `Succeeded`, other non-terminal attempts `Expired`), expire stale active orders with +5 min grace on provider 5xx/timeout (marking non-terminal attempts `Expired` when provider healthy), record unknown-order evidence as `UnmatchedOrder` without order mutation, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-016) |
 
 ## 7. Cross-cutting concerns
 
 ### 7.1 Security
 - AuthN/AuthZ per [ADR-005](adr/adr-005-authentication-and-session.md); policies on every controller action; ownership enforced **in use cases/repositories** by passing `currentUserId` (never trusting route ids alone).
-- Student payment endpoints use future `PaymentPayerPolicy` (authenticated JWT, role-agnostic; equivalent to `RequireAuthenticatedUser`) plus use-case payer eligibility: active `Student`/`Admin` allowed, `Landlord` → `403 PAYMENT_NOT_ALLOWED`, locked account → `403 ACCOUNT_LOCKED`, anonymous → `401 UNAUTHORIZED`; role-filtering `StudentPolicy` is not used because it would reject a `Landlord` in middleware as `403 FORBIDDEN` before the use case could return `PAYMENT_NOT_ALLOWED` (ADR-015, BR-PAY-01).
+- Student payment endpoints use future `PaymentPayerPolicy` (authenticated JWT, role-agnostic; equivalent to `RequireAuthenticatedUser`) plus use-case payer eligibility: active `Student`/`Admin` allowed, `Landlord` → `403 PAYMENT_NOT_ALLOWED`, locked account → `403 ACCOUNT_LOCKED`, anonymous → `401 UNAUTHORIZED`; role-filtering `StudentPolicy` is not used because it would reject a `Landlord` in middleware as `403 FORBIDDEN` before the use case could return `PAYMENT_NOT_ALLOWED` (ADR-016, BR-PAY-01).
 - Rate limits (built-in `RateLimiter`): auth 10/min/IP, directions 10/min/user (`BR-DIR-03`), reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
 - Uploads: magic-byte validation, size limit (Kestrel `MaxRequestBodySize` 11 MB on upload endpoint), EXIF stripping, random storage names.
 - HTTPS + HSTS outside Development; CORS not needed (no browser client).
@@ -257,7 +257,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 The rate limiter row (429) is added by its own task; until then no code path produces it. Structurally invalid or truncated JPEG/PNG (beyond bad magic bytes) is also `415 UNSUPPORTED_MEDIA_TYPE`, and a pixel-cap violation (BR-MED-02) is `400 VALIDATION_FAILED`; upload rate limiting/429 remains unimplemented (follow-up).
 
 ### 7.3 Concurrency & idempotency
-`Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts. Payment creation uses `Idempotency-Key` + request fingerprint; webhook dedupe uses accepted `(Provider, ProviderEventKey)`; verified `Succeeded` + room `Available→Rented` + notifications commit in one atomic `BEGIN IMMEDIATE` SQLite transaction (ADR-015, BR-PAY-04/09/10).
+`Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts. Payment creation uses `Idempotency-Key` + request fingerprint; webhook dedupe uses accepted `(Provider, ProviderEventKey)`; verified `Succeeded` + room `Available→Rented` + notifications commit in one atomic `BEGIN IMMEDIATE` SQLite transaction (ADR-016, BR-PAY-04/09/10).
 
 ### 7.4 Observability
 `ILogger` structured logs (console); audit trail in `AuditLogs` (existing middleware + security logger); `/api/health` for liveness.
@@ -273,7 +273,7 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
-| `Payments:UseMockProvider`, `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl` | US15 SePay Payment Gateway Sandbox provider vs Development/CI mock (ADR-015, BR-PAY-08); secrets only in user-secrets/env; fail-fast outside Development when required keys are missing | `UseMockProvider=false`; sandbox URLs per ADR-015 §8; secrets/`PublicBaseUrl` unset |
+| `Payments:UseMockProvider`, `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl` | US15 SePay Payment Gateway Sandbox provider vs Development/CI mock (ADR-016, BR-PAY-08); secrets only in user-secrets/env; fail-fast outside Development when required keys are missing | `UseMockProvider=false`; sandbox URLs per ADR-016 §8; secrets/`PublicBaseUrl` unset |
 | `GoogleAuth:*`, `GoogleAuth:UseMockVerifier`, `GoogleAuth:AllowedClientIds` | ADR-005 | `false` / `[]` |
 | `Admin:SeedAccounts` | seeded admin accounts `[{Id?, Email, FullName, Password}]` | empty |
 | `DemoData:Accounts` | dev-only demo accounts `[{Id, Email, FullName, Role, IsVerified, PhoneNumber?, StudentCode?, Password}]` (ignored outside Dev) | empty |

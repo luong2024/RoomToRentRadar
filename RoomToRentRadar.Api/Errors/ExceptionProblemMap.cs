@@ -115,6 +115,25 @@ public static class ExceptionProblemMap
             RateLimitExceededException =>
                 new(StatusCodes.Status429TooManyRequests, "Too Many Requests", ProblemCodes.RateLimited),
 
+            // R22..R27: US17 / BR-AI-01..04 Role-aware AI Assistant errors.
+            AiToolForbiddenException =>
+                new(StatusCodes.Status403Forbidden, "AI Action Forbidden", ProblemCodes.AiToolForbidden),
+
+            AiActionNotFoundException =>
+                new(StatusCodes.Status404NotFound, "AI Action Not Found", ProblemCodes.AiActionNotFound),
+
+            AiActionAlreadyResolvedException =>
+                new(StatusCodes.Status409Conflict, "AI Action Already Resolved", ProblemCodes.AiActionAlreadyResolved),
+
+            AiActionExpiredException =>
+                new(StatusCodes.Status410Gone, "AI Action Expired", ProblemCodes.AiActionExpired),
+
+            AiQuotaExceededException =>
+                new(StatusCodes.Status429TooManyRequests, "AI Quota Exceeded", ProblemCodes.AiQuotaExceeded),
+
+            AiProviderUnavailableException =>
+                new(StatusCodes.Status503ServiceUnavailable, "AI Provider Unavailable", ProblemCodes.AiProviderUnavailable),
+
             _ => null
         };
     }

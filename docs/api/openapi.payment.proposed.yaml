@@ -1,14 +1,14 @@
-# Proposed Payment Contract (US15 / T15.1, ADR-015) — STAGED, FROZEN DESIGN CONTRACT.
+# Proposed Payment Contract (US15 / T15.1, ADR-016) — STAGED, FROZEN DESIGN CONTRACT.
 # Self-contained OpenAPI 3.1.0 document. Do not merge pieces into docs/api/openapi.yaml before the
-# atomic promotion gate in Stage B (Chặng B per ADR-015 §2): paths, components, ProblemCodes,
+# atomic promotion gate in Stage B (Chặng B per ADR-016 §2): paths, components, ProblemCodes,
 # NotificationType/NotificationTargetType values and the 3 ISP client gateways promote together.
 openapi: 3.1.0
 info:
-  title: "RoomToRentRadar API — Proposed Payment Contract (US15 / T15.1, ADR-015)"
+  title: "RoomToRentRadar API — Proposed Payment Contract (US15 / T15.1, ADR-016)"
   version: "1.0.0-proposed"
-  summary: Proposed payment contract for US15 online room deposit payment, staged per ADR-015.
+  summary: Proposed payment contract for US15 online room deposit payment, staged per ADR-016.
   description: |
-    Frozen design contract for online room deposit payment (US15 / T15.1, ADR-015), staged in
+    Frozen design contract for online room deposit payment (US15 / T15.1, ADR-016), staged in
     docs/api/openapi.payment.proposed.yaml and promoted atomically into docs/api/openapi.yaml in Stage B
     (Chặng B) together with its C# contracts, client gateways and sync-test updates. It is self-contained
     and validates independently of the runtime-synchronized contract.
@@ -377,7 +377,7 @@ paths:
     get:
       tags: [Payments]
       operationId: listLandlordDepositReceipts
-      summary: List landlord deposit receipts for caller-owned rooms (US15 AC5, UC-53, BR-PAY-15)
+      summary: List landlord deposit receipts for caller-owned rooms (US15 AC5, UC-56, BR-PAY-15)
       description: |
         Offset-paged list containing only Succeeded payment orders for rooms owned by the authenticated
         landlord, projected through LandlordDepositReceiptDto. Payer PII, card/provider internals and raw
@@ -402,7 +402,7 @@ paths:
     get:
       tags: [Payments]
       operationId: listAdminPaymentOrders
-      summary: List all payment orders for Admin review with optional status filter (US15 AC5, UC-54, BR-PAY-15)
+      summary: List all payment orders for Admin review with optional status filter (US15 AC5, UC-57, BR-PAY-15)
       description: |
         Admin-only offset-paged queue of payment orders. Optional status filter accepts a PaymentOrderStatus
         value from the whitelist; invalid status values return 400 VALIDATION_FAILED.
@@ -431,7 +431,7 @@ paths:
     get:
       tags: [Payments]
       operationId: getAdminPaymentOrder
-      summary: Get payment order detail with attempts and webhook evidence for Admin (US15 AC5, UC-54)
+      summary: Get payment order detail with attempts and webhook evidence for Admin (US15 AC5, UC-57)
       description: |
         Admin-only least-privilege detail projection with payment attempts, append-only zero-PII webhook events
         and a strong ETag for subsequent If-Match review resolution. Never exposes raw provider payloads,
@@ -755,7 +755,7 @@ components:
           description: Non-null ONLY in the direct responses that mint a new raw launch token — 201 createPaymentOrder (attempt number 1) and 200 createPaymentAttempt (new attempt); ALWAYS null in 200 createPaymentOrder idempotent replay, getMyPaymentOrder and cancelPaymentOrder because only SHA-256 LaunchTokenHash is stored and the raw token is returned once, never persisted or re-served. A client needing a new launcher after replay or a lost response calls createPaymentAttempt (AttemptCount < 3, active/unexpired order); the old raw token cannot be reissued. Open launchUrl in the system browser.
     LandlordDepositReceiptDto:
       type: object
-      description: Least-privilege landlord deposit receipt (UC-53, BR-PAY-15). No payer PII, card/provider internals or raw payloads.
+      description: Least-privilege landlord deposit receipt (UC-56, BR-PAY-15). No payer PII, card/provider internals or raw payloads.
       required: [paymentOrderId, roomId, roomTitle, amountVnd, currency, succeededAtUtc]
       properties:
         paymentOrderId: { $ref: '#/components/schemas/PaymentOrderId' }
@@ -962,11 +962,11 @@ components:
               type: array
               items: { $ref: '#/components/schemas/AdminPaymentOrderSummaryDto' }
 
-# Manifest consumed when promoting this frozen contract into docs/api/openapi.yaml in Stage B (ADR-015 §2).
+# Manifest consumed when promoting this frozen contract into docs/api/openapi.yaml in Stage B (ADR-016 §2).
 # Apply all deltas atomically in one PR together with the C# contracts, 3 ISP client gateways and sync-test updates.
 x-runtime-sync-delta:
   targetRuntimeSpec: docs/api/openapi.yaml
-  promotionStage: Stage B (atomic promotion per ADR-015)
+  promotionStage: Stage B (atomic promotion per ADR-016)
   problemCodesToAdd:
     - ROOM_NOT_DEPOSITABLE
     - ROOM_DEPOSIT_IN_PROGRESS
