@@ -134,10 +134,10 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                     "gateway_http_5xx");
             }
 
-            MoMoCreateResponse? parsed;
+            JsonDocument responseDoc;
             try
             {
-                parsed = JsonSerializer.Deserialize<MoMoCreateResponse>(responseText, SerializerOptions);
+                responseDoc = JsonDocument.Parse(responseText);
             }
             catch (JsonException)
             {
@@ -153,77 +153,147 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                     "gateway_invalid_response");
             }
 
-            if (parsed is null)
+            using (responseDoc)
             {
-                return new GatewayCreatePaymentResult(
-                    GatewayCreateOutcome.UncertainOrTimeout,
-                    orderId,
-                    null,
-                    null,
-                    "Payment gateway returned an empty response.",
-                    "gateway_empty_response");
-            }
+                if (responseDoc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.UncertainOrTimeout,
+                        orderId,
+                        null,
+                        null,
+                        "Payment gateway returned an empty or non-object response.",
+                        "gateway_empty_response");
+                }
 
-            if (!string.IsNullOrWhiteSpace(parsed.PartnerCode) &&
-                !string.Equals(parsed.PartnerCode, _options.PartnerCode, StringComparison.Ordinal))
-            {
-                _logger.LogError(
-                    "MoMo Sandbox create response partnerCode mismatch for transaction {TransactionCode}.",
-                    orderId);
-                return new GatewayCreatePaymentResult(
-                    GatewayCreateOutcome.UncertainOrTimeout,
-                    orderId,
-                    null,
-                    parsed.ResultCode.ToString(CultureInfo.InvariantCulture),
-                    "Gateway response failed partner verification.",
-                    "gateway_partner_mismatch");
-            }
+                var root = responseDoc.RootElement;
+                if (!TryGetRequiredInt32(root, "resultCode", out var resultCode))
+                {
+                    _logger.LogWarning(
+                        "MoMo Sandbox create payment response was missing required resultCode for transaction {TransactionCode}.",
+                        orderId);
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.UncertainOrTimeout,
+                        orderId,
+                        null,
+                        null,
+                        "Payment gateway response is missing required resultCode.",
+                        "gateway_incomplete_response");
+                }
 
-            var codeText = parsed.ResultCode.ToString(CultureInfo.InvariantCulture);
+                var responsePartnerCode = GetOptionalString(root, "partnerCode");
+                var responseOrderId = GetOptionalString(root, "orderId");
+                var responseRequestId = GetOptionalString(root, "requestId");
+                var responseMessage = GetOptionalString(root, "message");
+                var responsePayUrl = GetOptionalString(root, "payUrl");
+                var codeText = resultCode.ToString(CultureInfo.InvariantCulture);
 
-            if (parsed.ResultCode == 0 && IsValidHttpsPayUrl(parsed.PayUrl))
-            {
-                _logger.LogInformation(
-                    "MoMo Sandbox created deposit payment for transaction {TransactionCode} with resultCode {ResultCode}.",
-                    orderId,
-                    parsed.ResultCode);
-                return new GatewayCreatePaymentResult(
-                    GatewayCreateOutcome.Created,
-                    string.IsNullOrWhiteSpace(parsed.OrderId) ? orderId : parsed.OrderId.Trim(),
-                    parsed.PayUrl!.Trim(),
-                    codeText,
-                    parsed.Message);
-            }
+                if (!string.IsNullOrWhiteSpace(responsePartnerCode) &&
+                    !string.Equals(responsePartnerCode, _options.PartnerCode, StringComparison.Ordinal))
+                {
+                    _logger.LogError(
+                        "MoMo Sandbox create response partnerCode mismatch for transaction {TransactionCode}.",
+                        orderId);
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.UncertainOrTimeout,
+                        orderId,
+                        null,
+                        codeText,
+                        "Gateway response failed partner verification.",
+                        "gateway_partner_mismatch");
+                }
 
-            // Duplicate orderId (41), pending/in-flight (1000, 7000, 7002), maintenance (10), or unknown error (99)
-            // must be treated as Uncertain so reconciliation queries the existing order instead of marking Failed.
-            if (parsed.ResultCode is 10 or 41 or 99 or 1000 or 7000 or 7002 or 9000)
-            {
+                if ((!string.IsNullOrWhiteSpace(responseOrderId) &&
+                     !string.Equals(responseOrderId, orderId, StringComparison.Ordinal)) ||
+                    (!string.IsNullOrWhiteSpace(responseRequestId) &&
+                     !string.Equals(responseRequestId, requestId, StringComparison.Ordinal)))
+                {
+                    _logger.LogError(
+                        "MoMo Sandbox create response orderId/requestId mismatch for transaction {TransactionCode}.",
+                        orderId);
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.UncertainOrTimeout,
+                        orderId,
+                        null,
+                        codeText,
+                        "Gateway create response failed order/request verification.",
+                        "gateway_response_mismatch");
+                }
+
+                if (resultCode == 0)
+                {
+                    if (!httpResponse.IsSuccessStatusCode ||
+                        !string.Equals(responsePartnerCode, _options.PartnerCode, StringComparison.Ordinal) ||
+                        !string.Equals(responseOrderId, orderId, StringComparison.Ordinal) ||
+                        !string.Equals(responseRequestId, requestId, StringComparison.Ordinal))
+                    {
+                        _logger.LogWarning(
+                            "MoMo Sandbox create returned resultCode 0 with incomplete or mismatched verification fields for transaction {TransactionCode}.",
+                            orderId);
+                        return new GatewayCreatePaymentResult(
+                            GatewayCreateOutcome.UncertainOrTimeout,
+                            orderId,
+                            null,
+                            codeText,
+                            responseMessage ?? "Gateway create response failed required field verification.",
+                            "gateway_incomplete_response");
+                    }
+
+                    if (!IsValidHttpsPayUrl(responsePayUrl))
+                    {
+                        _logger.LogWarning(
+                            "MoMo Sandbox create returned resultCode 0 without a valid HTTPS payUrl for transaction {TransactionCode}; deferring to reconciliation.",
+                            orderId);
+                        return new GatewayCreatePaymentResult(
+                            GatewayCreateOutcome.UncertainOrTimeout,
+                            orderId,
+                            null,
+                            codeText,
+                            responseMessage ?? "Gateway accepted creation without a valid HTTPS payment URL; transaction requires reconciliation.",
+                            "gateway_missing_pay_url");
+                    }
+
+                    _logger.LogInformation(
+                        "MoMo Sandbox created deposit payment for transaction {TransactionCode} with resultCode {ResultCode}.",
+                        orderId,
+                        resultCode);
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.Created,
+                        orderId,
+                        responsePayUrl!.Trim(),
+                        codeText,
+                        responseMessage);
+                }
+
+                if (IsDefiniteCreateRejectionCode(resultCode))
+                {
+                    _logger.LogWarning(
+                        "MoMo Sandbox definitely rejected deposit creation for transaction {TransactionCode} with resultCode {ResultCode}.",
+                        orderId,
+                        resultCode);
+
+                    return new GatewayCreatePaymentResult(
+                        GatewayCreateOutcome.DefiniteRejection,
+                        orderId,
+                        null,
+                        codeText,
+                        responseMessage,
+                        $"momo_{codeText}");
+                }
+
                 _logger.LogWarning(
-                    "MoMo Sandbox create returned uncertain resultCode {ResultCode} for transaction {TransactionCode}.",
-                    parsed.ResultCode,
+                    "MoMo Sandbox create returned uncertain or unrecognized resultCode {ResultCode} for transaction {TransactionCode}; deferring to reconciliation.",
+                    resultCode,
                     orderId);
+
                 return new GatewayCreatePaymentResult(
                     GatewayCreateOutcome.UncertainOrTimeout,
                     orderId,
                     null,
                     codeText,
-                    parsed.Message,
+                    responseMessage,
                     $"momo_{codeText}");
             }
-
-            _logger.LogWarning(
-                "MoMo Sandbox rejected deposit creation for transaction {TransactionCode} with resultCode {ResultCode}.",
-                orderId,
-                parsed.ResultCode);
-
-            return new GatewayCreatePaymentResult(
-                GatewayCreateOutcome.DefiniteRejection,
-                orderId,
-                null,
-                codeText,
-                parsed.Message,
-                $"momo_{codeText}");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -295,11 +365,12 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                 timeoutCts.Token);
 
             var responseText = await httpResponse.Content.ReadAsStringAsync(timeoutCts.Token);
-            if ((int)httpResponse.StatusCode >= 500)
+            if (!httpResponse.IsSuccessStatusCode)
             {
+                var statusCode = (int)httpResponse.StatusCode;
                 _logger.LogWarning(
-                    "MoMo Sandbox query returned HTTP {StatusCode} for transaction {TransactionCode}.",
-                    (int)httpResponse.StatusCode,
+                    "MoMo Sandbox query returned non-success HTTP {StatusCode} for transaction {TransactionCode}.",
+                    statusCode,
                     orderId);
                 return new GatewayQueryTransactionResult(
                     GatewayTransactionState.UncertainOrTimeout,
@@ -307,15 +378,15 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                     null,
                     DefaultCurrency,
                     null,
-                    ((int)httpResponse.StatusCode).ToString(CultureInfo.InvariantCulture),
-                    "Payment gateway query returned a server error.",
-                    "gateway_http_5xx");
+                    statusCode.ToString(CultureInfo.InvariantCulture),
+                    "Payment gateway query returned an unsuccessful HTTP status.",
+                    statusCode >= 500 ? "gateway_http_5xx" : "gateway_http_error");
             }
 
-            MoMoQueryResponse? parsed;
+            JsonDocument responseDoc;
             try
             {
-                parsed = JsonSerializer.Deserialize<MoMoQueryResponse>(responseText, SerializerOptions);
+                responseDoc = JsonDocument.Parse(responseText);
             }
             catch (JsonException)
             {
@@ -331,63 +402,116 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                     "gateway_invalid_response");
             }
 
-            if (parsed is null)
+            using (responseDoc)
             {
+                if (responseDoc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return new GatewayQueryTransactionResult(
+                        GatewayTransactionState.UncertainOrTimeout,
+                        null,
+                        null,
+                        DefaultCurrency,
+                        null,
+                        null,
+                        "Payment gateway query returned an empty or non-object response.",
+                        "gateway_empty_response");
+                }
+
+                var root = responseDoc.RootElement;
+                if (!TryGetRequiredString(root, "partnerCode", out var responsePartnerCode) ||
+                    !TryGetRequiredString(root, "orderId", out var responseOrderId) ||
+                    !TryGetRequiredString(root, "requestId", out var responseRequestId) ||
+                    !TryGetRequiredInt32(root, "resultCode", out var resultCode))
+                {
+                    _logger.LogWarning(
+                        "MoMo Sandbox query response was missing required verification fields (partnerCode, orderId, requestId, or resultCode) for transaction {TransactionCode}.",
+                        orderId);
+                    return new GatewayQueryTransactionResult(
+                        GatewayTransactionState.UncertainOrTimeout,
+                        null,
+                        null,
+                        DefaultCurrency,
+                        null,
+                        null,
+                        "Gateway query response is missing required transaction verification fields.",
+                        "gateway_incomplete_response");
+                }
+
+                var codeText = resultCode.ToString(CultureInfo.InvariantCulture);
+
+                if (!string.Equals(responsePartnerCode, _options.PartnerCode, StringComparison.Ordinal) ||
+                    !string.Equals(responseOrderId, orderId, StringComparison.Ordinal) ||
+                    !string.Equals(responseRequestId, queryRequestId, StringComparison.Ordinal))
+                {
+                    _logger.LogError(
+                        "MoMo Sandbox query response failed partner/order/requestId verification for transaction {TransactionCode}.",
+                        orderId);
+                    return new GatewayQueryTransactionResult(
+                        GatewayTransactionState.UncertainOrTimeout,
+                        null,
+                        null,
+                        DefaultCurrency,
+                        null,
+                        codeText,
+                        "Gateway query response failed partner, order, or request verification.",
+                        "gateway_response_mismatch");
+                }
+
+                var mappedState = MapMoMoResultCode(resultCode);
+                var hasTransId = TryGetOptionalInt64(root, "transId", out var rawTransId);
+                var hasAmount = TryGetOptionalInt64(root, "amount", out var rawAmount);
+                var hasResponseTime = TryGetOptionalInt64(root, "responseTime", out var rawResponseTime);
+                var responseMessage = GetOptionalString(root, "message");
+                var rawCurrency = GetOptionalString(root, "currency");
+
+                var transId = hasTransId && rawTransId > 0
+                    ? rawTransId.ToString(CultureInfo.InvariantCulture)
+                    : null;
+                var verifiedAmount = hasAmount && rawAmount > 0
+                    ? (decimal?)rawAmount
+                    : null;
+                var currency = string.IsNullOrWhiteSpace(rawCurrency)
+                    ? DefaultCurrency
+                    : rawCurrency.Trim().ToUpperInvariant();
+                var paidAtUtc = hasResponseTime && rawResponseTime > 0
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(rawResponseTime)
+                    : (DateTimeOffset?)null;
+
+                if (mappedState == GatewayTransactionState.Succeeded &&
+                    (transId is null || !verifiedAmount.HasValue))
+                {
+                    _logger.LogWarning(
+                        "MoMo Sandbox query returned resultCode 0 without complete transId and amount for transaction {TransactionCode}; treating as uncertain.",
+                        orderId);
+                    return new GatewayQueryTransactionResult(
+                        GatewayTransactionState.UncertainOrTimeout,
+                        null,
+                        null,
+                        currency,
+                        null,
+                        codeText,
+                        "Gateway query reported success without complete transaction confirmation fields.",
+                        "gateway_incomplete_success_response");
+                }
+
+                _logger.LogInformation(
+                    "MoMo Sandbox query for transaction {TransactionCode} returned resultCode {ResultCode} mapped to {State}.",
+                    orderId,
+                    resultCode,
+                    mappedState);
+
                 return new GatewayQueryTransactionResult(
-                    GatewayTransactionState.UncertainOrTimeout,
-                    null,
-                    null,
-                    DefaultCurrency,
-                    null,
-                    null,
-                    "Payment gateway query returned an empty response.",
-                    "gateway_empty_response");
+                    State: mappedState,
+                    ProviderTransactionId: transId,
+                    VerifiedAmount: verifiedAmount,
+                    VerifiedCurrency: currency,
+                    PaidAtUtc: paidAtUtc,
+                    ProviderResponseCode: codeText,
+                    ProviderResponseMessage: responseMessage,
+                    FailureCode: mappedState is GatewayTransactionState.Failed or GatewayTransactionState.Expired or GatewayTransactionState.UncertainOrTimeout
+                        ? $"momo_{codeText}"
+                        : null);
             }
-
-            if (!string.Equals(parsed.PartnerCode, _options.PartnerCode, StringComparison.Ordinal) ||
-                (!string.IsNullOrWhiteSpace(parsed.OrderId) &&
-                 !string.Equals(parsed.OrderId, orderId, StringComparison.Ordinal)))
-            {
-                _logger.LogError(
-                    "MoMo Sandbox query response failed partner/order verification for transaction {TransactionCode}.",
-                    orderId);
-                return new GatewayQueryTransactionResult(
-                    GatewayTransactionState.UncertainOrTimeout,
-                    null,
-                    null,
-                    DefaultCurrency,
-                    null,
-                    parsed.ResultCode.ToString(CultureInfo.InvariantCulture),
-                    "Gateway query response failed order verification.",
-                    "gateway_response_mismatch");
-            }
-
-            var codeText = parsed.ResultCode.ToString(CultureInfo.InvariantCulture);
-            var mappedState = MapMoMoResultCode(parsed.ResultCode);
-            var transId = parsed.TransId > 0 ? parsed.TransId.ToString(CultureInfo.InvariantCulture) : null;
-            var verifiedAmount = parsed.Amount > 0 ? (decimal?)parsed.Amount : null;
-            var currency = string.IsNullOrWhiteSpace(parsed.Currency) ? DefaultCurrency : parsed.Currency.Trim().ToUpperInvariant();
-            var paidAtUtc = parsed.ResponseTime > 0
-                ? DateTimeOffset.FromUnixTimeMilliseconds(parsed.ResponseTime)
-                : (DateTimeOffset?)null;
-
-            _logger.LogInformation(
-                "MoMo Sandbox query for transaction {TransactionCode} returned resultCode {ResultCode} mapped to {State}.",
-                orderId,
-                parsed.ResultCode,
-                mappedState);
-
-            return new GatewayQueryTransactionResult(
-                State: mappedState,
-                ProviderTransactionId: transId,
-                VerifiedAmount: verifiedAmount,
-                VerifiedCurrency: currency,
-                PaidAtUtc: paidAtUtc,
-                ProviderResponseCode: codeText,
-                ProviderResponseMessage: parsed.Message,
-                FailureCode: mappedState is GatewayTransactionState.Failed or GatewayTransactionState.Expired or GatewayTransactionState.UncertainOrTimeout
-                    ? $"momo_{codeText}"
-                    : null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -609,12 +733,16 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
         resultCode switch
         {
             0 => GatewayTransactionState.Succeeded,
-            1000 or 7000 or 7002 or 9000 => GatewayTransactionState.Pending,
+            1000 or 7000 or 7001 or 7002 or 9000 => GatewayTransactionState.Pending,
             1005 => GatewayTransactionState.Expired,
             42 => GatewayTransactionState.NotFound,
-            10 or 99 => GatewayTransactionState.UncertainOrTimeout,
-            _ => GatewayTransactionState.Failed
+            1001 or 1002 or 1003 or 1004 or 1006 or 1007 or 1017 or 1026 or 1080 or 1081 or 4001 or 4010 or 4011 or 4100 =>
+                GatewayTransactionState.Failed,
+            _ => GatewayTransactionState.UncertainOrTimeout
         };
+
+    public static bool IsDefiniteCreateRejectionCode(int resultCode) =>
+        resultCode is 11 or 12 or 13 or 20 or 21 or 22 or 4001 or 4100;
 
     private void EnsureSandboxConfiguredAndSafe(string endpointUrl)
     {
@@ -655,9 +783,59 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
+    private static string? GetOptionalString(JsonElement root, string name)
+    {
+        if (TryGetPropertyCaseInsensitive(root, name, out var element) && element.ValueKind == JsonValueKind.String)
+        {
+            return element.GetString();
+        }
+
+        return null;
+    }
+
+    private static bool TryGetOptionalInt64(JsonElement root, string name, out long value)
+    {
+        if (TryGetPropertyCaseInsensitive(root, name, out var element))
+        {
+            if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out value))
+            {
+                return true;
+            }
+
+            if (element.ValueKind == JsonValueKind.String &&
+                long.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                return true;
+            }
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static bool TryGetPropertyCaseInsensitive(JsonElement root, string name, out JsonElement element)
+    {
+        if (root.TryGetProperty(name, out element))
+        {
+            return true;
+        }
+
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                element = property.Value;
+                return true;
+            }
+        }
+
+        element = default;
+        return false;
+    }
+
     private static bool TryGetRequiredString(JsonElement root, string name, out string value)
     {
-        if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String)
+        if (TryGetPropertyCaseInsensitive(root, name, out var element) && element.ValueKind == JsonValueKind.String)
         {
             var str = element.GetString();
             if (!string.IsNullOrWhiteSpace(str))
@@ -673,7 +851,7 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
 
     private static bool TryGetStringOrEmpty(JsonElement root, string name, out string value)
     {
-        if (!root.TryGetProperty(name, out var element))
+        if (!TryGetPropertyCaseInsensitive(root, name, out var element))
         {
             value = string.Empty;
             return false;
@@ -697,7 +875,7 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
 
     private static bool TryGetRequiredInt64(JsonElement root, string name, out long value)
     {
-        if (root.TryGetProperty(name, out var element))
+        if (TryGetPropertyCaseInsensitive(root, name, out var element))
         {
             if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out value))
             {
@@ -717,7 +895,7 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
 
     private static bool TryGetRequiredInt32(JsonElement root, string name, out int value)
     {
-        if (root.TryGetProperty(name, out var element))
+        if (TryGetPropertyCaseInsensitive(root, name, out var element))
         {
             if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value))
             {
@@ -749,33 +927,10 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
         string ExtraData,
         string Signature);
 
-    private sealed record MoMoCreateResponse(
-        string? PartnerCode,
-        string? OrderId,
-        string? RequestId,
-        long Amount,
-        long ResponseTime,
-        string? Message,
-        int ResultCode,
-        string? PayUrl);
-
     private sealed record MoMoQueryRequest(
         string PartnerCode,
         string RequestId,
         string OrderId,
         string Lang,
         string Signature);
-
-    private sealed record MoMoQueryResponse(
-        string? PartnerCode,
-        string? OrderId,
-        string? RequestId,
-        string? ExtraData,
-        long Amount,
-        long TransId,
-        string? PayType,
-        int ResultCode,
-        string? Message,
-        long ResponseTime,
-        string? Currency);
 }

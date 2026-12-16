@@ -107,17 +107,30 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
                 innerException: ex);
         }
 
-        if (queryResult.State == GatewayTransactionState.UncertainOrTimeout)
+        if (queryResult.State == GatewayTransactionState.UncertainOrTimeout ||
+            (queryResult.State == GatewayTransactionState.Succeeded &&
+             (string.IsNullOrWhiteSpace(queryResult.ProviderTransactionId) ||
+              !queryResult.VerifiedAmount.HasValue ||
+              queryResult.VerifiedAmount.Value <= 0m)))
         {
+            var failureCode = queryResult.State == GatewayTransactionState.Succeeded
+                ? "gateway_incomplete_success_response"
+                : queryResult.FailureCode ?? "gateway_query_timeout";
+            var failureMessage = queryResult.State == GatewayTransactionState.Succeeded
+                ? "Payment gateway reported success without complete verifiable transaction details. Transaction state has been preserved for retry."
+                : queryResult.ProviderResponseMessage ?? "Payment gateway status query was inconclusive.";
+
             await RecordUncertainAttemptAsync(
                 initial,
-                queryResult.FailureCode ?? "gateway_query_timeout",
-                queryResult.ProviderResponseMessage ?? "Payment gateway status query was inconclusive.",
+                failureCode,
+                failureMessage,
                 cancellationToken);
             throw new DepositGatewayUnavailableException(
-                queryResult.FailureCode ?? "gateway_query_timeout",
-                "Payment gateway status query timed out or returned an inconclusive result. Transaction state has been preserved for retry.",
-                isTimeout: string.Equals(queryResult.FailureCode, "gateway_timeout", StringComparison.Ordinal),
+                failureCode,
+                queryResult.State == GatewayTransactionState.Succeeded
+                    ? failureMessage
+                    : "Payment gateway status query timed out or returned an inconclusive result. Transaction state has been preserved for retry.",
+                isTimeout: string.Equals(failureCode, "gateway_timeout", StringComparison.Ordinal),
                 transactionId: initial.Id,
                 transactionCode: initial.TransactionCode);
         }
@@ -199,16 +212,18 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         switch (queryResult.State)
         {
             case GatewayTransactionState.Succeeded:
-                if (!queryResult.VerifiedAmount.HasValue)
+                if (!queryResult.VerifiedAmount.HasValue || queryResult.VerifiedAmount.Value <= 0m ||
+                    string.IsNullOrWhiteSpace(queryResult.ProviderTransactionId))
                 {
-                    throw new DepositAmountMismatchException(
-                        $"Payment gateway query reported success without a verifiable amount for transaction '{transaction.TransactionCode}'.");
+                    throw new DepositGatewayUnavailableException(
+                        "gateway_incomplete_success_response",
+                        $"Payment gateway query reported success without complete verifiable details for transaction '{transaction.TransactionCode}'.",
+                        transactionId: transaction.Id,
+                        transactionCode: transaction.TransactionCode);
                 }
 
                 transaction.ApplyVerifiedSuccess(
-                    providerTransactionId: string.IsNullOrWhiteSpace(queryResult.ProviderTransactionId)
-                        ? transaction.ProviderOrderId
-                        : queryResult.ProviderTransactionId,
+                    providerTransactionId: queryResult.ProviderTransactionId,
                     verifiedAmount: queryResult.VerifiedAmount.Value,
                     verifiedCurrency: queryResult.VerifiedCurrency ?? DepositTransaction.DefaultCurrency,
                     paidAtUtc: queryResult.PaidAtUtc ?? utcNow,
