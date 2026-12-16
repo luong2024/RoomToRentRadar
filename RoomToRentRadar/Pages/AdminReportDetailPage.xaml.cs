@@ -17,11 +17,6 @@ public partial class AdminReportDetailPage : ContentPage, IQueryAttributable
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        if (query.TryGetValue("roomId", out var rawRoomId) && rawRoomId is string roomId)
-        {
-            _viewModel.RoomId = Uri.UnescapeDataString(roomId);
-        }
-
         if (query.TryGetValue("reportId", out var rawReportId) && rawReportId is string reportId)
         {
             var decoded = Uri.UnescapeDataString(reportId);

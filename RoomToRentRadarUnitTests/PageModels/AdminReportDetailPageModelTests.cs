@@ -113,7 +113,6 @@ public class AdminReportDetailPageModelTests
             Assert.That(_sut.ListingThumbnailUrl, Is.EqualTo("https://cdn.example/thumb.jpg"));
             Assert.That(_sut.LandlordName, Is.EqualTo("Trần Văn Nam"));
             Assert.That(_sut.LandlordInitials, Is.EqualTo("TN"));
-            Assert.That(_sut.FormattedLandlordPhone, Is.EqualTo("0987 654 321"));
             Assert.That(_sut.HasLandlordPhone, Is.True);
             Assert.That(_sut.ReporterName, Is.EqualTo("Lê Minh"));
             Assert.That(_sut.ReporterEmail, Is.EqualTo("minh@ictu.edu.vn"));
@@ -840,6 +839,29 @@ public class AdminReportDetailPageModelTests
 
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
         Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_SessionExpired")));
+    }
+
+    [Test]
+    public async Task ResolveReportCommand_On403ForbiddenRole_ShowsLocalizedForbiddenMessageAndReLocalizes()
+    {
+        // UC-42 E5: locking an admin account returns 403 FORBIDDEN_ROLE.
+        _adminGateway.ResolveReportAsync(Arg.Any<string>(), Arg.Any<ResolveReportRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns<ReportDto>(_ => throw new ApiException("Forbidden", HttpStatusCode.Forbidden, "FORBIDDEN_ROLE"));
+
+        await _sut.InitializeAsync("rpt-user-1");
+        var lockOption = _sut.EnforcementOptions.Single(o => o.Action == ReportEnforcementAction.LockUser);
+        _sut.SelectEnforcementActionCommand.Execute(lockOption);
+        _sut.ResolutionNote = "Attempt to lock admin account";
+        await _sut.ResolveReportCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasSubmitError, Is.True);
+            Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_ForbiddenRoleError")));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_ForbiddenRoleError")));
     }
 
     [Test]

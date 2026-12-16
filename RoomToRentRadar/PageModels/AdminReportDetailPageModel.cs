@@ -35,9 +35,6 @@ public sealed partial class AdminReportChatMessageItemModel : ObservableObject
     public partial string SenderTagText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string SenderRoleLabel { get; set; } = string.Empty;
-
-    [ObservableProperty]
     public partial string SentAtText { get; set; } = string.Empty;
 
     public AdminReportChatMessageItemModel(ReportChatMessageDto dto, bool isFromReportedUser)
@@ -59,7 +56,6 @@ public sealed partial class AdminReportChatMessageItemModel : ObservableObject
     {
         SenderTagText = AppResources.GetString(
             IsFromReportedUser ? "AdminReport_Chat_ReportedUserTag" : "AdminReport_Chat_ReporterTag");
-        SenderRoleLabel = AdminFormatting.GetRoleLabel(SenderRole);
         SentAtText = AdminFormatting.FormatDateTime(SentAtUtc);
     }
 }
@@ -127,7 +123,6 @@ public sealed partial class AdminReportEnforcementOption : ObservableObject
 /// Backed exclusively by <see cref="IAdminGateway.GetReportDetailAsync"/> with ETag optimistic concurrency on resolve.
 /// </summary>
 #if !UNIT_TESTS
-[QueryProperty(nameof(RoomId), "roomId")]
 [QueryProperty(nameof(ReportId), "reportId")]
 #endif
 public sealed partial class AdminReportDetailPageModel : BasePageModel
@@ -149,9 +144,6 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     private string? _submitErrorResourceKey;
     private Exception? _lastSubmitException;
     private bool _isNavigating;
-
-    [ObservableProperty]
-    public partial string RoomId { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string ReportId { get; set; } = string.Empty;
@@ -233,12 +225,8 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial string LandlordEmail { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLandlordPhone))]
     [NotifyPropertyChangedFor(nameof(CallSubjectAccessibilityText))]
-    public partial string LandlordPhoneNumber { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string FormattedLandlordPhone { get; set; } = string.Empty;
+    public partial bool HasLandlordPhone { get; set; }
 
     [ObservableProperty]
     public partial string LandlordStatusLabel { get; set; } = string.Empty;
@@ -264,12 +252,8 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial string TargetUserEmail { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTargetUserPhone))]
     [NotifyPropertyChangedFor(nameof(CallSubjectAccessibilityText))]
-    public partial string TargetUserPhoneNumber { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string FormattedTargetUserPhone { get; set; } = string.Empty;
+    public partial bool HasTargetUserPhone { get; set; }
 
     [ObservableProperty]
     public partial string TargetUserRoleLabel { get; set; } = string.Empty;
@@ -422,8 +406,6 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public bool HasListingThumbnail => !string.IsNullOrWhiteSpace(ListingThumbnailUrl);
     public bool IsLandlordVerifiedBadge => !IsLandlordLocked && IsLandlordVerified;
     public bool IsTargetUserVerifiedBadge => !IsTargetUserLocked && IsTargetUserVerified;
-    public bool HasLandlordPhone => !string.IsNullOrWhiteSpace(LandlordPhoneNumber);
-    public bool HasTargetUserPhone => !string.IsNullOrWhiteSpace(TargetUserPhoneNumber);
     public bool HasTargetUserLockReason => !string.IsNullOrWhiteSpace(TargetUserLockReason);
     public bool HasReportNote => !string.IsNullOrWhiteSpace(ReportNote);
     public bool HasResolvedAction => !string.IsNullOrWhiteSpace(ResolvedActionLabel);
@@ -720,49 +702,9 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
 
         ClearSubmitErrors();
-
-        var resolution = SelectedResolution.Value;
-        var trimmedNote = (ResolutionNote ?? string.Empty).Trim();
-
-        if (trimmedNote.Length > MaxNoteLength)
+        if (!TryBuildResolveRequest(out var resolution, out var action, out var request))
         {
-            SetNoteError("AdminReport_Note_TooLongError");
             return;
-        }
-
-        ReportEnforcementAction? action = null;
-        string? payloadNote;
-
-        if (resolution == ReportResolution.Dismissed)
-        {
-            // US20 AC3, BR-RPT-04: Dismissed allows optional note (0-500 chars; blank -> null) and action must be null.
-            payloadNote = trimmedNote.Length == 0 ? null : trimmedNote;
-        }
-        else
-        {
-            if (!SelectedEnforcementAction.HasValue
-                || !IsEnforcementActionAllowedForTarget(_detail.TargetType, SelectedEnforcementAction.Value))
-            {
-                SetActionError("AdminReport_Action_RequiredError");
-                return;
-            }
-
-            action = SelectedEnforcementAction.Value;
-
-            if (string.IsNullOrEmpty(trimmedNote))
-            {
-                SetNoteError("AdminReport_Note_RequiredError");
-                return;
-            }
-
-            // BR-LST-04 / BR-RPT-04: Room.Suspend requires 5-500 characters.
-            if (action == ReportEnforcementAction.SuspendListing && trimmedNote.Length < MinSuspendReasonLength)
-            {
-                SetNoteError("AdminReport_Note_MinSuspendError");
-                return;
-            }
-
-            payloadNote = trimmedNote;
         }
 
         IsSubmitting = true;
@@ -770,8 +712,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
         try
         {
-            var request = new ResolveReportRequest(resolution, action, payloadNote);
-            await _adminGateway.ResolveReportAsync(_detail.Id, request, _detail.Version, ct);
+            await _adminGateway.ResolveReportAsync(_detail.Id, request!, _detail.Version, ct);
 
             if (_deviceActions is not null)
             {
@@ -786,21 +727,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
         catch (ApiException ex)
         {
-            if (ex.StatusCode == HttpStatusCode.Unauthorized
-                || string.Equals(ex.ErrorCode, "UNAUTHORIZED", StringComparison.Ordinal)
-                || string.Equals(ex.ErrorCode, "INVALID_TOKEN", StringComparison.Ordinal))
-            {
-                _lastSubmitException = null;
-                _submitErrorResourceKey = "AdminReport_SessionExpired";
-                SubmitErrorMessage = AppResources.GetString(_submitErrorResourceKey);
-            }
-            else
-            {
-                _submitErrorResourceKey = null;
-                _lastSubmitException = ex;
-                SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
-            }
-
+            HandleResolveApiError(ex);
             if (AdminFormatting.IsConcurrencyOrStateError(ex))
             {
                 await ReloadAfterConcurrencyConflictAsync(ct);
@@ -818,105 +745,131 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
     }
 
-    [RelayCommand]
-    private async Task BackAsync()
+    private bool TryBuildResolveRequest(
+        out ReportResolution resolution,
+        out ReportEnforcementAction? action,
+        out ResolveReportRequest? request)
     {
-        if (_isNavigating)
+        resolution = SelectedResolution!.Value;
+        action = null;
+        request = null;
+
+        var trimmedNote = (ResolutionNote ?? string.Empty).Trim();
+        if (trimmedNote.Length > MaxNoteLength)
         {
+            SetNoteError("AdminReport_Note_TooLongError");
+            return false;
+        }
+
+        if (resolution == ReportResolution.Dismissed)
+        {
+            // US20 AC3, BR-RPT-04: Dismissed allows optional note (0-500 chars; blank -> null) and action must be null.
+            var dismissNote = trimmedNote.Length == 0 ? null : trimmedNote;
+            request = new ResolveReportRequest(resolution, null, dismissNote);
+            return true;
+        }
+
+        if (!SelectedEnforcementAction.HasValue
+            || !IsEnforcementActionAllowedForTarget(_detail!.TargetType, SelectedEnforcementAction.Value))
+        {
+            SetActionError("AdminReport_Action_RequiredError");
+            return false;
+        }
+
+        action = SelectedEnforcementAction.Value;
+        if (string.IsNullOrEmpty(trimmedNote))
+        {
+            SetNoteError("AdminReport_Note_RequiredError");
+            return false;
+        }
+
+        // BR-LST-04 / BR-RPT-04: Room.Suspend requires 5-500 characters.
+        if (action == ReportEnforcementAction.SuspendListing && trimmedNote.Length < MinSuspendReasonLength)
+        {
+            SetNoteError("AdminReport_Note_MinSuspendError");
+            return false;
+        }
+
+        request = new ResolveReportRequest(resolution, action, trimmedNote);
+        return true;
+    }
+
+    private void HandleResolveApiError(ApiException ex)
+    {
+        if (ex.StatusCode == HttpStatusCode.Unauthorized
+            || string.Equals(ex.ErrorCode, "UNAUTHORIZED", StringComparison.Ordinal)
+            || string.Equals(ex.ErrorCode, "INVALID_TOKEN", StringComparison.Ordinal))
+        {
+            _lastSubmitException = null;
+            _submitErrorResourceKey = "AdminReport_SessionExpired";
+            SubmitErrorMessage = AppResources.GetString(_submitErrorResourceKey);
             return;
         }
 
-        _isNavigating = true;
-        try
+        // UC-42 E5: 403 FORBIDDEN_ROLE stays unmapped in ErrorMessageMapper by contract; map it cleanly for SCR-ADM-03.
+        if (ex.StatusCode == HttpStatusCode.Forbidden
+            || string.Equals(ex.ErrorCode, "FORBIDDEN_ROLE", StringComparison.Ordinal))
         {
-            await _navigation.GoBackAsync();
+            _lastSubmitException = null;
+            _submitErrorResourceKey = "AdminReport_ForbiddenRoleError";
+            SubmitErrorMessage = AppResources.GetString(_submitErrorResourceKey);
+            return;
         }
-        finally
-        {
-            _isNavigating = false;
-        }
+
+        _submitErrorResourceKey = null;
+        _lastSubmitException = ex;
+        SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
     }
 
     [RelayCommand]
-    private async Task OpenListingDetailAsync()
-    {
-        var roomId = _detail?.Listing?.RoomId;
-        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(roomId))
-        {
-            return;
-        }
+    private Task BackAsync() => RunGuardedNavigationAsync(_navigation.GoBackAsync, blockWhileSubmitting: false);
 
-        _isNavigating = true;
-        try
-        {
-            await _navigation.GoToAsync(
+    [RelayCommand]
+    private Task OpenListingDetailAsync() => NavigateToRoomAsync(_detail?.Listing?.RoomId);
+
+    [RelayCommand]
+    private Task OpenChatRoomAsync() => NavigateToRoomAsync(_detail?.ChatSnippet?.RoomId);
+
+    private Task NavigateToRoomAsync(string? roomId) =>
+        string.IsNullOrWhiteSpace(roomId)
+            ? Task.CompletedTask
+            : RunGuardedNavigationAsync(() => _navigation.GoToAsync(
                 AppRoutes.RoomDetail,
-                new Dictionary<string, object> { ["roomId"] = roomId });
-        }
-        finally
-        {
-            _isNavigating = false;
-        }
-    }
+                new Dictionary<string, object> { ["roomId"] = roomId }));
 
     [RelayCommand]
-    private async Task OpenChatRoomAsync()
-    {
-        var roomId = _detail?.ChatSnippet?.RoomId;
-        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(roomId))
-        {
-            return;
-        }
-
-        _isNavigating = true;
-        try
-        {
-            await _navigation.GoToAsync(
-                AppRoutes.RoomDetail,
-                new Dictionary<string, object> { ["roomId"] = roomId });
-        }
-        finally
-        {
-            _isNavigating = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task OpenSubjectUserDetailAsync()
+    private Task OpenSubjectUserDetailAsync()
     {
         var userId = IsUserTarget
             ? _detail?.TargetUser?.UserId
             : _detail?.Listing?.LandlordId;
 
-        if (IsSubmitting || _isNavigating || string.IsNullOrWhiteSpace(userId))
-        {
-            return;
-        }
-
-        _isNavigating = true;
-        try
-        {
-            await _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(userId)}");
-        }
-        finally
-        {
-            _isNavigating = false;
-        }
+        return string.IsNullOrWhiteSpace(userId)
+            ? Task.CompletedTask
+            : RunGuardedNavigationAsync(() =>
+                _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(userId)}"));
     }
 
     [RelayCommand]
-    private async Task CallSubjectPhoneAsync()
+    private Task CallSubjectPhoneAsync()
     {
-        if (IsSubmitting || _isNavigating || _deviceActions is null)
+        if (_deviceActions is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var phone = IsUserTarget
             ? _detail?.TargetUser?.PhoneNumber
             : _detail?.Listing?.LandlordPhoneNumber;
 
-        if (string.IsNullOrWhiteSpace(phone))
+        return string.IsNullOrWhiteSpace(phone)
+            ? Task.CompletedTask
+            : RunGuardedNavigationAsync(() => _deviceActions.DialPhoneAsync(phone.Trim()));
+    }
+
+    private async Task RunGuardedNavigationAsync(Func<Task> action, bool blockWhileSubmitting = true)
+    {
+        if (_isNavigating || (blockWhileSubmitting && IsSubmitting))
         {
             return;
         }
@@ -924,7 +877,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         _isNavigating = true;
         try
         {
-            await _deviceActions.DialPhoneAsync(phone.Trim());
+            await action();
         }
         finally
         {
@@ -1030,8 +983,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             || string.Equals(ex.ErrorCode, ProblemCodes.NotFound, StringComparison.Ordinal))
         {
             _detail = null;
-            ChatMessages.Clear();
-            HasChatMessages = false;
+            ResetChatSnippetContext();
             EnforcementOptions.Clear();
             return false;
         }
@@ -1057,8 +1009,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             || string.Equals(ex.ErrorCode, ProblemCodes.NotFound, StringComparison.Ordinal))
         {
             _detail = null;
-            ChatMessages.Clear();
-            HasChatMessages = false;
+            ResetChatSnippetContext();
             EnforcementOptions.Clear();
             HasContent = false;
             State = ViewState.Empty;
@@ -1085,86 +1036,10 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         OpenReportsCount = Math.Max(0, detail.OpenReportsCount);
         ViolationHistoryCount = Math.Max(0, detail.ViolationHistoryCount);
 
-        if (detail.Listing is not null)
-        {
-            RoomId = detail.Listing.RoomId;
-            ListingTitle = detail.Listing.Title;
-            ListingAddress = detail.Listing.AddressDisplay;
-            ListingThumbnailUrl = detail.Listing.CoverThumbUrl;
-            IsListingSuspended = detail.Listing.Status == ListingStatus.Suspended;
-
-            LandlordName = detail.Listing.LandlordName;
-            LandlordInitials = AdminFormatting.GetInitials(detail.Listing.LandlordName);
-            LandlordEmail = detail.Listing.LandlordEmail;
-            LandlordPhoneNumber = detail.Listing.LandlordPhoneNumber ?? string.Empty;
-            FormattedLandlordPhone = AdminFormatting.FormatPhoneNumber(detail.Listing.LandlordPhoneNumber);
-            IsLandlordLocked = detail.Listing.LandlordIsLocked;
-            IsLandlordVerified = detail.Listing.LandlordIsVerified;
-        }
-        else
-        {
-            ListingTitle = string.Empty;
-            ListingAddress = string.Empty;
-            ListingThumbnailUrl = null;
-            IsListingSuspended = false;
-            LandlordName = string.Empty;
-            LandlordInitials = string.Empty;
-            LandlordEmail = string.Empty;
-            LandlordPhoneNumber = string.Empty;
-            FormattedLandlordPhone = string.Empty;
-            IsLandlordLocked = false;
-            IsLandlordVerified = false;
-        }
-
-        if (detail.TargetUser is not null)
-        {
-            TargetUserName = detail.TargetUser.FullName;
-            TargetUserInitials = AdminFormatting.GetInitials(detail.TargetUser.FullName);
-            TargetUserEmail = detail.TargetUser.Email;
-            TargetUserPhoneNumber = detail.TargetUser.PhoneNumber ?? string.Empty;
-            FormattedTargetUserPhone = AdminFormatting.FormatPhoneNumber(detail.TargetUser.PhoneNumber);
-            IsTargetUserLocked = detail.TargetUser.IsLocked;
-            IsTargetUserLockedByAdmin = detail.TargetUser.IsLockedByAdmin;
-            IsTargetUserVerified = detail.TargetUser.IsVerified;
-            TargetUserLockReason = detail.TargetUser.AdminLockReason ?? string.Empty;
-        }
-        else
-        {
-            TargetUserName = string.Empty;
-            TargetUserInitials = string.Empty;
-            TargetUserEmail = string.Empty;
-            TargetUserPhoneNumber = string.Empty;
-            FormattedTargetUserPhone = string.Empty;
-            IsTargetUserLocked = false;
-            IsTargetUserLockedByAdmin = false;
-            IsTargetUserVerified = false;
-            TargetUserLockReason = string.Empty;
-        }
-
-        ReporterName = detail.Reporter.FullName;
-        ReporterEmail = detail.Reporter.Email;
-        ReportNote = detail.Note ?? string.Empty;
-
-        ChatMessages.Clear();
-        if (detail.ChatSnippet is not null)
-        {
-            HasChatSnippet = true;
-            HasChatRoomLink = !string.IsNullOrWhiteSpace(detail.ChatSnippet.RoomId);
-            var reportedUserId = detail.TargetUser?.UserId ?? detail.Listing?.LandlordId;
-            foreach (var msg in detail.ChatSnippet.Messages)
-            {
-                var isFromReported = !string.IsNullOrWhiteSpace(reportedUserId)
-                    && string.Equals(msg.SenderId, reportedUserId, StringComparison.Ordinal);
-                ChatMessages.Add(new AdminReportChatMessageItemModel(msg, isFromReported));
-            }
-        }
-        else
-        {
-            HasChatSnippet = false;
-            HasChatRoomLink = false;
-        }
-
-        HasChatMessages = ChatMessages.Count > 0;
+        ApplyListingContext(detail.Listing);
+        ApplyTargetUserContext(detail.TargetUser);
+        ApplyReporterContext(detail.Reporter, detail.Note);
+        ApplyChatSnippetContext(detail);
 
         ResolvedNote = detail.ResolutionNote ?? string.Empty;
 
@@ -1173,21 +1048,163 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             || !string.Equals(previousId, detail.Id, StringComparison.Ordinal)
             || previousTargetType != detail.TargetType)
         {
-            SelectedResolution = null;
-            SelectedEnforcementAction = null;
-            ResolutionNote = string.Empty;
-            ClearActionError();
-            ClearNoteError();
+            ResetResolutionForm();
         }
 
         RebuildEnforcementOptions(detail.TargetType);
         ApplyLocalizedPresentation(detail);
     }
 
+    private void ApplyListingContext(ReportListingContextDto? listing)
+    {
+        if (listing is null)
+        {
+            ResetListingContext();
+            return;
+        }
+
+        ListingTitle = listing.Title;
+        ListingAddress = listing.AddressDisplay;
+        ListingThumbnailUrl = listing.CoverThumbUrl;
+        IsListingSuspended = listing.Status == ListingStatus.Suspended;
+        LandlordName = listing.LandlordName;
+        LandlordInitials = AdminFormatting.GetInitials(listing.LandlordName);
+        LandlordEmail = listing.LandlordEmail;
+        HasLandlordPhone = !string.IsNullOrWhiteSpace(listing.LandlordPhoneNumber);
+        IsLandlordLocked = listing.LandlordIsLocked;
+        IsLandlordVerified = listing.LandlordIsVerified;
+    }
+
+    private void ResetListingContext()
+    {
+        ListingTitle = string.Empty;
+        ListingMetaLine = string.Empty;
+        ListingAddress = string.Empty;
+        ListingThumbnailUrl = null;
+        IsListingSuspended = false;
+        LandlordName = string.Empty;
+        LandlordInitials = string.Empty;
+        LandlordEmail = string.Empty;
+        HasLandlordPhone = false;
+        LandlordStatusLabel = string.Empty;
+        IsLandlordLocked = false;
+        IsLandlordVerified = false;
+    }
+
+    private void ApplyTargetUserContext(ReportUserContextDto? targetUser)
+    {
+        if (targetUser is null)
+        {
+            ResetTargetUserContext();
+            return;
+        }
+
+        TargetUserName = targetUser.FullName;
+        TargetUserInitials = AdminFormatting.GetInitials(targetUser.FullName);
+        TargetUserEmail = targetUser.Email;
+        HasTargetUserPhone = !string.IsNullOrWhiteSpace(targetUser.PhoneNumber);
+        IsTargetUserLocked = targetUser.IsLocked;
+        IsTargetUserLockedByAdmin = targetUser.IsLockedByAdmin;
+        IsTargetUserVerified = targetUser.IsVerified;
+        TargetUserLockReason = targetUser.AdminLockReason ?? string.Empty;
+    }
+
+    private void ResetTargetUserContext()
+    {
+        TargetUserName = string.Empty;
+        TargetUserInitials = string.Empty;
+        TargetUserEmail = string.Empty;
+        HasTargetUserPhone = false;
+        TargetUserRoleLabel = string.Empty;
+        TargetUserStatusLabel = string.Empty;
+        IsTargetUserLocked = false;
+        IsTargetUserLockedByAdmin = false;
+        IsTargetUserVerified = false;
+        TargetUserLockReason = string.Empty;
+        TargetUserCreatedAtText = string.Empty;
+    }
+
+    private void ApplyReporterContext(ReportReporterContextDto reporter, string? note)
+    {
+        ReporterName = reporter.FullName;
+        ReporterEmail = reporter.Email;
+        ReportNote = note ?? string.Empty;
+    }
+
+    private void ResetReporterContext()
+    {
+        ReasonLabel = string.Empty;
+        ReportCreatedAtText = string.Empty;
+        ReportRelativeTimeText = string.Empty;
+        ReporterName = string.Empty;
+        ReporterEmail = string.Empty;
+        ReporterRoleLabel = string.Empty;
+        ReportNote = string.Empty;
+    }
+
+    private void ApplyChatSnippetContext(ReportDetailDto detail)
+    {
+        ResetChatSnippetContext();
+        if (detail.ChatSnippet is null)
+        {
+            return;
+        }
+
+        HasChatSnippet = true;
+        HasChatRoomLink = !string.IsNullOrWhiteSpace(detail.ChatSnippet.RoomId);
+        var reportedUserId = detail.TargetUser?.UserId ?? detail.Listing?.LandlordId;
+        foreach (var msg in detail.ChatSnippet.Messages)
+        {
+            var isFromReported = !string.IsNullOrWhiteSpace(reportedUserId)
+                && string.Equals(msg.SenderId, reportedUserId, StringComparison.Ordinal);
+            ChatMessages.Add(new AdminReportChatMessageItemModel(msg, isFromReported));
+        }
+
+        HasChatMessages = ChatMessages.Count > 0;
+    }
+
+    private void ResetChatSnippetContext()
+    {
+        HasChatSnippet = false;
+        HasChatRoomLink = false;
+        ChatRoomContextText = string.Empty;
+        ChatMessages.Clear();
+        HasChatMessages = false;
+    }
+
+    private void ResetResolvedSummary()
+    {
+        ResolvedActionLabel = string.Empty;
+        ResolvedByText = string.Empty;
+        ResolvedNote = string.Empty;
+    }
+
+    private void ResetResolutionForm()
+    {
+        SelectedResolution = null;
+        SelectedEnforcementAction = null;
+        ResolutionNote = string.Empty;
+        ClearActionError();
+        ClearNoteError();
+    }
+
     private void ApplyLocalizedPresentation(ReportDetailDto detail)
     {
         var culture = CultureInfo.CurrentCulture;
 
+        ApplyMetricsLocalization(detail, culture);
+        ApplyTargetLocalization(detail, culture);
+        ApplyReportMetadataLocalization(detail, culture);
+        ApplyResolutionSummaryLocalization(detail, culture);
+
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(ReportNoteDisplayText));
+        OnPropertyChanged(nameof(IdempotentHintText));
+        OnPropertyChanged(nameof(HasIdempotentHint));
+    }
+
+    private void ApplyMetricsLocalization(ReportDetailDto detail, CultureInfo culture)
+    {
         TargetTypeLabel = AdminFormatting.GetReportTargetTypeLabel(detail.TargetType);
         StatusLabel = AdminFormatting.GetReportStatusLabel(detail.Status);
 
@@ -1201,11 +1218,14 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             1 => AppResources.GetString("AdminReport_Metric_Violations_One"),
             _ => string.Format(culture, AppResources.GetString("AdminReport_Metric_Violations_Many"), detail.ViolationHistoryCount)
         };
+    }
 
+    private void ApplyTargetLocalization(ReportDetailDto detail, CultureInfo culture)
+    {
         if (detail.Listing is not null)
         {
             var priceText = CultureFormatting.FormatMonthlyPrice(detail.Listing.MonthlyRentVnd, culture);
-            var listingStatusText = GetListingStatusLabel(detail.Listing.Status);
+            var listingStatusText = AdminFormatting.GetListingStatusLabel(detail.Listing.Status);
             ListingMetaLine = $"{priceText} · {listingStatusText}";
             LandlordStatusLabel = AdminFormatting.GetUserStatusLabel(
                 detail.Listing.LandlordIsLocked,
@@ -1238,45 +1258,45 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             TargetUserStatusLabel = string.Empty;
             TargetUserCreatedAtText = string.Empty;
         }
+    }
 
+    private void ApplyReportMetadataLocalization(ReportDetailDto detail, CultureInfo culture)
+    {
         ReasonLabel = AdminFormatting.GetReportReasonLabel(detail.Reason);
         ReportCreatedAtText = AdminFormatting.FormatDateTime(detail.CreatedAtUtc);
-        ReportRelativeTimeText = FormatRelativeTime(detail.CreatedAtUtc, _utcNow());
+        ReportRelativeTimeText = AdminFormatting.FormatReportRelativeTime(detail.CreatedAtUtc, _utcNow());
         ReporterRoleLabel = AdminFormatting.GetRoleLabel(detail.Reporter.Role);
 
         ChatRoomContextText = detail.ChatSnippet is not null && !string.IsNullOrWhiteSpace(detail.ChatSnippet.RoomTitle)
             ? string.Format(culture, AppResources.GetString("AdminReport_Chat_RoomContextFormat"), detail.ChatSnippet.RoomTitle)
             : string.Empty;
+    }
 
+    private void ApplyResolutionSummaryLocalization(ReportDetailDto detail, CultureInfo culture)
+    {
         ResolvedActionLabel = detail.EnforcementAction.HasValue
             ? AdminFormatting.GetEnforcementActionLabel(detail.EnforcementAction.Value)
             : string.Empty;
 
-        if (detail.Status != ReportStatus.Open)
-        {
-            var resolvedAtText = detail.ResolvedAtUtc.HasValue
-                ? AdminFormatting.FormatDateTime(detail.ResolvedAtUtc.Value)
-                : string.Empty;
-            var hasResolvedBy = !string.IsNullOrWhiteSpace(detail.ResolvedByUserName);
-            var hasResolvedAt = !string.IsNullOrEmpty(resolvedAtText);
-
-            ResolvedByText = (hasResolvedBy, hasResolvedAt) switch
-            {
-                (true, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedByFormat"), detail.ResolvedByUserName, resolvedAtText),
-                (true, false) => detail.ResolvedByUserName!,
-                (false, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedOnFormat"), resolvedAtText),
-                (false, false) => string.Empty
-            };
-        }
-        else
+        if (detail.Status == ReportStatus.Open)
         {
             ResolvedByText = string.Empty;
+            return;
         }
 
-        OnPropertyChanged(nameof(HeaderTitle));
-        OnPropertyChanged(nameof(ReportNoteDisplayText));
-        OnPropertyChanged(nameof(IdempotentHintText));
-        OnPropertyChanged(nameof(HasIdempotentHint));
+        var resolvedAtText = detail.ResolvedAtUtc.HasValue
+            ? AdminFormatting.FormatDateTime(detail.ResolvedAtUtc.Value)
+            : string.Empty;
+        var hasResolvedBy = !string.IsNullOrWhiteSpace(detail.ResolvedByUserName);
+        var hasResolvedAt = !string.IsNullOrEmpty(resolvedAtText);
+
+        ResolvedByText = (hasResolvedBy, hasResolvedAt) switch
+        {
+            (true, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedByFormat"), detail.ResolvedByUserName, resolvedAtText),
+            (true, false) => detail.ResolvedByUserName!,
+            (false, true) => string.Format(culture, AppResources.GetString("AdminReport_ResolvedOnFormat"), resolvedAtText),
+            (false, false) => string.Empty
+        };
     }
 
     private void RebuildEnforcementOptions(ReportTargetType targetType)
@@ -1383,7 +1403,6 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         _detail = null;
         _errorResourceKey = null;
         IsOffline = false;
-        RoomId = string.Empty;
         ReportId = string.Empty;
         TargetType = ReportTargetType.Listing;
         Status = ReportStatus.Open;
@@ -1392,50 +1411,17 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         ViolationHistoryCount = 0;
         OpenReportsText = string.Empty;
         ViolationHistoryText = string.Empty;
-        ListingTitle = string.Empty;
-        ListingMetaLine = string.Empty;
-        ListingAddress = string.Empty;
-        ListingThumbnailUrl = null;
-        IsListingSuspended = false;
-        LandlordName = string.Empty;
-        LandlordInitials = string.Empty;
-        LandlordEmail = string.Empty;
-        LandlordPhoneNumber = string.Empty;
-        FormattedLandlordPhone = string.Empty;
-        LandlordStatusLabel = string.Empty;
-        IsLandlordLocked = false;
-        IsLandlordVerified = false;
-        TargetUserName = string.Empty;
-        TargetUserInitials = string.Empty;
-        TargetUserEmail = string.Empty;
-        TargetUserPhoneNumber = string.Empty;
-        FormattedTargetUserPhone = string.Empty;
-        TargetUserRoleLabel = string.Empty;
-        TargetUserStatusLabel = string.Empty;
-        IsTargetUserLocked = false;
-        IsTargetUserLockedByAdmin = false;
-        IsTargetUserVerified = false;
-        TargetUserLockReason = string.Empty;
-        TargetUserCreatedAtText = string.Empty;
-        ReasonLabel = string.Empty;
-        ReportCreatedAtText = string.Empty;
-        ReportRelativeTimeText = string.Empty;
-        ReporterName = string.Empty;
-        ReporterEmail = string.Empty;
-        ReporterRoleLabel = string.Empty;
-        ReportNote = string.Empty;
-        HasChatSnippet = false;
-        HasChatRoomLink = false;
-        ChatRoomContextText = string.Empty;
-        ChatMessages.Clear();
-        HasChatMessages = false;
+        TargetTypeLabel = string.Empty;
+        StatusLabel = string.Empty;
+
+        ResetListingContext();
+        ResetTargetUserContext();
+        ResetReporterContext();
+        ResetChatSnippetContext();
+        ResetResolvedSummary();
+        ResetResolutionForm();
+
         EnforcementOptions.Clear();
-        ResolvedActionLabel = string.Empty;
-        ResolvedByText = string.Empty;
-        ResolvedNote = string.Empty;
-        SelectedResolution = null;
-        SelectedEnforcementAction = null;
-        ResolutionNote = string.Empty;
         ClearSubmitErrors();
         HasContent = false;
         State = ViewState.Empty;
@@ -1472,59 +1458,5 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         _submitErrorResourceKey = null;
         _lastSubmitException = null;
         SubmitErrorMessage = string.Empty;
-    }
-
-    internal static string GetReasonLabel(ReportReason reason) => AdminFormatting.GetReportReasonLabel(reason);
-
-    internal static string GetListingStatusLabel(ListingStatus status) => status switch
-    {
-        ListingStatus.Available => AppResources.GetString("AdminReport_ListingStatus_Available"),
-        ListingStatus.PendingReview => AppResources.GetString("AdminReport_ListingStatus_PendingReview"),
-        ListingStatus.Rented => AppResources.GetString("AdminReport_ListingStatus_Rented"),
-        ListingStatus.Rejected => AppResources.GetString("AdminReport_ListingStatus_Rejected"),
-        ListingStatus.Suspended => AppResources.GetString("AdminReport_ListingStatus_Suspended"),
-        ListingStatus.Unpublished => AppResources.GetString("AdminReport_ListingStatus_Unpublished"),
-        _ => status.ToString()
-    };
-
-    internal static string FormatRelativeTime(DateTime createdAtUtc, DateTime utcNow)
-    {
-        var elapsed = utcNow - createdAtUtc;
-        if (elapsed.TotalMinutes < 1)
-        {
-            return AppResources.GetString("AdminReport_Time_JustNow");
-        }
-
-        if (elapsed.TotalHours < 1)
-        {
-            return string.Format(
-                CultureInfo.CurrentCulture,
-                AppResources.GetString("AdminReport_Time_MinutesAgo"),
-                (int)elapsed.TotalMinutes);
-        }
-
-        if (elapsed.TotalHours < 24)
-        {
-            return string.Format(
-                CultureInfo.CurrentCulture,
-                AppResources.GetString("AdminReport_Time_HoursAgo"),
-                (int)elapsed.TotalHours);
-        }
-
-        var days = (int)elapsed.TotalDays;
-        if (days == 1)
-        {
-            return AppResources.GetString("AdminReport_Time_Yesterday");
-        }
-
-        if (days <= 7)
-        {
-            return string.Format(
-                CultureInfo.CurrentCulture,
-                AppResources.GetString("AdminReport_Time_DaysAgo"),
-                days);
-        }
-
-        return createdAtUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture);
     }
 }
