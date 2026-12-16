@@ -84,4 +84,7 @@
 		<AssemblyMetadata Include="RadarApiBaseUrl" Value="$(RadarApiBaseUrl)" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<ProjectReference Include="..\RoomToRentRadar.Shared\RoomToRentRadar.Shared.csproj" />
+	</ItemGroup>
 </Project>
