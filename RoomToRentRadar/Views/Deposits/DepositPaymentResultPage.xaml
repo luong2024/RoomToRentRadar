@@ -1,0 +1,505 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Deposits.DepositPaymentResultPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Deposits"
+    Title="{loc:Translate Deposit_Result_Title}"
+    x:DataType="vm:DepositPaymentResultViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Header Bar -->
+        <Border
+            Grid.Row="0"
+            Padding="{OnIdiom Phone='16,10', Tablet='24,12', Desktop='28,14'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+            StrokeShape="RoundRectangle 0"
+            StrokeThickness="1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalOptions="Center">
+                <Button
+                    Grid.Column="0"
+                    Padding="12,6"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                    Command="{Binding BackToRoomDetailsCommand}"
+                    CornerRadius="10"
+                    FontAttributes="Bold"
+                    FontSize="13"
+                    MinimumHeightRequest="40"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_Back}"
+                    Text="{loc:Translate Deposit_Checkout_Back}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                <Label
+                    Grid.Column="1"
+                    FontAttributes="Bold"
+                    FontSize="17"
+                    HorizontalTextAlignment="Center"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{loc:Translate Deposit_Result_Title}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                    VerticalOptions="Center" />
+
+                <BoxView Grid.Column="2" WidthRequest="40" Color="Transparent" />
+            </Grid>
+        </Border>
+
+        <!-- Scrollable Result Body -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout
+                Padding="{OnIdiom Phone='16,16,16,24', Tablet='24,20,24,28', Desktop='32,24,32,32'}"
+                HorizontalOptions="{OnIdiom Phone=Fill, Tablet=Center, Desktop=Center}"
+                MaximumWidthRequest="680"
+                Spacing="14"
+                WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
+
+                <!-- Sandbox Notice Banner -->
+                <Border
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                    Stroke="{StaticResource Warning}"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="1">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="20"
+                            Text="{x:Static f:FluentUI.warning_24_regular}"
+                            TextColor="{StaticResource Warning}"
+                            VerticalOptions="Center" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="12.5"
+                            LineBreakMode="WordWrap"
+                            Text="{loc:Translate Deposit_Sandbox_Notice}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                            VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Verifying / Reconciling Progress Indicator -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding IsBusy}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1">
+                    <HorizontalStackLayout HorizontalOptions="Center" Spacing="10">
+                        <ActivityIndicator
+                            HeightRequest="22"
+                            IsRunning="{Binding IsBusy}"
+                            WidthRequest="22"
+                            Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <Label
+                            FontSize="13.5"
+                            Text="{loc:Translate Deposit_Result_Verifying}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}"
+                            VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Network / API / Rate-Limit Error Banner -->
+                <Border
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasError}"
+                    Stroke="{StaticResource Error}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1.5">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="22"
+                            Text="{x:Static f:FluentUI.error_circle_24_regular}"
+                            TextColor="{StaticResource Error}"
+                            VerticalOptions="Start" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13.5"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding ErrorMessage}"
+                            TextColor="{StaticResource Error}" />
+                    </Grid>
+                </Border>
+
+                <!-- Status Hero Card (Icon + Text Badge + Semantic Color) -->
+                <Border
+                    Padding="18"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasTransaction}"
+                    Stroke="{StaticResource Warning}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1.5">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding StatusSemanticKey}" Value="Succeeded">
+                            <Setter Property="Stroke" Value="{StaticResource Success}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Border" Binding="{Binding StatusSemanticKey}" Value="Failed">
+                            <Setter Property="Stroke" Value="{StaticResource Error}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Border" Binding="{Binding StatusSemanticKey}" Value="Cancelled">
+                            <Setter Property="Stroke" Value="{StaticResource Error}" />
+                        </DataTrigger>
+                    </Border.Triggers>
+
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="32"
+                                SemanticProperties.Description="{Binding StatusBadgeText}"
+                                Text="{Binding StatusIconGlyph}"
+                                TextColor="{StaticResource Warning}"
+                                VerticalOptions="Start">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Succeeded">
+                                        <Setter Property="TextColor" Value="{StaticResource Success}" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Failed">
+                                        <Setter Property="TextColor" Value="{StaticResource Error}" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Cancelled">
+                                        <Setter Property="TextColor" Value="{StaticResource Error}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Border
+                                    Padding="10,4"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                    HorizontalOptions="Start"
+                                    StrokeShape="RoundRectangle 999"
+                                    StrokeThickness="0">
+                                    <Label
+                                        FontAttributes="Bold"
+                                        FontSize="12"
+                                        Text="{Binding StatusBadgeText}"
+                                        TextColor="{StaticResource Warning}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Succeeded">
+                                                <Setter Property="TextColor" Value="{StaticResource Success}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Failed">
+                                                <Setter Property="TextColor" Value="{StaticResource Error}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding StatusSemanticKey}" Value="Cancelled">
+                                                <Setter Property="TextColor" Value="{StaticResource Error}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="18"
+                                    LineBreakMode="WordWrap"
+                                    Text="{Binding StatusTitle}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                                <Label
+                                    FontSize="13.5"
+                                    LineBreakMode="WordWrap"
+                                    Text="{Binding StatusDescription}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <!-- Bounded Polling Status Line -->
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="8"
+                            IsVisible="{Binding HasPollingNotice}">
+                            <ActivityIndicator
+                                Grid.Column="0"
+                                HeightRequest="16"
+                                IsRunning="{Binding IsPolling}"
+                                IsVisible="{Binding IsPolling}"
+                                WidthRequest="16"
+                                Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="12.5"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding PollingNotice}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}"
+                                VerticalOptions="Center" />
+                        </Grid>
+
+                        <!-- Explicit US41 Separation Disclosure on Succeeded -->
+                        <Border
+                            Padding="10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}"
+                            IsVisible="{Binding ShowRentalNotConfirmedNotice}"
+                            StrokeShape="RoundRectangle 10"
+                            StrokeThickness="0">
+                            <Label
+                                FontSize="12.5"
+                                LineBreakMode="WordWrap"
+                                Text="{loc:Translate Deposit_Result_RentalNotConfirmedNote}"
+                                TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}" />
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Server-Verified Transaction Details Card -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasTransaction}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="10">
+                        <Label
+                            Style="{StaticResource MainScreenSectionTitle}"
+                            Text="{loc:Translate Deposit_Result_DetailsSectionTitle}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                FontSize="12"
+                                Text="{loc:Translate Deposit_Result_TransactionCodeLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="14"
+                                LineBreakMode="CharacterWrap"
+                                Text="{Binding TransactionCodeDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                FontSize="12"
+                                Text="{loc:Translate Deposit_Result_TransactionIdLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                FontSize="13"
+                                LineBreakMode="CharacterWrap"
+                                Text="{Binding TransactionIdDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        </VerticalStackLayout>
+
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_RoomLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding RoomTitleDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_RoomIdLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13"
+                                HorizontalTextAlignment="End"
+                                LineBreakMode="CharacterWrap"
+                                Text="{Binding RoomIdDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_AmountLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding DepositAmountDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_StatusLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding StatusBadgeText}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_ProviderLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding ProviderDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_CreatedAtLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding CreatedAtDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="12"
+                            IsVisible="{Binding HasExpiresAt}">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_ExpiresAtLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding ExpiresAtDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="12"
+                            IsVisible="{Binding HasPaidAt}">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_PaidAtLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding PaidAtDisplay}"
+                                TextColor="{StaticResource Success}" />
+                        </Grid>
+
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="12"
+                            IsVisible="{Binding HasLastVerifiedAt}">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Result_LastVerifiedAtLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding LastVerifiedAtDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        </Grid>
+
+                        <VerticalStackLayout IsVisible="{Binding HasSafeFailureReason}" Spacing="2">
+                            <Label
+                                FontSize="12"
+                                Text="{loc:Translate Deposit_Result_ReasonLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                FontSize="13.5"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding SafeFailureReason}"
+                                TextColor="{StaticResource Error}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Action Footer -->
+        <Border
+            Grid.Row="2"
+            Padding="{OnIdiom Phone='16,12', Tablet='24,14', Desktop='32,16'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+            StrokeShape="RoundRectangle 0"
+            StrokeThickness="1">
+            <VerticalStackLayout
+                HorizontalOptions="{OnIdiom Phone=Fill, Tablet=Center, Desktop=Center}"
+                MaximumWidthRequest="680"
+                Spacing="8"
+                WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
+
+                <Button
+                    Command="{Binding ContinueSandboxPaymentCommand}"
+                    CornerRadius="14"
+                    IsVisible="{Binding ShowContinuePaymentButton}"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{loc:Translate Deposit_Result_ContinuePaymentAction}"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    Text="{loc:Translate Deposit_Result_ContinuePaymentAction}" />
+
+                <Button
+                    Command="{Binding RetryNewDepositCommand}"
+                    CornerRadius="14"
+                    IsVisible="{Binding ShowRetryNewDepositButton}"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{loc:Translate Deposit_Result_RetryNewDepositAction}"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    Text="{loc:Translate Deposit_Result_RetryNewDepositAction}" />
+
+                <Button
+                    Command="{Binding RefreshStatusCommand}"
+                    CornerRadius="14"
+                    IsEnabled="{Binding CanRefresh}"
+                    IsVisible="{Binding ShowRefreshButton}"
+                    MinimumHeightRequest="46"
+                    SemanticProperties.Description="{loc:Translate Deposit_Result_RefreshAction}"
+                    Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_Result_RefreshAction}" />
+
+                <Button
+                    Command="{Binding BackToRoomDetailsCommand}"
+                    CornerRadius="14"
+                    MinimumHeightRequest="46"
+                    SemanticProperties.Description="{loc:Translate Deposit_Result_BackToRoomAction}"
+                    Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_Result_BackToRoomAction}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>
