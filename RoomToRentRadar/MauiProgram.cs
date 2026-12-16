@@ -44,16 +44,16 @@ namespace RoomToRentRadar
                 .ConfigureMauiHandlers(handlers =>
                 {
 #if ANDROID
-                    // Inputs render inside rounded <Border> containers, so strip Android's native EditText underline.
+                    // Inputs render inside rounded <Border> containers, so strip Android's native EditText underline and 9-patch padding.
                     Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("BorderlessInput", (handler, _) =>
                     {
                         handler.PlatformView.Background = null;
-                        handler.PlatformView.SetBackgroundColor(Android.Graphics.Color.Transparent);
+                        handler.PlatformView.SetPadding(0, 0, 0, 0);
                     });
                     Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("BorderlessInput", (handler, _) =>
                     {
                         handler.PlatformView.Background = null;
-                        handler.PlatformView.SetBackgroundColor(Android.Graphics.Color.Transparent);
+                        handler.PlatformView.SetPadding(0, 0, 0, 0);
                     });
 #endif
 #if WINDOWS

@@ -48,6 +48,8 @@ public class AndroidInputStylingTests
                 "EditorHandler must strip Android native underline inside outlined Borders.");
             Assert.That(source, Does.Contain("handler.PlatformView.Background = null;"),
                 "Android BorderlessInput mapping must clear PlatformView.Background.");
+            Assert.That(source, Does.Contain("handler.PlatformView.SetPadding(0, 0, 0, 0);"),
+                "Android BorderlessInput mapping must reset native 9-patch EditText padding to prevent 48dp clipping.");
         });
     }
 
