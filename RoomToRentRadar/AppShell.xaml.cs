@@ -9,6 +9,7 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
+using RoomToRentRadar.Views.Deposits;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RentalConfirmations;
@@ -47,6 +48,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             RegisterRentalConfirmationRoutes();
+            RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -84,6 +86,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             RegisterRentalConfirmationRoutes();
+            RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -102,6 +105,12 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
+        }
+
+        private static void RegisterDepositPaymentRoutes()
+        {
+            Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
+            Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
