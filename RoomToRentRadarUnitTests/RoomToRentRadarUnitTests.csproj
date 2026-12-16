@@ -59,6 +59,9 @@
     <Compile Include="..\RoomToRentRadar\PageModels\AdminReportDetailPageModel.cs" Link="PageModels\AdminReportDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminModerationPageModel.cs" Link="PageModels\AdminModerationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminUserDetailPageModel.cs" Link="PageModels\AdminUserDetailPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\AdminDashboardPageModel.cs" Link="PageModels\AdminDashboardPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\AdminCampusEditorPageModel.cs" Link="PageModels\AdminCampusEditorPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\AdminAuditLogsPageModel.cs" Link="PageModels\AdminAuditLogsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Auth\Core\*.cs" Link="Services\Auth\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\AccountPageModel.cs" Link="PageModels\AccountPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\CompleteGoogleRegistrationPageModel.cs" Link="PageModels\CompleteGoogleRegistrationPageModel.cs" />
