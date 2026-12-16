@@ -46,34 +46,58 @@ public sealed partial class RoomMap : ContentView
         nameof(InteractionMode), typeof(MapInteractionMode), typeof(RoomMap), MapInteractionMode.Interactive,
         propertyChanged: (view, _, _) => ((RoomMap)view).ApplyInteractionMode());
 
+    public static readonly BindableProperty AttributionModeProperty = BindableProperty.Create(
+        nameof(AttributionMode), typeof(MapAttributionMode), typeof(RoomMap), MapAttributionMode.Standard,
+        propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
+
     public static readonly BindableProperty AttributionOffsetProperty = BindableProperty.Create(
         nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
         propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
 
-    // The listing editor's step map appears and disappears with the step; it must not release the map
-    // of the Map tab and never becomes the "latest" map that the next tab map releases.
-    public static readonly BindableProperty IsolateInstanceLifecycleProperty = BindableProperty.Create(
-        nameof(IsolateInstanceLifecycle), typeof(bool), typeof(RoomMap), false);
-
-    // Each visit to the tab builds a new page and the platform keeps the old one around, so a new map
-    // releases the tiles and drawing surface of the one before it.
-    private static WeakReference<RoomMap>? _latest;
-
-    private readonly MapControl _control = new();
-    private bool _released;
-    private bool _claimed;
-    private readonly TileLayer _tiles;
-    // Style = null: a MemoryLayer would otherwise paint its default white style over the tiles.
-    private readonly MemoryLayer _areaLayer = new("area") { Style = null };
-    private readonly MemoryLayer _markerLayer = new("markers") { Style = null };
+    // The map below, its credit above; the credit stays when the native map is released.
+    private readonly Grid _root = new();
+    private readonly MapAttributionPill _attribution = new() { Margin = new Thickness(8, 0) };
+    private MapControl _control = null!;
+    // Preview mode keeps MapControl InputTransparent so the page scrolls while this recognizer handles taps.
+    private readonly TapGestureRecognizer _previewTap = new();
+    private TileLayer _tiles = null!;
+    private MemoryLayer _areaLayer = null!;
+    private MemoryLayer _markerLayer = null!;
     private IDispatcherTimer? _viewportTimer;
+    // A released map has no native view; what it shows stays in the bindable properties.
+    private bool _released;
+    // The screen to come back to, and whether the page asked for another one while the map was away.
+    private (MPoint Center, double Resolution)? _leftAt;
+    private bool _cameraChangedWhileReleased;
 
     public RoomMap()
     {
-        var map = _control.Map;
+        _previewTap.Tapped += (_, _) => OnPreviewTapped();
+        _root.Children.Add(_attribution);
+        Content = _root;
+        PlaceAttribution();
+        Build();
+        Unloaded += (_, _) => OnUnloaded();
+        Loaded += (_, _) => OnLoaded();
+    }
+
+    // Creates the native map and its layers. A map that left the screen was released, so this runs again
+    // when it comes back.
+    private void Build()
+    {
+        _control = new MapControl();
         // The control is created by XAML, so the shared tile pipeline is taken from the app's services.
         _tiles = IPlatformApplication.Current!.Services.GetRequiredService<IMapTileSourceFactory>().CreateTileLayer();
+        // Style = null: a MemoryLayer would otherwise paint its default white style over the tiles.
+        _areaLayer = new("area") { Style = null };
+        _routeLayer = new("route") { Style = null };
+        _markerLayer = new("markers") { Style = null };
+        _pinLayer = new("pins") { Style = null };
 
+        // The credit is the MAUI pill, which can be read and tapped.
+        _tiles.Attribution.Enabled = false;
+
+        var map = _control.Map;
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
         map.Layers.Add(_routeLayer);
@@ -84,47 +108,61 @@ public sealed partial class RoomMap : ContentView
         map.Tapped += OnMapTapped;
         map.Navigator.ViewportChanged += OnViewportChanged;
 
-        Content = _control;
+        _released = false;
+        _lastViewport = null;
+        _root.Children.Insert(0, _control);
         WatchDragging();
-        Unloaded += (_, _) => OnUnloaded();
-        Loaded += (_, _) => OnLoaded();
     }
 
     private void OnLoaded()
     {
-        AttachToLatest();
+        if (_released)
+        {
+            Restore();
+        }
+
         ScheduleViewportReport();
+    }
+
+    private void Restore()
+    {
+        Build();
+        ApplyInteractionMode();
+        DrawScene();
+
+        if (_leftAt is not { } left || _cameraChangedWhileReleased)
+        {
+            MoveCamera();
+            return;
+        }
+
+        _movingCamera = true;
+        try
+        {
+            _control.Map.Navigator.CenterOnAndZoomTo(left.Center, left.Resolution);
+        }
+        finally
+        {
+            _movingCamera = false;
+        }
     }
 
     private void OnUnloaded()
     {
         _viewportTimer?.Stop();
-
-        // An isolated map is single-use: leaving the step disposes it so the Map tab keeps its own map.
-        if (IsolateInstanceLifecycle)
+        // The view is still being taken off the screen here, so the map goes on the next turn of the UI
+        // thread. A view that was only moved is loaded again by then and keeps its map.
+        Dispatcher.Dispatch(() =>
         {
-            Release();
-        }
+            if (!IsLoaded)
+            {
+                Release();
+            }
+        });
     }
 
-    // Runs on the first load, when the bindable properties are already set. Only a tab map joins the
-    // chain, and only once, so re-showing the same page never releases a newer map.
-    private void AttachToLatest()
-    {
-        if (_released || _claimed || IsolateInstanceLifecycle)
-        {
-            return;
-        }
-
-        _claimed = true;
-        if (_latest?.TryGetTarget(out var previous) == true && !ReferenceEquals(previous, this))
-        {
-            previous.Release();
-        }
-
-        _latest = new WeakReference<RoomMap>(this);
-    }
-
+    // Lets go of the drawing surface and the tiles in memory. The platform keeps pages that were left,
+    // so a map off screen must not hold them.
     private void Release()
     {
         if (_released)
@@ -132,16 +170,29 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
+        var map = _control.Map;
+        var viewport = map.Navigator.Viewport;
+        if (viewport.Width > 0 && viewport.Resolution > 0)
+        {
+            _leftAt = (new MPoint(viewport.CenterX, viewport.CenterY), viewport.Resolution);
+        }
+
+        _cameraChangedWhileReleased = false;
         _released = true;
         _viewportTimer?.Stop();
-        var map = _control.Map;
         map.Tapped -= OnMapTapped;
         map.Navigator.ViewportChanged -= OnViewportChanged;
         UnwatchDragging();
-        Content = null;
+        _root.Children.Remove(_control);
         _control.Handler?.DisconnectHandler();
         _control.Dispose();
         map.Dispose();
+        _control = null!;
+        _tiles = null!;
+        _areaLayer = null!;
+        _routeLayer = null!;
+        _markerLayer = null!;
+        _pinLayer = null!;
     }
 
     public MapScene Scene
@@ -177,21 +228,20 @@ public sealed partial class RoomMap : ContentView
         set => SetValue(InteractionModeProperty, value);
     }
 
-    /// <summary>Lifts the tile attribution above anything drawn over the bottom of the map.</summary>
+    /// <summary>
+    /// Hidden when something over the map shows the credit itself; otherwise the map credits what it draws.
+    /// </summary>
+    public MapAttributionMode AttributionMode
+    {
+        get => (MapAttributionMode)GetValue(AttributionModeProperty);
+        set => SetValue(AttributionModeProperty, value);
+    }
+
+    /// <summary>Lifts the credit above anything drawn over the bottom of the map.</summary>
     public double AttributionOffset
     {
         get => (double)GetValue(AttributionOffsetProperty);
         set => SetValue(AttributionOffsetProperty, value);
-    }
-
-    /// <summary>
-    /// True for a map that lives inside another page (listing editor step 3): it releases itself on
-    /// unload and never releases or replaces the map of the Map tab.
-    /// </summary>
-    public bool IsolateInstanceLifecycle
-    {
-        get => (bool)GetValue(IsolateInstanceLifecycleProperty);
-        set => SetValue(IsolateInstanceLifecycleProperty, value);
     }
 
     private void OnMapTapped(object? sender, MapEventArgs e)
@@ -201,9 +251,12 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
-        var preview = InteractionMode == MapInteractionMode.Preview;
-        // A preview map is one button: no gesture may reach the library.
-        e.Handled = preview;
+        // The preview's own gesture answers for it.
+        if (InteractionMode == MapInteractionMode.Preview)
+        {
+            e.Handled = true;
+            return;
+        }
 
         // A double tap zooms; only a single tap means "here".
         if (e.GestureType != GestureType.SingleTap)
@@ -211,7 +264,7 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
-        if (!preview && TryTapPin(e))
+        if (TryTapPin(e))
         {
             e.Handled = true;
             return;
@@ -226,6 +279,9 @@ public sealed partial class RoomMap : ContentView
         }
     }
 
+    private void OnPreviewTapped() =>
+        TapCommand?.Execute(Camera is { } camera ? new MapTap(camera.Center, 0) : null);
+
     private void ApplyInteractionMode()
     {
         if (_released)
@@ -237,6 +293,13 @@ public sealed partial class RoomMap : ContentView
         var preview = InteractionMode == MapInteractionMode.Preview;
         _control.Map.Navigator.PanLock = preview;
         _control.Map.Navigator.ZoomLock = preview;
+        // Touches pass the preview's map by, so the page scrolls and the control takes the tap.
+        _control.InputTransparent = preview;
+        GestureRecognizers.Remove(_previewTap);
+        if (preview)
+        {
+            GestureRecognizers.Add(_previewTap);
+        }
     }
 
     private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
@@ -248,6 +311,11 @@ public sealed partial class RoomMap : ContentView
 
     private void ScheduleViewportReport() => Dispatcher.Dispatch(() =>
     {
+        if (_released)
+        {
+            return;
+        }
+
         if (_viewportTimer is null)
         {
             _viewportTimer = Dispatcher.CreateTimer();
@@ -263,8 +331,13 @@ public sealed partial class RoomMap : ContentView
     private void ReportViewport()
     {
         // A map that is no longer shown must not report a screen to the page model it still binds to.
+        if (_released || !IsLoaded)
+        {
+            return;
+        }
+
         var viewport = _control.Map.Navigator.Viewport;
-        if (!IsLoaded || viewport.Width <= 0 || viewport.Height <= 0 || viewport.Resolution <= 0)
+        if (viewport.Width <= 0 || viewport.Height <= 0 || viewport.Resolution <= 0)
         {
             return;
         }
@@ -291,7 +364,13 @@ public sealed partial class RoomMap : ContentView
 
     private void MoveCamera()
     {
-        if (_released || Camera is not { } camera)
+        if (_released)
+        {
+            _cameraChangedWhileReleased = true;
+            return;
+        }
+
+        if (Camera is not { } camera)
         {
             return;
         }
@@ -317,14 +396,10 @@ public sealed partial class RoomMap : ContentView
 
     private void PlaceAttribution()
     {
-        if (_released)
-        {
-            return;
-        }
-
-        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
-        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
-        _control.Map.RefreshGraphics();
+        var mode = AttributionMode != MapAttributionMode.Hidden && Scene?.Route is not null
+            ? MapAttributionMode.Route
+            : AttributionMode;
+        _attribution.Show(AttributionLayoutCalculator.Compute(mode, AttributionOffset));
     }
 
     private void DrawScene()

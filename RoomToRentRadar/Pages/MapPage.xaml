@@ -166,7 +166,14 @@
                           PinCommand="{Binding TapPinCommand}"
                           ViewportCommand="{Binding ViewportChangedCommand}"
                           UserMoveCommand="{Binding MapMovedByUserCommand}"
-                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
+                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}">
+            <controls:RoomMap.Triggers>
+                <!-- The guest sheet covers the map and shows the credit itself. -->
+                <DataTrigger TargetType="controls:RoomMap" Binding="{Binding IsGuest}" Value="True">
+                    <Setter Property="AttributionMode" Value="Hidden" />
+                </DataTrigger>
+            </controls:RoomMap.Triggers>
+        </controls:RoomMap>
 
         <!-- Top controls. Empty parts of the overlay let touches reach the map. -->
         <VerticalStackLayout Grid.Row="0"
@@ -449,10 +456,10 @@
             </Border>
         </VerticalStackLayout>
 
-        <!-- Bottom cards. The padding below them keeps the map attribution visible (ADR-006). -->
+        <!-- Bottom cards. The padding below them keeps the map attribution tap target clear (ADR-014). -->
         <VerticalStackLayout Grid.Row="0"
                              VerticalOptions="End"
-                             Padding="12,0,12,28"
+                             Padding="12,0,12,60"
                              Spacing="{StaticResource Space8}"
                              IsVisible="{Binding IsNoPanel}"
                              InputTransparent="True"
@@ -668,9 +675,10 @@
         <!-- UC-06 steps 5-6: the card of a tapped pin, its sheet and the list. The card keeps the map
              attribution visible below it; the sheet moves the attribution above itself (ADR-006). -->
         <panels:LazyView x:Name="PreviewPanel"
+                         AutomationId="MapPreviewCard"
                          Grid.Row="0"
                          VerticalOptions="End"
-                         Margin="12,0,12,28"
+                         Margin="12,0,12,60"
                          IsActive="{Binding ShowPreview}">
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">

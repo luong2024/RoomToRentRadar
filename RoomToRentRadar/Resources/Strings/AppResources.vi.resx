@@ -197,6 +197,9 @@
   </data>
 
   <!-- Map Screen -->
+  <data name="Map_AttributionHint" xml:space="preserve">
+    <value>Mở trang bản quyền của OpenStreetMap</value>
+  </data>
   <data name="Map_Title" xml:space="preserve">
     <value>Bản đồ tìm phòng</value>
   </data>
@@ -3779,5 +3782,8 @@
   </data>
   <data name="ListingEditor_Err_UnsupportedProvince" xml:space="preserve">
     <value>Chỉ có thể đăng tin tại Thái Nguyên.</value>
+  </data>
+  <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
+    <value>Bản đồ vị trí phòng. Chạm để mở trên bản đồ.</value>
   </data>
 </root>

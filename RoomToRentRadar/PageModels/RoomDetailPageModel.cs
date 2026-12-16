@@ -13,6 +13,7 @@ using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -25,6 +26,7 @@ using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
+using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 
@@ -57,6 +59,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ICachedRoomReader? _cachedRoomReader;
     private readonly IRoomReviewGateway? _roomReviewGateway;
     private readonly ILogger<RoomDetailPageModel>? _logger;
+    private readonly IMapFocusStore? _mapFocus;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private Exception? _lastRefreshException;
     private UserProfileDto? _cachedUserProfile;
@@ -340,6 +343,33 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     public ObservableCollection<CommuteModeItem> CommuteTimes { get; } = [];
 
+    /// <summary>The read-only map of the location card: the room's pin and nothing else (T05.6).</summary>
+    [ObservableProperty]
+    public partial MapScene LocationPreviewScene { get; set; } = MapScene.Empty;
+
+    [ObservableProperty]
+    public partial MapCamera? LocationPreviewCamera { get; set; }
+
+    /// <summary>Set by the map when this room is shown over it, so a tap on the preview stays there.</summary>
+    public Func<GeoPoint, Task>? ShowOnMap { get; set; }
+
+    [RelayCommand]
+    private Task OpenLocationOnMapAsync()
+    {
+        if (LocationPreviewScene.Pins is not [{ Position: var position }])
+        {
+            return Task.CompletedTask;
+        }
+
+        if (ShowOnMap is { } show)
+        {
+            return show(position);
+        }
+
+        _mapFocus?.Request(position);
+        return _navigation.GoToTabAsync(AppRoutes.Map);
+    }
+
     #endregion
 
     #region Landlord Properties
@@ -490,7 +520,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IFavouriteCoordinator? favouriteCoordinator = null,
         ICompareTrayService? compareTrayService = null,
         ICachedRoomReader? cachedRoomReader = null,
-        IRoomReviewGateway? roomReviewGateway = null)
+        IRoomReviewGateway? roomReviewGateway = null,
+        IMapFocusStore? mapFocus = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
@@ -505,6 +536,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _compareTrayService = compareTrayService;
         _cachedRoomReader = cachedRoomReader;
         _roomReviewGateway = roomReviewGateway;
+        _mapFocus = mapFocus;
         if (_favouriteCoordinator is not null)
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
@@ -692,6 +724,17 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
     }
 
+    private void ShowLocationPreview(RoomDetailDto detail)
+    {
+        var position = new GeoPoint(detail.Location.Latitude, detail.Location.Longitude);
+        LocationPreviewScene = new MapScene { Pins = [new MapPin(detail.Id, position, PriceFormatted)] };
+        if (LocationPreviewCamera?.Center != position)
+        {
+            LocationPreviewCamera = new MapCamera(
+                position, IMapFocusStore.RoomViewWidthMeters, (LocationPreviewCamera?.Version ?? 0) + 1);
+        }
+    }
+
     private static bool AreDetailsEquivalent(RoomDetailDto current, RoomDetailDto incoming)
     {
         var currentJson = JsonSerializer.Serialize(current with { IsFavourite = false }, ApiResponseReader.JsonOptions);
@@ -736,6 +779,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         PriceFormatted = CultureFormatting.FormatCompactMoney(detail.MonthlyRentVnd, culture);
         PeriodFormatted = AppResources.GetString("RoomDetail_PerMonth");
         PriceShortFormatted = CultureFormatting.FormatMonthlyPrice(detail.MonthlyRentVnd, culture);
+        ShowLocationPreview(detail);
         UnavailableSummaryFormatted = $"{PriceShortFormatted} · {CultureFormatting.FormatArea(detail.AreaM2, culture)} · {RoomDetailSectionMapper.FormatRoomType(detail.RoomType)}";
 
         int depositMonths = detail.MonthlyRentVnd > 0 ? (int)Math.Round((double)detail.DepositVnd / detail.MonthlyRentVnd) : 1;

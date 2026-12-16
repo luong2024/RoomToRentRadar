@@ -24,7 +24,8 @@ public sealed class MapScreensResourceKeyTests
             Path.Combine(app, "Pages", "MapPage.xaml"),
             .. Directory.GetFiles(Path.Combine(controls, "MapPanels"), "*.xaml"),
             .. Directory.GetFiles(Path.Combine(controls, "RoomDetail"), "*.xaml"),
-            Path.Combine(controls, "ListingEditor", "LocationStepView.xaml")
+            Path.Combine(controls, "ListingEditor", "LocationStepView.xaml"),
+            Path.Combine(controls, "MapAttributionPill.xaml")
         ];
         var shared = new[] { Path.Combine(app, "App.xaml") }
             .Concat(Directory.GetFiles(Path.Combine(app, "Resources", "Styles"), "*.xaml"))
