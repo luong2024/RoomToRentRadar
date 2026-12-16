@@ -49,7 +49,7 @@
                         x:Name="PasswordToggleButton"
                         Text="{Binding Source={x:Reference RootEntryView}, Path=PasswordToggleGlyph}"
                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                        FontSize="20"
+                        FontSize="22"
                         TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                         BackgroundColor="Transparent"
                         BorderWidth="0"
