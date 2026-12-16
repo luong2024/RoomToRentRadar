@@ -12,7 +12,7 @@ using RoomToRentRadar.Services.RoomDetails;
 namespace RoomToRentRadar.ViewModels.Deposits;
 
 /// <summary>
-/// Manages the US21 / T21.2 Deposit Checkout screen: read-only room & deposit verification,
+/// Manages the US21 / T21.2 Deposit Checkout screen: read-only room and deposit verification,
 /// authoritative Backend amount drift reconfirmation, durable Idempotency-Key management,
 /// double-submit prevention, Sandbox URL validation, and safe handoff to Payment Result.
 /// </summary>
