@@ -232,6 +232,16 @@ Rules: `BR-CHT-01..07`, [ADR-009](adr/adr-009-in-app-chat.md). Text only in MVP.
 
 Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--formatting-rules-en-us-vi-vn), SCR-ACC-03; UC-25.
 
+### US17 — Role-Aware AI Assistant *(team addition)*
+*As a user (student, landlord, or admin), I want a role-aware AI assistant inside the app that can navigate screens and execute actions on my behalf, so that I can complete tasks faster through natural language.*
+- AC1: The assistant is accessible from a persistent entry point and adapts its capabilities strictly to the signed-in role (`Guest` / `Student` / `Landlord` / `Admin`); it never bypasses server RBAC.
+- AC2: For Students, the assistant can search/filter rooms, navigate to Map/Detail/Compare/Saved screens, explain room value comparisons, and pre-fill search filters.
+- AC3: For Landlords, the assistant can navigate to listing management, draft listing info/house rules, and trigger status changes (`Available` / `Rented` / `Unpublished`).
+- AC4: For Admins, the assistant can summarize pending landlords/open reports and navigate directly to review/resolution screens.
+- AC5: Every mutating action requires explicit user confirmation (preview card + Confirm/Cancel) before execution; when offline or LLM quota fails, a graceful fallback message is shown (mock adapter available in Development).
+
+Clarifications: `BR-AI-01..06`, `ADR-015`, `SCR-AI-01`. Authenticated users persist chat history and pending confirmation actions in SQLite; `Guest` runs stateless per session. Landlord drafts pre-fill `ListingEditorPage` / `HouseRulesEditorPage`; `change_listing_status` uses 2-phase confirmation (`POST /api/assistant/actions/{actionId}/confirm`) with `If-Match`. Admin tools are read/summarize + navigate only.
+
 ### US18 — Report listings & abusive users + My Reports
 *As a signed-in user, I want to report both suspicious listings and abusive users and track the status of reports I submitted, so that I know my reports are being handled transparently.*
 - AC1: Signed-in users can report a listing (existing flow) OR a user (landlord/student from listing detail or chat) by selecting a category reason and adding a note (required for Other).
