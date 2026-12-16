@@ -4,7 +4,6 @@ public sealed class RentalConfirmationRoutingOptions
 {
     public const string SectionName = "RentalConfirmationRouting";
 
-    public bool QueueNewSubmissions { get; set; }
     public Dictionary<string, RentalConfirmationRoomScope> Rooms { get; set; } = new();
     public Dictionary<string, RentalConfirmationPropertyContacts> Properties { get; set; } = new();
 }
@@ -24,7 +23,6 @@ public sealed class RentalConfirmationPropertyContacts
 
 public sealed class RentalConfirmationRegisteredContact
 {
-    public string ContactId { get; set; } = string.Empty;
-    public string? PhoneNumber { get; set; }
+    public Guid LandlordUserId { get; set; }
     public bool Authorized { get; set; }
 }

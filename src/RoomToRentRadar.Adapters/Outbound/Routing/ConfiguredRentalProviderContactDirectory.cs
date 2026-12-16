@@ -6,9 +6,18 @@ namespace RoomToRentRadar.Adapters.Outbound.Routing;
 public sealed class ConfiguredRentalProviderContactDirectory(
     IOptionsMonitor<RentalConfirmationRoutingOptions> options) : IRentalProviderContactDirectory
 {
-    public RentalProviderRoute? FindByRoomId(string roomId)
+    public RentalProviderRoute? FindByRoomId(string roomId) => FindByRoomId(options.CurrentValue, roomId);
+
+    public IReadOnlyList<string> FindRoomIds(Guid landlordUserId)
     {
         var registry = options.CurrentValue;
+        return registry.Rooms.Keys
+            .Where(roomId => FindByRoomId(registry, roomId)?.LandlordUserId == landlordUserId)
+            .ToArray();
+    }
+
+    private static RentalProviderRoute? FindByRoomId(RentalConfirmationRoutingOptions registry, string roomId)
+    {
         if (!registry.Rooms.TryGetValue(roomId, out var room) || string.IsNullOrWhiteSpace(room.PropertyId))
             return null;
 
@@ -21,20 +30,8 @@ public sealed class ConfiguredRentalProviderContactDirectory(
                 : property.PropertyContact;
         }
 
-        return new(room.PropertyId, room.BuildingId, room.UnitLabel, ToAuthorizedContact(contact));
-    }
-
-    private static RentalProviderContact? ToAuthorizedContact(RentalConfirmationRegisteredContact? contact)
-    {
-        if (contact is not { Authorized: true } || string.IsNullOrWhiteSpace(contact.ContactId))
-            return null;
-
-        var phone = contact.PhoneNumber?.Trim();
-        // International format can represent both mobile and landline numbers.
-        if (phone is null || phone.Length is < 3 or > 16 || phone[0] != '+' || phone[1] == '0' ||
-            phone.Skip(1).Any(character => !char.IsAsciiDigit(character)))
-            return null;
-
-        return new(contact.ContactId, phone);
+        var landlord = contact is { Authorized: true } && contact.LandlordUserId != Guid.Empty
+            ? contact.LandlordUserId : (Guid?)null;
+        return new(room.PropertyId, room.BuildingId, room.UnitLabel?.Trim(), landlord);
     }
 }

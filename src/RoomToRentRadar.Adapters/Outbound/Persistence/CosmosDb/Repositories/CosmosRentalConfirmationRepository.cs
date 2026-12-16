@@ -1,19 +1,15 @@
 using System.Net;
 using Microsoft.Azure.Cosmos;
-using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
-using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
-public sealed class CosmosRentalConfirmationRepository(
-    ICosmosDbContext context, TimeProvider clock,
-    IOptionsMonitor<RentalConfirmationRoutingOptions>? routingOptions = null)
-    : IRentalConfirmationRepository, IRentalConfirmationCallQueue
+public sealed partial class CosmosRentalConfirmationRepository(
+    ICosmosDbContext context, TimeProvider clock) : IRentalConfirmationRepository, IRentalReviewRepository
 {
     private const string RequestKind = "request";
     private const string ReservationKind = "reservation";
@@ -21,9 +17,6 @@ public sealed class CosmosRentalConfirmationRepository(
     private const string RetryableKind = "retryable";
     private const string ClosedKind = "closed";
     private const string CleanupKind = "cleanup";
-    private const string CallWorkKind = "callWork";
-    private const int ClaimCandidateLimit = 20;
-    private static readonly TimeSpan CallLeaseDuration = TimeSpan.FromMinutes(2);
     private ICosmosContainer<RentalConfirmationDocument> Container => context.RentalConfirmations;
 
     public async Task<StoredRentalConfirmation?> FindAsync(Guid userId, Guid requestId, CancellationToken cancellationToken)
@@ -142,11 +135,7 @@ public sealed class CosmosRentalConfirmationRepository(
     {
         var partition = request.UserId.ToString("N");
         var id = request.RequestId.ToString("N");
-        var document = new RentalConfirmationDocument
-        {
-            Id = id, UserId = partition, Kind = RequestKind, Request = request,
-            SortKey = SortKey(request.CreatedAt.UtcTicks, id)
-        };
+        var document = RequestDocument(request);
         var receipt = new RentalConfirmationDocument
         {
             Id = submission.Id, UserId = partition, Kind = ReceiptKind,
@@ -160,18 +149,14 @@ public sealed class CosmosRentalConfirmationRepository(
                 ? CosmosBatchOperation<RentalConfirmationDocument>.Create(id, document)
                 : CosmosBatchOperation<RentalConfirmationDocument>.Replace(id, document, previous.ETag)
         };
-        if (routingOptions?.CurrentValue.QueueNewSubmissions == true &&
-            request.Status == RentalConfirmationRequest.PendingConfirmation)
+        if (previous?.Request.ReviewerId is not null)
+            operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Delete(
+                NotificationId(previous.Request, RentalInboxItem.ReviewRequested)));
+
+        if (request.ReviewerId is { } reviewer)
         {
-            var work = new RentalConfirmationDocument
-            {
-                Id = FormattableString.Invariant($"call:{id}:{request.SubmissionVersion}"),
-                UserId = partition,
-                Kind = CallWorkKind,
-                DueAt = request.SubmittedAt.UtcTicks,
-                CallWork = new(request.RequestId, request.SubmissionVersion)
-            };
-            operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Create(work.Id, work));
+            var notification = NotificationDocument(request, reviewer, RentalInboxItem.ReviewRequested, request.SubmittedAt);
+            operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Create(notification.Id, notification));
         }
         if (previous is not null && previous.Request.Contract.BlobKey != request.Contract.BlobKey)
         {
@@ -179,41 +164,6 @@ public sealed class CosmosRentalConfirmationRepository(
             operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Create(cleanup.Id, cleanup));
         }
         return TryBatchAsync(partition, operations, cancellationToken);
-    }
-
-    public async Task<RentalConfirmationCallLease?> ClaimNextAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var now = clock.GetUtcNow().UtcTicks;
-        var definition = new QueryDefinition(
-            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND c.dueAt <= @now ORDER BY c.dueAt")
-            .WithParameter("@limit", ClaimCandidateLimit).WithParameter("@kind", CallWorkKind).WithParameter("@now", now);
-        var query = new CosmosReadQuery<RentalConfirmationDocument>(definition, documents => documents
-            .Where(doc => (string?)doc["kind"] == CallWorkKind && (long?)doc["dueAt"] <= now)
-            .OrderBy(doc => (long?)doc["dueAt"]).Take(ClaimCandidateLimit).ToArray());
-        var candidates = await Container.QueryAsync(query, cancellationToken);
-
-        foreach (var candidate in candidates)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (candidate.CallWork is not { } work || string.IsNullOrEmpty(candidate.ETag) ||
-                !Guid.TryParseExact(candidate.UserId, "N", out var userId))
-                continue;
-
-            var expiresAt = clock.GetUtcNow().Add(CallLeaseDuration);
-            try
-            {
-                var claimed = await Container.ReplaceItemAsync(candidate with { DueAt = expiresAt.UtcTicks },
-                    candidate.Id, candidate.UserId, candidate.ETag, cancellationToken);
-                return new(claimed.Id, userId, work, expiresAt, claimed.ETag);
-            }
-            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
-            {
-                // A competing worker already changed the item.
-            }
-        }
-
-        return null;
     }
 
     public async Task AbandonAsync(Guid userId, RentalSubmission submission, CancellationToken cancellationToken)

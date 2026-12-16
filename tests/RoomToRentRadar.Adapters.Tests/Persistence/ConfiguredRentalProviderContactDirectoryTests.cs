@@ -10,6 +10,8 @@ public sealed class ConfiguredRentalProviderContactDirectoryTests
     [Test]
     public void FindByRoomId_RespectsBuildingAndPropertyBoundaries()
     {
+        var property = Guid.NewGuid();
+        var east = Guid.NewGuid();
         var options = new RentalConfirmationRoutingOptions
         {
             Rooms = new()
@@ -23,52 +25,31 @@ public sealed class ConfiguredRentalProviderContactDirectoryTests
             {
                 ["p1"] = new()
                 {
-                    PropertyContact = Contact("property"),
-                    Buildings = new() { ["east"] = Contact("east"), ["revoked"] = Contact("old", authorized: false) }
+                    PropertyContact = new() { LandlordUserId = property, Authorized = true },
+                    Buildings = new()
+                    {
+                        ["east"] = new() { LandlordUserId = east, Authorized = true },
+                        ["revoked"] = new() { LandlordUserId = property, Authorized = false }
+                    }
                 },
                 ["p2"] = new()
                 {
-                    Buildings = new() { ["west"] = Contact("other-property") }
+                    Buildings = new() { ["west"] = new() { LandlordUserId = east, Authorized = true } }
                 }
             }
         };
-        var directory = Directory(options);
+        var monitor = new Mock<IOptionsMonitor<RentalConfirmationRoutingOptions>>();
+        monitor.SetupGet(source => source.CurrentValue).Returns(options);
+        var directory = new ConfiguredRentalProviderContactDirectory(monitor.Object);
 
         Assert.Multiple(() =>
         {
-            Assert.That(directory.FindByRoomId("room-a")?.Contact?.ContactId, Is.EqualTo("east"));
-            Assert.That(directory.FindByRoomId("room-a")?.Contact?.PhoneNumber, Is.EqualTo("+842812345678"));
-            Assert.That(directory.FindByRoomId("room-b")?.Contact?.ContactId, Is.EqualTo("property"));
-            Assert.That(directory.FindByRoomId("room-c")?.Contact, Is.Null);
-            Assert.That(directory.FindByRoomId("room-d")?.Contact, Is.Null);
+            Assert.That(directory.FindByRoomId("room-a")?.LandlordUserId, Is.EqualTo(east));
+            Assert.That(directory.FindByRoomId("room-b")?.LandlordUserId, Is.EqualTo(property));
+            Assert.That(directory.FindByRoomId("room-c")?.LandlordUserId, Is.Null);
+            Assert.That(directory.FindByRoomId("room-d")?.LandlordUserId, Is.Null);
             Assert.That(directory.FindByRoomId("unknown-room"), Is.Null);
+            Assert.That(directory.FindRoomIds(east), Is.EqualTo(new[] { "room-a" }));
         });
     }
-
-    [TestCase(null)]
-    [TestCase("02812345678")]
-    [TestCase("+04812345678")]
-    [TestCase("+842812345678 ext 4")]
-    public void FindByRoomId_DoesNotReturnAnInvalidRegisteredNumber(string? phone)
-    {
-        var contact = Contact("property");
-        contact.PhoneNumber = phone;
-        var directory = Directory(new()
-        {
-            Rooms = new() { ["room-a"] = new() { PropertyId = "p1" } },
-            Properties = new() { ["p1"] = new() { PropertyContact = contact } }
-        });
-
-        Assert.That(directory.FindByRoomId("room-a")?.Contact, Is.Null);
-    }
-
-    private static ConfiguredRentalProviderContactDirectory Directory(RentalConfirmationRoutingOptions options)
-    {
-        var monitor = new Mock<IOptionsMonitor<RentalConfirmationRoutingOptions>>();
-        monitor.SetupGet(source => source.CurrentValue).Returns(options);
-        return new(monitor.Object);
-    }
-
-    private static RentalConfirmationRegisteredContact Contact(string id, bool authorized = true) =>
-        new() { ContactId = id, PhoneNumber = "+842812345678", Authorized = authorized };
 }
