@@ -202,7 +202,7 @@
                                                 <VerticalStackLayout Spacing="4">
                                                     <Label Text="{Binding RoomTitle}"
                                                            FontFamily="{StaticResource FontFamilySemibold}"
-                                                           FontSize="13"
+                                                           FontSize="{StaticResource FontSizeBodyMedium}"
                                                            FontAttributes="Bold"
                                                            MaxLines="1"
                                                            LineBreakMode="TailTruncation"
@@ -216,7 +216,7 @@
                                                                     <Label Grid.Column="0"
                                                                            Text="{x:Static fonts:FluentUI.checkmark_circle_16_regular}"
                                                                            FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                                           FontSize="14"
+                                                                           FontSize="{StaticResource FontSizeBodyMedium}"
                                                                            Margin="0,2,0,0"
                                                                            VerticalOptions="Start"
                                                                            AutomationProperties.IsInAccessibleTree="False"
@@ -224,7 +224,7 @@
                                                                     <Label Grid.Column="1"
                                                                            Text="{Binding .}"
                                                                            FontFamily="{StaticResource FontFamilyRegular}"
-                                                                           FontSize="13"
+                                                                           FontSize="{StaticResource FontSizeBodyMedium}"
                                                                            LineBreakMode="WordWrap"
                                                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                                                                 </Grid>
@@ -256,7 +256,7 @@
                                         <Label Grid.Column="1"
                                                Text="{Binding Insights.CautionText}"
                                                FontFamily="{StaticResource FontFamilySemibold}"
-                                               FontSize="12"
+                                               FontSize="{StaticResource FontSizeCaption}"
                                                LineBreakMode="WordWrap"
                                                TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
                                     </Grid>
@@ -306,7 +306,7 @@
                                     </Label>
                                     <Label Text="{Binding DifferencesOnlyText}"
                                            FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="13"
+                                           FontSize="{StaticResource FontSizeBodyMedium}"
                                            VerticalOptions="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
