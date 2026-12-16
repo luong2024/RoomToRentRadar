@@ -2077,6 +2077,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Reporting {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Up to 10 recent messages from this conversation will be shared with moderators for review.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
@@ -2281,6 +2284,180 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+  <data name="Compare_Header_LabelColumn" xml:space="preserve">
+    <value>Criteria</value>
+  </data>
+  <data name="Compare_Section_CostAndValue" xml:space="preserve">
+    <value>Cost &amp; real value</value>
+  </data>
+  <data name="Compare_Section_CostBreakdown" xml:space="preserve">
+    <value>Utility cost breakdown</value>
+  </data>
+  <data name="Compare_Section_SpaceAndLocation" xml:space="preserve">
+    <value>Space &amp; location</value>
+  </data>
+  <data name="Compare_Section_Safety" xml:space="preserve">
+    <value>Safety</value>
+  </data>
+  <data name="Compare_Section_Amenities" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="Compare_Row_RentPerM2" xml:space="preserve">
+    <value>Rent / m²</value>
+  </data>
+  <data name="Compare_Row_EstimatedCostPerM2" xml:space="preserve">
+    <value>Est. cost / m²</value>
+  </data>
+  <data name="Compare_Row_MoveInCost" xml:space="preserve">
+    <value>Est. move-in cost</value>
+  </data>
+  <data name="Compare_Row_Electricity" xml:space="preserve">
+    <value>Electricity</value>
+  </data>
+  <data name="Compare_Row_Water" xml:space="preserve">
+    <value>Water</value>
+  </data>
+  <data name="Compare_Row_Internet" xml:space="preserve">
+    <value>Internet</value>
+  </data>
+  <data name="Compare_Row_Parking" xml:space="preserve">
+    <value>Parking</value>
+  </data>
+  <data name="Compare_Row_OtherFees" xml:space="preserve">
+    <value>Other fees</value>
+  </data>
+  <data name="Compare_Sub_MoveInFormula" xml:space="preserve">
+    <value>1st month + deposit</value>
+  </data>
+  <data name="Compare_Sub_Estimate" xml:space="preserve">
+    <value>Estimated</value>
+  </data>
+  <data name="Compare_Sub_IncompleteUtilities" xml:space="preserve">
+    <value>Missing utility prices</value>
+  </data>
+  <data name="Compare_Value_PerM2" xml:space="preserve">
+    <value>{0}/m²</value>
+  </data>
+  <data name="Compare_Value_PerKwh" xml:space="preserve">
+    <value>{0}/kWh</value>
+  </data>
+  <data name="Compare_Value_PerCubicMeter" xml:space="preserve">
+    <value>{0}/m³</value>
+  </data>
+  <data name="Compare_Value_PerPerson" xml:space="preserve">
+    <value>{0}/person</value>
+  </data>
+  <data name="Compare_Value_Included" xml:space="preserve">
+    <value>Included (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_Free" xml:space="preserve">
+    <value>Free (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_NotListed" xml:space="preserve">
+    <value>Not listed</value>
+  </data>
+  <data name="Compare_Value_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Compare_Sub_AssumedKwh" xml:space="preserve">
+    <value>~{0} ({1} kWh)</value>
+  </data>
+  <data name="Compare_Sub_AssumedM3" xml:space="preserve">
+    <value>~{0} ({1} m³)</value>
+  </data>
+  <data name="Compare_Delta_PlusMoney" xml:space="preserve">
+    <value>+{0}</value>
+  </data>
+  <data name="Compare_Delta_PlusPerM2" xml:space="preserve">
+    <value>+{0}/m²</value>
+  </data>
+  <data name="Compare_Delta_PlusDistance" xml:space="preserve">
+    <value>+{0} km</value>
+  </data>
+  <data name="Compare_Delta_MinusArea" xml:space="preserve">
+    <value>-{0} m²</value>
+  </data>
+  <data name="Compare_Delta_MinusSafety" xml:space="preserve">
+    <value>-{0} pts</value>
+  </data>
+  <data name="Compare_Insights_Title" xml:space="preserve">
+    <value>Key differences</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyPair" xml:space="preserve">
+    <value>{0}/mo cheaper</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyMulti" xml:space="preserve">
+    <value>Lowest total (saves up to {0}/mo)</value>
+  </data>
+  <data name="Compare_Insights_LowerRentPair" xml:space="preserve">
+    <value>Rent {0}/mo lower</value>
+  </data>
+  <data name="Compare_Insights_LowerRentMulti" xml:space="preserve">
+    <value>Lowest rent (saves up to {0}/mo)</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Pair" xml:space="preserve">
+    <value>{0}/m² better value</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Multi" xml:space="preserve">
+    <value>Best value/m² (saves up to {0}/m²)</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInPair" xml:space="preserve">
+    <value>{0} lower move-in</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInMulti" xml:space="preserve">
+    <value>Lowest move-in (saves up to {0})</value>
+  </data>
+  <data name="Compare_Insights_CloserPair" xml:space="preserve">
+    <value>{0} km closer to {1}</value>
+  </data>
+  <data name="Compare_Insights_CloserMulti" xml:space="preserve">
+    <value>Closest to {1} (up to {0} km closer)</value>
+  </data>
+  <data name="Compare_Insights_LargerPair" xml:space="preserve">
+    <value>{0} m² larger</value>
+  </data>
+  <data name="Compare_Insights_LargerMulti" xml:space="preserve">
+    <value>Largest (up to {0} m² bigger)</value>
+  </data>
+  <data name="Compare_Insights_ExtraAmenities" xml:space="preserve">
+    <value>Extra: {0}</value>
+  </data>
+  <data name="Compare_Insights_ExclusiveAmenities" xml:space="preserve">
+    <value>Only here: {0}</value>
+  </data>
+  <data name="Compare_Insights_MoreAmenities" xml:space="preserve">
+    <value>More amenities: {0}</value>
+  </data>
+  <data name="Compare_Insights_AmenitiesOverflow" xml:space="preserve">
+    <value>{0} +{1}</value>
+  </data>
+  <data name="Compare_Insights_SaferVerified" xml:space="preserve">
+    <value>Safer ({0}/5 verified)</value>
+  </data>
+  <data name="Compare_Insights_CautionIncomplete" xml:space="preserve">
+    <value>Some rooms are missing utility prices — monthly estimates may be incomplete.</value>
+  </data>
+  <data name="Compare_Insights_CautionOtherFees" xml:space="preserve">
+    <value>Note: at least one room lists additional fees. Expand utility breakdown to review.</value>
+  </data>
+  <data name="Compare_Filter_DifferencesOnly" xml:space="preserve">
+    <value>Differences only</value>
+  </data>
+  <data name="Compare_Filter_AllIdenticalTitle" xml:space="preserve">
+    <value>All compared metrics match</value>
+  </data>
+  <data name="Compare_Filter_ShowAll" xml:space="preserve">
+    <value>Show all rows</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleShow" xml:space="preserve">
+    <value>Show utility breakdown</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleHide" xml:space="preserve">
+    <value>Hide utility breakdown</value>
+  </data>
+  <data name="Compare_Breakdown_IncompleteBadge" xml:space="preserve">
+    <value>Incomplete</value>
+  </data>
 
   <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
   <data name="AdminReport_Title" xml:space="preserve">
@@ -2364,6 +2541,9 @@
   <data name="AdminReport_SessionExpired" xml:space="preserve">
     <value>Your session has expired. Please sign in again.</value>
   </data>
+  <data name="AdminReport_ForbiddenRoleError" xml:space="preserve">
+    <value>You do not have permission to perform this action on this account.</value>
+  </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Just now</value>
   </data>
@@ -2387,6 +2567,165 @@
   </data>
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>View listing details: {0}</value>
+  </data>
+  <data name="AdminReport_OpenUser_Description" xml:space="preserve">
+    <value>View account details: {0}</value>
+  </data>
+  <data name="AdminReport_CallSubject_Description" xml:space="preserve">
+    <value>Call {0}</value>
+  </data>
+  <data name="AdminReport_Section_TargetListing" xml:space="preserve">
+    <value>Reported listing</value>
+  </data>
+  <data name="AdminReport_Section_Landlord" xml:space="preserve">
+    <value>Listing owner</value>
+  </data>
+  <data name="AdminReport_Section_TargetUser" xml:space="preserve">
+    <value>Reported account</value>
+  </data>
+  <data name="AdminReport_Section_ReportDetails" xml:space="preserve">
+    <value>Report details</value>
+  </data>
+  <data name="AdminReport_Section_ChatSnippet" xml:space="preserve">
+    <value>Conversation evidence</value>
+  </data>
+  <data name="AdminReport_Section_ResolutionSummary" xml:space="preserve">
+    <value>Resolution summary</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_One" xml:space="preserve">
+    <value>1 open report</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_Many" xml:space="preserve">
+    <value>{0} open reports</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Zero" xml:space="preserve">
+    <value>0 prior violations</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_One" xml:space="preserve">
+    <value>1 prior violation</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Many" xml:space="preserve">
+    <value>{0} prior violations</value>
+  </data>
+  <data name="AdminReport_MemberSinceFormat" xml:space="preserve">
+    <value>Member since {0}</value>
+  </data>
+  <data name="AdminReport_NoNote" xml:space="preserve">
+    <value>No additional note provided.</value>
+  </data>
+  <data name="AdminReport_Chat_RoomContextFormat" xml:space="preserve">
+    <value>Listing: {0}</value>
+  </data>
+  <data name="AdminReport_Chat_ReportedUserTag" xml:space="preserve">
+    <value>Reported user</value>
+  </data>
+  <data name="AdminReport_Chat_ReporterTag" xml:space="preserve">
+    <value>Reporter</value>
+  </data>
+  <data name="AdminReport_Chat_ViewRoom" xml:space="preserve">
+    <value>View listing</value>
+  </data>
+  <data name="AdminReport_Chat_EmptyMessages" xml:space="preserve">
+    <value>No messages were recorded before this report.</value>
+  </data>
+  <data name="AdminReport_Enforcement_Heading" xml:space="preserve">
+    <value>Enforcement action</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord" xml:space="preserve">
+    <value>Warn landlord</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord_Desc" xml:space="preserve">
+    <value>Send an official warning notice to the landlord.</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing" xml:space="preserve">
+    <value>Suspend listing</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing_Desc" xml:space="preserve">
+    <value>Hide this listing from search immediately.</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser" xml:space="preserve">
+    <value>Warn user</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser_Desc" xml:space="preserve">
+    <value>Send an official warning notice to this account.</value>
+  </data>
+  <data name="AdminReport_Action_LockUser" xml:space="preserve">
+    <value>Lock user account</value>
+  </data>
+  <data name="AdminReport_Action_LockUser_Desc" xml:space="preserve">
+    <value>Lock account and revoke all active sessions.</value>
+  </data>
+  <data name="AdminReport_Action_RequiredError" xml:space="preserve">
+    <value>Please select an enforcement action.</value>
+  </data>
+  <data name="AdminReport_Impact_Suspend" xml:space="preserve">
+    <value>Suspending hides this listing immediately and notifies the landlord with your reason.</value>
+  </data>
+  <data name="AdminReport_Impact_Lock" xml:space="preserve">
+    <value>Locking blocks sign-in immediately, revokes all active tokens, and notifies the user.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadySuspended" xml:space="preserve">
+    <value>This listing is already suspended. Resolving will record this action without re-suspending.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadyLocked" xml:space="preserve">
+    <value>This account is already locked by an admin. Resolving will record this action without re-locking.</value>
+  </data>
+  <data name="AdminReport_Note_OptionalLabel" xml:space="preserve">
+    <value>Resolution note (optional)</value>
+  </data>
+  <data name="AdminReport_Note_RequiredLabel" xml:space="preserve">
+    <value>Enforcement reason (required)</value>
+  </data>
+  <data name="AdminReport_Note_OptionalPlaceholder" xml:space="preserve">
+    <value>Add an optional internal note for dismissal...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredPlaceholder" xml:space="preserve">
+    <value>Explain the violation and enforcement reason...</value>
+  </data>
+  <data name="AdminReport_Note_SuspendPlaceholder" xml:space="preserve">
+    <value>Explain why this listing is suspended (at least 5 characters)...</value>
+  </data>
+  <data name="AdminReport_Note_MinSuspendError" xml:space="preserve">
+    <value>Suspension reason must be at least 5 characters.</value>
+  </data>
+  <data name="AdminReport_Button_Dismiss" xml:space="preserve">
+    <value>Dismiss report</value>
+  </data>
+  <data name="AdminReport_Button_Warn" xml:space="preserve">
+    <value>Warn &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Button_Suspend" xml:space="preserve">
+    <value>Suspend listing &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Button_Lock" xml:space="preserve">
+    <value>Lock account &amp; resolve</value>
+  </data>
+  <data name="AdminReport_Toast_Dismissed" xml:space="preserve">
+    <value>Report dismissed.</value>
+  </data>
+  <data name="AdminReport_Toast_Warned" xml:space="preserve">
+    <value>Warning sent and report resolved.</value>
+  </data>
+  <data name="AdminReport_Toast_Suspended" xml:space="preserve">
+    <value>Listing suspended and report resolved.</value>
+  </data>
+  <data name="AdminReport_Toast_Locked" xml:space="preserve">
+    <value>Account locked and report resolved.</value>
+  </data>
+  <data name="AdminReport_ResolvedByFormat" xml:space="preserve">
+    <value>Resolved by {0} · {1}</value>
+  </data>
+  <data name="AdminReport_ResolvedOnFormat" xml:space="preserve">
+    <value>Resolved on {0}</value>
+  </data>
+  <data name="AdminReport_ResolutionNote_Label" xml:space="preserve">
+    <value>Admin note</value>
+  </data>
+  <data name="AdminReport_NotFound_Title" xml:space="preserve">
+    <value>Report not found</value>
+  </data>
+  <data name="AdminReport_NotFound_Message" xml:space="preserve">
+    <value>This report could not be loaded or no longer exists.</value>
   </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Post a listing</value>
@@ -3396,7 +3735,46 @@
     <value>No open reports</value>
   </data>
   <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
-    <value>All reported listings have been reviewed.</value>
+    <value>All listing and user reports have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Title" xml:space="preserve">
+    <value>No matching reports</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Try a different status, target type, or reason filter.</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_TypeLabel" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_ReasonLabel" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="AdminMod_Reports_Status_ActionTaken" xml:space="preserve">
+    <value>Action taken</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Dismissed" xml:space="preserve">
+    <value>Dismissed</value>
+  </data>
+  <data name="AdminMod_Reports_Target_Listing" xml:space="preserve">
+    <value>Listing</value>
+  </data>
+  <data name="AdminMod_Reports_Target_User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="AdminMod_Reports_ChatBadge" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="AdminMod_Enforcement_SuspendListing" xml:space="preserve">
+    <value>Listing suspended</value>
+  </data>
+  <data name="AdminMod_Enforcement_WarnUser" xml:space="preserve">
+    <value>Warning issued</value>
+  </data>
+  <data name="AdminMod_Enforcement_LockUser" xml:space="preserve">
+    <value>Account locked</value>
   </data>
   <data name="AdminMod_Report_HighPriority" xml:space="preserve">
     <value>High priority</value>

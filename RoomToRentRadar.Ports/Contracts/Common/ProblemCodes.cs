@@ -34,6 +34,12 @@ public static class ProblemCodes
     public const string RateLimited = "RATE_LIMITED";
     public const string InvalidAddressSelection = "INVALID_ADDRESS_SELECTION";
     public const string UnsupportedListingProvince = "UNSUPPORTED_LISTING_PROVINCE";
+    public const string AiToolForbidden = "AI_TOOL_FORBIDDEN";
+    public const string AiProviderUnavailable = "AI_PROVIDER_UNAVAILABLE";
+    public const string AiQuotaExceeded = "AI_QUOTA_EXCEEDED";
+    public const string AiActionNotFound = "AI_ACTION_NOT_FOUND";
+    public const string AiActionExpired = "AI_ACTION_EXPIRED";
+    public const string AiActionAlreadyResolved = "AI_ACTION_ALREADY_RESOLVED";
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string Unauthorized = "UNAUTHORIZED";
@@ -72,6 +78,12 @@ public static class ProblemCodes
         RateLimited,
         InvalidAddressSelection,
         UnsupportedListingProvince,
+        AiToolForbidden,
+        AiProviderUnavailable,
+        AiQuotaExceeded,
+        AiActionNotFound,
+        AiActionExpired,
+        AiActionAlreadyResolved,
         NotFound,
         Forbidden,
         Unauthorized,

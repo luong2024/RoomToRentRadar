@@ -113,6 +113,34 @@
                         </Grid>
                     </Border>
 
+                    <!-- Chat Evidence Transparency Notice (US20 AC2, BR-CHT-02 — shown only when reporting from chat) -->
+                    <Border IsVisible="{Binding HasChatContext}"
+                            StrokeThickness="1"
+                            Padding="12,10"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="{StaticResource CornerRadiusMd}" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="Auto, *"
+                              ColumnSpacing="10">
+                            <Label Grid.Column="0"
+                                   Text="{x:Static fonts:FluentUI.info_16_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="16"
+                                   VerticalOptions="Start"
+                                   Margin="0,2,0,0"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding ChatContextNoticeText}"
+                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                   FontSize="{StaticResource FontSizeCaption}"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </Grid>
+                    </Border>
+
                     <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons per target type) -->
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Reasons}"
                                          Spacing="0">

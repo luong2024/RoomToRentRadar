@@ -684,13 +684,15 @@ public class ReportListingPageModelTests
         string userId = "landlord-1",
         string targetName = "Nguyễn Thị Hoa",
         string targetRole = "Landlord",
-        string targetTypeParam = "User") =>
+        string targetTypeParam = "User",
+        string conversationId = "") =>
         new(_reportGateway, _sessionStore, _navigation)
         {
             TargetTypeParam = targetTypeParam,
             UserId = userId,
             TargetName = targetName,
-            TargetRole = targetRole
+            TargetRole = targetRole,
+            ConversationId = conversationId
         };
 
     [Test]
@@ -860,9 +862,69 @@ public class ReportListingPageModelTests
         });
         await _reportGateway.Received(1).ReportUserAsync(
             "landlord-1",
-            Arg.Is<CreateReportRequest>(r => r.Reason == ReportReason.FakeProfile && r.Note == "Uses stolen photos"),
+            Arg.Is<CreateReportRequest>(r => r.Reason == ReportReason.FakeProfile && r.Note == "Uses stolen photos" && r.ConversationId == null),
             Arg.Any<CancellationToken>());
         await _reportGateway.DidNotReceiveWithAnyArgs().ReportRoomAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task UserMode_WithConversationId_ShowsChatContextNoticeForwardsIdAndReLocalizes()
+    {
+        using var vm = CreateUserModeVm(userId: "landlord-1", conversationId: "  conv-88  ");
+        await vm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasChatContext, Is.True);
+            Assert.That(vm.ChatContextNoticeText, Is.EqualTo(AppResources.GetString("ReportUser_ChatContextNotice")));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(vm.ChatContextNoticeText, Does.Contain("10 tin nhắn gần nhất"));
+
+        vm.SelectReason(vm.Reasons.Single(r => r.Reason == ReportReason.Harassment));
+        vm.Note = "Threatening chat messages";
+        await vm.SubmitAsync();
+
+        await _reportGateway.Received(1).ReportUserAsync(
+            "landlord-1",
+            Arg.Is<CreateReportRequest>(r =>
+                r.Reason == ReportReason.Harassment
+                && r.Note == "Threatening chat messages"
+                && r.ConversationId == "conv-88"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task UserMode_GuestSignInWithConversationId_PreservesConversationIdInReturnRoute()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        using var vm = CreateUserModeVm(userId: "landlord-1", targetName: "Nguyễn Thị Hoa", targetRole: "Landlord", conversationId: "conv-55");
+
+        await vm.InitializeAsync();
+        await vm.SignInAsync();
+
+        var expectedRoute =
+            $"//{AppRoutes.Explore}/{AppRoutes.UserReport}?targetType=User&userId=landlord-1&targetName={Uri.EscapeDataString("Nguyễn Thị Hoa")}&targetRole=Landlord&conversationId=conv-55";
+        await _navigation.Received(1).RequireSignInAsync(expectedRoute);
+    }
+
+    [Test]
+    public async Task ListingMode_WithStaleConversationId_HidesChatNoticeAndNeverSendsConversationId()
+    {
+        _sut.ConversationId = "conv-should-be-ignored";
+        await _sut.InitializeAsync();
+        _sut.SelectReason(_sut.Reasons[0]);
+
+        Assert.That(_sut.HasChatContext, Is.False);
+
+        await _sut.SubmitAsync();
+
+        await _reportGateway.Received(1).ReportRoomAsync(
+            "room-123",
+            Arg.Is<CreateReportRequest>(r => r.ConversationId == null),
+            Arg.Any<CancellationToken>());
     }
 
     [Test]

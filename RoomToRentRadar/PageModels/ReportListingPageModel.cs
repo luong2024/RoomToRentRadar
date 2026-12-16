@@ -53,6 +53,7 @@ public sealed partial class ReportReasonOption : ObservableObject
 [QueryProperty(nameof(TargetName), "targetName")]
 [QueryProperty(nameof(TargetRole), "targetRole")]
 [QueryProperty(nameof(TargetTypeParam), "targetType")]
+[QueryProperty(nameof(ConversationId), "conversationId")]
 #endif
 public sealed partial class ReportListingPageModel : ObservableObject, IDisposable
 {
@@ -96,6 +97,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [NotifyPropertyChangedFor(nameof(TargetType))]
     [NotifyPropertyChangedFor(nameof(IsUserTarget))]
     [NotifyPropertyChangedFor(nameof(HasTargetSummary))]
+    [NotifyPropertyChangedFor(nameof(HasChatContext))]
     [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
     public partial string UserId { get; set; } = string.Empty;
 
@@ -116,8 +118,13 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [NotifyPropertyChangedFor(nameof(TargetType))]
     [NotifyPropertyChangedFor(nameof(IsUserTarget))]
     [NotifyPropertyChangedFor(nameof(HasTargetSummary))]
+    [NotifyPropertyChangedFor(nameof(HasChatContext))]
     [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
     public partial string TargetTypeParam { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChatContext))]
+    public partial string ConversationId { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFormVisible))]
@@ -178,6 +185,8 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             : ReportTargetType.Listing;
 
     public bool IsUserTarget => TargetType == ReportTargetType.User;
+    public bool HasChatContext => IsUserTarget && !string.IsNullOrWhiteSpace(ConversationId);
+    public string ChatContextNoticeText => AppResources.GetString("ReportUser_ChatContextNotice");
     public string TargetDisplayName => (TargetName ?? string.Empty).Trim();
     public bool HasTargetSummary => IsUserTarget && !string.IsNullOrWhiteSpace(TargetDisplayName);
     public string TargetInitials => ChatNaming.Initials(TargetDisplayName);
@@ -420,7 +429,11 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         try
         {
             IsSubmitting = true;
-            var request = new CreateReportRequest(reason, trimmedNote);
+            // US20 AC2, BR-RPT-06, BR-CHT-02: attach conversationId only for user reports opened from chat.
+            var conversationId = IsUserTarget && !string.IsNullOrWhiteSpace(ConversationId)
+                ? ConversationId.Trim()
+                : null;
+            var request = new CreateReportRequest(reason, trimmedNote, conversationId);
             var created = IsUserTarget
                 ? await _reportGateway.ReportUserAsync(UserId.Trim(), request)
                 : await _reportGateway.ReportRoomAsync(RoomId.Trim(), request);
@@ -477,6 +490,11 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
                 if (!string.IsNullOrWhiteSpace(TargetRole))
                 {
                     returnRoute += $"&targetRole={Uri.EscapeDataString(TargetRole.Trim())}";
+                }
+
+                if (!string.IsNullOrWhiteSpace(ConversationId))
+                {
+                    returnRoute += $"&conversationId={Uri.EscapeDataString(ConversationId.Trim())}";
                 }
             }
         }
@@ -635,6 +653,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(TargetCardAccessibilityText));
         OnPropertyChanged(nameof(SelfReportTitleText));
         OnPropertyChanged(nameof(SelfReportMessageText));
+        OnPropertyChanged(nameof(ChatContextNoticeText));
     }
 
     private void ClearErrors()

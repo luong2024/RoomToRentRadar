@@ -486,7 +486,7 @@ public class ChatConversationPageModelTests
         await vm.ReportUserCommand.ExecuteAsync(null);
 
         var expectedRoute =
-            $"{AppRoutes.UserReport}?targetType=User&userId=other-42&targetName={Uri.EscapeDataString("Trần Minh")}&targetRole={otherRole}";
+            $"{AppRoutes.UserReport}?targetType=User&userId=other-42&targetName={Uri.EscapeDataString("Trần Minh")}&targetRole={otherRole}&conversationId=conv-1";
         await _navigation.Received(1).GoToAsync(expectedRoute);
     }
 

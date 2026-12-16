@@ -269,6 +269,16 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-ADM-06 | Admin Campus Master-Data endpoints (`listAdminCampuses`, `getAdminCampus`, `updateAdminCampus`) require `AdminPolicy`. Updating a campus (`name`, `shortName`, `address`, `latitude`, `longitude`, `isCoordinatesVerified`) validates coordinates (`[-90, 90]` / `[-180, 180]`), requires a strong `If-Match: "<version>"` header (ADR-012), returns the updated `ETag`, persists a resilient post-commit `CAMPUS_UPDATED` audit log (`BR-AUD-01`), and takes effect immediately in `listCampuses` without redeploying the server. |
 | BR-ADM-07 | Admin Audit Log Explorer (`getAuditLogs`) requires `AdminPolicy` (`BR-AUD-02`), supports filtering by `actor` (user ID or email), `userId`, `action`, `entityType`, and UTC date range (`fromUtc`..`toUtc`) with pagination (`pageNumber >= 1`, `pageSize` in `1..200`). Invalid date ranges (`fromUtc > toUtc`) or paging bounds return `400 VALIDATION_FAILED` (`ProblemDetails`). |
 
+### 7.15 Role-aware AI assistant (`BR-AI`) — US17
+| ID | Rule |
+|---|---|
+| BR-AI-01 | **Strict server RBAC:** `EffectiveRole` (`Guest` / `Student` / `Landlord` / `Admin`), `UserId`, and `IsVerifiedLandlord` are derived exclusively from the verified JWT `ClaimsPrincipal` on the server — never from request fields or LLM arguments. Only tools allowed for that role are exposed to the LLM, and every tool call is re-validated before execution; unauthorized tool attempts fail with `403 AI_TOOL_FORBIDDEN` and are logged to `AuditLogs`. |
+| BR-AI-02 | **2-phase confirm-before-write:** Mutating tools (e.g. `change_listing_status`) never mutate data during `sendAssistantMessage`. Phase 1 validates invariants and persists a single-use `AssistantPendingAction` (5-minute TTL, bound to `UserId`) returned for the client Confirmation Card. Phase 2 (`confirmAssistantAction`) re-checks `UserId`, role, expiry (`410 AI_ACTION_EXPIRED`), and `Pending` state (`409 AI_ACTION_ALREADY_RESOLVED`) before invoking the real Inbound UseCase. |
+| BR-AI-03 | **Ownership & optimistic concurrency:** Landlord tools always scope queries and mutations by `ownerId = currentUserId` (anti-IDOR) and carry the listing's `ConcurrencyToken` (`If-Match`) from Phase 1 into Phase 2 (`412 ETAG_MISMATCH` / `409 CONCURRENCY_CONFLICT` if modified concurrently). Unverified landlords cannot invoke `Available` transitions (`403 LANDLORD_NOT_APPROVED`). |
+| BR-AI-04 | **Offline & LLM fallback:** When the client is offline (`IConnectivity`) or the LLM provider fails/throttles (`503 AI_PROVIDER_UNAVAILABLE`, `429 AI_QUOTA_EXCEEDED`), the app displays a localized graceful fallback message (`en-US` / `vi-VN`) instead of crashing. |
+| BR-AI-05 | **Mock provider guardrail:** `MockAiAssistantProviderAdapter` is permitted only in `Development` (and unit tests); configuring `AiAssistant:Provider = "Mock"` outside `Development` must fail fast on API startup. |
+| BR-AI-06 | **Prompt-injection & payload limits:** User message length is capped at 1,000 characters; at most 10 recent messages are sent to the LLM; at most 3 tool-calling rounds per turn; tool outputs are truncated (max 8 items) and wrapped as untrusted data so embedded text in listings/reports cannot hijack tool calls. |
+
 ## 8. Risks (from Project Plan, with MVP-specific mitigations)
 
 | Risk | Mitigation in product/design |

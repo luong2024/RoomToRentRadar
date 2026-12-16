@@ -62,10 +62,13 @@ public class CompareTableAndStyleTests
         {
             (ComparisonRowKind.Rent, CompareBestValueRow.MonthlyRent),
             (ComparisonRowKind.Deposit, CompareBestValueRow.Deposit),
+            (ComparisonRowKind.EstimatedMoveInCost, CompareBestValueRow.EstimatedMoveInCost),
+            (ComparisonRowKind.RentPerM2, CompareBestValueRow.RentPerM2),
             (ComparisonRowKind.Area, CompareBestValueRow.Area),
             (ComparisonRowKind.Distance, CompareBestValueRow.Distance),
             (ComparisonRowKind.SafetyScore, CompareBestValueRow.SafetyScore),
-            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal)
+            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal),
+            (ComparisonRowKind.EstimatedMonthlyCostPerM2, CompareBestValueRow.EstimatedMonthlyCostPerM2)
         };
 
         Assert.Multiple(() =>
@@ -295,10 +298,12 @@ public class CompareTableAndStyleTests
         var repoRoot = FindRepoRoot();
         var xamlPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "ComparePage.xaml");
         var codeBehindPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "ComparePage.xaml.cs");
+        var matrixBuilderPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "CompareMatrixViewBuilder.cs");
         var pageModelPath = Path.Combine(repoRoot, "RoomToRentRadar", "PageModels", "ComparePageModel.cs");
 
         var xaml = File.ReadAllText(xamlPath);
         var codeBehind = File.ReadAllText(codeBehindPath);
+        var matrixBuilder = File.ReadAllText(matrixBuilderPath);
         var pageModel = File.ReadAllText(pageModelPath);
 
         var doc = XDocument.Parse(xaml);
@@ -321,14 +326,19 @@ public class CompareTableAndStyleTests
 
             Assert.That(bannedEmojiPattern.IsMatch(xaml), Is.False, "ComparePage.xaml must not contain emoji icons.");
             Assert.That(bannedEmojiPattern.IsMatch(codeBehind), Is.False, "ComparePage.xaml.cs must not contain emoji icons.");
+            Assert.That(bannedEmojiPattern.IsMatch(matrixBuilder), Is.False, "CompareMatrixViewBuilder.cs must not contain emoji icons.");
             Assert.That(bannedEmojiPattern.IsMatch(pageModel), Is.False, "ComparePageModel.cs must not contain emoji icons.");
 
             // Touch targets >= 48 dp (ui-ux-spec §7, AGENTS.md §6)
             Assert.That(xaml, Does.Contain("WidthRequest=\"48\""));
             Assert.That(xaml, Does.Contain("HeightRequest=\"48\""));
             Assert.That(xaml, Does.Contain("ButtonHeight=\"48\""));
-            Assert.That(codeBehind, Does.Contain("WidthRequest = 48"));
-            Assert.That(codeBehind, Does.Contain("HeightRequest = 48"));
+            Assert.That(matrixBuilder, Does.Contain("WidthRequest = 48"));
+            Assert.That(matrixBuilder, Does.Contain("HeightRequest = 48"));
+
+            // Sprint 2 Defect D6: lifecycle uses OnAppearing/OnDisappearing instead of Unloaded detaching forever
+            Assert.That(codeBehind, Does.Contain("OnDisappearing"));
+            Assert.That(codeBehind, Does.Not.Contain("Unloaded += OnPageUnloaded"));
         });
     }
 

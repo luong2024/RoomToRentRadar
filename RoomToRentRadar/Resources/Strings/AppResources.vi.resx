@@ -2078,6 +2078,9 @@
   <data name="ReportUser_TargetCard_NameOnly_Accessibility" xml:space="preserve">
     <value>Đang báo cáo {0}</value>
   </data>
+  <data name="ReportUser_ChatContextNotice" xml:space="preserve">
+    <value>Tối đa 10 tin nhắn gần nhất trong cuộc trò chuyện này sẽ được gửi kèm để quản trị viên xem xét.</value>
+  </data>
 
   <!-- Favourites (US06 / T06.2) -->
   <data name="Saved_Tab_Rooms" xml:space="preserve">
@@ -2282,6 +2285,180 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+  <data name="Compare_Header_LabelColumn" xml:space="preserve">
+    <value>Tiêu chí</value>
+  </data>
+  <data name="Compare_Section_CostAndValue" xml:space="preserve">
+    <value>Chi phí &amp; giá trị thực</value>
+  </data>
+  <data name="Compare_Section_CostBreakdown" xml:space="preserve">
+    <value>Chi tiết phí dịch vụ</value>
+  </data>
+  <data name="Compare_Section_SpaceAndLocation" xml:space="preserve">
+    <value>Diện tích &amp; vị trí</value>
+  </data>
+  <data name="Compare_Section_Safety" xml:space="preserve">
+    <value>Độ an toàn</value>
+  </data>
+  <data name="Compare_Section_Amenities" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="Compare_Row_RentPerM2" xml:space="preserve">
+    <value>Giá thuê / m²</value>
+  </data>
+  <data name="Compare_Row_EstimatedCostPerM2" xml:space="preserve">
+    <value>Ước tính / m²</value>
+  </data>
+  <data name="Compare_Row_MoveInCost" xml:space="preserve">
+    <value>Chi phí dọn vào</value>
+  </data>
+  <data name="Compare_Row_Electricity" xml:space="preserve">
+    <value>Tiền điện</value>
+  </data>
+  <data name="Compare_Row_Water" xml:space="preserve">
+    <value>Tiền nước</value>
+  </data>
+  <data name="Compare_Row_Internet" xml:space="preserve">
+    <value>Internet</value>
+  </data>
+  <data name="Compare_Row_Parking" xml:space="preserve">
+    <value>Gửi xe</value>
+  </data>
+  <data name="Compare_Row_OtherFees" xml:space="preserve">
+    <value>Phí khác</value>
+  </data>
+  <data name="Compare_Sub_MoveInFormula" xml:space="preserve">
+    <value>Tháng đầu + cọc</value>
+  </data>
+  <data name="Compare_Sub_Estimate" xml:space="preserve">
+    <value>Ước tính</value>
+  </data>
+  <data name="Compare_Sub_IncompleteUtilities" xml:space="preserve">
+    <value>Chưa đủ phí dịch vụ</value>
+  </data>
+  <data name="Compare_Value_PerM2" xml:space="preserve">
+    <value>{0}/m²</value>
+  </data>
+  <data name="Compare_Value_PerKwh" xml:space="preserve">
+    <value>{0}/kWh</value>
+  </data>
+  <data name="Compare_Value_PerCubicMeter" xml:space="preserve">
+    <value>{0}/m³</value>
+  </data>
+  <data name="Compare_Value_PerPerson" xml:space="preserve">
+    <value>{0}/người</value>
+  </data>
+  <data name="Compare_Value_Included" xml:space="preserve">
+    <value>Bao gồm (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_Free" xml:space="preserve">
+    <value>Miễn phí (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_NotListed" xml:space="preserve">
+    <value>Chưa khai báo</value>
+  </data>
+  <data name="Compare_Value_None" xml:space="preserve">
+    <value>Không có</value>
+  </data>
+  <data name="Compare_Sub_AssumedKwh" xml:space="preserve">
+    <value>~{0} ({1} kWh)</value>
+  </data>
+  <data name="Compare_Sub_AssumedM3" xml:space="preserve">
+    <value>~{0} ({1} m³)</value>
+  </data>
+  <data name="Compare_Delta_PlusMoney" xml:space="preserve">
+    <value>+{0}</value>
+  </data>
+  <data name="Compare_Delta_PlusPerM2" xml:space="preserve">
+    <value>+{0}/m²</value>
+  </data>
+  <data name="Compare_Delta_PlusDistance" xml:space="preserve">
+    <value>+{0} km</value>
+  </data>
+  <data name="Compare_Delta_MinusArea" xml:space="preserve">
+    <value>-{0} m²</value>
+  </data>
+  <data name="Compare_Delta_MinusSafety" xml:space="preserve">
+    <value>-{0} điểm</value>
+  </data>
+  <data name="Compare_Insights_Title" xml:space="preserve">
+    <value>Điểm khác biệt chính</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyPair" xml:space="preserve">
+    <value>Rẻ hơn {0}/tháng</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyMulti" xml:space="preserve">
+    <value>Rẻ nhất (tiết kiệm đến {0}/tháng)</value>
+  </data>
+  <data name="Compare_Insights_LowerRentPair" xml:space="preserve">
+    <value>Tiền thuê rẻ hơn {0}/tháng</value>
+  </data>
+  <data name="Compare_Insights_LowerRentMulti" xml:space="preserve">
+    <value>Tiền thuê thấp nhất (đến {0}/tháng)</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Pair" xml:space="preserve">
+    <value>Rẻ hơn {0}/m²</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Multi" xml:space="preserve">
+    <value>Tốt nhất theo m² (đến {0}/m²)</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInPair" xml:space="preserve">
+    <value>Tiền dọn vào ít hơn {0}</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInMulti" xml:space="preserve">
+    <value>Tiền dọn vào thấp nhất (đến {0})</value>
+  </data>
+  <data name="Compare_Insights_CloserPair" xml:space="preserve">
+    <value>Gần {1} hơn {0} km</value>
+  </data>
+  <data name="Compare_Insights_CloserMulti" xml:space="preserve">
+    <value>Gần {1} nhất (đến {0} km)</value>
+  </data>
+  <data name="Compare_Insights_LargerPair" xml:space="preserve">
+    <value>Rộng hơn {0} m²</value>
+  </data>
+  <data name="Compare_Insights_LargerMulti" xml:space="preserve">
+    <value>Rộng nhất (hơn đến {0} m²)</value>
+  </data>
+  <data name="Compare_Insights_ExtraAmenities" xml:space="preserve">
+    <value>Có thêm: {0}</value>
+  </data>
+  <data name="Compare_Insights_ExclusiveAmenities" xml:space="preserve">
+    <value>Riêng phòng này có: {0}</value>
+  </data>
+  <data name="Compare_Insights_MoreAmenities" xml:space="preserve">
+    <value>Nhiều tiện ích hơn: {0}</value>
+  </data>
+  <data name="Compare_Insights_AmenitiesOverflow" xml:space="preserve">
+    <value>{0} +{1}</value>
+  </data>
+  <data name="Compare_Insights_SaferVerified" xml:space="preserve">
+    <value>An toàn hơn ({0}/5 đã xác minh)</value>
+  </data>
+  <data name="Compare_Insights_CautionIncomplete" xml:space="preserve">
+    <value>Một số phòng chưa khai báo đủ phí dịch vụ — tổng ước tính/tháng có thể chưa đầy đủ.</value>
+  </data>
+  <data name="Compare_Insights_CautionOtherFees" xml:space="preserve">
+    <value>Lưu ý: có phòng ghi chú thêm phụ phí khác. Mở chi tiết phí dịch vụ để xem.</value>
+  </data>
+  <data name="Compare_Filter_DifferencesOnly" xml:space="preserve">
+    <value>Chỉ xem điểm khác biệt</value>
+  </data>
+  <data name="Compare_Filter_AllIdenticalTitle" xml:space="preserve">
+    <value>Các phòng có thông số giống nhau</value>
+  </data>
+  <data name="Compare_Filter_ShowAll" xml:space="preserve">
+    <value>Hiện toàn bộ bảng</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleShow" xml:space="preserve">
+    <value>Xem chi tiết điện, nước, mạng, xe</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleHide" xml:space="preserve">
+    <value>Thu gọn chi tiết phí dịch vụ</value>
+  </data>
+  <data name="Compare_Breakdown_IncompleteBadge" xml:space="preserve">
+    <value>Thiếu phí</value>
+  </data>
 
   <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
   <data name="AdminReport_Title" xml:space="preserve">
@@ -2365,6 +2542,9 @@
   <data name="AdminReport_SessionExpired" xml:space="preserve">
     <value>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</value>
   </data>
+  <data name="AdminReport_ForbiddenRoleError" xml:space="preserve">
+    <value>Bạn không có quyền thực hiện thao tác này trên tài khoản này.</value>
+  </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Vừa xong</value>
   </data>
@@ -2388,6 +2568,165 @@
   </data>
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>Xem chi tiết tin đăng: {0}</value>
+  </data>
+  <data name="AdminReport_OpenUser_Description" xml:space="preserve">
+    <value>Xem chi tiết tài khoản: {0}</value>
+  </data>
+  <data name="AdminReport_CallSubject_Description" xml:space="preserve">
+    <value>Gọi cho {0}</value>
+  </data>
+  <data name="AdminReport_Section_TargetListing" xml:space="preserve">
+    <value>Tin đăng bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_Landlord" xml:space="preserve">
+    <value>Chủ trọ đăng tin</value>
+  </data>
+  <data name="AdminReport_Section_TargetUser" xml:space="preserve">
+    <value>Tài khoản bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ReportDetails" xml:space="preserve">
+    <value>Chi tiết báo cáo</value>
+  </data>
+  <data name="AdminReport_Section_ChatSnippet" xml:space="preserve">
+    <value>Bằng chứng cuộc trò chuyện</value>
+  </data>
+  <data name="AdminReport_Section_ResolutionSummary" xml:space="preserve">
+    <value>Kết quả xử lý</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_One" xml:space="preserve">
+    <value>1 báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_OpenReports_Many" xml:space="preserve">
+    <value>{0} báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Zero" xml:space="preserve">
+    <value>0 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_One" xml:space="preserve">
+    <value>1 vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_Metric_Violations_Many" xml:space="preserve">
+    <value>{0} vi phạm trước đó</value>
+  </data>
+  <data name="AdminReport_MemberSinceFormat" xml:space="preserve">
+    <value>Thành viên từ {0}</value>
+  </data>
+  <data name="AdminReport_NoNote" xml:space="preserve">
+    <value>Người báo cáo không để lại ghi chú.</value>
+  </data>
+  <data name="AdminReport_Chat_RoomContextFormat" xml:space="preserve">
+    <value>Tin đăng: {0}</value>
+  </data>
+  <data name="AdminReport_Chat_ReportedUserTag" xml:space="preserve">
+    <value>Người bị báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ReporterTag" xml:space="preserve">
+    <value>Người báo cáo</value>
+  </data>
+  <data name="AdminReport_Chat_ViewRoom" xml:space="preserve">
+    <value>Xem tin đăng</value>
+  </data>
+  <data name="AdminReport_Chat_EmptyMessages" xml:space="preserve">
+    <value>Không có tin nhắn nào trước thời điểm báo cáo.</value>
+  </data>
+  <data name="AdminReport_Enforcement_Heading" xml:space="preserve">
+    <value>Biện pháp xử lý</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord" xml:space="preserve">
+    <value>Cảnh báo chủ trọ</value>
+  </data>
+  <data name="AdminReport_Action_WarnLandlord_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing" xml:space="preserve">
+    <value>Tạm ngưng tin đăng</value>
+  </data>
+  <data name="AdminReport_Action_SuspendListing_Desc" xml:space="preserve">
+    <value>Ẩn ngay tin đăng này khỏi kết quả tìm kiếm.</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser" xml:space="preserve">
+    <value>Cảnh báo người dùng</value>
+  </data>
+  <data name="AdminReport_Action_WarnUser_Desc" xml:space="preserve">
+    <value>Gửi thông báo cảnh báo chính thức đến tài khoản này.</value>
+  </data>
+  <data name="AdminReport_Action_LockUser" xml:space="preserve">
+    <value>Khóa tài khoản người dùng</value>
+  </data>
+  <data name="AdminReport_Action_LockUser_Desc" xml:space="preserve">
+    <value>Khóa tài khoản và thu hồi toàn bộ phiên đăng nhập.</value>
+  </data>
+  <data name="AdminReport_Action_RequiredError" xml:space="preserve">
+    <value>Vui lòng chọn biện pháp xử lý.</value>
+  </data>
+  <data name="AdminReport_Impact_Suspend" xml:space="preserve">
+    <value>Tạm ngưng sẽ ẩn tin đăng ngay lập tức và gửi lý do đến chủ trọ.</value>
+  </data>
+  <data name="AdminReport_Impact_Lock" xml:space="preserve">
+    <value>Khóa tài khoản sẽ chặn đăng nhập ngay lập tức, thu hồi mọi phiên và thông báo cho người dùng.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadySuspended" xml:space="preserve">
+    <value>Tin đăng này đã bị tạm ngưng trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Hint_AlreadyLocked" xml:space="preserve">
+    <value>Tài khoản này đã bị quản trị viên khóa trước đó. Xác nhận sẽ ghi nhận kết quả xử lý.</value>
+  </data>
+  <data name="AdminReport_Note_OptionalLabel" xml:space="preserve">
+    <value>Ghi chú xử lý (tùy chọn)</value>
+  </data>
+  <data name="AdminReport_Note_RequiredLabel" xml:space="preserve">
+    <value>Lý do xử lý (bắt buộc)</value>
+  </data>
+  <data name="AdminReport_Note_OptionalPlaceholder" xml:space="preserve">
+    <value>Nhập ghi chú bổ sung khi bỏ qua báo cáo (không bắt buộc)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do vi phạm và biện pháp xử lý...</value>
+  </data>
+  <data name="AdminReport_Note_SuspendPlaceholder" xml:space="preserve">
+    <value>Nêu rõ lý do tạm ngưng tin đăng (tối thiểu 5 ký tự)...</value>
+  </data>
+  <data name="AdminReport_Note_MinSuspendError" xml:space="preserve">
+    <value>Lý do tạm ngưng tin đăng phải có ít nhất 5 ký tự.</value>
+  </data>
+  <data name="AdminReport_Button_Dismiss" xml:space="preserve">
+    <value>Bỏ qua báo cáo</value>
+  </data>
+  <data name="AdminReport_Button_Warn" xml:space="preserve">
+    <value>Cảnh báo &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Suspend" xml:space="preserve">
+    <value>Tạm ngưng tin &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Button_Lock" xml:space="preserve">
+    <value>Khóa tài khoản &amp; xử lý</value>
+  </data>
+  <data name="AdminReport_Toast_Dismissed" xml:space="preserve">
+    <value>Đã bỏ qua báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Warned" xml:space="preserve">
+    <value>Đã gửi cảnh báo và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Suspended" xml:space="preserve">
+    <value>Đã tạm ngưng tin đăng và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Toast_Locked" xml:space="preserve">
+    <value>Đã khóa tài khoản và xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_ResolvedByFormat" xml:space="preserve">
+    <value>Xử lý bởi {0} · {1}</value>
+  </data>
+  <data name="AdminReport_ResolvedOnFormat" xml:space="preserve">
+    <value>Xử lý lúc {0}</value>
+  </data>
+  <data name="AdminReport_ResolutionNote_Label" xml:space="preserve">
+    <value>Ghi chú quản trị viên</value>
+  </data>
+  <data name="AdminReport_NotFound_Title" xml:space="preserve">
+    <value>Không tìm thấy báo cáo</value>
+  </data>
+  <data name="AdminReport_NotFound_Message" xml:space="preserve">
+    <value>Không thể tải báo cáo này hoặc báo cáo không còn tồn tại.</value>
   </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Đăng tin phòng</value>
@@ -3397,7 +3736,46 @@
     <value>Không có báo cáo mở</value>
   </data>
   <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
-    <value>Tất cả tin đăng bị báo cáo đã được xử lý.</value>
+    <value>Tất cả báo cáo tin đăng và người dùng đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Title" xml:space="preserve">
+    <value>Không có báo cáo phù hợp</value>
+  </data>
+  <data name="AdminMod_Reports_FilteredEmpty_Message" xml:space="preserve">
+    <value>Thử đổi bộ lọc trạng thái, đối tượng hoặc lý do.</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_TypeLabel" xml:space="preserve">
+    <value>Đối tượng</value>
+  </data>
+  <data name="AdminMod_Reports_Filter_ReasonLabel" xml:space="preserve">
+    <value>Lý do</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Open" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="AdminMod_Reports_Status_ActionTaken" xml:space="preserve">
+    <value>Đã xử lý</value>
+  </data>
+  <data name="AdminMod_Reports_Status_Dismissed" xml:space="preserve">
+    <value>Đã bỏ qua</value>
+  </data>
+  <data name="AdminMod_Reports_Target_Listing" xml:space="preserve">
+    <value>Tin đăng</value>
+  </data>
+  <data name="AdminMod_Reports_Target_User" xml:space="preserve">
+    <value>Người dùng</value>
+  </data>
+  <data name="AdminMod_Reports_ChatBadge" xml:space="preserve">
+    <value>Tin nhắn</value>
+  </data>
+  <data name="AdminMod_Enforcement_SuspendListing" xml:space="preserve">
+    <value>Đã tạm ngưng tin</value>
+  </data>
+  <data name="AdminMod_Enforcement_WarnUser" xml:space="preserve">
+    <value>Đã cảnh báo</value>
+  </data>
+  <data name="AdminMod_Enforcement_LockUser" xml:space="preserve">
+    <value>Đã khóa tài khoản</value>
   </data>
   <data name="AdminMod_Report_HighPriority" xml:space="preserve">
     <value>Ưu tiên cao</value>

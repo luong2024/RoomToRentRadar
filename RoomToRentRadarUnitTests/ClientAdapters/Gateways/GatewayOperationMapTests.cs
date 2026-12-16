@@ -42,7 +42,13 @@ public class GatewayOperationMapTests
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
-        "deleteRoomReview"
+        "deleteRoomReview",
+        // T17.1 AI Assistant operations not yet wired to a MAUI gateway.
+        "sendAssistantMessage",
+        "listAssistantConversations",
+        "getAssistantConversationMessages",
+        "confirmAssistantAction",
+        "cancelAssistantAction"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
