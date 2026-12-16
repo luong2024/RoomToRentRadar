@@ -113,6 +113,35 @@ public sealed class AssistantControllerTests
     }
 
     [Test]
+    public async Task CancelAction_StudentJwt_PassesStudentRoleToUseCase()
+    {
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "stu-7"),
+            new Claim(ClaimTypes.Role, nameof(UserRole.Student))
+        };
+        _controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"))
+            }
+        };
+
+        CancelAssistantActionCommand? captured = null;
+        _cancelAction.ExecuteAsync(Arg.Do<CancelAssistantActionCommand>(c => captured = c), Arg.Any<CancellationToken>())
+            .Returns(new AssistantActionExecutionDto("act-1", AssistantPendingActionStatus.Cancelled, "Cancelled", []));
+
+        await _controller.CancelAction("act-1", "en");
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.ActionId, Is.EqualTo("act-1"));
+        Assert.That(captured.ActorUserId, Is.EqualTo("stu-7"));
+        Assert.That(captured.EffectiveRole, Is.EqualTo(AssistantEffectiveRole.Student));
+        Assert.That(captured.Locale, Is.EqualTo("en"));
+    }
+
+    [Test]
     public void AssistantController_ProtectedEndpoints_RequireAuthorizeAttribute()
     {
         // UC-51, UC-52 E1, BR-AI-01: only SendMessage allows anonymous Guest callers

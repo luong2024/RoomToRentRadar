@@ -195,7 +195,7 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
         _pendingActions.GetByIdAsync("missing", Arg.Any<CancellationToken>()).Returns((AssistantPendingAction?)null);
 
         Assert.ThrowsAsync<AiActionNotFoundException>(async () =>
-            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("missing", "ll-1", "vi")));
+            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("missing", "ll-1", AssistantEffectiveRole.Landlord, "vi")));
     }
 
     [Test]
@@ -205,7 +205,7 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
         _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
         _pendingActions.TryUpdateAsync(pending, 1, Arg.Any<CancellationToken>()).Returns(true);
 
-        var result = await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("act-1", "ll-1", "vi"));
+        var result = await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("act-1", "ll-1", AssistantEffectiveRole.Landlord, "vi"));
 
         Assert.That(result.Status, Is.EqualTo(AssistantPendingActionStatus.Cancelled));
         await _markRented.DidNotReceive().ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
@@ -236,14 +236,19 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
         _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
 
         Assert.ThrowsAsync<AiToolForbiddenException>(async () =>
-            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("act-1", "ll-attacker", "en")));
+            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("act-1", "stu-attacker", AssistantEffectiveRole.Student, "en")));
 
         await _pendingActions.DidNotReceive().TryUpdateAsync(
             Arg.Any<AssistantPendingAction>(),
             Arg.Any<int>(),
             Arg.Any<CancellationToken>());
         await _auditLogs.Received(1).InsertAsync(
-            Arg.Is<AuditLogEntry>(e => e.Action == "AI_ACTION_FORBIDDEN" && !e.IsSuccess && e.EntityId == "act-1"),
+            Arg.Is<AuditLogEntry>(e =>
+                e.Action == "AI_ACTION_FORBIDDEN" &&
+                !e.IsSuccess &&
+                e.EntityId == "act-1" &&
+                e.UserId == "stu-attacker" &&
+                e.Role == nameof(AssistantEffectiveRole.Student)),
             Arg.Any<CancellationToken>());
     }
 
