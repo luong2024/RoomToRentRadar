@@ -14,6 +14,7 @@ namespace RoomToRentRadar.ViewModels.Deposits;
 public abstract partial class DepositScreenViewModelBase : ObservableObject
 {
     private (Guid? UserId, long Epoch) _activeSession;
+    private bool _hasActivatedOnce;
     private bool _isActive;
 
     protected IAuthSessionState SessionState { get; }
@@ -52,12 +53,13 @@ public abstract partial class DepositScreenViewModelBase : ObservableObject
             return;
         }
 
-        if (_activeSession != CurrentSessionStamp)
+        if (_hasActivatedOnce && _activeSession != CurrentSessionStamp)
         {
             ClearSessionState();
         }
 
         _activeSession = CurrentSessionStamp;
+        _hasActivatedOnce = true;
         _isActive = true;
         SessionState.CurrentUserChanged += OnCurrentUserChanged;
         LocalizationResourceManager.Instance.PropertyChanged += OnLocalizationChanged;

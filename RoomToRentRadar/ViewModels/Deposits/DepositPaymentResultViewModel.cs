@@ -693,7 +693,14 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         {
             for (var index = 0; index < _pollingIntervals.Count; index++)
             {
-                await _delayAsync(_pollingIntervals[index], pollCts.Token);
+                try
+                {
+                    await _delayAsync(_pollingIntervals[index], pollCts.Token);
+                }
+                catch (OperationCanceledException) when (pollCts.IsCancellationRequested)
+                {
+                    return;
+                }
 
                 if (pollCts.IsCancellationRequested || !IsActive || !IsCurrentSession(stamp))
                 {

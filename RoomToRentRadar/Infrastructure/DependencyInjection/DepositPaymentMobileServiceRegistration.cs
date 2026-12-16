@@ -28,7 +28,7 @@ public static class DepositPaymentMobileServiceRegistration
             var handler = sp.GetRequiredService<AuthenticationHeaderHandler>();
             var httpClient = new HttpClient(handler)
             {
-                BaseAddress = ApiConfiguration.GetBaseAddress(),
+                BaseAddress = ResolveDepositBaseAddress(),
                 Timeout = Timeout.InfiniteTimeSpan
             };
 
@@ -36,6 +36,15 @@ public static class DepositPaymentMobileServiceRegistration
         });
 
         return services;
+    }
+
+    private static Uri ResolveDepositBaseAddress()
+    {
+#if ANDROID || IOS || MACCATALYST || WINDOWS
+        return ApiConfiguration.GetBaseAddress();
+#else
+        return new Uri(ApiSettings.BaseUrl);
+#endif
     }
 
     public static IServiceCollection AddDepositPaymentFeature(this IServiceCollection services)
