@@ -1,13 +1,8 @@
-using System.Text;
+﻿using System.Text;
 using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Assistant;
 
-/// <summary>
-/// Builds the 4-layer dynamic system prompt for the LLM provider (US17, ADR-015, BR-AI-01, BR-AI-06).
-/// English instructions maximize tool-calling accuracy and token efficiency on both Gemini and local Qwen models,
-/// while enforcing output in the user's selected locale (en-US or vi-VN).
-/// </summary>
 public sealed class AiSystemPromptBuilder
 {
     public string Build(
@@ -22,11 +17,9 @@ public sealed class AiSystemPromptBuilder
 
         var sb = new StringBuilder(1024);
 
-        // Layer 1: Core Identity & Mobile Output Format
         sb.AppendLine("You are the built-in AI Assistant for RoomToRentRadar, a verified student housing app near ICTU and Thai Nguyen University.");
         sb.AppendLine();
 
-        // Layer 4 (compact header): Runtime Context
         sb.AppendLine("[RUNTIME CONTEXT]");
         sb.AppendLine($"- EffectiveRole: {context.EffectiveRole}");
         if (context.EffectiveRole == AssistantEffectiveRole.Landlord)
@@ -45,12 +38,10 @@ public sealed class AiSystemPromptBuilder
         }
         sb.AppendLine();
 
-        // Layer 2: Role Scope & RBAC Guardrails
         sb.AppendLine("[ROLE CAPABILITIES]");
         sb.AppendLine(GetRoleScopeBlock(context));
         sb.AppendLine();
 
-        // Layer 3: Strict Tool-Calling, Confirmation & Anti-Injection Rules
         sb.AppendLine("[STRICT RULES]");
         sb.AppendLine("1. Use ONLY the tools provided in this request. Never claim to perform actions outside your role or tools.");
         sb.AppendLine("2. NEVER invent IDs (roomId, reportId, userId), prices, counts, or statuses. Always call a read tool first to obtain real data.");

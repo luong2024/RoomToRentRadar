@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Http;
 using RoomToRentRadar.Api.Errors;
 using RoomToRentRadar.Application.Assistant;
 using RoomToRentRadar.Domain.Enums;
@@ -31,7 +31,7 @@ public sealed class MockAiAssistantProviderAdapterTests
         var ctx = new AiExecutionContext("stu-1", AssistantEffectiveRole.Student, false, "vi");
         var request = new AiProviderRequest(
             _promptBuilder.Build(ctx),
-            [new AiProviderMessage(AiProviderMessageRole.User, "Tìm phòng dưới 2 triệu gần ICTU")],
+            [new AiProviderMessage(AiProviderMessageRole.User, "TÃ¬m phÃ²ng dÆ°á»›i 2 triá»‡u gáº§n ICTU")],
             _registry.GetAllowedToolDefinitions(ctx));
 
         var response = await _adapter.GenerateTurnAsync(request);
@@ -47,7 +47,7 @@ public sealed class MockAiAssistantProviderAdapterTests
         var ctx = new AiExecutionContext("ll-1", AssistantEffectiveRole.Landlord, true, "vi");
         var request = new AiProviderRequest(
             _promptBuilder.Build(ctx),
-            [new AiProviderMessage(AiProviderMessageRole.User, "Đánh dấu phòng room-101 đã cho thuê")],
+            [new AiProviderMessage(AiProviderMessageRole.User, "ÄÃ¡nh dáº¥u phÃ²ng room-101 Ä‘Ã£ cho thuÃª")],
             _registry.GetAllowedToolDefinitions(ctx));
 
         var response = await _adapter.GenerateTurnAsync(request);
@@ -117,7 +117,6 @@ public sealed class MockAiAssistantProviderAdapterTests
     [Test]
     public void AiAssistantSettings_ValidateForEnvironment_MockOutsideDevelopmentThrows()
     {
-        // BR-AI-05 / GUARDRAILS §1.5
         var settings = new AiAssistantSettings { Provider = AiAssistantSettings.MockProvider };
 
         Assert.Throws<InvalidOperationException>(() => settings.ValidateForEnvironment(isDevelopment: false));

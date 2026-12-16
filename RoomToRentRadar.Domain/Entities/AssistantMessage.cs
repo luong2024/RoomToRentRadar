@@ -1,11 +1,8 @@
-using RoomToRentRadar.Domain.Enums;
+﻿using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Entities;
 
-/// <summary>
-/// Single persisted message inside an <see cref="Aggregates.AssistantConversation"/> (US17, docs/erd.md §4.22).
-/// </summary>
 public sealed class AssistantMessage
 {
     public const int MaxContentLength = 4000;

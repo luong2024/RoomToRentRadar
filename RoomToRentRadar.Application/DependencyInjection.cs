@@ -156,7 +156,6 @@ public static class DependencyInjection
         services.AddScoped<IGetReportDetailUseCase, GetReportDetailUseCase>();
         services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
 
-        // US17 / T17.1 — Role-aware AI assistant tool catalog, RBAC guardrails, and prompt builder (ADR-015, BR-AI-01..06).
         services.AddSingleton<IAiToolRegistry, AiToolRegistry>();
         services.AddSingleton<AiSystemPromptBuilder>();
 

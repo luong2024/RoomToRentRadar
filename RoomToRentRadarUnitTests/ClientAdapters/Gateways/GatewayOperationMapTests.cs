@@ -49,7 +49,6 @@ public class GatewayOperationMapTests
         "listAdminCampuses",
         "getAdminCampus",
         "updateAdminCampus",
-        // T17.1/T17.2 backend-only until T17.3 wires IAiAssistantGateway & client action dispatcher.
         "sendAssistantMessage",
         "listAssistantConversations",
         "getAssistantConversationMessages",

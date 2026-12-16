@@ -1,11 +1,7 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace RoomToRentRadar.Application.Assistant;
 
-/// <summary>
-/// Wraps tool outputs in an untrusted-data envelope and caps list sizes to protect against
-/// indirect prompt injection and local LLM context overflow (BR-AI-06).
-/// </summary>
 public static class AiToolOutputSanitizer
 {
     public const int MaxItemsPerToolResult = 8;

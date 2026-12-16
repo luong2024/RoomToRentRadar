@@ -1,10 +1,7 @@
-using RoomToRentRadar.Domain.Enums;
+﻿using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Assistant;
 
-/// <summary>
-/// Immutable execution context resolved exclusively from the server's verified JWT ClaimsPrincipal (BR-AI-01).
-/// </summary>
 public sealed record AiExecutionContext(
     string? UserId,
     AssistantEffectiveRole EffectiveRole,

@@ -1,4 +1,4 @@
-using RoomToRentRadar.Application.Assistant;
+﻿using RoomToRentRadar.Application.Assistant;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 
@@ -87,7 +87,6 @@ public sealed class AiToolRegistryTests
         string? userId,
         string forbiddenTool)
     {
-        // BR-AI-01: strict defense-in-depth RBAC gate.
         var ctx = new AiExecutionContext(userId, role, role == AssistantEffectiveRole.Landlord, "vi");
 
         Assert.Throws<AiToolForbiddenException>(() => _registry.EnsureToolAllowed(ctx, forbiddenTool));

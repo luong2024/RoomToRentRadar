@@ -1,12 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Aggregates;
 
-/// <summary>
-/// Persisted AI Assistant conversation owned by an authenticated user (US17, ADR-015, docs/erd.md §4.21).
-/// Guest turns are stateless and never create a conversation aggregate.
-/// </summary>
 public sealed class AssistantConversation
 {
     public const int MaxTitleLength = 120;

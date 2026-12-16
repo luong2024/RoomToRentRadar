@@ -1,4 +1,4 @@
-using RoomToRentRadar.Domain.Aggregates;
+﻿using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 
@@ -30,7 +30,6 @@ public sealed class AssistantPendingActionTests
     [Test]
     public void Create_GuestRole_ThrowsAiToolForbiddenException()
     {
-        // BR-AI-01 / BR-AI-02: Guests can never create mutating AI actions.
         Assert.Throws<AiToolForbiddenException>(() =>
             AssistantPendingAction.Create(
                 "act-guest",
@@ -63,7 +62,6 @@ public sealed class AssistantPendingActionTests
     [Test]
     public void Confirm_DifferentUser_ThrowsAiToolForbiddenException()
     {
-        // BR-AI-02 / Anti-IDOR: only creator may confirm.
         var action = CreateSampleAction(userId: "landlord-1");
 
         Assert.Throws<AiToolForbiddenException>(() =>
@@ -74,7 +72,6 @@ public sealed class AssistantPendingActionTests
     [Test]
     public void Confirm_AfterExpiry_ThrowsAiActionExpiredException()
     {
-        // BR-AI-02: 5-minute TTL.
         var action = CreateSampleAction(ttl: TimeSpan.FromMinutes(5));
 
         Assert.Throws<AiActionExpiredException>(() =>
@@ -84,7 +81,6 @@ public sealed class AssistantPendingActionTests
     [Test]
     public void Confirm_AlreadyConfirmed_ThrowsAiActionAlreadyResolvedException()
     {
-        // BR-AI-02: single-use (anti-replay).
         var action = CreateSampleAction();
         action.Confirm("landlord-1", BaseTime.AddMinutes(1));
 
@@ -115,7 +111,7 @@ public sealed class AssistantPendingActionTests
     [Test]
     public void AssistantConversation_CreateAndTouch_UpdatesTimestampAndConcurrencyToken()
     {
-        var conv = AssistantConversation.Create("conv-1", "student-1", "Tìm phòng gần ICTU", BaseTime);
+        var conv = AssistantConversation.Create("conv-1", "student-1", "TÃ¬m phÃ²ng gáº§n ICTU", BaseTime);
         Assert.That(conv.ConcurrencyToken, Is.EqualTo("1"));
 
         conv.Touch(BaseTime.AddMinutes(3));

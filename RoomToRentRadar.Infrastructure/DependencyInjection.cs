@@ -112,7 +112,6 @@ public static class DependencyInjection
         services.AddSingleton(effectiveMailSettings);
         services.TryAddSingleton<IEmailSenderPort, SmtpEmailSenderAdapter>();
 
-        // ADR-015 / US17 (T17.1): provider-agnostic AI assistant LLM port (mock Development-only per BR-AI-05).
         var effectiveAiSettings = aiAssistantSettings ?? new AiAssistantSettings();
         services.AddSingleton(effectiveAiSettings);
         if (effectiveAiSettings.IsMockProvider)

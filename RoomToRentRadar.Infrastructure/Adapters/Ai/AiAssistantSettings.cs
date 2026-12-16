@@ -1,9 +1,5 @@
-namespace RoomToRentRadar.Infrastructure.Adapters.Ai;
+﻿namespace RoomToRentRadar.Infrastructure.Adapters.Ai;
 
-/// <summary>
-/// Configuration for the Role-Aware AI Assistant (US17, ADR-015, BR-AI-05, BR-AI-06).
-/// Supports <c>Mock</c> (Development/tests only), <c>Gemini</c>, and future local <c>OpenAiCompatible</c> (e.g. Qwen).
-/// </summary>
 public sealed class AiAssistantSettings
 {
     public const string SectionName = "AiAssistant";
@@ -26,7 +22,6 @@ public sealed class AiAssistantSettings
     public bool IsMockProvider =>
         string.Equals(Provider?.Trim(), MockProvider, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>BR-AI-05 / GUARDRAILS §1.5: Fail fast if Mock provider is enabled outside Development.</summary>
     public void ValidateForEnvironment(bool isDevelopment)
     {
         if (IsMockProvider && !isDevelopment)

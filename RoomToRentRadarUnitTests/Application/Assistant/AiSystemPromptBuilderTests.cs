@@ -1,4 +1,4 @@
-using RoomToRentRadar.Application.Assistant;
+﻿using RoomToRentRadar.Application.Assistant;
 using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadarUnitTests.Application.Assistant;

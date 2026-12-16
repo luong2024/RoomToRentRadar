@@ -1,9 +1,8 @@
-using RoomToRentRadar.Domain.Aggregates;
+﻿using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Ports.Outbound.Repositories;
 
-/// <summary>Persistence port for authenticated users' AI Assistant conversations and messages (docs/erd.md §4.21–§4.22).</summary>
 public interface IAssistantConversationRepository
 {
     Task<AssistantConversation?> GetByIdForUserAsync(string conversationId, string userId, CancellationToken ct = default);

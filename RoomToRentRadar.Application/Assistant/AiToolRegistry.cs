@@ -1,13 +1,9 @@
-using RoomToRentRadar.Domain.Enums;
+﻿using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 namespace RoomToRentRadar.Application.Assistant;
 
-/// <summary>
-/// Authoritative 15-tool catalog and strict server-side RBAC gate (US17 AC1–AC5, BR-AI-01, ADR-015).
-/// Flat JSON schemas are used so both Gemini API and local Qwen (7B/14B) models call tools reliably.
-/// </summary>
 public sealed class AiToolRegistry : IAiToolRegistry
 {
     private static readonly IReadOnlySet<AssistantEffectiveRole> GuestAndStudent =
@@ -84,9 +80,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
                     "Filter mini apartments under 2.5M VND"
                 ]
                 : [
-                    "Tìm phòng dưới 2 triệu gần ICTU",
-                    "Mở bản đồ phòng trọ gần ICTU",
-                    "Lọc chung cư mini dưới 2,5 triệu"
+                    "TÃ¬m phÃ²ng dÆ°á»›i 2 triá»‡u gáº§n ICTU",
+                    "Má»Ÿ báº£n Ä‘á»“ phÃ²ng trá» gáº§n ICTU",
+                    "Lá»c chung cÆ° mini dÆ°á»›i 2,5 triá»‡u"
                 ],
 
             AssistantEffectiveRole.Student => isEn
@@ -96,9 +92,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
                     "Open my saved rooms"
                 ]
                 : [
-                    "Tìm phòng dưới 2 triệu gần ICTU",
-                    "So sánh 2 phòng rẻ nhất gần ICTU",
-                    "Mở danh sách phòng đã lưu"
+                    "TÃ¬m phÃ²ng dÆ°á»›i 2 triá»‡u gáº§n ICTU",
+                    "So sÃ¡nh 2 phÃ²ng ráº» nháº¥t gáº§n ICTU",
+                    "Má»Ÿ danh sÃ¡ch phÃ²ng Ä‘Ã£ lÆ°u"
                 ],
 
             AssistantEffectiveRole.Landlord => isEn
@@ -109,10 +105,10 @@ public sealed class AiToolRegistry : IAiToolRegistry
                     "Mark one of my rooms as Rented"
                 ]
                 : [
-                    "Xem danh sách phòng của tôi",
-                    "Soạn nháp tin đăng phòng gần ICTU",
-                    "Soạn nháp nội quy phòng trọ sinh viên",
-                    "Đánh dấu một phòng của tôi đã cho thuê"
+                    "Xem danh sÃ¡ch phÃ²ng cá»§a tÃ´i",
+                    "Soáº¡n nhÃ¡p tin Ä‘Äƒng phÃ²ng gáº§n ICTU",
+                    "Soáº¡n nhÃ¡p ná»™i quy phÃ²ng trá» sinh viÃªn",
+                    "ÄÃ¡nh dáº¥u má»™t phÃ²ng cá»§a tÃ´i Ä‘Ã£ cho thuÃª"
                 ],
 
             AssistantEffectiveRole.Admin => isEn
@@ -122,9 +118,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
                     "Show open abuse reports"
                 ]
                 : [
-                    "Tóm tắt chủ trọ chờ duyệt và báo cáo đang mở",
-                    "Xem danh sách chủ trọ chờ xác minh",
-                    "Xem các báo cáo vi phạm đang mở"
+                    "TÃ³m táº¯t chá»§ trá» chá» duyá»‡t vÃ  bÃ¡o cÃ¡o Ä‘ang má»Ÿ",
+                    "Xem danh sÃ¡ch chá»§ trá» chá» xÃ¡c minh",
+                    "Xem cÃ¡c bÃ¡o cÃ¡o vi pháº¡m Ä‘ang má»Ÿ"
                 ],
 
             _ => Array.Empty<string>()
@@ -138,7 +134,6 @@ public sealed class AiToolRegistry : IAiToolRegistry
             return false;
         }
 
-        // Guests can never invoke ServerWrite tools (BR-AI-01, BR-AI-02).
         if (descriptor.Kind == AssistantToolKind.ServerWrite && !context.IsAuthenticated)
         {
             return false;
@@ -149,7 +144,6 @@ public sealed class AiToolRegistry : IAiToolRegistry
 
     private static IReadOnlyList<AiToolDescriptor> BuildCatalog() =>
     [
-        // ---------------- Guest & Student (5) ----------------
         new AiToolDescriptor(
             AiToolNames.SearchRooms,
             AssistantToolKind.ServerRead,
@@ -222,7 +216,6 @@ public sealed class AiToolRegistry : IAiToolRegistry
                     new("roomIds", "array", "Optional 2-3 room IDs when screen is compare.", ItemType: "string")
                 ])),
 
-        // ---------------- Landlord (6) ----------------
         new AiToolDescriptor(
             AiToolNames.ListMyListings,
             AssistantToolKind.ServerRead,
@@ -299,7 +292,6 @@ public sealed class AiToolRegistry : IAiToolRegistry
                 ]),
             RequiresConfirmation: true),
 
-        // ---------------- Admin (4) ----------------
         new AiToolDescriptor(
             AiToolNames.GetAdminDashboardSummary,
             AssistantToolKind.ServerRead,

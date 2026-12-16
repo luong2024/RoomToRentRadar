@@ -1,14 +1,10 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 namespace RoomToRentRadar.Infrastructure.Adapters.Mocks;
 
-/// <summary>
-/// Deterministic Development/test-only LLM adapter for US17 (BR-AI-05, US17 AC5).
-/// Strictly respects <see cref="AiProviderRequest.Tools"/> and never emits tools outside the provided catalog.
-/// </summary>
 public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProviderPort
 {
     public const string SimulateQuotaMarker = "__simulate_quota__";
@@ -28,26 +24,24 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
             return Task.FromResult(new AiProviderResponse(
                 isEnglish
                     ? "How can I help you with RoomToRentRadar today?"
-                    : "Tôi có thể giúp gì cho bạn trên RoomToRentRadar hôm nay?",
+                    : "TÃ´i cÃ³ thá»ƒ giÃºp gÃ¬ cho báº¡n trÃªn RoomToRentRadar hÃ´m nay?",
                 Array.Empty<AiToolCallRequest>()));
         }
 
         var lastMessage = request.Messages[^1];
 
-        // If the previous step was a tool result, synthesize a concise final response.
         if (lastMessage.Role == AiProviderMessageRole.Tool)
         {
             var toolName = lastMessage.ToolName ?? "tool";
             var summary = isEnglish
                 ? $"I retrieved the latest data using '{toolName}'. Please review the results above or ask a follow-up question."
-                : $"Tôi đã lấy dữ liệu mới nhất từ '{toolName}'. Bạn hãy xem kết quả bên trên hoặc hỏi thêm nếu cần nhé.";
+                : $"TÃ´i Ä‘Ã£ láº¥y dá»¯ liá»‡u má»›i nháº¥t tá»« '{toolName}'. Báº¡n hÃ£y xem káº¿t quáº£ bÃªn trÃªn hoáº·c há»i thÃªm náº¿u cáº§n nhÃ©.";
             return Task.FromResult(new AiProviderResponse(summary, Array.Empty<AiToolCallRequest>()));
         }
 
         var text = lastMessage.Content ?? string.Empty;
         var lower = text.ToLowerInvariant();
 
-        // Deterministic fault simulation hooks for automated testing & offline/quota fallback demos (BR-AI-04).
         if (lower.Contains(SimulateQuotaMarker, StringComparison.Ordinal))
         {
             throw new AiQuotaExceededException("Simulated LLM quota exceeded.");
@@ -60,39 +54,37 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
 
         var allowed = request.Tools.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // ---------------- Admin intents ----------------
         if (allowed.Contains("list_pending_landlords") &&
-            (ContainsAny(lower, "pending landlord", "chủ trọ chờ", "chu tro cho", "verify landlord", "xác minh chủ trọ")))
+            (ContainsAny(lower, "pending landlord", "chá»§ trá» chá»", "chu tro cho", "verify landlord", "xÃ¡c minh chá»§ trá»")))
         {
             return ToolCall("list_pending_landlords", new { pageSize = 10 });
         }
 
         if (allowed.Contains("list_open_reports") &&
-            (ContainsAny(lower, "open report", "báo cáo", "bao cao", "abuse report", "tố cáo")))
+            (ContainsAny(lower, "open report", "bÃ¡o cÃ¡o", "bao cao", "abuse report", "tá»‘ cÃ¡o")))
         {
             return ToolCall("list_open_reports", new { pageSize = 10 });
         }
 
         if (allowed.Contains("get_admin_dashboard_summary") &&
-            (ContainsAny(lower, "summary", "summarize", "tóm tắt", "tom tat", "dashboard", "tổng quan")))
+            (ContainsAny(lower, "summary", "summarize", "tÃ³m táº¯t", "tom tat", "dashboard", "tá»•ng quan")))
         {
             return ToolCall("get_admin_dashboard_summary", new { });
         }
 
         if (allowed.Contains("navigate_admin_screen") &&
-            (ContainsAny(lower, "moderation", "kiểm duyệt", "kiem duyet", "open report", "mở báo cáo")))
+            (ContainsAny(lower, "moderation", "kiá»ƒm duyá»‡t", "kiem duyet", "open report", "má»Ÿ bÃ¡o cÃ¡o")))
         {
-            var screen = ContainsAny(lower, "report", "báo cáo") ? "moderation_reports" : "moderation_users";
+            var screen = ContainsAny(lower, "report", "bÃ¡o cÃ¡o") ? "moderation_reports" : "moderation_users";
             return ToolCall("navigate_admin_screen", new { screen });
         }
 
-        // ---------------- Landlord intents ----------------
         if (allowed.Contains("change_listing_status") &&
-            ContainsAny(lower, "rented", "đã cho thuê", "da cho thue", "unpublish", "ẩn tin", "an tin", "available", "mở lại", "còn trống"))
+            ContainsAny(lower, "rented", "Ä‘Ã£ cho thuÃª", "da cho thue", "unpublish", "áº©n tin", "an tin", "available", "má»Ÿ láº¡i", "cÃ²n trá»‘ng"))
         {
-            var targetStatus = ContainsAny(lower, "rented", "đã cho thuê", "da cho thue")
+            var targetStatus = ContainsAny(lower, "rented", "Ä‘Ã£ cho thuÃª", "da cho thue")
                 ? "Rented"
-                : ContainsAny(lower, "unpublish", "ẩn tin", "an tin")
+                : ContainsAny(lower, "unpublish", "áº©n tin", "an tin")
                     ? "Unpublished"
                     : "Available";
 
@@ -101,7 +93,7 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
         }
 
         if (allowed.Contains("draft_house_rules") &&
-            ContainsAny(lower, "house rule", "nội quy", "noi quy", "curfew", "giờ giấc"))
+            ContainsAny(lower, "house rule", "ná»™i quy", "noi quy", "curfew", "giá» giáº¥c"))
         {
             return ToolCall("draft_house_rules", new
             {
@@ -111,21 +103,21 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
                 cookingPolicy = "ElectricOnly",
                 otherRules = isEnglish
                     ? "Keep common hallways clean and lock the main gate after 23:00."
-                    : "Giữ vệ sinh hành lang chung và khóa cổng sau 23:00."
+                    : "Giá»¯ vá»‡ sinh hÃ nh lang chung vÃ  khÃ³a cá»•ng sau 23:00."
             });
         }
 
         if (allowed.Contains("draft_listing_info") &&
-            ContainsAny(lower, "draft", "soạn nháp", "soan nhap", "viết mô tả", "viet mo ta", "tạo tin"))
+            ContainsAny(lower, "draft", "soáº¡n nhÃ¡p", "soan nhap", "viáº¿t mÃ´ táº£", "viet mo ta", "táº¡o tin"))
         {
             return ToolCall("draft_listing_info", new
             {
                 title = isEnglish
                     ? "Bright 20m2 student room near ICTU"
-                    : "Phòng trọ sinh viên 20m² thoáng mát gần ICTU",
+                    : "PhÃ²ng trá» sinh viÃªn 20mÂ² thoÃ¡ng mÃ¡t gáº§n ICTU",
                 description = isEnglish
                     ? "Clean self-contained room with AC, Wi-Fi, and motorbike parking, 5 minutes from ICTU."
-                    : "Phòng khép kín sạch sẽ, có điều hòa, Wi-Fi, chỗ để xe máy, cách ICTU 5 phút.",
+                    : "PhÃ²ng khÃ©p kÃ­n sáº¡ch sáº½, cÃ³ Ä‘iá»u hÃ²a, Wi-Fi, chá»— Ä‘á»ƒ xe mÃ¡y, cÃ¡ch ICTU 5 phÃºt.",
                 monthlyRentVnd = 1800000,
                 depositVnd = 1800000,
                 areaM2 = 20.0,
@@ -134,38 +126,37 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
         }
 
         if (allowed.Contains("list_my_listings") &&
-            ContainsAny(lower, "my listing", "phòng của tôi", "phong cua toi", "danh sách phòng", "tin đăng của tôi"))
+            ContainsAny(lower, "my listing", "phÃ²ng cá»§a tÃ´i", "phong cua toi", "danh sÃ¡ch phÃ²ng", "tin Ä‘Äƒng cá»§a tÃ´i"))
         {
             return ToolCall("list_my_listings", new { });
         }
 
         if (allowed.Contains("navigate_my_listings") &&
-            ContainsAny(lower, "manage listing", "quản lý tin", "quan ly tin", "mở tin đăng"))
+            ContainsAny(lower, "manage listing", "quáº£n lÃ½ tin", "quan ly tin", "má»Ÿ tin Ä‘Äƒng"))
         {
             return ToolCall("navigate_my_listings", new { });
         }
 
-        // ---------------- Guest & Student intents ----------------
         if (allowed.Contains("compare_rooms") &&
-            ContainsAny(lower, "compare", "so sánh", "so sanh"))
+            ContainsAny(lower, "compare", "so sÃ¡nh", "so sanh"))
         {
             return ToolCall("compare_rooms", new { roomIds = new[] { "room-demo-1", "room-demo-2" } });
         }
 
         if (allowed.Contains("navigate_student_screen") &&
-            ContainsAny(lower, "saved", "đã lưu", "da luu", "yêu thích"))
+            ContainsAny(lower, "saved", "Ä‘Ã£ lÆ°u", "da luu", "yÃªu thÃ­ch"))
         {
             return ToolCall("navigate_student_screen", new { screen = "saved" });
         }
 
         if (allowed.Contains("navigate_student_screen") &&
-            ContainsAny(lower, "map", "bản đồ", "ban do"))
+            ContainsAny(lower, "map", "báº£n Ä‘á»“", "ban do"))
         {
             return ToolCall("navigate_student_screen", new { screen = "map" });
         }
 
         if (allowed.Contains("prefill_search_filters") &&
-            ContainsAny(lower, "filter", "lọc", "loc", "pre-fill", "điền bộ lọc"))
+            ContainsAny(lower, "filter", "lá»c", "loc", "pre-fill", "Ä‘iá»n bá»™ lá»c"))
         {
             var maxRent = ExtractMaxRentVnd(lower) ?? 2500000;
             return ToolCall("prefill_search_filters", new
@@ -177,7 +168,7 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
         }
 
         if (allowed.Contains("search_rooms") &&
-            ContainsAny(lower, "find", "search", "tìm", "tim", "phòng", "phong", "room", "ictu"))
+            ContainsAny(lower, "find", "search", "tÃ¬m", "tim", "phÃ²ng", "phong", "room", "ictu"))
         {
             var maxRent = ExtractMaxRentVnd(lower);
             return ToolCall("search_rooms", new
@@ -189,7 +180,7 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
 
         var fallbackReply = isEnglish
             ? "I cannot perform that action with your current role or I need more details. Try one of the suggested prompts below."
-            : "Tôi chưa thể thực hiện yêu cầu này với vai trò hiện tại hoặc cần thêm thông tin. Bạn hãy thử một gợi ý bên dưới nhé.";
+            : "TÃ´i chÆ°a thá»ƒ thá»±c hiá»‡n yÃªu cáº§u nÃ y vá»›i vai trÃ² hiá»‡n táº¡i hoáº·c cáº§n thÃªm thÃ´ng tin. Báº¡n hÃ£y thá»­ má»™t gá»£i Ã½ bÃªn dÆ°á»›i nhÃ©.";
 
         return Task.FromResult(new AiProviderResponse(fallbackReply, Array.Empty<AiToolCallRequest>()));
     }
@@ -232,7 +223,7 @@ public sealed partial class MockAiAssistantProviderAdapter : IAiAssistantProvide
         return match.Success ? match.Value : null;
     }
 
-    [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:m\b|tr\b|triệu|trieu|million)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:m\b|tr\b|triá»‡u|trieu|million)", RegexOptions.IgnoreCase)]
     private static partial Regex MillionRegex();
 
     [GeneratedRegex(@"\broom-[a-zA-Z0-9_-]+\b", RegexOptions.IgnoreCase)]

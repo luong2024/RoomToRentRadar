@@ -1,13 +1,9 @@
-using System.Globalization;
+﻿using System.Globalization;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Aggregates;
 
-/// <summary>
-/// Persisted 2-phase confirmation record for a mutating AI Assistant action (US17 AC5, BR-AI-02, BR-AI-03, docs/erd.md §4.23).
-/// Enforces single-use transitions, creator-only ownership, and TTL expiration.
-/// </summary>
 public sealed class AssistantPendingAction
 {
     public static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(5);
@@ -160,7 +156,6 @@ public sealed class AssistantPendingAction
             version);
     }
 
-    /// <summary>BR-AI-02: Validates ownership, Pending state, and TTL before executing the mutating use case.</summary>
     public void EnsureCanConfirm(string actorUserId, DateTimeOffset nowUtc)
     {
         EnsureOwner(actorUserId);
@@ -181,7 +176,6 @@ public sealed class AssistantPendingAction
         }
     }
 
-    /// <summary>BR-AI-02: Marks the action Confirmed after the underlying UseCase succeeds (single-use).</summary>
     public void Confirm(string actorUserId, DateTimeOffset nowUtc)
     {
         EnsureCanConfirm(actorUserId, nowUtc);
@@ -190,7 +184,6 @@ public sealed class AssistantPendingAction
         Version++;
     }
 
-    /// <summary>BR-AI-02: Cancels a Pending action; only the creator may cancel.</summary>
     public void Cancel(string actorUserId, DateTimeOffset nowUtc)
     {
         EnsureOwner(actorUserId);
@@ -205,7 +198,6 @@ public sealed class AssistantPendingAction
         Version++;
     }
 
-    /// <summary>Transitions an elapsed Pending action to Expired.</summary>
     public void MarkExpired(DateTimeOffset nowUtc)
     {
         if (Status != AssistantPendingActionStatus.Pending)
