@@ -67,9 +67,15 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
 
         await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var userIdValue = userId.ToString("D");
+        const string visibleConversations = """
+            SELECT TOP @limit * FROM c WHERE c.type = @type AND
+            ((c.tenantId = @userId AND (NOT IS_DEFINED(c.tenantDeletedThrough) OR c.lastSequence > c.tenantDeletedThrough))
+            OR (c.landlordId = @userId AND (NOT IS_DEFINED(c.landlordDeletedThrough) OR c.lastSequence > c.landlordDeletedThrough)))
+            """;
+        const string order = " ORDER BY c.updatedAt DESC, c.id DESC";
         var queryText = cursor is null
-            ? "SELECT TOP @limit * FROM c WHERE c.type = @type AND (c.tenantId = @userId OR c.landlordId = @userId) ORDER BY c.updatedAt DESC, c.id DESC"
-            : "SELECT TOP @limit * FROM c WHERE c.type = @type AND (c.tenantId = @userId OR c.landlordId = @userId) AND (c.updatedAt < @beforeUpdatedAt OR (c.updatedAt = @beforeUpdatedAt AND c.id < @beforeId)) ORDER BY c.updatedAt DESC, c.id DESC";
+            ? visibleConversations + order
+            : visibleConversations + " AND (c.updatedAt < @beforeUpdatedAt OR (c.updatedAt = @beforeUpdatedAt AND c.id < @beforeId))" + order;
         var query = new QueryDefinition(queryText)
             .WithParameter("@limit", limit)
             .WithParameter("@type", ChatDocument.ConversationType)
@@ -82,7 +88,8 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
         var documents = await _dbContext.Chat.QueryAsync(
             new CosmosReadQuery<ChatDocument>(query, raw => raw
                 .Where(doc => CosmosRawJson.EqualsString(doc, "type", ChatDocument.ConversationType))
-                .Where(doc => CosmosRawJson.EqualsString(doc, "tenantId", userIdValue) || CosmosRawJson.EqualsString(doc, "landlordId", userIdValue))
+                .Where(doc => IsVisibleTo(doc, "tenantId", "tenantDeletedThrough", userIdValue) ||
+                              IsVisibleTo(doc, "landlordId", "landlordDeletedThrough", userIdValue))
                 .Where(doc => cursor is null || CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAt").Value < cursor.UpdatedAt || (CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAt").Value == cursor.UpdatedAt && string.CompareOrdinal(CosmosRawJson.GetStringSortKey(doc, "id").Value, cursor.Id) < 0))
                 .OrderByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAt").Value)
                 .ThenByDescending(doc => CosmosRawJson.GetStringSortKey(doc, "id").Value, StringComparer.Ordinal)
@@ -90,6 +97,41 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
                 .ToList()), cancellationToken);
 
         return documents.Select(document => document.ToConversation()).ToList();
+    }
+
+    private static bool IsVisibleTo(Newtonsoft.Json.Linq.JObject document, string participant, string deletion, string userId) =>
+        CosmosRawJson.EqualsString(document, participant, userId) &&
+        ((long?)document[deletion] is null || (long?)document["lastSequence"] > (long?)document[deletion]);
+
+    public async Task DeleteForParticipantAsync(
+        string conversationId, Guid userId, long sequence, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
+        for (var attempt = 0; ; attempt++)
+        {
+            var document = await _dbContext.Chat.ReadItemAsync(conversationId, conversationId, cancellationToken)
+                ?? throw new NotFoundException("Conversation was not found.");
+            var conversation = document.ToConversation();
+            if (conversation.GetDeletedThrough(userId) >= sequence)
+            {
+                return;
+            }
+
+            conversation.DeleteFor(userId, sequence);
+            try
+            {
+                await _dbContext.Chat.ReplaceItemAsync(
+                    ChatDocument.FromConversation(conversation), conversation.Id, conversation.Id, document.ETag, cancellationToken);
+                return;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+            {
+                if (attempt >= 2)
+                {
+                    throw new ConcurrencyConflictException("The conversation changed while deleting it.", ex);
+                }
+            }
+        }
     }
 
     public async Task<Conversation> UpdateReadPositionAsync(

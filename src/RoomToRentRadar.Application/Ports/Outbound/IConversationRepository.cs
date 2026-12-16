@@ -16,6 +16,9 @@ public interface IConversationRepository
         ConversationCursor? cursor,
         CancellationToken cancellationToken = default);
 
+    Task DeleteForParticipantAsync(
+        string conversationId, Guid userId, long sequence, CancellationToken cancellationToken = default);
+
     Task<Conversation> UpdateReadPositionAsync(
         string conversationId,
         Guid userId,

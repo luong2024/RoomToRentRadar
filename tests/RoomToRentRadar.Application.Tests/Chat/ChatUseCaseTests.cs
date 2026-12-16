@@ -254,6 +254,13 @@ public sealed class ChatUseCaseTests
                 .Select(Copy)
                 .ToList());
 
+        public Task DeleteForParticipantAsync(string conversationId, Guid userId, long sequence, CancellationToken cancellationToken = default)
+        {
+            lock (Conversations)
+                Conversations[conversationId].DeleteFor(userId, sequence);
+            return Task.CompletedTask;
+        }
+
         public Task<Conversation> UpdateReadPositionAsync(string conversationId, Guid userId, long sequence, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
         {
             lock (Conversations)

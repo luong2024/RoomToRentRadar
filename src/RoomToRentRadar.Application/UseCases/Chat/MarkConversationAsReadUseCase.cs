@@ -30,7 +30,7 @@ public sealed class MarkConversationAsReadUseCase : IMarkConversationAsReadUseCa
                     conversation.Id, userId, lastReadSequence, _timeProvider.GetUtcNow(), cancellationToken);
                 await _realtimeService.NotifyMessagesReadAsync(
                     updated.TenantId, updated.LandlordId, updated.Id, userId, updated.GetLastReadSequence(userId), cancellationToken);
-                return ChatDtoMapper.ToResponse(updated);
+                return ChatDtoMapper.ToResponse(updated, userId);
             }
             catch (ConcurrencyConflictException) when (attempt < MaxConcurrencyAttempts)
             {

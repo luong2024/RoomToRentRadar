@@ -5,19 +5,24 @@ namespace RoomToRentRadar.Application.UseCases.Chat;
 
 internal static class ChatDtoMapper
 {
-    public static ConversationResponse ToResponse(Conversation conversation) => new(
-        conversation.Id,
-        conversation.RoomId,
-        conversation.TenantId,
-        conversation.LandlordId,
-        conversation.LastMessageId,
-        conversation.LastMessageContent,
-        conversation.LastMessageAt,
-        conversation.LastSequence,
-        conversation.TenantLastReadSequence,
-        conversation.LandlordLastReadSequence,
-        conversation.CreatedAt,
-        conversation.UpdatedAt);
+    public static ConversationResponse ToResponse(Conversation conversation, Guid userId)
+    {
+        var showPreview = conversation.GetDeletedThrough(userId) is not long deletedThrough ||
+            conversation.LastSequence > deletedThrough;
+        return new(
+            conversation.Id,
+            conversation.RoomId,
+            conversation.TenantId,
+            conversation.LandlordId,
+            showPreview ? conversation.LastMessageId : null,
+            showPreview ? conversation.LastMessageContent : null,
+            showPreview ? conversation.LastMessageAt : null,
+            conversation.LastSequence,
+            conversation.TenantLastReadSequence,
+            conversation.LandlordLastReadSequence,
+            conversation.CreatedAt,
+            conversation.UpdatedAt);
+    }
 
     public static ConversationSummaryResponse ToSummary(Conversation conversation, int unreadCount) => new(
         conversation.Id,

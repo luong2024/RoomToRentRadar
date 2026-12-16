@@ -23,6 +23,8 @@ public sealed class Conversation
     public long LastSequence { get; private set; }
     public long TenantLastReadSequence { get; private set; }
     public long LandlordLastReadSequence { get; private set; }
+    public long? TenantDeletedThrough { get; private set; }
+    public long? LandlordDeletedThrough { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -54,7 +56,9 @@ public sealed class Conversation
         long tenantLastReadSequence,
         long landlordLastReadSequence,
         DateTimeOffset createdAt,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        long? tenantDeletedThrough = null,
+        long? landlordDeletedThrough = null)
     {
         var canonicalRoomId = ValidateRoomId(roomId);
         ValidateParticipants(tenantId, landlordId);
@@ -64,7 +68,9 @@ public sealed class Conversation
         }
 
         if (lastSequence < 0 || tenantLastReadSequence < 0 || landlordLastReadSequence < 0 ||
-            tenantLastReadSequence > lastSequence || landlordLastReadSequence > lastSequence)
+            tenantLastReadSequence > lastSequence || landlordLastReadSequence > lastSequence ||
+            tenantDeletedThrough is < 0 || tenantDeletedThrough > lastSequence ||
+            landlordDeletedThrough is < 0 || landlordDeletedThrough > lastSequence)
         {
             throw new InvalidConversationException("Conversation sequence values are invalid.");
         }
@@ -81,6 +87,8 @@ public sealed class Conversation
             LastSequence = lastSequence,
             TenantLastReadSequence = tenantLastReadSequence,
             LandlordLastReadSequence = landlordLastReadSequence,
+            TenantDeletedThrough = tenantDeletedThrough,
+            LandlordDeletedThrough = landlordDeletedThrough,
             CreatedAt = createdAt,
             UpdatedAt = updatedAt
         };
@@ -109,6 +117,33 @@ public sealed class Conversation
         _ when userId == LandlordId => LandlordLastReadSequence,
         _ => throw new ConversationAccessDeniedException("Only a conversation participant has a read position.")
     };
+
+    public long? GetDeletedThrough(Guid userId) => userId switch
+    {
+        _ when userId == TenantId => TenantDeletedThrough,
+        _ when userId == LandlordId => LandlordDeletedThrough,
+        _ => throw new ConversationAccessDeniedException("Only a conversation participant can delete it.")
+    };
+
+    public void DeleteFor(Guid userId, long sequence)
+    {
+        var deletedThrough = Math.Max(GetDeletedThrough(userId) ?? 0, sequence);
+        if (sequence < 0 || sequence > LastSequence)
+        {
+            throw new InvalidConversationException("The deletion position must be within the conversation message range.");
+        }
+
+        if (userId == TenantId)
+        {
+            TenantDeletedThrough = deletedThrough;
+            TenantLastReadSequence = Math.Max(TenantLastReadSequence, deletedThrough);
+        }
+        else
+        {
+            LandlordDeletedThrough = deletedThrough;
+            LandlordLastReadSequence = Math.Max(LandlordLastReadSequence, deletedThrough);
+        }
+    }
 
     public void UpdateLastMessage(Message message, DateTimeOffset utcNow)
     {

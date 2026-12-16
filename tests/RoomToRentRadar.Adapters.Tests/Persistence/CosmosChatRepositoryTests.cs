@@ -93,6 +93,27 @@ public sealed class CosmosChatRepositoryTests
     }
 
     [Test]
+    public async Task DeleteForParticipantAsync_ShouldHideHistoryForOneParticipantUntilANewMessageArrives()
+    {
+        var conversation = await CreateConversationAsync();
+        var id = conversation.Id;
+        await AppendAsync(conversation, conversation.TenantId, "first", "before deletion", 1);
+        await _repository.DeleteForParticipantAsync(id, conversation.TenantId, 1);
+
+        Assert.That(await _repository.GetByParticipantAsync(conversation.TenantId, 10, null), Is.Empty);
+        Assert.That(await _repository.GetByParticipantAsync(conversation.LandlordId, 10, null), Has.Count.EqualTo(1));
+        var messages = new RoomToRentRadar.Application.UseCases.Chat.GetMessagesUseCase(_repository, _repository);
+        Assert.That((await messages.ExecuteAsync(conversation.TenantId, id, 10, null)).Items, Is.Empty);
+        Assert.That((await messages.ExecuteAsync(conversation.LandlordId, id, 10, null)).Items, Has.Count.EqualTo(1));
+
+        await AppendAsync(conversation, conversation.LandlordId, "second", "after deletion", 2);
+        await _repository.DeleteForParticipantAsync(id, conversation.TenantId, 1);
+        Assert.That(await _repository.GetByParticipantAsync(conversation.TenantId, 10, null), Has.Count.EqualTo(1));
+        var visible = await messages.ExecuteAsync(conversation.TenantId, id, 10, null);
+        Assert.That(visible.Items.Select(message => message.Content), Is.EqualTo(new[] { "after deletion" }));
+    }
+
+    [Test]
     public async Task GetByConversationAsync_ShouldSendBoundedPartitionQuery()
     {
         CosmosReadQuery<ChatDocument>? captured = null;

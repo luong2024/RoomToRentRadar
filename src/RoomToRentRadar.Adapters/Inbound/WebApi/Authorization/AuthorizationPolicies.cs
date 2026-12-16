@@ -5,6 +5,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 public static class AuthorizationPolicies
 {
     public const string AuthenticatedUser = "AuthenticatedUser";
+    public const string VerifiedChatUser = "VerifiedChatUser";
     public const string StudentOnly = "StudentOnly";
     public const string LandlordOnly = "LandlordOnly";
     public const string AdminOnly = "AdminOnly";
