@@ -64,6 +64,8 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
         try
         {
             action.EnsureCanConfirm(command.ActorUserId, nowUtc);
+            // BR-AI-01: re-validate role/tool permission inside audit-logged block.
+            _registry.EnsureToolAllowed(context, action.ToolName);
         }
         catch (AiActionExpiredException)
         {
@@ -89,8 +91,6 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
                 ct: ct);
             throw;
         }
-
-        _registry.EnsureToolAllowed(context, action.ToolName);
 
         var expectedBeforeConfirm = action.Version;
         AiConfirmedWriteResult? execution = null;

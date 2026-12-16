@@ -42,8 +42,26 @@ public sealed class CancelAssistantActionUseCase : ICancelAssistantActionUseCase
         }
 
         var nowUtc = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
+        var context = new AiExecutionContext(command.ActorUserId, action.EffectiveRole, false, command.Locale);
         var expectedVersion = action.Version;
-        action.Cancel(command.ActorUserId, nowUtc);
+        try
+        {
+            action.Cancel(command.ActorUserId, nowUtc);
+        }
+        catch (AiToolForbiddenException ex)
+        {
+            // BR-AI-01 / UC-51 E1: audit unauthorized action resolution attempt.
+            await _audit.TryLogAsync(
+                context,
+                "AI_ACTION_FORBIDDEN",
+                "AssistantPendingAction",
+                action.Id,
+                new { toolName = action.ToolName },
+                isSuccess: false,
+                errorMessage: ex.Message,
+                ct: ct);
+            throw;
+        }
 
         var updated = await _pendingActions.TryUpdateAsync(action, expectedVersion, ct);
         if (!updated)
@@ -51,7 +69,6 @@ public sealed class CancelAssistantActionUseCase : ICancelAssistantActionUseCase
             throw new AiActionAlreadyResolvedException($"Pending AI action '{action.Id}' was already resolved.");
         }
 
-        var context = new AiExecutionContext(command.ActorUserId, action.EffectiveRole, false, command.Locale);
         await _audit.TryLogAsync(
             context,
             "AI_ACTION_CANCELLED",

@@ -660,7 +660,10 @@ public sealed class AiToolExecutor : IAiToolExecutor
             return val;
         }
 
-        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var dbl))
+        if (prop.ValueKind == JsonValueKind.Number &&
+            prop.TryGetDouble(out var dbl) &&
+            double.IsFinite(dbl) &&
+            dbl is >= long.MinValue and <= long.MaxValue)
         {
             return (long)Math.Round(dbl);
         }
@@ -671,7 +674,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
     private static int? GetOptionalInt(JsonElement root, string name)
     {
         var val = GetOptionalLong(root, name);
-        return val.HasValue ? (int)val.Value : null;
+        return val.HasValue && val.Value is >= int.MinValue and <= int.MaxValue ? (int)val.Value : null;
     }
 
     private static double? GetOptionalDouble(JsonElement root, string name)
@@ -681,7 +684,9 @@ public sealed class AiToolExecutor : IAiToolExecutor
             return null;
         }
 
-        return prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var val) ? val : null;
+        return prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var val) && double.IsFinite(val)
+            ? val
+            : null;
     }
 
     private static string[] GetStringArray(JsonElement root, string name)

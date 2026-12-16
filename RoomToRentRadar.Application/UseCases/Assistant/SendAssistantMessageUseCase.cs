@@ -17,6 +17,8 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
 {
     private const int MaxMessageLength = 1000;
     private const int MaxHistoryMessages = 10;
+    private const int MaxHistoryTurnLength = 2000;
+    private const int MaxCurrentRouteLength = 100;
     private const int MaxToolRounds = 3;
 
     private readonly IAiAssistantProviderPort _provider;
@@ -83,13 +85,16 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
             throw new DomainValidationException($"Message must not exceed {MaxMessageLength} characters.");
         }
 
+        // BR-AI-06 / openapi.yaml: validate currentRoute (maxLength=100, single-line route whitelist).
+        var validatedRoute = ValidateCurrentRoute(command.Request.CurrentRoute);
+
         var nowUtc = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
         var context = new AiExecutionContext(
             command.ActorUserId,
             command.EffectiveRole,
             command.IsVerifiedLandlord,
             command.Request.Locale,
-            command.Request.CurrentRoute);
+            validatedRoute);
 
         AssistantConversation? conversation = null;
         var isNewConversation = false;
@@ -130,17 +135,25 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
         }
         else if (command.Request.History is { Count: > 0 })
         {
+            // BR-AI-06 / openapi.yaml: cap guest history turn length at 2000 chars.
             var recentGuestTurns = command.Request.History
-                .Where(h => !string.IsNullOrWhiteSpace(h.Content))
+                .Where(h => h is not null && !string.IsNullOrWhiteSpace(h.Content))
                 .TakeLast(MaxHistoryMessages);
 
             foreach (var turn in recentGuestTurns)
             {
+                var trimmedTurn = turn.Content.Trim();
+                if (trimmedTurn.Length > MaxHistoryTurnLength)
+                {
+                    throw new DomainValidationException(
+                        $"History turn content must not exceed {MaxHistoryTurnLength} characters.");
+                }
+
                 providerMessages.Add(new AiProviderMessage(
                     turn.Sender == AssistantMessageSender.User
                         ? AiProviderMessageRole.User
                         : AiProviderMessageRole.Assistant,
-                    turn.Content.Trim()));
+                    trimmedTurn));
             }
         }
 
@@ -303,6 +316,30 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
         context.NormalizedLocale == "en"
             ? "Done. Please check the updated view or ask another question."
             : "Đã xong. Bạn hãy xem kết quả vừa cập nhật hoặc hỏi thêm nếu cần nhé.";
+
+    private static string? ValidateCurrentRoute(string? currentRoute)
+    {
+        if (string.IsNullOrWhiteSpace(currentRoute))
+        {
+            return null;
+        }
+
+        var trimmed = currentRoute.Trim();
+        if (trimmed.Length > MaxCurrentRouteLength)
+        {
+            throw new DomainValidationException($"CurrentRoute must not exceed {MaxCurrentRouteLength} characters.");
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch) || !(char.IsAsciiLetterOrDigit(ch) || ch is '/' or '-' or '_'))
+            {
+                throw new DomainValidationException("CurrentRoute contains invalid characters.");
+            }
+        }
+
+        return trimmed;
+    }
 
     private static string TruncateReply(string reply)
     {
