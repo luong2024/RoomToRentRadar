@@ -4,6 +4,7 @@ using RoomToRentRadar.Datastore.Sqlite.Repositories;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
@@ -96,6 +97,24 @@ public sealed class SqliteAssistantRepositoriesTests
         Assert.That(replayUpdate, Is.False);
         Assert.That(reloaded!.Status, Is.EqualTo(AssistantPendingActionStatus.Confirmed));
         Assert.That(reloaded.Version, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ConversationRepository_UpdateConversationWithStaleVersion_ThrowsConcurrencyConflictException()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var conv = AssistantConversation.Create("conv-cc", "user-a", "Tìm phòng", now);
+        await _conversations.AddConversationAsync(conv);
+
+        var copy1 = await _conversations.GetByIdForUserAsync("conv-cc", "user-a");
+        var copy2 = await _conversations.GetByIdForUserAsync("conv-cc", "user-a");
+
+        copy1!.Touch(now.AddMinutes(1));
+        await _conversations.UpdateConversationAsync(copy1);
+
+        copy2!.Touch(now.AddMinutes(2));
+        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
+            await _conversations.UpdateConversationAsync(copy2));
     }
 
     private void SeedUser(string id, string email, string role)

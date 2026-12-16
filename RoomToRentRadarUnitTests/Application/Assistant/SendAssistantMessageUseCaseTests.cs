@@ -38,6 +38,7 @@ public sealed class SendAssistantMessageUseCaseTests
     private IMarkListingAvailableUseCase _markAvailable = null!;
     private IMarkListingRentedUseCase _markRented = null!;
     private IUnpublishListingUseCase _unpublishListing = null!;
+    private IRepublishListingUseCase _republishListing = null!;
     private IGetAdminDashboardSummaryUseCase _getAdminDashboard = null!;
     private IListPendingLandlordsUseCase _listPendingLandlords = null!;
     private IListReportsUseCase _listReports = null!;
@@ -63,6 +64,7 @@ public sealed class SendAssistantMessageUseCaseTests
         _markAvailable = Substitute.For<IMarkListingAvailableUseCase>();
         _markRented = Substitute.For<IMarkListingRentedUseCase>();
         _unpublishListing = Substitute.For<IUnpublishListingUseCase>();
+        _republishListing = Substitute.For<IRepublishListingUseCase>();
         _getAdminDashboard = Substitute.For<IGetAdminDashboardSummaryUseCase>();
         _listPendingLandlords = Substitute.For<IListPendingLandlordsUseCase>();
         _listReports = Substitute.For<IListReportsUseCase>();
@@ -89,6 +91,7 @@ public sealed class SendAssistantMessageUseCaseTests
             _markAvailable,
             _markRented,
             _unpublishListing,
+            _republishListing,
             _getAdminDashboard,
             _listPendingLandlords,
             _listReports,
@@ -180,7 +183,19 @@ public sealed class SendAssistantMessageUseCaseTests
     }
 
     [Test]
-    public void ExecuteAsync_MessageTooLong_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_EmptyMessage_ThrowsDomainValidationException()
+    {
+        var command = new SendAssistantMessageCommand(
+            "stu-1",
+            AssistantEffectiveRole.Student,
+            false,
+            new SendAssistantMessageRequest("   "));
+
+        Assert.ThrowsAsync<DomainValidationException>(async () => await _sut.ExecuteAsync(command));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MessageTooLong_ThrowsDomainValidationException()
     {
         var command = new SendAssistantMessageCommand(
             "stu-1",
@@ -189,6 +204,72 @@ public sealed class SendAssistantMessageUseCaseTests
             new SendAssistantMessageRequest(new string('a', 1001)));
 
         Assert.ThrowsAsync<DomainValidationException>(async () => await _sut.ExecuteAsync(command));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LongLlmReply_TruncatesToMaxContentLengthBeforeSaving()
+    {
+        _provider.GenerateTurnAsync(Arg.Any<AiProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiProviderResponse(new string('x', 4500), []));
+
+        var command = new SendAssistantMessageCommand(
+            "stu-1",
+            AssistantEffectiveRole.Student,
+            false,
+            new SendAssistantMessageRequest("Explain everything", Locale: "en"));
+
+        var result = await _sut.ExecuteAsync(command);
+
+        Assert.That(result.Reply.Length, Is.EqualTo(AssistantMessage.MaxContentLength));
+        await _conversations.Received(1).AddMessageAsync(
+            Arg.Is<AssistantMessage>(m => m.Sender == AssistantMessageSender.Assistant && m.Content.Length == AssistantMessage.MaxContentLength),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LandlordInvalidStatusTransition_RejectsInPhase1WithoutPendingAction()
+    {
+        var listing = CreateMyListing("room-1", "Phòng A", ListingStatus.Suspended, version: 4);
+        _getMyListing.ExecuteAsync("ll-1", "room-1", Arg.Any<CancellationToken>()).Returns(listing);
+        _provider.GenerateTurnAsync(Arg.Any<AiProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiProviderResponse(
+                null,
+                [new AiToolCallRequest("c1", AiToolNames.ChangeListingStatus, "{\"roomId\":\"room-1\",\"targetStatus\":\"Available\"}")]));
+
+        var command = new SendAssistantMessageCommand(
+            "ll-1",
+            AssistantEffectiveRole.Landlord,
+            IsVerifiedLandlord: true,
+            new SendAssistantMessageRequest("Mở lại phòng room-1", Locale: "vi"));
+
+        Assert.ThrowsAsync<InvalidStateTransitionException>(async () => await _sut.ExecuteAsync(command));
+        await _pendingActions.DidNotReceive().AddAsync(Arg.Any<AssistantPendingAction>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ThreeToolRounds_CallsFinalSynthesisTurnWithoutTools()
+    {
+        var toolCall = new AiToolCallRequest("c1", AiToolNames.PrefillSearchFilters, "{\"targetScreen\":\"unknown\"}");
+        _provider.GenerateTurnAsync(Arg.Any<AiProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                new AiProviderResponse(null, [toolCall]),
+                new AiProviderResponse(null, [toolCall]),
+                new AiProviderResponse(null, [toolCall]),
+                new AiProviderResponse("Final synthesized answer.", []));
+
+        var command = new SendAssistantMessageCommand(
+            "stu-1",
+            AssistantEffectiveRole.Student,
+            false,
+            new SendAssistantMessageRequest("Filter rooms", Locale: "en"));
+
+        var result = await _sut.ExecuteAsync(command);
+
+        Assert.That(result.Reply, Is.EqualTo("Final synthesized answer."));
+        Assert.That(result.ClientActions[0].Payload["targetScreen"], Is.EqualTo("explore"));
+        await _provider.Received(1).GenerateTurnAsync(
+            Arg.Is<AiProviderRequest>(r => r.Tools.Count == 0),
+            Arg.Any<CancellationToken>());
     }
 
     [Test]

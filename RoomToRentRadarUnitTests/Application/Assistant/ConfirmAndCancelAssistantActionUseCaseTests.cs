@@ -16,6 +16,7 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Reports;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadarUnitTests.Application.Assistant;
 
@@ -26,6 +27,8 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
 
     private IAssistantPendingActionRepository _pendingActions = null!;
     private IMarkListingRentedUseCase _markRented = null!;
+    private IRepublishListingUseCase _republishListing = null!;
+    private IUnitOfWork _unitOfWork = null!;
     private IAuditLogRepository _auditLogs = null!;
     private IClock _clock = null!;
     private ConfirmAssistantActionUseCase _confirmSut = null!;
@@ -36,9 +39,13 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
     {
         _pendingActions = Substitute.For<IAssistantPendingActionRepository>();
         _markRented = Substitute.For<IMarkListingRentedUseCase>();
+        _republishListing = Substitute.For<IRepublishListingUseCase>();
+        _unitOfWork = Substitute.For<IUnitOfWork>();
         _auditLogs = Substitute.For<IAuditLogRepository>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(BaseUtc.AddMinutes(1));
+        _unitOfWork.ExecuteAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task>>()(ci.Arg<CancellationToken>()));
 
         var registry = new AiToolRegistry();
         var executor = new AiToolExecutor(
@@ -51,13 +58,14 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
             Substitute.For<IMarkListingAvailableUseCase>(),
             _markRented,
             Substitute.For<IUnpublishListingUseCase>(),
+            _republishListing,
             Substitute.For<IGetAdminDashboardSummaryUseCase>(),
             Substitute.For<IListPendingLandlordsUseCase>(),
             Substitute.For<IListReportsUseCase>(),
             _clock);
 
         var audit = new AiAuditHelper(_auditLogs, _clock);
-        _confirmSut = new ConfirmAssistantActionUseCase(_pendingActions, registry, executor, audit, _clock);
+        _confirmSut = new ConfirmAssistantActionUseCase(_pendingActions, registry, executor, _unitOfWork, audit, _clock);
         _cancelSut = new CancelAssistantActionUseCase(_pendingActions, audit, _clock);
     }
 
@@ -111,6 +119,83 @@ public sealed class ConfirmAndCancelAssistantActionUseCaseTests
                 new ConfirmAssistantActionCommand("act-1", "ll-attacker", AssistantEffectiveRole.Landlord, true, "en")));
 
         await _markRented.DidNotReceive().ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Confirm_MissingAction_ThrowsAiActionNotFoundException()
+    {
+        _pendingActions.GetByIdAsync("missing", Arg.Any<CancellationToken>()).Returns((AssistantPendingAction?)null);
+
+        Assert.ThrowsAsync<AiActionNotFoundException>(async () =>
+            await _confirmSut.ExecuteAsync(
+                new ConfirmAssistantActionCommand("missing", "ll-1", AssistantEffectiveRole.Landlord, true, "en")));
+    }
+
+    [Test]
+    public async Task Confirm_ConcurrentReplay_ThrowsAlreadyResolvedWithoutMutatingListing()
+    {
+        var pending = CreatePendingAction("ll-1", "room-1", "Rented", "4");
+        _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
+        _pendingActions.TryUpdateAsync(pending, 1, Arg.Any<CancellationToken>()).Returns(false);
+
+        Assert.ThrowsAsync<AiActionAlreadyResolvedException>(async () =>
+            await _confirmSut.ExecuteAsync(
+                new ConfirmAssistantActionCommand("act-1", "ll-1", AssistantEffectiveRole.Landlord, true, "en")));
+
+        await _markRented.DidNotReceive().ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Confirm_EtagMismatchOnListing_PropagatesEtagMismatchException()
+    {
+        var pending = CreatePendingAction("ll-1", "room-1", "Rented", "4");
+        _pendingActions.GetByIdAsync("act-1", Arg.Any<CancellationToken>()).Returns(pending);
+        _pendingActions.TryUpdateAsync(pending, 1, Arg.Any<CancellationToken>()).Returns(true);
+        _markRented.ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>())
+            .Returns<MyListingDetailDto>(_ => throw new EtagMismatchException("Stale ETag."));
+
+        Assert.ThrowsAsync<EtagMismatchException>(async () =>
+            await _confirmSut.ExecuteAsync(
+                new ConfirmAssistantActionCommand("act-1", "ll-1", AssistantEffectiveRole.Landlord, true, "en")));
+    }
+
+    [Test]
+    public async Task Confirm_UnpublishedToAvailable_CallsRepublishListingUseCase()
+    {
+        var pending = AssistantPendingAction.Create(
+            "act-repub",
+            "conv-1",
+            "ll-1",
+            AssistantEffectiveRole.Landlord,
+            AiToolNames.ChangeListingStatus,
+            "{\"roomId\":\"room-1\",\"fromStatus\":\"Unpublished\",\"targetStatus\":\"Available\"}",
+            "Đổi trạng thái",
+            "Mở lại phòng",
+            "[]",
+            "room-1",
+            "4",
+            new DateTimeOffset(BaseUtc, TimeSpan.Zero));
+        _pendingActions.GetByIdAsync("act-repub", Arg.Any<CancellationToken>()).Returns(pending);
+        _pendingActions.TryUpdateAsync(pending, 1, Arg.Any<CancellationToken>()).Returns(true);
+        _republishListing.ExecuteAsync(
+                Arg.Is<TransitionMyListingCommand>(c => c.LandlordId == "ll-1" && c.RoomId == "room-1" && c.IfMatch == "\"4\""),
+                Arg.Any<CancellationToken>())
+            .Returns(CreateUpdatedListing("room-1", "Phòng A", ListingStatus.Available));
+
+        var result = await _confirmSut.ExecuteAsync(
+            new ConfirmAssistantActionCommand("act-repub", "ll-1", AssistantEffectiveRole.Landlord, true, "vi"));
+
+        Assert.That(result.Status, Is.EqualTo(AssistantPendingActionStatus.Confirmed));
+        await _republishListing.Received(1).ExecuteAsync(Arg.Any<TransitionMyListingCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Cancel_MissingAction_ThrowsAiActionNotFoundException()
+    {
+        _pendingActions.GetByIdAsync("missing", Arg.Any<CancellationToken>()).Returns((AssistantPendingAction?)null);
+
+        Assert.ThrowsAsync<AiActionNotFoundException>(async () =>
+            await _cancelSut.ExecuteAsync(new CancelAssistantActionCommand("missing", "ll-1", "vi")));
     }
 
     [Test]
