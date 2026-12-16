@@ -20,7 +20,7 @@
             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}"
             TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
             FontFamily="{StaticResource FontFamilySemibold}"
-            FontSize="{StaticResource FontSizeLabel}"
+            FontSize="{StaticResource FontSizeBodyMedium}"
             Shadow="{StaticResource Elevation1Shadow}"
             Text="{strings:LocalizedStrings Key=Map_Legend_Title}"
             Command="{Binding ToggleLegendCommand}"
@@ -51,7 +51,8 @@
         <VerticalStackLayout Spacing="{StaticResource Space8}">
             <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space8}">
                 <Label Text="{strings:LocalizedStrings Key=Map_Legend_Title}"
-                       Style="{StaticResource TextLabel}"
+                       Style="{StaticResource TextBodyMedium}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                        VerticalOptions="Center"
                        SemanticProperties.HeadingLevel="Level2" />
