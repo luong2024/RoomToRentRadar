@@ -2,12 +2,12 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-15
-- **Deciders:** Group 2 — pending PO/SM approval of the US17/T17.1 scope and payment design
-- **Related:** US17 / T17.1, BR-PAY-01..15, UC-50..UC-54, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), `docs/api/openapi.payment.proposed.yaml`, [business-analysis.md](../business-analysis.md) (§7.15)
+- **Deciders:** Group 2 — pending PO/SM approval of the US15/T15.1 scope and payment design
+- **Related:** US15 / T15.1, BR-PAY-01..15, UC-50..UC-54, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), `docs/api/openapi.payment.proposed.yaml`, [business-analysis.md](../business-analysis.md) (§7.15)
 
 ## Context
 
-Students need to pay a room deposit online so that a verified room is reserved for them while the landlord is notified. The MVP currently has listings with a declared deposit (`Rooms.DepositVnd`) but no collection flow. US17 adds online room deposit payment without turning the project into a wallet, escrow, or payout system.
+Students need to pay a room deposit online so that a verified room is reserved for them while the landlord is notified. The MVP currently has listings with a declared deposit (`Rooms.DepositVnd`) but no collection flow. US15 adds online room deposit payment without turning the project into a wallet, escrow, or payout system.
 
 Three concepts are deliberately separate:
 
@@ -17,7 +17,7 @@ Three concepts are deliberately separate:
 | `PaymentOrder` | Collection request created by the server for one payer and one purpose | `PaymentOrders` aggregate | Snapshots `AmountVnd = Rooms.DepositVnd` and `Currency = VND`; owns the 15-minute exclusive room hold. |
 | `PaymentAttempt` | One checkout/try through the payment provider | `PaymentAttempts` entity owned by `PaymentOrder` | One `ProviderOrderRef` per attempt; max 3 attempts within the 15-minute window. |
 
-Scope boundaries for US17 / T17.1:
+Scope boundaries for US15 / T15.1:
 
 - `PurposeType` is `RoomDeposit` only in this release. The 5 student payment endpoints use future `PaymentPayerPolicy` (authenticated JWT, role-agnostic — equivalent to `RequireAuthenticatedUser`), not role-filtering `StudentPolicy` (which would reject a `Landlord` in middleware as `403 FORBIDDEN` before the use case could return `PAYMENT_NOT_ALLOWED`), followed by use-case payer eligibility: active `Student` or `Admin` allowed; `Landlord` → `403 PAYMENT_NOT_ALLOWED`; anonymous → `401 UNAUTHORIZED`; locked account → `403 ACCOUNT_LOCKED`. The server derives `AmountVnd` from `Rooms.DepositVnd` for an `Available` room whose owner is a verified, non-locked landlord; the client never supplies amount, currency, status, or payer.
 - Creating a valid order holds the room exclusively for 15 minutes (`ExpiresAtUtc = CreatedAtUtc + 15 min`). Active statuses are `Created` and `Pending`. At most one active order exists per `RoomId` and at most one active order per `PayerUserId`. The raw short-lived launch URL (`checkoutAction`) is returned only once in the direct responses that mint a new raw token — `201 createPaymentOrder` (attempt #1) and `200 createPaymentAttempt` (new attempt) — and is never persisted or re-served: only `LaunchTokenHash` (SHA-256) is stored, so `200` idempotent replay, `getMyPaymentOrder`, and `cancelPaymentOrder` always return `checkoutAction: null`; a client needing a new launcher calls `createPaymentAttempt` while the order is active/unexpired and `AttemptCount < 3`, and the old raw token cannot be reissued.
@@ -56,7 +56,7 @@ Business rules (full text in [business-analysis.md §7.15](../business-analysis.
 - `GatewayOperationMapTests` — every operation must map to an `I*Gateway` method (or an approved non-client exclusion), `If-Match` operations must take `long expectedVersion`, and gateway interface/method counts are fixed.
 - `HttpGatewayStubsTests` — gateway real/stub operationId coverage stays aligned with gateway interfaces; `CompareContractsAndMockTests` anchors `/api/rooms/compare` to `/api/rooms/{roomId}` so no path may be inserted between them.
 
-T17.1 is documentation-only (zero C#/XAML/SQL/test changes). Adding payment paths, error codes, or enum values directly to `docs/api/openapi.yaml` now would turn CI red. The payment contract is therefore staged in `docs/api/openapi.payment.proposed.yaml` (a complete, self-contained OpenAPI 3.1.0 document) and promoted atomically in Chặng B once the API and client gateways exist.
+T15.1 is documentation-only (zero C#/XAML/SQL/test changes). Adding payment paths, error codes, or enum values directly to `docs/api/openapi.yaml` now would turn CI red. The payment contract is therefore staged in `docs/api/openapi.payment.proposed.yaml` (a complete, self-contained OpenAPI 3.1.0 document) and promoted atomically in Chặng B once the API and client gateways exist.
 
 ## Options considered
 
@@ -97,8 +97,8 @@ We will use **SePay Payment Gateway Sandbox** through outbound port `IPaymentPro
 
 Two lifecycles are kept separate (Phương án A):
 
-- **Runtime-synchronized contract:** `docs/api/openapi.yaml` keeps its `paths` and `components` 1:1 synchronized with C# code. T17.1 does not touch them, so all Contract Sync Tests stay green.
-- **Frozen proposed payment contract:** `docs/api/openapi.payment.proposed.yaml` is a complete OpenAPI 3.1.0 document defining all 12 payment operations, security schemes, headers, DTO/enum schemas, and the `x-runtime-sync-delta` manifest. It is frozen after T17.1. For the SePay IPN endpoint it documents the raw provider wire body with the documentation-only snake_case `SepayIpnWirePayload` schema (never model-bound), separate from the internal normalized camelCase `SepayIpnRequest` produced only after raw-body authentication and parsing (BR-PAY-09, §8).
+- **Runtime-synchronized contract:** `docs/api/openapi.yaml` keeps its `paths` and `components` 1:1 synchronized with C# code. T15.1 does not touch them, so all Contract Sync Tests stay green.
+- **Frozen proposed payment contract:** `docs/api/openapi.payment.proposed.yaml` is a complete OpenAPI 3.1.0 document defining all 12 payment operations, security schemes, headers, DTO/enum schemas, and the `x-runtime-sync-delta` manifest. It is frozen after T15.1. For the SePay IPN endpoint it documents the raw provider wire body with the documentation-only snake_case `SepayIpnWirePayload` schema (never model-bound), separate from the internal normalized camelCase `SepayIpnRequest` produced only after raw-body authentication and parsing (BR-PAY-09, §8).
 
 The `x-runtime-sync-delta` manifest records what Chặng B must apply atomically when promoting the proposed contract into the runtime file:
 
@@ -115,7 +115,7 @@ Promotion gate in Chặng B: merge the proposed `paths` plus the complete propos
 
 | Stage | Content | Runtime OpenAPI touched? |
 |---|---|---|
-| T17.1 (this ADR) | ADR-015, ERD, proposed OpenAPI, PRD/BA/UC/architecture docs | No (paths/components unchanged) |
+| T15.1 (this ADR) | ADR-015, ERD, proposed OpenAPI, PRD/BA/UC/architecture docs | No (paths/components unchanged) |
 | Chặng A | Core Domain/Ports/Enums/DTOs, SQLite migration/repositories, SePay + Mock adapters, use cases | No; must not touch `ProblemCodes.All`, `NotificationType`, `Client.Adapters`, or `docs/api/openapi.yaml` |
 | Chặng B | Controllers, webhook, `PaymentReconciliationService`, 3 ISP client gateways, atomic OpenAPI promotion, sync test updates | Yes, atomic promotion + delete proposed file |
 | Chặng C | MAUI payment/receipt/admin-review screens, i18n EN/VI strings, E2E journeys | No (consumes Chặng B gateways) |
@@ -468,17 +468,17 @@ Chặng B exception mapping (aligned with system-architecture §7.2): `PaymentCo
 
 ### 10. Consequences
 
-- **Positive:** one server-authoritative payment model with explicit invariants; verified success atomically rents the room and notifies both parties; exceptions never lose money evidence; provider is isolated behind `IPaymentProviderPort`; T17.1 stays docs-only and CI-green; staged OpenAPI avoids contract drift and merge breakage.
+- **Positive:** one server-authoritative payment model with explicit invariants; verified success atomically rents the room and notifies both parties; exceptions never lose money evidence; provider is isolated behind `IPaymentProviderPort`; T15.1 stays docs-only and CI-green; staged OpenAPI avoids contract drift and merge breakage.
 - **Negative / trade-offs:** payment requires a live Dev Tunnel HTTPS URL during the demo for IPN; reconciliation adds up to ~60 s delay when IPN is missed; manual refunds are outside the system (ResolveOffline); sandbox credentials and merchant setup are required (shared team SePay Sandbox account, [business-analysis.md §10](../business-analysis.md)); the proposed OpenAPI lives separately until Chặng B.
 - **Follow-up work (stages; no task IDs assigned):**
   - **Chặng A:** Domain `PaymentOrder` aggregate, `PaymentAttempt`, `PaymentWebhookEvent`, 5 payment enums, DTOs, ports, SQLite migration/repositories, `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter`, use cases — without touching `ProblemCodes.All`, `Notification*` enums, `Client.Adapters`, or runtime `docs/api/openapi.yaml`.
   - **Chặng B:** Controllers, webhook, checkout launcher/return, `PaymentReconciliationService`, 3 ISP client gateways (HTTP + Mock), atomic OpenAPI promotion (paths + complete components set) + delete proposed file, ProblemCodes/notification/enum/gateway sync test updates (including `HttpGatewayStubsTests`).
   - **Chặng C:** MAUI payment/status/receipt/admin-review pages and PageModels, EN/VI `.resx` strings, automation IDs, Appium/E2E journeys.
-  - The following approvals are still needed before this ADR moves from `Proposed` to `Accepted`: official task naming `US17` / `T17.1` in the project plan sheet; the `BR-PAY` business rules; the staged OpenAPI promotion approach; the 3 non-client operationIds (`launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`); and a shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
+  - The following approvals are still needed before this ADR moves from `Proposed` to `Accepted`: PO/SM confirmation of the task-sheet code `US15` / `T15.1` for payment (the team-added `US15` language-switch story currently shares the same story code); the `BR-PAY` business rules; the staged OpenAPI promotion approach; the 3 non-client operationIds (`launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`); and a shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
 
 ## Compliance
 
-- **T17.1 (now):** no change to `docs/api/openapi.yaml` paths/components, so `ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`, `CompareContractsAndMockTests`, `ArchitectureTests`, and `AutomationIdContractTests` remain green; zero C#/XAML/SQL/test/csproj/workflow changes.
+- **T15.1 (now):** no change to `docs/api/openapi.yaml` paths/components, so `ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`, `CompareContractsAndMockTests`, `ArchitectureTests`, and `AutomationIdContractTests` remain green; zero C#/XAML/SQL/test/csproj/workflow changes.
 - **Chặng B (future):** promotion is atomic — merge proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) into runtime `docs/api/openapi.yaml`, delete `docs/api/openapi.payment.proposed.yaml`, add the 10 ProblemCodes to `ProblemCodes.All`, append notification enum values in exact 1..N order, register the 5 payment Domain enums in `ContractEnumsOpenApiSyncTests`, implement the 3 ISP client gateways, and update sync tests in the same PR.
 - **Later stages:** `ArchitectureTests` must verify `PaymentOrder` exposes `ConcurrencyToken`, constructor/method invariants, fake/mock provider defaults off, and single-action use cases; the PAY-01..PAY-24 matrix must be implemented as layer-appropriate tests.
 - **Approval:** this ADR stays `Proposed` until PO/SM approval and is registered in [docs/adr/index.md](index.md).

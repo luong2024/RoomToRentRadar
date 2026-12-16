@@ -3,7 +3,7 @@
 <!--
 CONTEXT NOTE (2026-11-12, updated 2026-12-15): tables that exist in code today = Users, UserRefreshTokens, AuditLogs (RoomToRentRadar.Datastore.Sqlite/Tables).
 All other tables and every column marked **new** are the target design, still to be migrated. Users gets 3 new columns:
-SelectedCampusId, PreferredLanguage, Version. PaymentOrders, PaymentAttempts and PaymentWebhookEvents added for US17/T17.1
+SelectedCampusId, PreferredLanguage, Version. PaymentOrders, PaymentAttempts and PaymentWebhookEvents added for US15/T15.1
 (ADR-015) are target design too (not migrated yet). Changing a table here is a contract change: ask the team first (AGENTS.md §8).
 -->
 
@@ -151,7 +151,7 @@ erDiagram
 | `SavedSearch` | `SearchCriteria` VO, `GeoPolygon` VO | `SavedSearches` | US05, US07 |
 | `ListingReport` | — | `ListingReports` | US12 |
 | `RoomReview` | `RoomRatingSummary`, `StarBreakdown`, `RatingTier` | `RoomReviews` | US16 |
-| `PaymentOrder` | `PaymentAttempt` (owned entity) | `PaymentOrders`, `PaymentAttempts` | US17 |
+| `PaymentOrder` | `PaymentAttempt` (owned entity) | `PaymentOrders`, `PaymentAttempts` | US15 |
 
 **Entities** — `RoomToRentRadar.Domain/Entities/`, no `Version` (append-only, idempotent, owned by one writer, or system-written); still validate invariants in constructors:
 
@@ -168,7 +168,7 @@ erDiagram
 | `Campus` | reference data | `Campuses` | US01, US09 |
 | `AddressProvince` / `AddressWard` / `AddressHamlet` | read-only reference data | `AddressProvinces` / `AddressWards` / `AddressHamlets` | US08 |
 | `AuditLogEntry` *(exists)* | append-only | `AuditLogs` | cross-cutting |
-| `PaymentWebhookEvent` | append-only audit, no `Version`, zero PII | `PaymentWebhookEvents` | US17 |
+| `PaymentWebhookEvent` | append-only audit, no `Version`, zero PII | `PaymentWebhookEvents` | US15 |
 
 ## 4. Tables
 
@@ -463,10 +463,10 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 |---|---|---|---|
 | Id | TEXT | PK | |
 | UserId | TEXT | FK→Users ON DELETE CASCADE, NN | |
-| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage`; *Chặng B (US17/ADR-015) appends `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved`* |
+| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage`; *Chặng B (US15/ADR-015) appends `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved`* |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report`; *Chặng B (US17/ADR-015) adds `PaymentOrder`* |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report`; *Chặng B (US15/ADR-015) adds `PaymentOrder`* |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -556,7 +556,7 @@ See `RoomToRentRadar.Datastore.Sqlite/Context/SqliteDbContext.cs`. IX on `Timest
 
 IX `(RoomId, CreatedAtUtc DESC, Id DESC)` (newest-first paging); IX `(StudentId)`.
 
-### 4.21 `PaymentOrders` (aggregate root — US17, ADR-015)
+### 4.21 `PaymentOrders` (aggregate root — US15, ADR-015)
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | GUID (`N`, 32 lowercase hex) |
@@ -621,7 +621,7 @@ Indexes:
 
 A verified terminal failure for this attempt moves only this attempt `Initiated`/`Launched` → `Failed`; other attempts stay unchanged, the order remains `Created`/`Pending` (hold continues) while `AttemptCount < 3` and before `ExpiresAtUtc`, and the student may retry via `createPaymentAttempt`. The order becomes `Failed` only when the provider reports a verified terminal failure for the order itself, or when the final allowed attempt (`AttemptNumber = 3`) fails and no attempts remain; then `FailedAtUtc` is set, the failed attempt is `Failed`, other non-terminal attempts (`Initiated`/`Launched`) become `Expired`, the hold is released and no further attempts are allowed. Timeouts never mark an attempt or the order `Failed`. Only SHA-256 `LaunchTokenHash` is stored: the raw launch URL is returned once in the `201 createPaymentOrder` (attempt #1) / `200 createPaymentAttempt` response and never persisted; `getMyPaymentOrder`, `200` create replay, and `cancelPaymentOrder` return `checkoutAction = null` (recovery is via `createPaymentAttempt`).
 
-### 4.23 `PaymentWebhookEvents` (append-only audit, no `Version` — US17, ADR-015)
+### 4.23 `PaymentWebhookEvents` (append-only audit, no `Version` — US15, ADR-015)
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | GUID (`N`) |

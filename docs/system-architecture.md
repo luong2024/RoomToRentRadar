@@ -207,8 +207,8 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
 | `IClock` | `SystemClock` | testable time (replace `DateTime.UtcNow` in new code) |
 | `IPasswordHasherPort`, `IJwtTokenServicePort`, `IGoogleIdTokenVerifierPort`, `ISecurityAuditLoggerPort` | exist | ADR-005 |
-| `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` | `SqlitePaymentOrderRepository`, `SqlitePaymentWebhookEventRepository` | US17, ADR-015; BR-PAY-04/09/10/15 |
-| `IPaymentProviderPort` | `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter` (Development/CI only) | US17, ADR-015; BR-PAY-05/08/12/13; mock off by default, fail-fast outside Development |
+| `IPaymentOrderRepository`, `IPaymentWebhookEventRepository` | `SqlitePaymentOrderRepository`, `SqlitePaymentWebhookEventRepository` | US15, ADR-015; BR-PAY-04/09/10/15 |
+| `IPaymentProviderPort` | `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter` (Development/CI only) | US15, ADR-015; BR-PAY-05/08/12/13; mock off by default, fail-fast outside Development |
 
 ### 6.4 Background jobs (`BackgroundService`)
 | Job | Schedule | Work |
@@ -273,7 +273,7 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
-| `Payments:UseMockProvider`, `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl` | US17 SePay Payment Gateway Sandbox provider vs Development/CI mock (ADR-015, BR-PAY-08); secrets only in user-secrets/env; fail-fast outside Development when required keys are missing | `UseMockProvider=false`; sandbox URLs per ADR-015 §8; secrets/`PublicBaseUrl` unset |
+| `Payments:UseMockProvider`, `Payments:MerchantId`, `Payments:CheckoutSecretKey`, `Payments:IpnSecretKey`, `Payments:CheckoutInitUrl`, `Payments:OrderApiBaseUrl`, `Payments:PublicBaseUrl` | US15 SePay Payment Gateway Sandbox provider vs Development/CI mock (ADR-015, BR-PAY-08); secrets only in user-secrets/env; fail-fast outside Development when required keys are missing | `UseMockProvider=false`; sandbox URLs per ADR-015 §8; secrets/`PublicBaseUrl` unset |
 | `GoogleAuth:*`, `GoogleAuth:UseMockVerifier`, `GoogleAuth:AllowedClientIds` | ADR-005 | `false` / `[]` |
 | `Admin:SeedAccounts` | seeded admin accounts `[{Id?, Email, FullName, Password}]` | empty |
 | `DemoData:Accounts` | dev-only demo accounts `[{Id, Email, FullName, Role, IsVerified, PhoneNumber?, StudentCode?, Password}]` (ignored outside Dev) | empty |

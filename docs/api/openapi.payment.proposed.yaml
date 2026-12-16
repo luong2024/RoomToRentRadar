@@ -1,14 +1,14 @@
-# Proposed Payment Contract (US17 / T17.1, ADR-015) — STAGED, FROZEN DESIGN CONTRACT.
+# Proposed Payment Contract (US15 / T15.1, ADR-015) — STAGED, FROZEN DESIGN CONTRACT.
 # Self-contained OpenAPI 3.1.0 document. Do not merge pieces into docs/api/openapi.yaml before the
 # atomic promotion gate in Stage B (Chặng B per ADR-015 §2): paths, components, ProblemCodes,
 # NotificationType/NotificationTargetType values and the 3 ISP client gateways promote together.
 openapi: 3.1.0
 info:
-  title: "RoomToRentRadar API — Proposed Payment Contract (US17 / T17.1, ADR-015)"
+  title: "RoomToRentRadar API — Proposed Payment Contract (US15 / T15.1, ADR-015)"
   version: "1.0.0-proposed"
-  summary: Proposed payment contract for US17 online room deposit payment, staged per ADR-015.
+  summary: Proposed payment contract for US15 online room deposit payment, staged per ADR-015.
   description: |
-    Frozen design contract for online room deposit payment (US17 / T17.1, ADR-015), staged in
+    Frozen design contract for online room deposit payment (US15 / T15.1, ADR-015), staged in
     docs/api/openapi.payment.proposed.yaml and promoted atomically into docs/api/openapi.yaml in Stage B
     (Chặng B) together with its C# contracts, client gateways and sync-test updates. It is self-contained
     and validates independently of the runtime-synchronized contract.
@@ -35,7 +35,7 @@ paths:
     post:
       tags: [Payments]
       operationId: createPaymentOrder
-      summary: Create a room-deposit payment order and 15-minute room hold (US17 AC1, AC2, BR-PAY-01..05, BR-PAY-08)
+      summary: Create a room-deposit payment order and 15-minute room hold (US15 AC1, AC2, BR-PAY-01..05, BR-PAY-08)
       description: |
         Creates one PaymentOrder for PurposeType = RoomDeposit and one PaymentAttempt #1 (Initiated) in a single
         BEGIN IMMEDIATE transaction. The server derives the payer from the JWT sub and snapshots
@@ -93,7 +93,7 @@ paths:
     get:
       tags: [Payments]
       operationId: listMyPaymentOrders
-      summary: List the authenticated payer's payment orders, newest first (US17 AC2, BR-PAY-15)
+      summary: List the authenticated payer's payment orders, newest first (US15 AC2, BR-PAY-15)
       description: |
         Offset-paged history of payment orders owned by the JWT sub (anti-IDOR scoping). Never cached as
         offline truth (ADR-004); payment state is always server-authoritative (BR-PAY-06).
@@ -117,7 +117,7 @@ paths:
     get:
       tags: [Payments]
       operationId: getMyPaymentOrder
-      summary: Get one owned payment order with server-authoritative status (US17 AC2, AC3, BR-PAY-06, BR-PAY-15)
+      summary: Get one owned payment order with server-authoritative status (US15 AC2, AC3, BR-PAY-06, BR-PAY-15)
       description: |
         Returns the server-authoritative status and history for the owner (JWT sub); payment state is never
         served from offline cache as truth (ADR-004, BR-PAY-06). Another user's or unknown order returns
@@ -146,7 +146,7 @@ paths:
     post:
       tags: [Payments]
       operationId: createPaymentAttempt
-      summary: Create a new checkout attempt (max 3 per order) and return a new launch action (US17 AC2, BR-PAY-07, BR-PAY-12)
+      summary: Create a new checkout attempt (max 3 per order) and return a new launch action (US15 AC2, BR-PAY-07, BR-PAY-12)
       description: |
         Creates one additional PaymentAttempt (AttemptNumber 1..3) inside the 15-minute window with a unique
         ProviderOrderRef = RTR-{OrderId12}-A{attemptNumber} and a new short-lived launch token (TTL = min(5 min,
@@ -190,7 +190,7 @@ paths:
     post:
       tags: [Payments]
       operationId: cancelPaymentOrder
-      summary: Cancel an active payment order after the provider confirms it is not CAPTURED (US17 AC2, BR-PAY-12)
+      summary: Cancel an active payment order after the provider confirms it is not CAPTURED (US15 AC2, BR-PAY-12)
       description: |
         Requires a strong If-Match. The server first looks up the provider order detail and moves the order to
         Cancelled (CancelledAtUtc, room hold released, open Initiated/Launched attempts -> Expired) only when
@@ -225,7 +225,7 @@ paths:
     get:
       tags: [Payments]
       operationId: launchPaymentCheckout
-      summary: Render minimal launcher HTML that auto-submits the HMAC-SHA256 signed form to SePay Sandbox (US17 AC2, BR-PAY-05)
+      summary: Render minimal launcher HTML that auto-submits the HMAC-SHA256 signed form to SePay Sandbox (US15 AC2, BR-PAY-05)
       description: |
         Public short-lived launcher URL opened in the system browser (Browser.Default.OpenAsync). Returns minimal
         HTML that auto-submits an HMAC-SHA256 signed POST form to SePay Payment Gateway Sandbox
@@ -279,7 +279,7 @@ paths:
     get:
       tags: [Payments]
       operationId: handlePaymentReturn
-      summary: Browser return page that renders/redirects the deep-link UX signal only (US17 AC2, BR-PAY-06)
+      summary: Browser return page that renders/redirects the deep-link UX signal only (US15 AC2, BR-PAY-06)
       description: |
         Public browser return page after hosted checkout. It only renders/redirects to the deep link
         roomtorentradar://payments/return?orderId=... as a UX SIGNAL ONLY and performs no state change
@@ -303,7 +303,7 @@ paths:
     post:
       tags: [Payments]
       operationId: receiveSepayPaymentNotification
-      summary: Authenticate, normalize, dedupe and apply a SePay Payment Gateway IPN (US17 AC3, AC4, BR-PAY-09..11)
+      summary: Authenticate, normalize, dedupe and apply a SePay Payment Gateway IPN (US15 AC3, AC4, BR-PAY-09..11)
       description: |
         SePay Payment Gateway IPN endpoint exposed publicly through Microsoft Dev Tunnels HTTPS in the demo
         (ADR-013).
@@ -377,7 +377,7 @@ paths:
     get:
       tags: [Payments]
       operationId: listLandlordDepositReceipts
-      summary: List landlord deposit receipts for caller-owned rooms (US17 AC5, UC-53, BR-PAY-15)
+      summary: List landlord deposit receipts for caller-owned rooms (US15 AC5, UC-53, BR-PAY-15)
       description: |
         Offset-paged list containing only Succeeded payment orders for rooms owned by the authenticated
         landlord, projected through LandlordDepositReceiptDto. Payer PII, card/provider internals and raw
@@ -402,7 +402,7 @@ paths:
     get:
       tags: [Payments]
       operationId: listAdminPaymentOrders
-      summary: List all payment orders for Admin review with optional status filter (US17 AC5, UC-54, BR-PAY-15)
+      summary: List all payment orders for Admin review with optional status filter (US15 AC5, UC-54, BR-PAY-15)
       description: |
         Admin-only offset-paged queue of payment orders. Optional status filter accepts a PaymentOrderStatus
         value from the whitelist; invalid status values return 400 VALIDATION_FAILED.
@@ -431,7 +431,7 @@ paths:
     get:
       tags: [Payments]
       operationId: getAdminPaymentOrder
-      summary: Get payment order detail with attempts and webhook evidence for Admin (US17 AC5, UC-54)
+      summary: Get payment order detail with attempts and webhook evidence for Admin (US15 AC5, UC-54)
       description: |
         Admin-only least-privilege detail projection with payment attempts, append-only zero-PII webhook events
         and a strong ETag for subsequent If-Match review resolution. Never exposes raw provider payloads,
@@ -457,7 +457,7 @@ paths:
     post:
       tags: [Payments]
       operationId: resolvePaymentOrderReview
-      summary: Resolve a RequiresReview payment order as ConfirmSucceeded or ResolveOffline (US17 AC5, BR-PAY-14)
+      summary: Resolve a RequiresReview payment order as ConfirmSucceeded or ResolveOffline (US15 AC5, BR-PAY-14)
       description: |
         Admin-only resolution requiring a strong If-Match (428 IF_MATCH_REQUIRED missing, 412 ETAG_MISMATCH
         weak/stale, 409 CONCURRENCY_CONFLICT concurrent write). ConfirmSucceeded is allowed only when

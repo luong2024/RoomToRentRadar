@@ -7,7 +7,7 @@ CONTEXT NOTE (2026-11-12) — scope change log, newest last:
 - 2026-11-12: course scope — Android only, no store/APK distribution, no public hosting (NFR-09, ADR-013).
 - Story points for US14/US15 are not in the plan sheet yet (business-analysis.md OQ-1).
 - AC text of US01–US13 is copied from the plan sheet; never reword it — clarifications go below each story.
-- 2026-12-15: US17 online room deposit payment added (T17.1 design; ADR-015, docs/api/openapi.payment.proposed.yaml); US15 stays language switch.
+- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-015, docs/api/openapi.payment.proposed.yaml); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
 -->
 
 | Field | Value |
@@ -62,7 +62,7 @@ Reference product: **Rightmove** (rightmove.co.uk). We adopt its proven patterns
 
 ### 5.1 In scope — MVP (all must ship)
 
-The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). US17 (online room deposit payment) was also added by the team on 2026-12-15. Story points from the plan.
+The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). Online room deposit payment design is tracked as US15/T15.1 per the project task sheet (same story code as the US15 language switch pending PO/SM disambiguation). Story points from the plan.
 
 On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4).
 
@@ -83,7 +83,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E5 Trust | **US13** | Register, sign in, role-based access | 5 | Must |
 | E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
-| E8 Payment | **US17** | Pay room deposit online (extends US08 / ADR-011) *(team addition, 2026-12-15)* | TBD (not in plan sheet) | Must |
+| E8 Payment | **US15** | Pay room deposit online (extends US08 / ADR-011) *(T15.1 design per task sheet; shared US15 code pending PO/SM)* | TBD | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
 | E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
 | E5 Trust | **US21** | Admin dashboard summary, campus master-data management & audit log viewer | 5 | Must |
@@ -254,7 +254,7 @@ Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is reje
 
 Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CHT-02`, `ADR-012`); target-scoped enforcement (`Listing` → `SuspendListing` or `WarnUser`; `User` → `WarnUser` or `LockUser`); `violationHistoryCount` counts prior `ActionTaken` reports across the subject account (user reports + landlord's listing reports, excluding the current report); `chatSnippet` is included only when a user report attaches a verified `conversationId` (`BR-CHT-02`).
 
-### US17 — Pay room deposit online
+### US15 — Pay room deposit online (T15.1)
 *As a signed-in student, I want to pay a room deposit online so that I can reserve a verified room safely.*
 - AC1: A signed-in student can start an online deposit for an `Available` room whose `DepositVnd > 0` owned by a verified, non-locked landlord; the server snapshots `AmountVnd = Rooms.DepositVnd` (`Currency = VND`, client never sends amount/currency), creates a single active payment order that holds the room exclusively for 15 minutes, allows one active order per student, and returns a short-lived system-browser checkout launch URL (the raw launch URL is returned once on order/attempt creation and never persisted or re-served; only its SHA-256 hash is stored, so a new launch URL requires a new payment attempt).
 - AC2: The student can open the SePay Payment Gateway Sandbox checkout page in the system browser, retry with up to 3 payment attempts per order, cancel an active order only after the server verifies with SePay that it is not `CAPTURED`, and view server-authoritative payment order status/history (the browser return deep-link is only a UX signal; no offline cache is used as truth for payment status). Each new attempt returns a fresh one-time launch URL; `getMyPaymentOrder`, idempotent create replay and cancel return no launch URL; a failed attempt marks only that attempt `Failed` and the order stays active while attempts and time remain (retry allowed); the order becomes `Failed` only on a verified order-level terminal failure or when the final 3rd attempt fails and no attempts remain; timeouts never mark `Failed`.
