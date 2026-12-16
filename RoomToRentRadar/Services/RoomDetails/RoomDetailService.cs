@@ -81,6 +81,7 @@ public sealed class RoomDetailService : IRoomDetailService
         {
         Id = dto.Id,
         Title = dto.Title,
+        UnitLabel = dto.UnitLabel,
         Description = dto.Description,
         Price = dto.Price,
         Deposit = dto.Deposit,

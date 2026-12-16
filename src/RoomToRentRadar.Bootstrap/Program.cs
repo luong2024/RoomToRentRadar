@@ -21,7 +21,8 @@ builder.Services
     .AddRoomModerationServices(builder.Configuration)
     .AddSavedSearchesFeature()
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
-    .AddViewingAppointmentsFeature();
+    .AddViewingAppointmentsFeature()
+    .AddDepositPaymentFeature(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 

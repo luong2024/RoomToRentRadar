@@ -349,6 +349,77 @@ public class RoomModerationIntegrationTests
     }
 
     [Test]
+    public async Task GetMyListings_RejectedEditedToPendingReviewRequiresAdminApproval_SetsCanPublishFalseWhileUnpublishedSetsTrue()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.canpublish@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.canpublish@ictu.edu.vn");
+
+        // 1. Create and publish listing A -> Admin rejects -> Landlord edits -> PendingReview with RequiresAdminApproval = true
+        using var createFormA = CreateMultipartListingForm("Rejected Then Edited Listing");
+        using var createReqA = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = createFormA };
+        createReqA.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var createResA = await _client.SendAsync(createReqA);
+        Assert.That(createResA.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var listingA = (await createResA.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        var rejectRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{listingA.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("Photos are blurry and need replacement"));
+        Assert.That(rejectRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var editFormA = CreateMultipartListingForm("Rejected Then Edited Listing V2", includeNewPhotos: false);
+        using var editReqA = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/landlord/listings/{listingA.ListingId}") { Content = editFormA };
+        editReqA.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var editResA = await _client.SendAsync(editReqA);
+        Assert.That(editResA.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 2. Create listing B and unpublish normally -> Unpublished (RequiresAdminApproval = false)
+        using var createFormB = CreateMultipartListingForm("Ordinary Unpublished Listing");
+        using var createReqB = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = createFormB };
+        createReqB.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var createResB = await _client.SendAsync(createReqB);
+        Assert.That(createResB.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var listingB = (await createResB.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        using var unpublishReqB = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{listingB.ListingId}/unpublish");
+        unpublishReqB.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var unpublishResB = await _client.SendAsync(unpublishReqB);
+        Assert.That(unpublishResB.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        // 3. Query GET /api/v1/landlord/listings and verify authoritative CanPublish flag
+        using var listReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/landlord/listings");
+        listReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var listRes = await _client.SendAsync(listReq);
+        Assert.That(listRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var summaries = (await listRes.Content.ReadFromJsonAsync<List<LandlordListingSummaryResponse>>())!;
+
+        var summaryA = summaries.Single(s => s.ListingId == listingA.ListingId);
+        var summaryB = summaries.Single(s => s.ListingId == listingB.ListingId);
+
+        // Also confirm Backend blocks direct publish on listing A with 409 Conflict
+        using var publishReqA = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{listingA.ListingId}/publish")
+        {
+            Content = JsonContent.Create(new { })
+        };
+        publishReqA.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var publishResA = await _client.SendAsync(publishReqA);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(summaryA.ModerationState, Is.EqualTo("PendingReview"));
+            Assert.That(summaryA.IsPubliclyVisible, Is.False);
+            Assert.That(summaryA.CanPublish, Is.False, "Edited rejected listing awaiting admin approval must set CanPublish = false.");
+            Assert.That(publishResA.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+            Assert.That(summaryB.ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(summaryB.IsPubliclyVisible, Is.False);
+            Assert.That(summaryB.CanPublish, Is.True, "Ordinary unpublished listing must allow direct republish.");
+        });
+    }
+
+    [Test]
     public async Task ApproveRoom_PreservesRoomTypeAndAmenitiesInPublicListingAndSearchFilters()
     {
         var landlord = await RegisterAndLoginAsync("landlord.amenities@ictu.edu.vn", "LANDLORD");
@@ -1084,14 +1155,21 @@ public class RoomModerationIntegrationTests
         var form = new MultipartFormDataContent
         {
             { new StringContent(title), "title" },
-            { new StringContent("Số 15 Ngõ 89 Đường Z115"), "address" },
             { new StringContent("1800000"), "monthlyRentVnd" },
             { new StringContent("500000"), "depositVnd" },
             { new StringContent("22"), "areaM2" },
             { new StringContent("BoardingRoom"), "roomType" },
             { new StringContent("Phòng khép kín đầy đủ tiện nghi"), "description" },
             { new StringContent("21.5865"), "latitude" },
-            { new StringContent("105.8080"), "longitude" }
+            { new StringContent("105.8080"), "longitude" },
+            { new StringContent("2"), "availableRoomCount" },
+            { new StringContent("2"), "maxOccupants" },
+            { new StringContent("19"), "provinceCode" },
+            { new StringContent("01840"), "wardCode" },
+            { new StringContent("Số 15 Ngõ 89 Đường Z115"), "streetAddress" },
+            { new StringContent("""{"contactName":"Owner Moderation","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation" },
+            { new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities" },
+            { new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules" }
         };
 
         if (!string.IsNullOrWhiteSpace(campusId))

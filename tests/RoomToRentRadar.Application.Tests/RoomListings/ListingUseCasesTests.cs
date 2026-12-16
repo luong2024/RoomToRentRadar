@@ -1,12 +1,15 @@
 namespace RoomToRentRadar.Application.Tests.RoomListings;
 
+using RoomToRentRadar.Application.Common;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 using VerificationStatus = RoomToRentRadar.Domain.Enums.VerificationStatus;
 
@@ -138,7 +141,7 @@ public sealed class ListingUseCasesTests
     }
 
     [TestCase("title")]
-    [TestCase("address")]
+    [TestCase("streetAddress")]
     [TestCase("monthlyRentVnd")]
     [TestCase("depositVnd")]
     [TestCase("areaM2")]
@@ -149,7 +152,7 @@ public sealed class ListingUseCasesTests
         request = field switch
         {
             "title" => request with { Title = "  " },
-            "address" => request with { Address = null },
+            "streetAddress" => request with { Address = null, StreetAddress = OptionalField<string?>.ExplicitNull },
             "monthlyRentVnd" => request with { MonthlyRentVnd = 0 },
             "depositVnd" => request with { DepositVnd = -1 },
             "areaM2" => request with { AreaM2 = 0 },
@@ -375,7 +378,17 @@ public sealed class ListingUseCasesTests
         });
 
         _listingRepository.PublishError = null;
-        var retried = await _updateListing.ExecuteAsync(OwnerId, listing.Id, ValidRequest(0));
+        var retried = await _updateListing.ExecuteAsync(
+            OwnerId,
+            listing.Id,
+            ValidRequest(0) with
+            {
+                Latitude = null,
+                Longitude = null,
+                ProvinceCode = default,
+                WardCode = default,
+                StreetAddress = default
+            });
         Assert.Multiple(() =>
         {
             Assert.That(projection.IsDisplayable, Is.True);
@@ -455,9 +468,43 @@ public sealed class ListingUseCasesTests
         VerificationStatus.Verified, campusId, "thumbnail.jpg");
 
     private static ListingWriteRequest ValidRequest(int photoCount) => new(
-        "Updated title", "10 Main Street", 2500000m, 0m, 24, "BoardingRoom", "Description",
+        "Updated title", null, 2500000m, 0m, 24, "BoardingRoom", "Description",
         Enumerable.Range(0, photoCount).Select(i => new ListingImageUpload(
-            () => new MemoryStream([1, 2, (byte)i]), $"image-{i}.jpg", "image/jpeg", 3)).ToList());
+            () => new MemoryStream([1, 2, (byte)i]), $"image-{i}.jpg", "image/jpeg", 3)).ToList(),
+        Latitude: 21.5855,
+        Longitude: 105.8075)
+    {
+        AvailableRoomCount = OptionalField<int?>.FromValue(2),
+        MaxOccupants = OptionalField<int?>.FromValue(2),
+        ProvinceCode = OptionalField<string?>.FromValue("01"),
+        WardCode = OptionalField<string?>.FromValue("00004"),
+        StreetAddress = OptionalField<string?>.FromValue("10 Main Street"),
+        ContactInformation = OptionalField<ContactInformationPatch?>.FromValue(new ContactInformationPatch
+        {
+            ContactName = OptionalField<string?>.FromValue("Owner A"),
+            ContactPhone = OptionalField<string?>.FromValue("0901234567"),
+            LandlordType = OptionalField<LandlordType?>.FromValue(LandlordType.Owner)
+        }),
+        Facilities = OptionalField<RoomFacilitiesPatch?>.FromValue(new RoomFacilitiesPatch
+        {
+            WashingMachineType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared),
+            BathroomType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            KitchenType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            ParkingType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared)
+        }),
+        RentalRules = OptionalField<RentalRulesPatch?>.FromValue(new RentalRulesPatch
+        {
+            AccessHoursType = OptionalField<AccessHoursType?>.FromValue(AccessHoursType.Unrestricted),
+            LivesWithLandlord = OptionalField<bool?>.FromValue(false),
+            AllowsPets = OptionalField<bool?>.FromValue(false),
+            AllowsCooking = OptionalField<bool?>.FromValue(true),
+            VisitorPolicy = OptionalField<VisitorPolicy?>.FromValue(VisitorPolicy.Allowed),
+            TenantGenderPreference = OptionalField<TenantGenderPreference?>.FromValue(TenantGenderPreference.Any),
+            MinimumLeaseMonths = OptionalField<int?>.FromValue(3),
+            PaymentCycleMonths = OptionalField<int?>.FromValue(1),
+            HasRentalContract = OptionalField<bool?>.FromValue(true)
+        })
+    };
 
     private static Room ExistingListing(Guid ownerId, List<string> photos) => new()
     {

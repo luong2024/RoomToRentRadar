@@ -76,7 +76,8 @@ public sealed record LandlordListingSummaryResponse(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude);
+    double? Longitude,
+    bool CanPublish = false);
 
 public sealed record LandlordListingDetailResponse(
     string ListingId,

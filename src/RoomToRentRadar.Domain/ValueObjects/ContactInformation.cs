@@ -71,4 +71,18 @@ public sealed record ContactInformation
 
         return new ContactInformation(trimmedName, parsedPhone.Value, parsedZalo?.Value, landlordType);
     }
+
+    /// <summary>
+    /// Rehydrates previously persisted contact details without rejecting legacy phone formats.
+    /// </summary>
+    public static ContactInformation Rehydrate(
+        string? contactName,
+        string? contactPhone,
+        string? contactZalo,
+        LandlordType landlordType) =>
+        new(
+            (contactName ?? string.Empty).Trim(),
+            (contactPhone ?? string.Empty).Trim(),
+            string.IsNullOrWhiteSpace(contactZalo) ? null : contactZalo.Trim(),
+            landlordType);
 }

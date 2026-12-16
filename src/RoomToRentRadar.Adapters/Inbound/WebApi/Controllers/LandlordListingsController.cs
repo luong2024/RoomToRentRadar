@@ -75,7 +75,8 @@ public sealed class LandlordListingsController : ControllerBase
             item.CreatedAtUtc,
             item.LastUpdatedUtc,
             item.Location?.Latitude,
-            item.Location?.Longitude)).ToList();
+            item.Location?.Longitude,
+            item.CanPublish)).ToList();
 
         return Ok(response);
     }
