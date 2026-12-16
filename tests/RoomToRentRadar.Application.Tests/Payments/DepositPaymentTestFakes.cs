@@ -325,8 +325,12 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
     {
         lock (_sync)
         {
+            var nowUtc = clock.GetUtcNow().ToUniversalTime();
             var matches = _transactions.Values
-                .Where(t => t.IsActiveInFlight && t.UpdatedAtUtc <= staleBeforeUtc.ToUniversalTime())
+                .Where(t =>
+                    t.IsActiveInFlight &&
+                    t.UpdatedAtUtc <= staleBeforeUtc.ToUniversalTime() &&
+                    (!t.NextReconcileAtUtc.HasValue || t.NextReconcileAtUtc.Value <= nowUtc))
                 .OrderBy(t => t.UpdatedAtUtc)
                 .Take(maxCount)
                 .Select(Clone)
@@ -388,11 +392,13 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             tx.PaidAtUtc,
             tx.LastReconciledAtUtc,
             tx.ReconciliationAttempts,
-            tx.ConcurrencyToken);
+            tx.ConcurrencyToken,
+            tx.NextReconcileAtUtc);
 }
 
 internal sealed class StubDepositPaymentGateway : IDepositPaymentGateway
 {
+    public bool IsEnabled { get; set; } = true;
     public string ProviderName => "MoMo";
     public string Environment => DepositTransaction.SandboxEnvironment;
     public decimal MinAmountVnd => 1_000m;

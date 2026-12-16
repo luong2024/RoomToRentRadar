@@ -33,6 +33,8 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
     private readonly DepositPaymentOptions _options;
     private readonly ILogger<MoMoSandboxPaymentGateway> _logger;
 
+    public bool IsEnabled => _options.Enabled;
+
     public string ProviderName => DepositPaymentOptions.MoMoProvider;
 
     public string Environment => DepositTransaction.SandboxEnvironment;
@@ -746,6 +748,13 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
 
     private void EnsureSandboxConfiguredAndSafe(string endpointUrl)
     {
+        if (!_options.Enabled)
+        {
+            throw new DepositGatewayUnavailableException(
+                "deposit_payment_disabled",
+                "Deposit payment feature is currently disabled.");
+        }
+
         if (!string.Equals(_options.Environment?.Trim(), DepositPaymentOptions.SandboxEnvironment, StringComparison.OrdinalIgnoreCase) ||
             !DepositPaymentOptionsValidator.IsAllowedSandboxEndpoint(endpointUrl))
         {

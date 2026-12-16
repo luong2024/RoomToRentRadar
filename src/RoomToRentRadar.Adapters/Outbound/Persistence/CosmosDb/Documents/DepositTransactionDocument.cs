@@ -106,6 +106,9 @@ public sealed class DepositTransactionDocument
     [JsonProperty("lastReconciledAtUtc", NullValueHandling = NullValueHandling.Ignore)]
     public DateTimeOffset? LastReconciledAtUtc { get; set; }
 
+    [JsonProperty("nextReconcileAtUtc", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTimeOffset? NextReconcileAtUtc { get; set; }
+
     [JsonProperty("reconciliationAttempts", NullValueHandling = NullValueHandling.Ignore)]
     public int? ReconciliationAttempts { get; set; }
 
@@ -186,6 +189,7 @@ public sealed class DepositTransactionDocument
             ExpiresAtUtc = transaction.ExpiresAtUtc,
             PaidAtUtc = transaction.PaidAtUtc,
             LastReconciledAtUtc = transaction.LastReconciledAtUtc,
+            NextReconcileAtUtc = transaction.NextReconcileAtUtc,
             ReconciliationAttempts = transaction.ReconciliationAttempts
         };
     }
@@ -225,6 +229,7 @@ public sealed class DepositTransactionDocument
             paidAtUtc: PaidAtUtc,
             lastReconciledAtUtc: LastReconciledAtUtc,
             reconciliationAttempts: ReconciliationAttempts ?? 0,
-            concurrencyToken: ETag);
+            concurrencyToken: ETag,
+            nextReconcileAtUtc: NextReconcileAtUtc);
     }
 }

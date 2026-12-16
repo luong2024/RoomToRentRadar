@@ -33,10 +33,21 @@ public sealed record ProcessDepositWebhookResult(
     string OutcomeCode,
     DepositTransactionDto? Transaction);
 
+public sealed record DepositReconciliationError(
+    Guid TransactionId,
+    string TransactionCode,
+    string ErrorCode,
+    string ErrorMessage,
+    DateTimeOffset? NextReconcileAtUtc);
+
 public sealed record ReconcilePendingDepositsResult(
     int InspectedCount,
     int UpdatedCount,
-    int DeferredCount);
+    int DeferredCount,
+    IReadOnlyList<DepositReconciliationError>? Errors = null)
+{
+    public IReadOnlyList<DepositReconciliationError> Failures => Errors ?? [];
+}
 
 public sealed record DepositTransactionDto(
     Guid TransactionId,

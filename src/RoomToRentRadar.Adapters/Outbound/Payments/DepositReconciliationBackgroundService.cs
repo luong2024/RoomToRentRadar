@@ -47,6 +47,17 @@ public sealed class DepositReconciliationBackgroundService : BackgroundService
                 var result = await reconciler.ExecuteAsync(batchSize, minAge, stoppingToken);
                 if (result.InspectedCount > 0)
                 {
+                    foreach (var failure in result.Failures)
+                    {
+                        _logger.LogWarning(
+                            "Deposit reconciliation deferred transaction {TransactionId} ({TransactionCode}) due to {ErrorCode} until {NextReconcileAtUtc}: {ErrorMessage}",
+                            failure.TransactionId,
+                            failure.TransactionCode,
+                            failure.ErrorCode,
+                            failure.NextReconcileAtUtc,
+                            failure.ErrorMessage);
+                    }
+
                     _logger.LogInformation(
                         "Deposit reconciliation cycle inspected {InspectedCount}, updated {UpdatedCount}, deferred {DeferredCount} transactions.",
                         result.InspectedCount,

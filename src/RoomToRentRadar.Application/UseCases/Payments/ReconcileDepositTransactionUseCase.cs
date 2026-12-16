@@ -79,6 +79,16 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
             return initial;
         }
 
+        if (!_paymentGateway.IsEnabled)
+        {
+            throw new DepositGatewayUnavailableException(
+                "deposit_payment_disabled",
+                "Deposit payment feature is currently disabled.",
+                isTimeout: false,
+                transactionId: initial.Id,
+                transactionCode: initial.TransactionCode);
+        }
+
         // Perform external provider query strictly outside any DB transaction/lock.
         GatewayQueryTransactionResult queryResult;
         try
@@ -165,6 +175,43 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
             retryAfterSeconds: 2);
     }
 
+    internal async Task<DateTimeOffset?> RecordDeferredFailureAttemptAsync(
+        DepositTransaction initial,
+        CancellationToken cancellationToken)
+    {
+        var current = initial;
+        for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
+        {
+            if (attempt > 0)
+            {
+                var reloaded = await _repository.GetByIdAsync(initial.Id, cancellationToken);
+                if (reloaded is null)
+                {
+                    return null;
+                }
+
+                current = reloaded;
+            }
+
+            if (current.IsTerminal)
+            {
+                return null;
+            }
+
+            var now = _timeProvider.GetUtcNow();
+            var backoff = DepositTransaction.ComputeReconciliationBackoff(current.ReconciliationAttempts + 1);
+            var nextReconcileAt = now.Add(backoff);
+            current.RecordReconciliationDeferred(now, nextReconcileAt);
+
+            if (await _repository.TryUpdateTransactionAsync(current, cancellationToken))
+            {
+                return nextReconcileAt;
+            }
+        }
+
+        return null;
+    }
+
     private async Task RecordUncertainAttemptAsync(
         DepositTransaction initial,
         string reasonCode,
@@ -191,7 +238,9 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
             }
 
             var now = _timeProvider.GetUtcNow();
-            current.RecordReconciliationAttempt(now);
+            var backoff = DepositTransaction.ComputeReconciliationBackoff(current.ReconciliationAttempts + 1);
+            var nextReconcileAt = now.Add(backoff);
+            current.RecordReconciliationDeferred(now, nextReconcileAt);
             if (current.Status == DepositTransactionStatus.Initiating)
             {
                 current.MarkUnknown(reasonCode, reason, null, null, now);

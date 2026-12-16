@@ -66,6 +66,7 @@ public sealed class DepositTransaction
     public DateTimeOffset ExpiresAtUtc { get; }
     public DateTimeOffset? PaidAtUtc { get; private set; }
     public DateTimeOffset? LastReconciledAtUtc { get; private set; }
+    public DateTimeOffset? NextReconcileAtUtc { get; private set; }
     public int ReconciliationAttempts { get; private set; }
     public string? ConcurrencyToken { get; private set; }
 
@@ -108,6 +109,7 @@ public sealed class DepositTransaction
         DateTimeOffset expiresAtUtc,
         DateTimeOffset? paidAtUtc,
         DateTimeOffset? lastReconciledAtUtc,
+        DateTimeOffset? nextReconcileAtUtc,
         int reconciliationAttempts,
         string? concurrencyToken)
     {
@@ -135,6 +137,7 @@ public sealed class DepositTransaction
         ExpiresAtUtc = expiresAtUtc;
         PaidAtUtc = paidAtUtc;
         LastReconciledAtUtc = lastReconciledAtUtc;
+        NextReconcileAtUtc = nextReconcileAtUtc;
         ReconciliationAttempts = reconciliationAttempts;
         ConcurrencyToken = concurrencyToken;
     }
@@ -213,6 +216,7 @@ public sealed class DepositTransaction
             expiresAtUtc: normalizedExpiresAt,
             paidAtUtc: null,
             lastReconciledAtUtc: null,
+            nextReconcileAtUtc: null,
             reconciliationAttempts: 0,
             concurrencyToken: null);
     }
@@ -244,7 +248,8 @@ public sealed class DepositTransaction
         DateTimeOffset? paidAtUtc,
         DateTimeOffset? lastReconciledAtUtc,
         int reconciliationAttempts,
-        string? concurrencyToken)
+        string? concurrencyToken,
+        DateTimeOffset? nextReconcileAtUtc = null)
     {
         if (id == Guid.Empty)
         {
@@ -285,6 +290,7 @@ public sealed class DepositTransaction
             expiresAtUtc: expiresAtUtc.ToUniversalTime(),
             paidAtUtc: paidAtUtc?.ToUniversalTime(),
             lastReconciledAtUtc: lastReconciledAtUtc?.ToUniversalTime(),
+            nextReconcileAtUtc: nextReconcileAtUtc?.ToUniversalTime(),
             reconciliationAttempts: Math.Max(0, reconciliationAttempts),
             concurrencyToken: concurrencyToken);
     }
@@ -332,7 +338,69 @@ public sealed class DepositTransaction
         Status = DepositTransactionStatus.Pending;
         FailureCode = null;
         FailureReason = null;
+        NextReconcileAtUtc = null;
         UpdatedAtUtc = utcNow.ToUniversalTime();
+    }
+
+    /// <summary>
+    /// Applies a verified gateway payment URL returned by payment creation.
+    /// Transitions Initiating or Unknown to Pending, or backfills a missing PaymentUrl when
+    /// webhook/reconciliation already transitioned the transaction to Pending without regressing status.
+    /// Terminal states are never mutated.
+    /// </summary>
+    public bool ApplyInitiationPaymentUrl(
+        string providerOrderId,
+        string paymentUrl,
+        string? providerResponseCode,
+        string? providerResponseMessage,
+        DateTimeOffset utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(providerOrderId))
+        {
+            throw new InvalidDepositTransactionException("invalid_provider_order_id", "Provider order identifier is required.");
+        }
+
+        if (!Uri.TryCreate(paymentUrl, UriKind.Absolute, out var payUri) ||
+            !string.Equals(payUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDepositTransactionException("invalid_payment_url", "Provider payment URL must be a valid HTTPS URL.");
+        }
+
+        if (IsTerminal)
+        {
+            return false;
+        }
+
+        if (Status == DepositTransactionStatus.Pending)
+        {
+            if (!string.IsNullOrWhiteSpace(ProviderPayUrl))
+            {
+                return false;
+            }
+
+            ProviderPayUrl = paymentUrl.Trim();
+            if (string.IsNullOrWhiteSpace(ProviderOrderId))
+            {
+                ProviderOrderId = providerOrderId.Trim();
+            }
+
+            ProviderResponseCode ??= NormalizeOptional(providerResponseCode, 64);
+            ProviderResponseMessage ??= NormalizeOptional(providerResponseMessage, MaxFailureReasonLength);
+            UpdatedAtUtc = utcNow.ToUniversalTime();
+            return true;
+        }
+
+        // Initiating or Unknown -> Pending with verified payment URL.
+        ProviderOrderId = providerOrderId.Trim();
+        ProviderPayUrl = paymentUrl.Trim();
+        ProviderResponseCode = NormalizeOptional(providerResponseCode, 64) ?? ProviderResponseCode;
+        ProviderResponseMessage = NormalizeOptional(providerResponseMessage, MaxFailureReasonLength) ?? ProviderResponseMessage;
+        Status = DepositTransactionStatus.Pending;
+        FailureCode = null;
+        FailureReason = null;
+        NextReconcileAtUtc = null;
+        UpdatedAtUtc = utcNow.ToUniversalTime();
+        return true;
     }
 
     public void MarkPendingConfirmedByProvider(
@@ -512,7 +580,29 @@ public sealed class DepositTransaction
         var normalizedNow = utcNow.ToUniversalTime();
         ReconciliationAttempts++;
         LastReconciledAtUtc = normalizedNow;
+        NextReconcileAtUtc = null;
         UpdatedAtUtc = normalizedNow;
+    }
+
+    public void RecordReconciliationDeferred(DateTimeOffset utcNow, DateTimeOffset nextReconcileAtUtc)
+    {
+        var normalizedNow = utcNow.ToUniversalTime();
+        var normalizedNext = nextReconcileAtUtc.ToUniversalTime();
+        ReconciliationAttempts++;
+        LastReconciledAtUtc = normalizedNow;
+        NextReconcileAtUtc = normalizedNext < normalizedNow ? normalizedNow : normalizedNext;
+        UpdatedAtUtc = normalizedNow;
+    }
+
+    public static TimeSpan ComputeReconciliationBackoff(int attemptNumber, TimeSpan? baseDelay = null)
+    {
+        var initial = baseDelay.HasValue && baseDelay.Value > TimeSpan.Zero
+            ? baseDelay.Value
+            : TimeSpan.FromSeconds(30);
+        var maxBackoff = TimeSpan.FromMinutes(30);
+        var exponent = Math.Clamp(Math.Max(1, attemptNumber) - 1, 0, 10);
+        var scaledSeconds = initial.TotalSeconds * Math.Pow(2, exponent);
+        return TimeSpan.FromSeconds(Math.Min(scaledSeconds, maxBackoff.TotalSeconds));
     }
 
     public void SetConcurrencyToken(string? concurrencyToken)

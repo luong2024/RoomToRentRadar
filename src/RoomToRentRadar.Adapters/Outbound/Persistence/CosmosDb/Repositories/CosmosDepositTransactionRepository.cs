@@ -597,15 +597,17 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
         await _containerProvider.EnsureContainerAsync(cancellationToken);
 
+        var nowUtc = _timeProvider.GetUtcNow().ToUniversalTime();
         var cutoff = staleBeforeUtc.ToUniversalTime();
         var definition = new QueryDefinition(
-            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND (c.status = @initiating OR c.status = @pending OR c.status = @unknown) AND c.updatedAtUtc <= @cutoff ORDER BY c.updatedAtUtc ASC")
+            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND (c.status = @initiating OR c.status = @pending OR c.status = @unknown) AND c.updatedAtUtc <= @cutoff AND (NOT IS_DEFINED(c.nextReconcileAtUtc) OR IS_NULL(c.nextReconcileAtUtc) OR c.nextReconcileAtUtc <= @nowUtc) ORDER BY c.updatedAtUtc ASC")
             .WithParameter("@limit", maxCount)
             .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
             .WithParameter("@initiating", (int)DepositTransactionStatus.Initiating)
             .WithParameter("@pending", (int)DepositTransactionStatus.Pending)
             .WithParameter("@unknown", (int)DepositTransactionStatus.Unknown)
-            .WithParameter("@cutoff", cutoff);
+            .WithParameter("@cutoff", cutoff)
+            .WithParameter("@nowUtc", nowUtc);
 
         var query = new CosmosReadQuery<DepositTransactionDocument>(
             definition,
@@ -632,7 +634,22 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                     }
 
                     var updatedAt = updatedToken.ToObject<DateTimeOffset>();
-                    return updatedAt <= cutoff;
+                    if (updatedAt > cutoff)
+                    {
+                        return false;
+                    }
+
+                    var nextReconcileToken = d["nextReconcileAtUtc"];
+                    if (nextReconcileToken is not null && nextReconcileToken.Type != Newtonsoft.Json.Linq.JTokenType.Null)
+                    {
+                        var nextReconcileAt = nextReconcileToken.ToObject<DateTimeOffset>();
+                        if (nextReconcileAt > nowUtc)
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
                 })
                 .OrderBy(d => d["updatedAtUtc"]!.ToObject<DateTimeOffset>())
                 .Take(maxCount)

@@ -92,6 +92,8 @@ public sealed record GatewayWebhookVerificationResult(
 /// </summary>
 public interface IDepositPaymentGateway
 {
+    bool IsEnabled { get; }
+
     string ProviderName { get; }
 
     string Environment { get; }

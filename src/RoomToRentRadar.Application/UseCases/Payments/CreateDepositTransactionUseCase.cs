@@ -43,6 +43,13 @@ public sealed class CreateDepositTransactionUseCase : ICreateDepositTransactionU
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        if (!_paymentGateway.IsEnabled)
+        {
+            throw new DepositGatewayUnavailableException(
+                "deposit_payment_disabled",
+                "Deposit payment feature is currently disabled.");
+        }
+
         if (command.StudentId == Guid.Empty)
         {
             throw new DepositValidationException("invalid_student_id", "A valid authenticated student identifier is required.");
@@ -348,18 +355,18 @@ public sealed class CreateDepositTransactionUseCase : ICreateDepositTransactionU
         var candidate = current;
         for (var attempt = 0; attempt < MaxStatusUpdateRetries; attempt++)
         {
-            if (candidate.Status != DepositTransactionStatus.Initiating)
-            {
-                // Preserve newer state if webhook/reconciliation already progressed the transaction.
-                return candidate;
-            }
-
-            candidate.MarkPending(
+            var mutated = candidate.ApplyInitiationPaymentUrl(
                 providerOrderId: string.IsNullOrWhiteSpace(gatewayResult.ProviderOrderId) ? candidate.TransactionCode : gatewayResult.ProviderOrderId,
                 paymentUrl: gatewayResult.PaymentUrl!,
                 providerResponseCode: gatewayResult.ProviderResponseCode,
                 providerResponseMessage: gatewayResult.ProviderResponseMessage,
                 utcNow: _timeProvider.GetUtcNow());
+
+            if (!mutated)
+            {
+                // Already terminal or Pending with an existing payment URL; preserve newer state without regression.
+                return candidate;
+            }
 
             if (await _repository.TryUpdateTransactionAsync(candidate, cancellationToken))
             {
