@@ -4,15 +4,18 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.Compare.Fixtures;
 
-/// <summary>The six numeric comparison rows that participate in Best Value highlighting (BR-CPR-02).</summary>
+/// <summary>The numeric comparison rows that participate in Best Value highlighting (BR-CPR-02, BR-CPR-04).</summary>
 public enum CompareBestValueRow
 {
     MonthlyRent,
     Deposit,
+    EstimatedMoveInCost,
+    RentPerM2,
     Area,
     Distance,
     SafetyScore,
-    EstimatedMonthlyTotal
+    EstimatedMonthlyTotal,
+    EstimatedMonthlyCostPerM2
 }
 
 /// <summary>Expected winning column indices (0-based) for each numeric row in <see cref="CompareBestValueRow"/>.</summary>
@@ -167,17 +170,69 @@ public static class CompareOracle
             }
         }
 
-        var winners = new Dictionary<CompareBestValueRow, IReadOnlySet<int>>(6)
+        var winners = new Dictionary<CompareBestValueRow, IReadOnlySet<int>>(9)
         {
             [CompareBestValueRow.MonthlyRent] = SelectWinners(rooms, competingIndices, r => r.MonthlyRentVnd, pickLowest: true),
             [CompareBestValueRow.Deposit] = SelectWinners(rooms, competingIndices, r => r.DepositVnd, pickLowest: true),
+            [CompareBestValueRow.EstimatedMoveInCost] = SelectNullableWinners(
+                rooms,
+                competingIndices,
+                r => r.ValueMetrics?.EstimatedMoveInCostVnd ?? (r.MonthlyRentVnd + r.DepositVnd),
+                pickLowest: true),
+            [CompareBestValueRow.RentPerM2] = SelectNullableWinners(
+                rooms,
+                competingIndices,
+                r => r.ValueMetrics?.RentPerM2Vnd ?? CalculatePerSquareMeterFallback(r.MonthlyRentVnd, r.AreaM2),
+                pickLowest: true),
             [CompareBestValueRow.Area] = SelectWinners(rooms, competingIndices, r => r.AreaM2, pickLowest: false),
             [CompareBestValueRow.Distance] = SelectWinners(rooms, competingIndices, r => r.DistanceKm, pickLowest: true),
             [CompareBestValueRow.SafetyScore] = SelectSafetyScoreWinners(rooms, competingIndices),
-            [CompareBestValueRow.EstimatedMonthlyTotal] = SelectWinners(rooms, competingIndices, r => r.EstimatedMonthlyTotalVnd, pickLowest: true)
+            [CompareBestValueRow.EstimatedMonthlyTotal] = SelectWinners(rooms, competingIndices, r => r.EstimatedMonthlyTotalVnd, pickLowest: true),
+            [CompareBestValueRow.EstimatedMonthlyCostPerM2] = SelectEstimatedMonthlyCostPerM2Winners(rooms, competingIndices)
         };
 
         return new CompareBestValueExpectation(winners);
+    }
+
+    private static long? CalculatePerSquareMeterFallback(long amountVnd, double areaM2)
+    {
+        if (amountVnd < 0 || !double.IsFinite(areaM2) || areaM2 <= 0)
+        {
+            return null;
+        }
+
+        return (long)Math.Round(amountVnd / (decimal)areaM2, 0, MidpointRounding.AwayFromZero);
+    }
+
+    // BR-CPR-04: on estimatedMonthlyCostPerM2Vnd only Available rooms with isUtilityPricingComplete = true may win.
+    private static IReadOnlySet<int> SelectEstimatedMonthlyCostPerM2Winners(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> competingIndices)
+    {
+        var eligible = competingIndices
+            .Where(i => rooms[i].ValueMetrics?.MonthlyCostBreakdown.IsUtilityPricingComplete != false)
+            .ToList();
+
+        return SelectNullableWinners(
+            rooms,
+            eligible,
+            r => r.ValueMetrics?.EstimatedMonthlyCostPerM2Vnd ?? CalculatePerSquareMeterFallback(r.EstimatedMonthlyTotalVnd, r.AreaM2),
+            pickLowest: true);
+    }
+
+    private static IReadOnlySet<int> SelectNullableWinners(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> competingIndices,
+        Func<CompareRoomDto, long?> selector,
+        bool pickLowest)
+    {
+        var validIndices = competingIndices.Where(i => selector(rooms[i]).HasValue).ToList();
+        if (validIndices.Count < 2)
+        {
+            return new HashSet<int>();
+        }
+
+        return SelectWinners(rooms, validIndices, r => selector(r)!.Value, pickLowest);
     }
 
     private static IReadOnlySet<int> SelectSafetyScoreWinners(

@@ -2284,6 +2284,180 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+  <data name="Compare_Header_LabelColumn" xml:space="preserve">
+    <value>Criteria</value>
+  </data>
+  <data name="Compare_Section_CostAndValue" xml:space="preserve">
+    <value>Cost &amp; real value</value>
+  </data>
+  <data name="Compare_Section_CostBreakdown" xml:space="preserve">
+    <value>Utility cost breakdown</value>
+  </data>
+  <data name="Compare_Section_SpaceAndLocation" xml:space="preserve">
+    <value>Space &amp; location</value>
+  </data>
+  <data name="Compare_Section_Safety" xml:space="preserve">
+    <value>Safety</value>
+  </data>
+  <data name="Compare_Section_Amenities" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="Compare_Row_RentPerM2" xml:space="preserve">
+    <value>Rent / m²</value>
+  </data>
+  <data name="Compare_Row_EstimatedCostPerM2" xml:space="preserve">
+    <value>Est. cost / m²</value>
+  </data>
+  <data name="Compare_Row_MoveInCost" xml:space="preserve">
+    <value>Est. move-in cost</value>
+  </data>
+  <data name="Compare_Row_Electricity" xml:space="preserve">
+    <value>Electricity</value>
+  </data>
+  <data name="Compare_Row_Water" xml:space="preserve">
+    <value>Water</value>
+  </data>
+  <data name="Compare_Row_Internet" xml:space="preserve">
+    <value>Internet</value>
+  </data>
+  <data name="Compare_Row_Parking" xml:space="preserve">
+    <value>Parking</value>
+  </data>
+  <data name="Compare_Row_OtherFees" xml:space="preserve">
+    <value>Other fees</value>
+  </data>
+  <data name="Compare_Sub_MoveInFormula" xml:space="preserve">
+    <value>1st month + deposit</value>
+  </data>
+  <data name="Compare_Sub_Estimate" xml:space="preserve">
+    <value>Estimated</value>
+  </data>
+  <data name="Compare_Sub_IncompleteUtilities" xml:space="preserve">
+    <value>Missing utility prices</value>
+  </data>
+  <data name="Compare_Value_PerM2" xml:space="preserve">
+    <value>{0}/m²</value>
+  </data>
+  <data name="Compare_Value_PerKwh" xml:space="preserve">
+    <value>{0}/kWh</value>
+  </data>
+  <data name="Compare_Value_PerCubicMeter" xml:space="preserve">
+    <value>{0}/m³</value>
+  </data>
+  <data name="Compare_Value_PerPerson" xml:space="preserve">
+    <value>{0}/person</value>
+  </data>
+  <data name="Compare_Value_Included" xml:space="preserve">
+    <value>Included (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_Free" xml:space="preserve">
+    <value>Free (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_NotListed" xml:space="preserve">
+    <value>Not listed</value>
+  </data>
+  <data name="Compare_Value_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Compare_Sub_AssumedKwh" xml:space="preserve">
+    <value>~{0} ({1} kWh)</value>
+  </data>
+  <data name="Compare_Sub_AssumedM3" xml:space="preserve">
+    <value>~{0} ({1} m³)</value>
+  </data>
+  <data name="Compare_Delta_PlusMoney" xml:space="preserve">
+    <value>+{0}</value>
+  </data>
+  <data name="Compare_Delta_PlusPerM2" xml:space="preserve">
+    <value>+{0}/m²</value>
+  </data>
+  <data name="Compare_Delta_PlusDistance" xml:space="preserve">
+    <value>+{0} km</value>
+  </data>
+  <data name="Compare_Delta_MinusArea" xml:space="preserve">
+    <value>-{0} m²</value>
+  </data>
+  <data name="Compare_Delta_MinusSafety" xml:space="preserve">
+    <value>-{0} pts</value>
+  </data>
+  <data name="Compare_Insights_Title" xml:space="preserve">
+    <value>Key differences</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyPair" xml:space="preserve">
+    <value>{0}/mo cheaper</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyMulti" xml:space="preserve">
+    <value>Lowest total (saves up to {0}/mo)</value>
+  </data>
+  <data name="Compare_Insights_LowerRentPair" xml:space="preserve">
+    <value>Rent {0}/mo lower</value>
+  </data>
+  <data name="Compare_Insights_LowerRentMulti" xml:space="preserve">
+    <value>Lowest rent (saves up to {0}/mo)</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Pair" xml:space="preserve">
+    <value>{0}/m² better value</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Multi" xml:space="preserve">
+    <value>Best value/m² (saves up to {0}/m²)</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInPair" xml:space="preserve">
+    <value>{0} lower move-in</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInMulti" xml:space="preserve">
+    <value>Lowest move-in (saves up to {0})</value>
+  </data>
+  <data name="Compare_Insights_CloserPair" xml:space="preserve">
+    <value>{0} km closer to {1}</value>
+  </data>
+  <data name="Compare_Insights_CloserMulti" xml:space="preserve">
+    <value>Closest to {1} (up to {0} km closer)</value>
+  </data>
+  <data name="Compare_Insights_LargerPair" xml:space="preserve">
+    <value>{0} m² larger</value>
+  </data>
+  <data name="Compare_Insights_LargerMulti" xml:space="preserve">
+    <value>Largest (up to {0} m² bigger)</value>
+  </data>
+  <data name="Compare_Insights_ExtraAmenities" xml:space="preserve">
+    <value>Extra: {0}</value>
+  </data>
+  <data name="Compare_Insights_ExclusiveAmenities" xml:space="preserve">
+    <value>Only here: {0}</value>
+  </data>
+  <data name="Compare_Insights_MoreAmenities" xml:space="preserve">
+    <value>More amenities: {0}</value>
+  </data>
+  <data name="Compare_Insights_AmenitiesOverflow" xml:space="preserve">
+    <value>{0} +{1}</value>
+  </data>
+  <data name="Compare_Insights_SaferVerified" xml:space="preserve">
+    <value>Safer ({0}/5 verified)</value>
+  </data>
+  <data name="Compare_Insights_CautionIncomplete" xml:space="preserve">
+    <value>Some rooms are missing utility prices — monthly estimates may be incomplete.</value>
+  </data>
+  <data name="Compare_Insights_CautionOtherFees" xml:space="preserve">
+    <value>Note: at least one room lists additional fees. Expand utility breakdown to review.</value>
+  </data>
+  <data name="Compare_Filter_DifferencesOnly" xml:space="preserve">
+    <value>Differences only</value>
+  </data>
+  <data name="Compare_Filter_AllIdenticalTitle" xml:space="preserve">
+    <value>All compared metrics match</value>
+  </data>
+  <data name="Compare_Filter_ShowAll" xml:space="preserve">
+    <value>Show all rows</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleShow" xml:space="preserve">
+    <value>Show utility breakdown</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleHide" xml:space="preserve">
+    <value>Hide utility breakdown</value>
+  </data>
+  <data name="Compare_Breakdown_IncompleteBadge" xml:space="preserve">
+    <value>Incomplete</value>
+  </data>
 
   <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
   <data name="AdminReport_Title" xml:space="preserve">

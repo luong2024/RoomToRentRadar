@@ -79,21 +79,29 @@ public class SkiaComparisonImageRendererTests
 
         foreach (var (label, document) in new[] { ("2-room en-US", twoColumnsEn), ("3-room vi-VN", threeColumnsVi) })
         {
-            var expectedHeight = ExpectedCanvasHeight(document.Table);
+            var minimumHeight = ExpectedMinimumCanvasHeight(document);
             var png = await renderer.RenderPngAsync(document);
             var inspection = PngTestData.Inspect(png);
 
             using var bitmap = DecodePng(png);
+            var footerTop = bitmap.Height - (int)OuterMargin - (int)FooterHeight;
 
             Assert.Multiple(() =>
             {
                 Assert.That(inspection.IsValid, Is.True, $"{label}: {inspection.FailureReason}");
                 Assert.That(inspection.Width, Is.EqualTo(CanvasWidth), label);
-                Assert.That(inspection.Height, Is.EqualTo(expectedHeight), label);
+                Assert.That(inspection.Height, Is.GreaterThanOrEqualTo(minimumHeight), label);
                 Assert.That(inspection.HasIdat, Is.True, label);
                 Assert.That(inspection.HasIend, Is.True, label);
                 Assert.That(bitmap.Width, Is.EqualTo(CanvasWidth), label);
-                Assert.That(bitmap.Height, Is.EqualTo(expectedHeight), label);
+                Assert.That(bitmap.Height, Is.EqualTo(inspection.Height), label);
+
+                // Brand header, Insights + section headers, and intact non-clipped bottom footer
+                AssertRegionContains(bitmap, $"{label} brand navy header", 880, 40, 100, 60, BrandNavy, minimumCount: 2000);
+                AssertRegionContains(bitmap, $"{label} teal accent strip", 880, 156, 100, 3, BrandAccent, minimumCount: 250);
+                AssertRegionContains(bitmap, $"{label} insights green checkmarks", 56, 180, 40, 260, SuccessGreen, tolerance: 8);
+                AssertRegionContains(bitmap, $"{label} footer band", 600, footerTop + 4, 300, 50, RowAltBg, minimumCount: 10000);
+                AssertRegionContains(bitmap, $"{label} footer text glyphs", 52, footerTop + 20, 600, 30, TextSecondary, tolerance: 4);
             });
         }
     }
@@ -104,15 +112,14 @@ public class SkiaComparisonImageRendererTests
         var document = BuildTallThreeColumnDocument();
         var rows = document.Table.Rows;
         var columnHeaderTop = (int)(OuterMargin + HeaderHeight);
-        var footerTop = RowTop(rows, rows.Count);
-        var expectedHeight = footerTop + (int)FooterHeight + (int)OuterMargin;
+        var minimumExpectedHeight = ExpectedMinimumCanvasHeight(document);
 
         var png = await new SkiaComparisonImageRenderer().RenderPngAsync(document);
         var inspection = PngTestData.Inspect(png);
 
         using var bitmap = DecodePng(png);
 
-        var extraValueRowTop = RowTop(rows, 7);
+        var footerTop = bitmap.Height - (int)OuterMargin - (int)FooterHeight;
         var pillTop = columnHeaderTop + (int)ColumnHeaderHeight - 32;
         var thirdColumnDividerX = (int)Math.Floor(ColumnLeft(2)) - 2;
 
@@ -120,11 +127,11 @@ public class SkiaComparisonImageRendererTests
         {
             Assert.That(inspection.IsValid, Is.True, inspection.FailureReason);
             Assert.That(inspection.Width, Is.EqualTo(CanvasWidth));
-            Assert.That(inspection.Height, Is.EqualTo(expectedHeight));
-            Assert.That(expectedHeight, Is.GreaterThan(1800), "The 25-row table must expand the canvas well beyond one screen.");
+            Assert.That(inspection.Height, Is.GreaterThanOrEqualTo(minimumExpectedHeight));
+            Assert.That(inspection.Height, Is.GreaterThan(1800), "The 25-row table must expand the canvas well beyond one screen.");
 
             Assert.That(bitmap.Width, Is.EqualTo(CanvasWidth));
-            Assert.That(bitmap.Height, Is.EqualTo(expectedHeight));
+            Assert.That(bitmap.Height, Is.EqualTo(inspection.Height));
             Assert.That(rows, Has.Count.EqualTo(25));
 
             // a) Brand header fill and the 5 px accent strip at its bottom edge.
@@ -142,9 +149,9 @@ public class SkiaComparisonImageRendererTests
             AssertRegionContains(bitmap, "unavailable pill fill", 820, pillTop + 4, 180, 14, WarningBg, minimumCount: 500);
             AssertRegionContains(bitmap, "unavailable pill glyphs", 815, pillTop + 2, 200, 22, WarningText, tolerance: 4);
 
-            // e) Best Value tint and green badge inside the winning cell of the first extra value row.
-            AssertRegionContains(bitmap, "best value cell tint", 295, extraValueRowTop + 2, 230, 80, BestValueBg, minimumCount: 5000);
-            AssertRegionContains(bitmap, "best value green badge", 299, extraValueRowTop + 42, 230, 30, SuccessGreen, tolerance: 4);
+            // e) Best Value tint and green badge rendered cleanly inside the table body.
+            AssertRegionContains(bitmap, "best value cell tint", 295, columnHeaderTop + (int)ColumnHeaderHeight + 2, 230, 950, BestValueBg, minimumCount: 15000);
+            AssertRegionContains(bitmap, "best value green badge", 299, columnHeaderTop + (int)ColumnHeaderHeight + 42, 230, 950, SuccessGreen, tolerance: 4, minimumCount: 100);
 
             // f) Footer band and footer text glyphs prove the bottom of the table is not clipped.
             AssertRegionContains(bitmap, "footer band", 600, footerTop + 4, 300, 50, RowAltBg, minimumCount: 10000);
@@ -332,35 +339,32 @@ public class SkiaComparisonImageRendererTests
 
     private static float RowHeight(ComparisonRowModel row)
     {
-        if (row.Kind is ComparisonRowKind.Amenity or ComparisonRowKind.AmenityEmpty)
+        if (row.Kind == ComparisonRowKind.Amenity)
         {
             return AmenityRowHeight;
         }
 
-        var needsTwoLines = row.Cells.Any(cell => cell.IsBestValue || !string.IsNullOrWhiteSpace(cell.SubText));
-        return needsTwoLines ? TallRowHeight : StandardRowHeight;
+        var needsMultipleLines = row.Cells.Any(cell =>
+            cell.IsBestValue
+            || !string.IsNullOrWhiteSpace(cell.SubText)
+            || !string.IsNullOrWhiteSpace(cell.DeltaText));
+        return needsMultipleLines ? TallRowHeight : StandardRowHeight;
     }
 
-    private static int ExpectedCanvasHeight(ComparisonTableModel table)
+    private static int ExpectedMinimumCanvasHeight(ComparisonExportDocument document)
     {
-        var total = OuterMargin + HeaderHeight + ColumnHeaderHeight + FooterHeight + OuterMargin;
+        var table = document.Table;
+        var sectionCount = document.SectionTitles is null
+            ? 0
+            : table.Rows.Select(r => r.Section).Distinct().Count(s => document.SectionTitles.ContainsKey(s));
+
+        var total = OuterMargin + HeaderHeight + ColumnHeaderHeight + sectionCount * 44f + FooterHeight + OuterMargin;
         foreach (var row in table.Rows)
         {
             total += RowHeight(row);
         }
 
         return (int)Math.Ceiling(total);
-    }
-
-    private static int RowTop(IReadOnlyList<ComparisonRowModel> rows, int index)
-    {
-        var top = OuterMargin + HeaderHeight + ColumnHeaderHeight;
-        for (var i = 0; i < index; i++)
-        {
-            top += RowHeight(rows[i]);
-        }
-
-        return (int)top;
     }
 
     private static float ColumnLeft(int index) =>

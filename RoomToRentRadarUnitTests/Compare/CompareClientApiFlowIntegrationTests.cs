@@ -406,17 +406,19 @@ public class CompareClientApiFlowIntegrationTests
         Assert.That(new FileInfo(exportedPngPath!).Length, Is.GreaterThan(1000), "A real rendered PNG is multi-KB.");
 
         var inspection = PngTestData.InspectFile(exportedPngPath!);
-        var expectedHeight = CompareShareAsImagePipelineTests.ExpectedCanvasHeight(pageModel.CurrentTable!);
+        var minimumExpectedHeight = CompareShareAsImagePipelineTests.ExpectedMinimumCanvasHeight(pageModel.CurrentTable!);
         using var bitmap = SKBitmap.Decode(File.ReadAllBytes(exportedPngPath!));
 
         Assert.Multiple(() =>
         {
             Assert.That(inspection.IsValid, Is.True, inspection.FailureReason);
             Assert.That(inspection.Width, Is.EqualTo(1080));
-            Assert.That(inspection.Height, Is.EqualTo(expectedHeight));
+            Assert.That(inspection.Height, Is.GreaterThanOrEqualTo(minimumExpectedHeight));
             Assert.That(bitmap, Is.Not.Null, "The shared export must decode with SkiaSharp.");
             Assert.That(bitmap!.Width, Is.EqualTo(1080));
+            Assert.That(bitmap.Height, Is.EqualTo(inspection.Height));
             Assert.That(bitmap.GetPixel(900, 80), Is.EqualTo(SKColor.Parse("#163A5F")), "Real brand header fill at (900,80).");
+            Assert.That(bitmap.GetPixel(900, bitmap.Height - 50), Is.EqualTo(SKColor.Parse("#F8FAFC")), "Real footer band at bottom.");
             Assert.That(pageModel.IsSharing, Is.False);
         });
 
