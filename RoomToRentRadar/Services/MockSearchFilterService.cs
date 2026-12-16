@@ -13,13 +13,21 @@ namespace RoomToRentRadar.Services;
 /// </summary>
 public sealed class MockSearchFilterService : ISearchFilterService
 {
+    private readonly IListingsService? _listingsSource;
     private readonly IReadOnlyList<ListingCardDto> _catalog = BuildCatalog();
+    private readonly Dictionary<string, IReadOnlyList<ListingCardDto>> _syncedCatalogCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public Task<SearchFilterFetchResult> SearchAsync(
+    public MockSearchFilterService(IListingsService? listingsSource = null)
+    {
+        _listingsSource = listingsSource;
+    }
+
+    public async Task<SearchFilterFetchResult> SearchAsync(
         SearchListingsQueryContract query,
         CancellationToken cancellationToken = default)
     {
-        IEnumerable<ListingCardDto> filtered = _catalog
+        var catalog = await ResolveCatalogAsync(query.CampusId, cancellationToken);
+        IEnumerable<ListingCardDto> filtered = catalog
             .Where(l =>
                 string.Equals(l.CampusId, query.CampusId, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(l.Status, "Available", StringComparison.OrdinalIgnoreCase)
@@ -91,12 +99,65 @@ public sealed class MockSearchFilterService : ISearchFilterService
             Items = pagedItems
         };
 
-        return Task.FromResult(new SearchFilterFetchResult(response, IsFromLiveApi: false));
+        return new SearchFilterFetchResult(response, IsFromLiveApi: false);
+    }
+
+    private async Task<IReadOnlyList<ListingCardDto>> ResolveCatalogAsync(
+        string campusId,
+        CancellationToken cancellationToken)
+    {
+        if (_listingsSource is null)
+        {
+            return _catalog;
+        }
+
+        var safeCampusId = string.IsNullOrWhiteSpace(campusId) ? "ictu-main" : campusId.Trim();
+        if (_syncedCatalogCache.TryGetValue(safeCampusId, out var cached))
+        {
+            return cached;
+        }
+
+        var collected = new List<ListingCardDto>();
+        const int maxPages = 10;
+        for (var pageIndex = 1; pageIndex <= maxPages; pageIndex++)
+        {
+            var page = await _listingsSource.GetListingsAsync(safeCampusId, pageIndex, 50, "distance", cancellationToken);
+            foreach (var item in page.Items)
+            {
+                collected.Add(new ListingCardDto
+                {
+                    Id = item.Id,
+                    CampusId = string.IsNullOrWhiteSpace(item.CampusId) ? safeCampusId : item.CampusId,
+                    Title = item.Title,
+                    Rent = item.Rent,
+                    Area = item.Area,
+                    DistanceMeters = item.DistanceMeters,
+                    RoomType = item.RoomType,
+                    Address = item.Address,
+                    ThumbnailUrl = item.ThumbnailUrl,
+                    Status = string.IsNullOrWhiteSpace(item.Status) ? "Available" : item.Status,
+                    IsVerified = item.IsVerified
+                });
+            }
+
+            if (!page.HasNextPage || page.Items.Count == 0)
+            {
+                break;
+            }
+        }
+
+        _syncedCatalogCache[safeCampusId] = collected;
+        return collected;
     }
 
     private static bool MatchesRoomType(string itemRoomType, string queryRoomType)
     {
         if (IsClosedTypeAlias(itemRoomType) && IsClosedTypeAlias(queryRoomType))
+        {
+            return true;
+        }
+
+        if (IsMiniApartmentAlias(itemRoomType) && IsMiniApartmentAlias(queryRoomType))
         {
             return true;
         }
@@ -107,6 +168,10 @@ public sealed class MockSearchFilterService : ISearchFilterService
     private static bool IsClosedTypeAlias(string roomType) =>
         string.Equals(roomType, "Phòng khép kín", StringComparison.OrdinalIgnoreCase)
         || string.Equals(roomType, "Khép kín", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMiniApartmentAlias(string roomType) =>
+        string.Equals(roomType, "Chung cư mini", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(roomType, "Mini Apartment", StringComparison.OrdinalIgnoreCase);
 
     private static IReadOnlyList<ListingCardDto> BuildCatalog() =>
     [

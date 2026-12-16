@@ -34,8 +34,10 @@ public partial class CreateListingViewModel : ObservableObject
     private string _cookingRules = CreateListingDefaults.DefaultCookingRules;
     private string _parkingRules = CreateListingDefaults.DefaultParkingRules;
     private string _photosError = string.Empty, _formErrorSummary = string.Empty;
-    private bool _isSubmitting, _isSubmittedPendingReview, _submittedIsVerified, _isFromLiveApi;
-    private string _submittedListingId = string.Empty, _submittedStatus = "PendingReview", _submissionStatusText = string.Empty;
+    private bool _isSubmitting, _isSubmittedPendingReview, _submittedIsVerified, _isFromLiveApi, _isModerationBlocked;
+    private string _submittedListingId = string.Empty, _submittedStatus = "Published", _submissionStatusText = string.Empty;
+    private string _moderationCategory = string.Empty, _moderationSummaryText = string.Empty;
+    private int _moderationRiskScore;
     private CreateListingValidationResult? _lastValidationResult;
 
     public CreateListingViewModel(ILandlordListingService landlordListingService)
@@ -60,6 +62,7 @@ public partial class CreateListingViewModel : ObservableObject
     public ObservableCollection<ListingPhotoDraftModel> Photos { get; } = [];
     public ObservableCollection<SelectableAmenityModel> Amenities { get; } = [];
     public ObservableCollection<ListingRoomTypeOptionModel> RoomTypeOptions { get; } = [];
+    public ObservableCollection<string> ModerationReasons { get; } = [];
 
     public IAsyncRelayCommand PickPhotosCommand { get; }
     public IRelayCommand AddSamplePhotosCommand { get; }
@@ -133,14 +136,34 @@ public partial class CreateListingViewModel : ObservableObject
 
     public bool IsSubmitting { get => _isSubmitting; private set => SetProperty(ref _isSubmitting, value); }
     public bool IsSubmittedPendingReview { get => _isSubmittedPendingReview; private set => SetProperty(ref _isSubmittedPendingReview, value); }
+    public bool IsModerationBlocked { get => _isModerationBlocked; private set => SetProperty(ref _isModerationBlocked, value); }
+    public string ModerationCategory { get => _moderationCategory; private set => SetProperty(ref _moderationCategory, value); }
+    public int ModerationRiskScore { get => _moderationRiskScore; private set => SetProperty(ref _moderationRiskScore, value); }
+    public string ModerationSummaryText { get => _moderationSummaryText; private set => SetProperty(ref _moderationSummaryText, value); }
     public string SubmittedListingId { get => _submittedListingId; private set => SetProperty(ref _submittedListingId, value); }
-    public string SubmittedStatus { get => _submittedStatus; private set => SetProperty(ref _submittedStatus, value); }
+    public string SubmittedStatus
+    {
+        get => _submittedStatus;
+        private set
+        {
+            if (!SetProperty(ref _submittedStatus, value)) return;
+            OnPropertyChanged(nameof(ModerationStatusBadgeText));
+            OnPropertyChanged(nameof(ModerationBadgeBgHex));
+            OnPropertyChanged(nameof(ModerationCardBgHex));
+            OnPropertyChanged(nameof(ModerationCardStrokeHex));
+        }
+    }
     public bool SubmittedIsVerified { get => _submittedIsVerified; private set => SetProperty(ref _submittedIsVerified, value); }
     public string SubmissionStatusText { get => _submissionStatusText; private set => SetProperty(ref _submissionStatusText, value); }
-    public string ModerationStatusBadgeText => "PendingReview • Chờ kiểm duyệt";
+    public string ModerationStatusBadgeText => string.Equals(SubmittedStatus, "Published", StringComparison.OrdinalIgnoreCase)
+        ? "Published • Đã đăng công khai"
+        : "PendingReview • Chờ kiểm duyệt";
+    public string ModerationBadgeBgHex => string.Equals(SubmittedStatus, "Published", StringComparison.OrdinalIgnoreCase) ? "#047857" : "#D97706";
+    public string ModerationCardBgHex => string.Equals(SubmittedStatus, "Published", StringComparison.OrdinalIgnoreCase) ? "#ECFDF5" : "#FFFBEB";
+    public string ModerationCardStrokeHex => string.Equals(SubmittedStatus, "Published", StringComparison.OrdinalIgnoreCase) ? "#047857" : "#F59E0B";
 
     public bool IsFromLiveApi { get => _isFromLiveApi; private set { if (SetProperty(ref _isFromLiveApi, value)) OnPropertyChanged(nameof(DataSourceBadgeText)); } }
-    public string DataSourceBadgeText => IsFromLiveApi ? "API T08.2 trực tuyến" : "Chế độ kiểm thử Offline (PendingReview)";
+    public string DataSourceBadgeText => IsFromLiveApi ? "API T08.2 • Kiểm duyệt tự động" : "Kiểm duyệt tự động • Đăng ngay";
 
     private void InitializeOptions()
     {
@@ -257,9 +280,27 @@ public partial class CreateListingViewModel : ObservableObject
     private async Task SubmitListingAsync()
     {
         if (IsSubmitting) return;
+        IsModerationBlocked = false;
+        ModerationReasons.Clear();
+
         if (!ValidateForm() || _lastValidationResult is null)
         {
             IsSubmittedPendingReview = false;
+            return;
+        }
+
+        var moderation = ListingContentModerationGuard.Evaluate(
+            Title, Description, Address, LandlordName, $"{QuietHours} {GuestPolicy} {CookingRules} {ParkingRules}");
+        ModerationCategory = moderation.Category;
+        ModerationRiskScore = moderation.RiskScore;
+        ModerationSummaryText = moderation.SummaryMessage;
+        foreach (var reason in moderation.Reasons) ModerationReasons.Add(reason);
+
+        if (!moderation.IsApproved)
+        {
+            IsModerationBlocked = true;
+            IsSubmittedPendingReview = false;
+            FormErrorSummary = moderation.SummaryMessage;
             return;
         }
 
@@ -277,10 +318,10 @@ public partial class CreateListingViewModel : ObservableObject
 
             var response = submitResult.Response;
             SubmittedListingId = response.ListingId;
-            SubmittedStatus = string.IsNullOrWhiteSpace(response.Status) ? "PendingReview" : response.Status;
+            SubmittedStatus = string.IsNullOrWhiteSpace(response.Status) ? "Published" : response.Status;
             SubmittedIsVerified = response.IsVerified;
             SubmissionStatusText = string.IsNullOrWhiteSpace(response.Message)
-                ? $"Tin #{SubmittedListingId} đã lưu ở trạng thái {SubmittedStatus}, đang chờ kiểm duyệt."
+                ? moderation.SummaryMessage
                 : response.Message;
             IsSubmittedPendingReview = true;
         }
@@ -304,9 +345,15 @@ public partial class CreateListingViewModel : ObservableObject
         TitleError = DescriptionError = RentError = DepositError = AreaError = AddressError = string.Empty;
         LandlordNameError = LandlordPhoneError = PhotosError = FormErrorSummary = string.Empty;
 
+        IsModerationBlocked = false;
+        ModerationCategory = string.Empty;
+        ModerationRiskScore = 0;
+        ModerationSummaryText = string.Empty;
+        ModerationReasons.Clear();
+
         IsSubmittedPendingReview = false;
         SubmittedListingId = string.Empty;
-        SubmittedStatus = "PendingReview";
+        SubmittedStatus = "Published";
         SubmittedIsVerified = false;
         SubmissionStatusText = string.Empty;
 

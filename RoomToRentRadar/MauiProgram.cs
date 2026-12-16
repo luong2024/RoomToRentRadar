@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Maui;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Extensions;
@@ -41,6 +42,18 @@ namespace RoomToRentRadar
     		builder.Services.AddLogging(configure => configure.AddDebug());
 #endif
 
+            // Override the emulator/desktop default with -p:RadarApiBaseUrl for other deployments.
+            var configuredApiUrl = builder.Configuration["RadarApi:BaseUrl"]
+                ?? typeof(MauiProgram).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                    .FirstOrDefault(metadata => metadata.Key == "RadarApiBaseUrl")?.Value;
+            var apiUrl = string.IsNullOrWhiteSpace(configuredApiUrl)
+                ? DeviceInfo.Platform == DevicePlatform.Android ? "http://10.0.2.2:5000" : "http://localhost:5000"
+                : configuredApiUrl.Trim();
+            if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var apiBaseAddress)
+                || apiBaseAddress.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException("RadarApiBaseUrl must be an absolute HTTP or HTTPS URL.");
+
+            builder.Services.AddSingleton(new RadarApiEndpoint(apiBaseAddress));
             builder.Services.AddSingleton<INavigationService, MauiNavigationService>();
 
             // US01 / T01.2: Refit API + Mock fallback + RoomListViewModel
@@ -66,7 +79,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IAppNavigationService, MauiAppNavigationService>();
             builder.Services.AddSingleton<MockRoomDetailService>();
             builder.Services.AddSingleton<IRoomDetailService, RoomDetailService>();
-            builder.Services.AddSingleton<MockSearchFilterService>();
+            builder.Services.AddSingleton(sp => new MockSearchFilterService(sp.GetRequiredService<MockListingsService>()));
             builder.Services.AddSingleton<ISearchFilterService, SearchFilterService>();
             builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailViewModel>("roomdetail");
             builder.Services.AddSingleton<SearchFilterViewModel>();
@@ -94,9 +107,18 @@ namespace RoomToRentRadar
             builder.Services.AddTransient<CreateListingViewModel>();
             builder.Services.AddTransient<CreateListingPage>();
 
-            // US10 / T10.1: CompareRoomsViewModel & CompareRoomsPage
+            // US10 / T10.1 & US14 / T14.2: CompareRoomsViewModel, AI Summary + Mock Fallback & CompareRoomsPage
+            builder.Services.AddRadarRefitClient<ICompareAiApiService>();
+            builder.Services.AddSingleton<MockCompareAiService>();
+            builder.Services.AddSingleton<ICompareAiService, CompareAiService>();
             builder.Services.AddTransient<CompareRoomsViewModel>();
             builder.Services.AddTransient<CompareRoomsPage>();
+
+            // US15 / T15.3: Support Center Overlay + Mock Fallback
+            builder.Services.AddRadarRefitClient<ISupportCenterApiService>();
+            builder.Services.AddSingleton<MockSupportCenterService>();
+            builder.Services.AddSingleton<ISupportCenterService, SupportCenterService>();
+            builder.Services.AddTransient<SupportCenterViewModel>();
 
             // US11 / T11.2: House Rules API + Mock Fallback + HouseRulesSectionViewModel
             builder.Services.AddRadarRefitClient<IHouseRulesApiService>();

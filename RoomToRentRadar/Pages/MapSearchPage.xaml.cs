@@ -103,9 +103,9 @@ public partial class MapSearchPage : ContentPage
         var vertices = new List<(double Latitude, double Longitude)>(screenPoints.Count);
         var mapPolygon = new MapPolygon
         {
-            StrokeColor = Color.FromArgb("#1D4ED8"),
+            StrokeColor = Color.FromArgb("#0284C7"),
             StrokeWidth = 6,
-            FillColor = Color.FromRgba(29, 78, 216, 48)
+            FillColor = Color.FromRgba(2, 132, 199, 51)
         };
 
         foreach (var pt in screenPoints)
@@ -184,9 +184,9 @@ public partial class MapSearchPage : ContentPage
         {
             var mapPolygon = new MapPolygon
             {
-                StrokeColor = Color.FromArgb("#1D4ED8"),
+                StrokeColor = Color.FromArgb("#0284C7"),
                 StrokeWidth = 6,
-                FillColor = Color.FromRgba(29, 78, 216, 48)
+                FillColor = Color.FromRgba(2, 132, 199, 51)
             };
 
             double sumLat = 0;

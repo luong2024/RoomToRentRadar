@@ -32,8 +32,7 @@
     <p id="fallbackMsg">Không kết nối được CDN Pannellum. Kéo hoặc kiểm tra kết nối mạng để tải ảnh 360°.</p>
   </div>
   <script>
-    const params = new URLSearchParams(window.location.search);
-    const imgUrl = params.get('img') || '';
+    const imgUrl = (/* image URL */ null) || '';
     const isHttp = imgUrl.startsWith('http://') || imgUrl.startsWith('https://');
     const demoPano = 'https://pannellum.org/images/alma.jpg';
 

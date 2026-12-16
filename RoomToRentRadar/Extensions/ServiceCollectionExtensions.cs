@@ -11,12 +11,9 @@ public static class ServiceCollectionExtensions
     {
         services
             .AddRefitClient<TApi>()
-            .ConfigureHttpClient(client =>
+            .ConfigureHttpClient((provider, client) =>
             {
-                var baseUrl = DeviceInfo.Platform == DevicePlatform.Android
-                    ? "http://10.0.2.2:5000"
-                    : "http://localhost:5000";
-                client.BaseAddress = new Uri(baseUrl);
+                client.BaseAddress = provider.GetRequiredService<RadarApiEndpoint>().BaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
             });
 
