@@ -170,6 +170,7 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
             }
 
             var stopLoopForConfirmation = false;
+            var executedToolMessages = new List<AiProviderMessage>(providerResponse.ToolCalls.Count);
             foreach (var toolCall in providerResponse.ToolCalls)
             {
                 try
@@ -205,7 +206,7 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
                     break;
                 }
 
-                providerMessages.Add(new AiProviderMessage(
+                executedToolMessages.Add(new AiProviderMessage(
                     AiProviderMessageRole.Tool,
                     execution.ToolOutputJson,
                     ToolName: toolCall.ToolName,
@@ -216,9 +217,27 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
             {
                 break;
             }
+
+            // Preserve assistant tool_calls / functionCall turn before tool responses (Gemini & OpenAI protocol).
+            providerMessages.Add(new AiProviderMessage(
+                AiProviderMessageRole.Assistant,
+                providerResponse.Text ?? string.Empty,
+                ToolCalls: providerResponse.ToolCalls));
+            providerMessages.AddRange(executedToolMessages);
         }
 
-        finalReply ??= BuildDefaultReply(context);
+        if (finalReply is null && proposedPendingAction is null)
+        {
+            var synthesisResponse = await _provider.GenerateTurnAsync(
+                new AiProviderRequest(systemPrompt, providerMessages, Array.Empty<AiToolDefinition>()),
+                ct);
+            if (!string.IsNullOrWhiteSpace(synthesisResponse.Text))
+            {
+                finalReply = synthesisResponse.Text.Trim();
+            }
+        }
+
+        finalReply = TruncateReply(finalReply ?? BuildDefaultReply(context));
 
         string? assistantMessageId = null;
         if (conversation is not null)
@@ -284,4 +303,12 @@ public sealed class SendAssistantMessageUseCase : ISendAssistantMessageUseCase
         context.NormalizedLocale == "en"
             ? "Done. Please check the updated view or ask another question."
             : "Đã xong. Bạn hãy xem kết quả vừa cập nhật hoặc hỏi thêm nếu cần nhé.";
+
+    private static string TruncateReply(string reply)
+    {
+        var trimmed = reply.Trim();
+        return trimmed.Length <= AssistantMessage.MaxContentLength
+            ? trimmed
+            : string.Concat(trimmed.AsSpan(0, AssistantMessage.MaxContentLength - 1), "…");
+    }
 }

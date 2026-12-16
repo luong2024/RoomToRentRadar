@@ -4,6 +4,7 @@ using RoomToRentRadar.Datastore.Sqlite.Context;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
@@ -212,15 +213,21 @@ public sealed class SqliteAssistantConversationRepository : IAssistantConversati
             SET Title = @title,
                 UpdatedAtUtc = @updatedAtUtc,
                 Version = @version
-            WHERE Id = @id AND UserId = @userId;
+            WHERE Id = @id AND UserId = @userId AND Version = @expectedVersion;
             """;
         cmd.Parameters.AddWithValue("@id", conversation.Id);
         cmd.Parameters.AddWithValue("@userId", conversation.UserId);
         cmd.Parameters.AddWithValue("@title", conversation.Title);
         cmd.Parameters.AddWithValue("@updatedAtUtc", FormatUtc(conversation.UpdatedAtUtc));
         cmd.Parameters.AddWithValue("@version", conversation.Version);
+        cmd.Parameters.AddWithValue("@expectedVersion", conversation.Version - 1);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        var rows = await cmd.ExecuteNonQueryAsync(ct);
+        if (rows != 1)
+        {
+            throw new ConcurrencyConflictException(
+                $"Assistant conversation '{conversation.Id}' was modified concurrently.");
+        }
     }
 
     public async Task AddMessageAsync(AssistantMessage message, CancellationToken ct = default)

@@ -24,7 +24,8 @@ public sealed record AiProviderMessage(
     AiProviderMessageRole Role,
     string Content,
     string? ToolName = null,
-    string? ToolCallId = null);
+    string? ToolCallId = null,
+    IReadOnlyList<AiToolCallRequest>? ToolCalls = null);
 
 public sealed record AiToolParameterDefinition(
     string Name,

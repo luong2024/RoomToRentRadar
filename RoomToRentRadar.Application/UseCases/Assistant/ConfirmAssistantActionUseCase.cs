@@ -6,6 +6,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Assistant;
 using RoomToRentRadar.Ports.Inbound.UseCases.Assistant;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Assistant;
 
@@ -14,6 +15,7 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
     private readonly IAssistantPendingActionRepository _pendingActions;
     private readonly IAiToolRegistry _registry;
     private readonly IAiToolExecutor _toolExecutor;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly AiAuditHelper _audit;
     private readonly IClock _clock;
 
@@ -21,18 +23,21 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
         IAssistantPendingActionRepository pendingActions,
         IAiToolRegistry registry,
         IAiToolExecutor toolExecutor,
+        IUnitOfWork unitOfWork,
         AiAuditHelper audit,
         IClock clock)
     {
         ArgumentNullException.ThrowIfNull(pendingActions);
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(toolExecutor);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(clock);
 
         _pendingActions = pendingActions;
         _registry = registry;
         _toolExecutor = toolExecutor;
+        _unitOfWork = unitOfWork;
         _audit = audit;
         _clock = clock;
     }
@@ -88,14 +93,20 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
         _registry.EnsureToolAllowed(context, action.ToolName);
 
         var expectedBeforeConfirm = action.Version;
-        var execution = await _toolExecutor.ExecuteConfirmedWriteAsync(context, action, ct);
+        AiConfirmedWriteResult? execution = null;
 
-        action.Confirm(command.ActorUserId, nowUtc);
-        var updated = await _pendingActions.TryUpdateAsync(action, expectedBeforeConfirm, ct);
-        if (!updated)
+        // BR-AI-02 / GUARDRAILS §1.5.2: claim pending action and execute target write atomically.
+        await _unitOfWork.ExecuteAsync(async innerCt =>
         {
-            throw new AiActionAlreadyResolvedException($"Pending AI action '{action.Id}' was already resolved.");
-        }
+            action.Confirm(command.ActorUserId, nowUtc);
+            var updated = await _pendingActions.TryUpdateAsync(action, expectedBeforeConfirm, innerCt);
+            if (!updated)
+            {
+                throw new AiActionAlreadyResolvedException($"Pending AI action '{action.Id}' was already resolved.");
+            }
+
+            execution = await _toolExecutor.ExecuteConfirmedWriteAsync(context, action, innerCt);
+        }, ct);
 
         await _audit.TryLogAsync(
             context,
@@ -109,7 +120,7 @@ public sealed class ConfirmAssistantActionUseCase : IConfirmAssistantActionUseCa
         return new AssistantActionExecutionDto(
             action.Id,
             action.Status,
-            execution.Reply,
+            execution!.Reply,
             execution.ClientActions);
     }
 }

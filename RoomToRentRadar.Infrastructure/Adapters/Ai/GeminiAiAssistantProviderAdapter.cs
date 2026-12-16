@@ -32,7 +32,7 @@ public sealed class GeminiAiAssistantProviderAdapter : IAiAssistantProviderPort
 
         var baseUrl = _settings.BaseUrl.TrimEnd('/');
         var model = string.IsNullOrWhiteSpace(_settings.Model) ? "gemini-2.5-flash" : _settings.Model.Trim();
-        var endpoint = $"{baseUrl}/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(_settings.ApiKey.Trim())}";
+        var endpoint = $"{baseUrl}/models/{Uri.EscapeDataString(model)}:generateContent";
 
         var payload = BuildPayload(request);
         var jsonBody = JsonSerializer.Serialize(payload);
@@ -41,6 +41,7 @@ public sealed class GeminiAiAssistantProviderAdapter : IAiAssistantProviderPort
         {
             Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
         };
+        httpRequest.Headers.Add("x-goog-api-key", _settings.ApiKey.Trim());
 
         HttpResponseMessage httpResponse;
         try
@@ -78,24 +79,64 @@ public sealed class GeminiAiAssistantProviderAdapter : IAiAssistantProviderPort
     private object BuildPayload(AiProviderRequest request)
     {
         var contents = new List<object>(request.Messages.Count);
+        var pendingToolResponseParts = new List<object>();
+
+        void FlushToolResponses()
+        {
+            if (pendingToolResponseParts.Count == 0)
+            {
+                return;
+            }
+
+            contents.Add(new
+            {
+                role = "user",
+                parts = pendingToolResponseParts.ToArray()
+            });
+            pendingToolResponseParts.Clear();
+        }
+
         foreach (var msg in request.Messages)
         {
             if (msg.Role == AiProviderMessageRole.Tool)
             {
+                pendingToolResponseParts.Add(new
+                {
+                    functionResponse = new
+                    {
+                        name = msg.ToolName ?? "tool",
+                        response = TryParseJsonObject(msg.Content)
+                    }
+                });
+                continue;
+            }
+
+            FlushToolResponses();
+
+            if (msg.Role == AiProviderMessageRole.Assistant && msg.ToolCalls is { Count: > 0 })
+            {
+                var modelParts = new List<object>();
+                if (!string.IsNullOrWhiteSpace(msg.Content))
+                {
+                    modelParts.Add(new { text = msg.Content });
+                }
+
+                foreach (var toolCall in msg.ToolCalls)
+                {
+                    modelParts.Add(new
+                    {
+                        functionCall = new
+                        {
+                            name = toolCall.ToolName,
+                            args = TryParseJsonObject(toolCall.ArgumentsJson)
+                        }
+                    });
+                }
+
                 contents.Add(new
                 {
-                    role = "user",
-                    parts = new object[]
-                    {
-                        new
-                        {
-                            functionResponse = new
-                            {
-                                name = msg.ToolName ?? "tool",
-                                response = TryParseJsonElement(msg.Content)
-                            }
-                        }
-                    }
+                    role = "model",
+                    parts = modelParts.ToArray()
                 });
                 continue;
             }
@@ -106,6 +147,8 @@ public sealed class GeminiAiAssistantProviderAdapter : IAiAssistantProviderPort
                 parts = new object[] { new { text = msg.Content } }
             });
         }
+
+        FlushToolResponses();
 
         var payload = new Dictionary<string, object?>
         {
@@ -200,12 +243,17 @@ public sealed class GeminiAiAssistantProviderAdapter : IAiAssistantProviderPort
         _ => "STRING"
     };
 
-    private static object TryParseJsonElement(string content)
+    private static object TryParseJsonObject(string content)
     {
         try
         {
-            using var doc = JsonDocument.Parse(content);
-            return doc.RootElement.Clone();
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(content) ? "{}" : content);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                return doc.RootElement.Clone();
+            }
+
+            return new { content };
         }
         catch (JsonException)
         {

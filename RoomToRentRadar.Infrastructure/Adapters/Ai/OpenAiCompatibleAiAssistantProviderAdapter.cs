@@ -99,6 +99,26 @@ public sealed class OpenAiCompatibleAiAssistantProviderAdapter : IAiAssistantPro
                 continue;
             }
 
+            if (msg.Role == AiProviderMessageRole.Assistant && msg.ToolCalls is { Count: > 0 })
+            {
+                messages.Add(new
+                {
+                    role = "assistant",
+                    content = string.IsNullOrWhiteSpace(msg.Content) ? null : msg.Content,
+                    tool_calls = msg.ToolCalls.Select(tc => new
+                    {
+                        id = tc.CallId,
+                        type = "function",
+                        function = new
+                        {
+                            name = tc.ToolName,
+                            arguments = string.IsNullOrWhiteSpace(tc.ArgumentsJson) ? "{}" : tc.ArgumentsJson
+                        }
+                    }).ToArray()
+                });
+                continue;
+            }
+
             messages.Add(new
             {
                 role = msg.Role == AiProviderMessageRole.Assistant ? "assistant" : "user",
@@ -189,7 +209,11 @@ public sealed class OpenAiCompatibleAiAssistantProviderAdapter : IAiAssistantPro
                 return new AiProviderResponse(null, Array.Empty<AiToolCallRequest>());
             }
 
-            var message = choices[0].GetProperty("message");
+            if (!choices[0].TryGetProperty("message", out var message) ||
+                message.ValueKind != JsonValueKind.Object)
+            {
+                return new AiProviderResponse(null, Array.Empty<AiToolCallRequest>());
+            }
             var text = message.TryGetProperty("content", out var contentProp) && contentProp.ValueKind == JsonValueKind.String
                 ? contentProp.GetString()
                 : null;

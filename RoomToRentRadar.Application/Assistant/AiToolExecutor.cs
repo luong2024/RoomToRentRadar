@@ -27,6 +27,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
     private readonly IMarkListingAvailableUseCase _markAvailable;
     private readonly IMarkListingRentedUseCase _markRented;
     private readonly IUnpublishListingUseCase _unpublishListing;
+    private readonly IRepublishListingUseCase _republishListing;
     private readonly IGetAdminDashboardSummaryUseCase _getAdminDashboard;
     private readonly IListPendingLandlordsUseCase _listPendingLandlords;
     private readonly IListReportsUseCase _listReports;
@@ -42,6 +43,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         IMarkListingAvailableUseCase markAvailable,
         IMarkListingRentedUseCase markRented,
         IUnpublishListingUseCase unpublishListing,
+        IRepublishListingUseCase republishListing,
         IGetAdminDashboardSummaryUseCase getAdminDashboard,
         IListPendingLandlordsUseCase listPendingLandlords,
         IListReportsUseCase listReports,
@@ -56,6 +58,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         ArgumentNullException.ThrowIfNull(markAvailable);
         ArgumentNullException.ThrowIfNull(markRented);
         ArgumentNullException.ThrowIfNull(unpublishListing);
+        ArgumentNullException.ThrowIfNull(republishListing);
         ArgumentNullException.ThrowIfNull(getAdminDashboard);
         ArgumentNullException.ThrowIfNull(listPendingLandlords);
         ArgumentNullException.ThrowIfNull(listReports);
@@ -70,6 +73,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         _markAvailable = markAvailable;
         _markRented = markRented;
         _unpublishListing = unpublishListing;
+        _republishListing = republishListing;
         _getAdminDashboard = getAdminDashboard;
         _listPendingLandlords = listPendingLandlords;
         _listReports = listReports;
@@ -134,6 +138,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         var root = doc.RootElement;
         var roomId = GetRequiredString(root, "roomId");
         var targetStatus = GetRequiredString(root, "targetStatus");
+        var fromStatus = GetOptionalString(root, "fromStatus");
         var ifMatch = string.IsNullOrWhiteSpace(action.TargetConcurrencyToken)
             ? null
             : action.TargetConcurrencyToken.StartsWith('"')
@@ -144,6 +149,8 @@ public sealed class AiToolExecutor : IAiToolExecutor
 
         var updated = targetStatus.ToLowerInvariant() switch
         {
+            "available" when string.Equals(fromStatus, nameof(ListingStatus.Unpublished), StringComparison.OrdinalIgnoreCase) =>
+                await _republishListing.ExecuteAsync(command, ct),
             "available" => await _markAvailable.ExecuteAsync(command, ct),
             "rented" => await _markRented.ExecuteAsync(command, ct),
             "unpublished" => await _unpublishListing.ExecuteAsync(command, ct),
@@ -252,7 +259,10 @@ public sealed class AiToolExecutor : IAiToolExecutor
         CopyOptionalDouble(root, payload, "maxAreaM2");
         CopyOptionalDouble(root, payload, "maxDistanceKm");
         CopyOptionalString(root, payload, "sort");
-        payload["targetScreen"] = GetOptionalString(root, "targetScreen") ?? "explore";
+        var rawTargetScreen = GetOptionalString(root, "targetScreen")?.ToLowerInvariant();
+        payload["targetScreen"] = rawTargetScreen is "explore" or "map" or "filters"
+            ? rawTargetScreen
+            : "explore";
 
         var roomTypes = GetStringArray(root, "roomTypes");
         if (roomTypes.Length > 0)
@@ -318,7 +328,9 @@ public sealed class AiToolExecutor : IAiToolExecutor
         var landlordId = RequireAuthenticatedUserId(context);
         ListingStatus? status = null;
         var rawStatus = GetOptionalString(root, "status");
-        if (!string.IsNullOrWhiteSpace(rawStatus) && Enum.TryParse<ListingStatus>(rawStatus, true, out var parsed))
+        if (!string.IsNullOrWhiteSpace(rawStatus) &&
+            Enum.TryParse<ListingStatus>(rawStatus, true, out var parsed) &&
+            Enum.IsDefined(parsed))
         {
             status = parsed;
         }
@@ -442,6 +454,12 @@ public sealed class AiToolExecutor : IAiToolExecutor
             throw new InvalidStateTransitionException($"Listing '{listing.Id}' is already {targetStatus}.");
         }
 
+        if (!IsAllowedLandlordStatusTransition(listing.Status, targetStatus))
+        {
+            throw new InvalidStateTransitionException(
+                $"Cannot transition listing '{listing.Id}' from {listing.Status} to {targetStatus}.");
+        }
+
         var isEn = context.NormalizedLocale == "en";
         var previewTitle = isEn
             ? $"Change status to {targetStatus}"
@@ -458,6 +476,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         var normalizedArgs = JsonSerializer.Serialize(new
         {
             roomId = listing.Id,
+            fromStatus = listing.Status.ToString(),
             targetStatus = targetStatus.ToString()
         });
 
@@ -575,6 +594,17 @@ public sealed class AiToolExecutor : IAiToolExecutor
             ClientAction: action);
     }
 
+    private static bool IsAllowedLandlordStatusTransition(ListingStatus current, ListingStatus target) =>
+        (current, target) switch
+        {
+            (ListingStatus.Available, ListingStatus.Rented) => true,
+            (ListingStatus.Available, ListingStatus.Unpublished) => true,
+            (ListingStatus.Rented, ListingStatus.Available) => true,
+            (ListingStatus.Rented, ListingStatus.Unpublished) => true,
+            (ListingStatus.Unpublished, ListingStatus.Available) => true,
+            _ => false
+        };
+
     private static string RequireAuthenticatedUserId(AiExecutionContext context)
     {
         if (!context.IsAuthenticated || string.IsNullOrWhiteSpace(context.UserId))
@@ -675,7 +705,7 @@ public sealed class AiToolExecutor : IAiToolExecutor
         var list = new List<TEnum>(raw.Length);
         foreach (var item in raw)
         {
-            if (Enum.TryParse<TEnum>(item, ignoreCase: true, out var parsed))
+            if (Enum.TryParse<TEnum>(item, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
             {
                 list.Add(parsed);
             }
