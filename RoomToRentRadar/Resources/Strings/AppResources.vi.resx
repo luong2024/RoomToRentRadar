@@ -2285,6 +2285,180 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+  <data name="Compare_Header_LabelColumn" xml:space="preserve">
+    <value>Tiêu chí</value>
+  </data>
+  <data name="Compare_Section_CostAndValue" xml:space="preserve">
+    <value>Chi phí &amp; giá trị thực</value>
+  </data>
+  <data name="Compare_Section_CostBreakdown" xml:space="preserve">
+    <value>Chi tiết phí dịch vụ</value>
+  </data>
+  <data name="Compare_Section_SpaceAndLocation" xml:space="preserve">
+    <value>Diện tích &amp; vị trí</value>
+  </data>
+  <data name="Compare_Section_Safety" xml:space="preserve">
+    <value>Độ an toàn</value>
+  </data>
+  <data name="Compare_Section_Amenities" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="Compare_Row_RentPerM2" xml:space="preserve">
+    <value>Giá thuê / m²</value>
+  </data>
+  <data name="Compare_Row_EstimatedCostPerM2" xml:space="preserve">
+    <value>Ước tính / m²</value>
+  </data>
+  <data name="Compare_Row_MoveInCost" xml:space="preserve">
+    <value>Chi phí dọn vào</value>
+  </data>
+  <data name="Compare_Row_Electricity" xml:space="preserve">
+    <value>Tiền điện</value>
+  </data>
+  <data name="Compare_Row_Water" xml:space="preserve">
+    <value>Tiền nước</value>
+  </data>
+  <data name="Compare_Row_Internet" xml:space="preserve">
+    <value>Internet</value>
+  </data>
+  <data name="Compare_Row_Parking" xml:space="preserve">
+    <value>Gửi xe</value>
+  </data>
+  <data name="Compare_Row_OtherFees" xml:space="preserve">
+    <value>Phí khác</value>
+  </data>
+  <data name="Compare_Sub_MoveInFormula" xml:space="preserve">
+    <value>Tháng đầu + cọc</value>
+  </data>
+  <data name="Compare_Sub_Estimate" xml:space="preserve">
+    <value>Ước tính</value>
+  </data>
+  <data name="Compare_Sub_IncompleteUtilities" xml:space="preserve">
+    <value>Chưa đủ phí dịch vụ</value>
+  </data>
+  <data name="Compare_Value_PerM2" xml:space="preserve">
+    <value>{0}/m²</value>
+  </data>
+  <data name="Compare_Value_PerKwh" xml:space="preserve">
+    <value>{0}/kWh</value>
+  </data>
+  <data name="Compare_Value_PerCubicMeter" xml:space="preserve">
+    <value>{0}/m³</value>
+  </data>
+  <data name="Compare_Value_PerPerson" xml:space="preserve">
+    <value>{0}/người</value>
+  </data>
+  <data name="Compare_Value_Included" xml:space="preserve">
+    <value>Bao gồm (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_Free" xml:space="preserve">
+    <value>Miễn phí (0 ₫)</value>
+  </data>
+  <data name="Compare_Value_NotListed" xml:space="preserve">
+    <value>Chưa khai báo</value>
+  </data>
+  <data name="Compare_Value_None" xml:space="preserve">
+    <value>Không có</value>
+  </data>
+  <data name="Compare_Sub_AssumedKwh" xml:space="preserve">
+    <value>~{0} ({1} kWh)</value>
+  </data>
+  <data name="Compare_Sub_AssumedM3" xml:space="preserve">
+    <value>~{0} ({1} m³)</value>
+  </data>
+  <data name="Compare_Delta_PlusMoney" xml:space="preserve">
+    <value>+{0}</value>
+  </data>
+  <data name="Compare_Delta_PlusPerM2" xml:space="preserve">
+    <value>+{0}/m²</value>
+  </data>
+  <data name="Compare_Delta_PlusDistance" xml:space="preserve">
+    <value>+{0} km</value>
+  </data>
+  <data name="Compare_Delta_MinusArea" xml:space="preserve">
+    <value>-{0} m²</value>
+  </data>
+  <data name="Compare_Delta_MinusSafety" xml:space="preserve">
+    <value>-{0} điểm</value>
+  </data>
+  <data name="Compare_Insights_Title" xml:space="preserve">
+    <value>Điểm khác biệt chính</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyPair" xml:space="preserve">
+    <value>Rẻ hơn {0}/tháng</value>
+  </data>
+  <data name="Compare_Insights_CheaperMonthlyMulti" xml:space="preserve">
+    <value>Rẻ nhất (tiết kiệm đến {0}/tháng)</value>
+  </data>
+  <data name="Compare_Insights_LowerRentPair" xml:space="preserve">
+    <value>Tiền thuê rẻ hơn {0}/tháng</value>
+  </data>
+  <data name="Compare_Insights_LowerRentMulti" xml:space="preserve">
+    <value>Tiền thuê thấp nhất (đến {0}/tháng)</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Pair" xml:space="preserve">
+    <value>Rẻ hơn {0}/m²</value>
+  </data>
+  <data name="Compare_Insights_CheaperPerM2Multi" xml:space="preserve">
+    <value>Tốt nhất theo m² (đến {0}/m²)</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInPair" xml:space="preserve">
+    <value>Tiền dọn vào ít hơn {0}</value>
+  </data>
+  <data name="Compare_Insights_LowerMoveInMulti" xml:space="preserve">
+    <value>Tiền dọn vào thấp nhất (đến {0})</value>
+  </data>
+  <data name="Compare_Insights_CloserPair" xml:space="preserve">
+    <value>Gần {1} hơn {0} km</value>
+  </data>
+  <data name="Compare_Insights_CloserMulti" xml:space="preserve">
+    <value>Gần {1} nhất (đến {0} km)</value>
+  </data>
+  <data name="Compare_Insights_LargerPair" xml:space="preserve">
+    <value>Rộng hơn {0} m²</value>
+  </data>
+  <data name="Compare_Insights_LargerMulti" xml:space="preserve">
+    <value>Rộng nhất (hơn đến {0} m²)</value>
+  </data>
+  <data name="Compare_Insights_ExtraAmenities" xml:space="preserve">
+    <value>Có thêm: {0}</value>
+  </data>
+  <data name="Compare_Insights_ExclusiveAmenities" xml:space="preserve">
+    <value>Riêng phòng này có: {0}</value>
+  </data>
+  <data name="Compare_Insights_MoreAmenities" xml:space="preserve">
+    <value>Nhiều tiện ích hơn: {0}</value>
+  </data>
+  <data name="Compare_Insights_AmenitiesOverflow" xml:space="preserve">
+    <value>{0} +{1}</value>
+  </data>
+  <data name="Compare_Insights_SaferVerified" xml:space="preserve">
+    <value>An toàn hơn ({0}/5 đã xác minh)</value>
+  </data>
+  <data name="Compare_Insights_CautionIncomplete" xml:space="preserve">
+    <value>Một số phòng chưa khai báo đủ phí dịch vụ — tổng ước tính/tháng có thể chưa đầy đủ.</value>
+  </data>
+  <data name="Compare_Insights_CautionOtherFees" xml:space="preserve">
+    <value>Lưu ý: có phòng ghi chú thêm phụ phí khác. Mở chi tiết phí dịch vụ để xem.</value>
+  </data>
+  <data name="Compare_Filter_DifferencesOnly" xml:space="preserve">
+    <value>Chỉ xem điểm khác biệt</value>
+  </data>
+  <data name="Compare_Filter_AllIdenticalTitle" xml:space="preserve">
+    <value>Các phòng có thông số giống nhau</value>
+  </data>
+  <data name="Compare_Filter_ShowAll" xml:space="preserve">
+    <value>Hiện toàn bộ bảng</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleShow" xml:space="preserve">
+    <value>Xem chi tiết điện, nước, mạng, xe</value>
+  </data>
+  <data name="Compare_Breakdown_ToggleHide" xml:space="preserve">
+    <value>Thu gọn chi tiết phí dịch vụ</value>
+  </data>
+  <data name="Compare_Breakdown_IncompleteBadge" xml:space="preserve">
+    <value>Thiếu phí</value>
+  </data>
 
   <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
   <data name="AdminReport_Title" xml:space="preserve">

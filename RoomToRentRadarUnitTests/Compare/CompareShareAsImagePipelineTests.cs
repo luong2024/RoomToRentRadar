@@ -194,7 +194,7 @@ public class CompareShareAsImagePipelineTests
                 $"Row {rowIndex} ({table.Rows[rowIndex].Kind}) cells must match the live table.");
         }
 
-        var expectedHeight = ExpectedCanvasHeight(table);
+        var minimumExpectedHeight = ExpectedMinimumCanvasHeight(document);
 
         Assert.That(sharedPath, Is.Not.Null.And.Not.Empty);
         Assert.That(File.Exists(sharedPath!), Is.True);
@@ -208,10 +208,12 @@ public class CompareShareAsImagePipelineTests
         {
             Assert.That(inspection.IsValid, Is.True, inspection.FailureReason);
             Assert.That(inspection.Width, Is.EqualTo(1080));
-            Assert.That(inspection.Height, Is.EqualTo(expectedHeight));
+            Assert.That(inspection.Height, Is.GreaterThanOrEqualTo(minimumExpectedHeight));
             Assert.That(bitmap, Is.Not.Null, "The shared export must decode with SkiaSharp.");
             Assert.That(bitmap!.Width, Is.EqualTo(1080));
+            Assert.That(bitmap.Height, Is.EqualTo(inspection.Height));
             Assert.That(bitmap.GetPixel(900, 80), Is.EqualTo(SKColor.Parse("#163A5F")), "Real brand header fill at (900,80).");
+            Assert.That(bitmap.GetPixel(900, bitmap.Height - 50), Is.EqualTo(SKColor.Parse("#F8FAFC")), "Real footer band at bottom.");
             Assert.That(sut.IsSharing, Is.False);
         });
 
@@ -413,12 +415,18 @@ public class CompareShareAsImagePipelineTests
         cells.Select(c => (c.RoomId, c.DisplayText, c.SubText, c.IsBestValue, c.BestValueBadgeText)).ToArray();
 
     /// <summary>
-    /// Height contract mirrored from <see cref="SkiaComparisonImageRenderer"/>: outer margins, header,
-    /// column headers, rows (56 amenity / 84 two-line / 68 standard), footer, outer margin.
+    /// Minimum height baseline for <see cref="SkiaComparisonImageRenderer"/> (T10.4): outer margins,
+    /// brand header, column headers, localized section headers, rows (56 amenity / >= 84 multi-slot / >= 68 standard),
+    /// footer, outer margin (actual height may exceed this baseline when the Insights card or 3-line cells expand).
     /// </summary>
-    internal static int ExpectedCanvasHeight(ComparisonTableModel table)
+    internal static int ExpectedMinimumCanvasHeight(ComparisonExportDocument document)
     {
-        var total = 28f + 132f + 112f + 62f + 28f;
+        var table = document.Table;
+        var sectionCount = document.SectionTitles is null
+            ? 0
+            : table.Rows.Select(r => r.Section).Distinct().Count(s => document.SectionTitles.ContainsKey(s));
+
+        var total = 28f + 132f + 112f + sectionCount * 44f + 62f + 28f;
         foreach (var row in table.Rows)
         {
             total += RowHeight(row);
@@ -427,15 +435,21 @@ public class CompareShareAsImagePipelineTests
         return (int)Math.Ceiling(total);
     }
 
+    internal static int ExpectedMinimumCanvasHeight(ComparisonTableModel table) =>
+        ExpectedMinimumCanvasHeight(ComparisonTableBuilder.BuildExportDocument(table, new DateTime(2026, 12, 2)));
+
     private static float RowHeight(ComparisonRowModel row)
     {
-        if (row.Kind is ComparisonRowKind.Amenity or ComparisonRowKind.AmenityEmpty)
+        if (row.Kind == ComparisonRowKind.Amenity)
         {
             return 56f;
         }
 
-        var needsTwoLines = row.Cells.Any(cell => cell.IsBestValue || !string.IsNullOrWhiteSpace(cell.SubText));
-        return needsTwoLines ? 84f : 68f;
+        var needsMultipleLines = row.Cells.Any(cell =>
+            cell.IsBestValue
+            || !string.IsNullOrWhiteSpace(cell.SubText)
+            || !string.IsNullOrWhiteSpace(cell.DeltaText));
+        return needsMultipleLines ? 84f : 68f;
     }
 
     /// <summary>
