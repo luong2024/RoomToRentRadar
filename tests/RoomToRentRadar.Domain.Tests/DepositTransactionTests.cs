@@ -234,4 +234,85 @@ public sealed class DepositTransactionTests
             Assert.That(tx.Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
         });
     }
+
+    [Test]
+    public void ApplyInitiationPaymentUrl_BackfillsMissingUrlOnPendingOrUnknownAndNeverRegressesTerminal()
+    {
+        var pendingNoUrl = CreateSampleInitiating();
+        pendingNoUrl.MarkPendingConfirmedByProvider("1000", "Pending", BaseTime.AddSeconds(1));
+        Assert.That(pendingNoUrl.ProviderPayUrl, Is.Null);
+
+        var backfilled = pendingNoUrl.ApplyInitiationPaymentUrl(
+            pendingNoUrl.TransactionCode,
+            "https://test-payment.momo.vn/v2/gateway/pay?t=backfill",
+            "0",
+            "Successful.",
+            BaseTime.AddSeconds(2));
+        var secondApply = pendingNoUrl.ApplyInitiationPaymentUrl(
+            pendingNoUrl.TransactionCode,
+            "https://test-payment.momo.vn/v2/gateway/pay?t=other",
+            "0",
+            "Successful.",
+            BaseTime.AddSeconds(3));
+
+        var unknownTx = CreateSampleInitiating();
+        unknownTx.MarkUnknown("gateway_timeout", "Timed out", null, null, BaseTime.AddSeconds(1));
+        var promoted = unknownTx.ApplyInitiationPaymentUrl(
+            unknownTx.TransactionCode,
+            "https://test-payment.momo.vn/v2/gateway/pay?t=promoted",
+            "0",
+            "Successful.",
+            BaseTime.AddSeconds(2));
+
+        var succeededTx = CreateSampleInitiating();
+        succeededTx.ApplyVerifiedSuccess("momo-done", 1_500_000m, "VND", BaseTime.AddSeconds(2), "0", "Success", BaseTime.AddSeconds(2));
+        var touchedTerminal = succeededTx.ApplyInitiationPaymentUrl(
+            succeededTx.TransactionCode,
+            "https://test-payment.momo.vn/v2/gateway/pay?t=late",
+            "0",
+            "Successful.",
+            BaseTime.AddSeconds(3));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(backfilled, Is.True);
+            Assert.That(secondApply, Is.False);
+            Assert.That(pendingNoUrl.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(pendingNoUrl.ProviderPayUrl, Is.EqualTo("https://test-payment.momo.vn/v2/gateway/pay?t=backfill"));
+
+            Assert.That(promoted, Is.True);
+            Assert.That(unknownTx.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(unknownTx.ProviderPayUrl, Is.EqualTo("https://test-payment.momo.vn/v2/gateway/pay?t=promoted"));
+
+            Assert.That(touchedTerminal, Is.False);
+            Assert.That(succeededTx.Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
+            Assert.That(succeededTx.ProviderPayUrl, Is.Null);
+        });
+    }
+
+    [Test]
+    public void RecordReconciliationDeferred_SetsExponentialBackoffAndPreservesStatus()
+    {
+        var tx = CreateSampleInitiating();
+        tx.MarkPending(tx.TransactionCode, "https://test-payment.momo.vn/pay/abc", "0", "ok", BaseTime.AddSeconds(1));
+
+        var d1 = DepositTransaction.ComputeReconciliationBackoff(1);
+        var d2 = DepositTransaction.ComputeReconciliationBackoff(2);
+        var d3 = DepositTransaction.ComputeReconciliationBackoff(3);
+        var capped = DepositTransaction.ComputeReconciliationBackoff(20);
+
+        var t1 = BaseTime.AddMinutes(1);
+        tx.RecordReconciliationDeferred(t1, t1.Add(d1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(d1, Is.EqualTo(TimeSpan.FromSeconds(30)));
+            Assert.That(d2, Is.EqualTo(TimeSpan.FromSeconds(60)));
+            Assert.That(d3, Is.EqualTo(TimeSpan.FromSeconds(120)));
+            Assert.That(capped, Is.EqualTo(TimeSpan.FromMinutes(30)));
+            Assert.That(tx.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(tx.ReconciliationAttempts, Is.EqualTo(1));
+            Assert.That(tx.NextReconcileAtUtc, Is.EqualTo(t1.AddSeconds(30)));
+        });
+    }
 }

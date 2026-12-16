@@ -296,4 +296,28 @@ public sealed class CosmosDepositTransactionRepositoryTests
 
         Assert.That(candidates.Select(c => c.Id), Is.EquivalentTo(new[] { oldPending.Id }));
     }
+
+    [Test]
+    public async Task ListPendingForReconciliationAsync_RespectsNextReconcileAtUtcBackoffWindow()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(now);
+        var provider = CosmosDepositTransactionsContainerProvider.CreateInMemory();
+        var repo = new CosmosDepositTransactionRepository(provider, clock);
+        var landlordId = Guid.NewGuid();
+
+        var backedOff = (await repo.CreateInitiatingWithRoomCapacityAsync(CreateTx(Guid.NewGuid(), landlordId, "room-b1", now), 2, now)).Transaction!;
+        backedOff.RecordReconciliationDeferred(now, now.AddMinutes(5));
+        await repo.TryUpdateTransactionAsync(backedOff);
+
+        var eligible = (await repo.CreateInitiatingWithRoomCapacityAsync(CreateTx(Guid.NewGuid(), landlordId, "room-b2", now), 2, now)).Transaction!;
+
+        clock.CurrentUtc = now.AddMinutes(2);
+        var duringBackoff = await repo.ListPendingForReconciliationAsync(clock.CurrentUtc.AddSeconds(-30), 10);
+        Assert.That(duringBackoff.Select(c => c.Id), Is.EquivalentTo(new[] { eligible.Id }));
+
+        clock.CurrentUtc = now.AddMinutes(6);
+        var afterBackoff = await repo.ListPendingForReconciliationAsync(clock.CurrentUtc.AddSeconds(-30), 10);
+        Assert.That(afterBackoff.Select(c => c.Id), Is.EquivalentTo(new[] { backedOff.Id, eligible.Id }));
+    }
 }

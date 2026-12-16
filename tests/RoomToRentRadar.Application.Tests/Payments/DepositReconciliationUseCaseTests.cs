@@ -242,4 +242,148 @@ public sealed class DepositReconciliationUseCaseTests
         Assert.ThrowsAsync<DepositAccessDeniedException>(() =>
             reconcile.ExecuteAsync(new ReconcileDepositTransactionCommand(created.Transaction.TransactionId, landlordId, UserRole.Landlord)));
     }
+
+    [Test]
+    public async Task Reconcile_IncompleteSuccessWithoutProviderTransactionId_DoesNotMarkSucceededAndAppliesBackoff()
+    {
+        var (create, _, reconcile, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-inc"] = CreateEligibleRoom("room-inc", Guid.NewGuid(), 1_500_000m);
+        var created = await create.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-inc", "k-inc"));
+
+        gateway.OnQuery = _ => Task.FromResult(new GatewayQueryTransactionResult(
+            GatewayTransactionState.Succeeded,
+            ProviderTransactionId: null,
+            VerifiedAmount: 1_500_000m,
+            VerifiedCurrency: "VND",
+            PaidAtUtc: clock.CurrentUtc,
+            ProviderResponseCode: "0",
+            ProviderResponseMessage: "Success"));
+
+        var ex = Assert.ThrowsAsync<DepositGatewayUnavailableException>(() =>
+            reconcile.ExecuteAsync(new ReconcileDepositTransactionCommand(created.Transaction.TransactionId, studentId, UserRole.Student)));
+
+        var persisted = await repo.GetByIdAsync(created.Transaction.TransactionId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Code, Is.EqualTo("gateway_incomplete_success_response"));
+            Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(persisted.ReconciliationAttempts, Is.EqualTo(1));
+            Assert.That(persisted.NextReconcileAtUtc, Is.GreaterThan(clock.CurrentUtc));
+        });
+    }
+
+    [Test]
+    public async Task Reconcile_FeatureDisabled_FailsFastWithoutCallingGatewayOrMutatingTransaction()
+    {
+        var (create, _, reconcile, _, rooms, repo, gateway, _) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-dis"] = CreateEligibleRoom("room-dis", Guid.NewGuid(), 1_500_000m);
+        var created = await create.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-dis", "k-dis"));
+
+        gateway.IsEnabled = false;
+        var ex = Assert.ThrowsAsync<DepositGatewayUnavailableException>(() =>
+            reconcile.ExecuteAsync(new ReconcileDepositTransactionCommand(created.Transaction.TransactionId, studentId, UserRole.Student)));
+
+        var persisted = await repo.GetByIdAsync(created.Transaction.TransactionId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Code, Is.EqualTo("deposit_payment_disabled"));
+            Assert.That(gateway.QueryCalls, Is.EqualTo(0));
+            Assert.That(persisted!.ReconciliationAttempts, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task BatchReconcile_AmountMismatchAndUnexpectedErrors_IsolatedWithBackoffAndRemainingTransactionsProcessed()
+    {
+        var (create, _, _, batchReconcile, rooms, repo, gateway, clock) = BuildSut();
+        rooms.Rooms["room-b1"] = CreateEligibleRoom("room-b1", Guid.NewGuid(), 1_500_000m);
+        rooms.Rooms["room-b2"] = CreateEligibleRoom("room-b2", Guid.NewGuid(), 1_500_000m);
+        rooms.Rooms["room-b3"] = CreateEligibleRoom("room-b3", Guid.NewGuid(), 1_500_000m);
+
+        var tx1 = (await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-b1", "kb1"))).Transaction;
+        clock.CurrentUtc = clock.CurrentUtc.AddSeconds(1);
+        var tx2 = (await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-b2", "kb2"))).Transaction;
+        clock.CurrentUtc = clock.CurrentUtc.AddSeconds(1);
+        var tx3 = (await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-b3", "kb3"))).Transaction;
+
+        clock.CurrentUtc = clock.CurrentUtc.AddMinutes(2);
+
+        gateway.OnQuery = req =>
+        {
+            if (req.TransactionCode == tx1.TransactionCode)
+            {
+                // Triggers DepositAmountMismatchException (amount 999,000 != 1,500,000).
+                return Task.FromResult(new GatewayQueryTransactionResult(
+                    GatewayTransactionState.Succeeded, "tx-bad-amt", 999_000m, "VND", clock.CurrentUtc, "0", "Success"));
+            }
+
+            if (req.TransactionCode == tx2.TransactionCode)
+            {
+                // Simulates an unexpected domain/runtime failure inside reconciliation.
+                throw new InvalidOperationException("Unexpected serialization bug.");
+            }
+
+            return Task.FromResult(new GatewayQueryTransactionResult(
+                GatewayTransactionState.Succeeded, "tx-good-3", 1_500_000m, "VND", clock.CurrentUtc, "0", "Success"));
+        };
+
+        var result = await batchReconcile.ExecuteAsync(10, TimeSpan.FromSeconds(30));
+
+        var p1 = await repo.GetByIdAsync(tx1.TransactionId);
+        var p2 = await repo.GetByIdAsync(tx2.TransactionId);
+        var p3 = await repo.GetByIdAsync(tx3.TransactionId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.InspectedCount, Is.EqualTo(3));
+            Assert.That(result.UpdatedCount, Is.EqualTo(1));
+            Assert.That(result.DeferredCount, Is.EqualTo(2));
+            Assert.That(result.Failures.Count, Is.EqualTo(2));
+            Assert.That(result.Failures.Any(f => f.TransactionId == tx1.TransactionId && f.ErrorCode == "deposit_amount_mismatch"), Is.True);
+            Assert.That(result.Failures.Any(f => f.TransactionId == tx2.TransactionId), Is.True);
+            Assert.That(p1!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(p1.ReconciliationAttempts, Is.EqualTo(1));
+            Assert.That(p1.NextReconcileAtUtc, Is.GreaterThan(clock.CurrentUtc));
+            Assert.That(p2!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(p2.ReconciliationAttempts, Is.EqualTo(1));
+            Assert.That(p2.NextReconcileAtUtc, Is.GreaterThan(clock.CurrentUtc));
+            Assert.That(p3!.Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
+            Assert.That(p3.ProviderTransactionId, Is.EqualTo("tx-good-3"));
+        });
+
+        // Immediate next cycle (10s later, still within 30s backoff) skips backed-off transactions.
+        clock.CurrentUtc = clock.CurrentUtc.AddSeconds(10);
+        var immediateTick = await batchReconcile.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.That(immediateTick.InspectedCount, Is.EqualTo(0));
+
+        // After backoff window elapses, backed-off transactions become eligible again.
+        clock.CurrentUtc = clock.CurrentUtc.AddSeconds(30);
+        var afterBackoffTick = await batchReconcile.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.That(afterBackoffTick.InspectedCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task BatchReconcile_CancellationRequested_PropagatesOperationCanceledException()
+    {
+        var (create, _, _, batchReconcile, rooms, _, gateway, clock) = BuildSut();
+        rooms.Rooms["room-c1"] = CreateEligibleRoom("room-c1", Guid.NewGuid(), 1_500_000m);
+        rooms.Rooms["room-c2"] = CreateEligibleRoom("room-c2", Guid.NewGuid(), 1_500_000m);
+
+        await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-c1", "kc1"));
+        await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-c2", "kc2"));
+        clock.CurrentUtc = clock.CurrentUtc.AddMinutes(2);
+
+        using var cts = new CancellationTokenSource();
+        gateway.OnQuery = _ =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled<GatewayQueryTransactionResult>(cts.Token);
+        };
+
+        Assert.ThrowsAsync<TaskCanceledException>(() =>
+            batchReconcile.ExecuteAsync(10, TimeSpan.FromSeconds(30), cts.Token));
+        Assert.That(gateway.QueryCalls, Is.EqualTo(1));
+    }
 }

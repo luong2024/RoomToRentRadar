@@ -344,4 +344,96 @@ public sealed class CreateDepositTransactionUseCaseTests
         Assert.ThrowsAsync<DepositAccessDeniedException>(() =>
             getUseCase.ExecuteAsync(new GetDepositTransactionQuery(txId, landlordB, UserRole.Landlord)));
     }
+
+    [Test]
+    public async Task ExecuteAsync_FeatureDisabled_FailsFastWithoutReservingSlotOrCallingGateway()
+    {
+        var (createUseCase, _, rooms, repo, gateway, _) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-disabled"] = CreateEligibleRoom("room-disabled", Guid.NewGuid(), deposit: 1_500_000m, availableRoomCount: 1);
+        gateway.IsEnabled = false;
+
+        var ex = Assert.ThrowsAsync<DepositGatewayUnavailableException>(() =>
+            createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-disabled", "idem-disabled")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Code, Is.EqualTo("deposit_payment_disabled"));
+            Assert.That(repo.TransactionCount, Is.EqualTo(0));
+            Assert.That(gateway.CreateCalls, Is.EqualTo(0));
+        });
+
+        // Re-enabling immediately afterward proves no room slot or idempotency lock was leaked.
+        gateway.IsEnabled = true;
+        var created = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-disabled", "idem-disabled"));
+        Assert.That(created.Transaction.Status, Is.EqualTo("Pending"));
+        Assert.That(created.IsIdempotentReplay, Is.False);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WebhookMarksPendingBeforeCreateReturns_BackfillsPaymentUrlViaETagWithoutRegressing()
+    {
+        var (createUseCase, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-race-url"] = CreateEligibleRoom("room-race-url", Guid.NewGuid(), deposit: 1_500_000m);
+
+        gateway.OnCreate = async req =>
+        {
+            // Simulate webhook/reconcile confirming Pending WITHOUT PaymentUrl before Create returns.
+            var inFlight = (await repo.GetByIdAsync(req.TransactionId))!;
+            inFlight.MarkPendingConfirmedByProvider("1000", "Pending confirmation.", clock.CurrentUtc.AddSeconds(1));
+            var updated = await repo.TryUpdateTransactionAsync(inFlight);
+            Assert.That(updated, Is.True);
+
+            return new Ports.Outbound.GatewayCreatePaymentResult(
+                Ports.Outbound.GatewayCreateOutcome.Created,
+                req.TransactionCode,
+                $"https://test-payment.momo.vn/v2/gateway/pay?t={req.TransactionCode}",
+                "0",
+                "Successful.");
+        };
+
+        var result = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-race-url", "idem-url-race"));
+        var persisted = await repo.GetByIdAsync(result.Transaction.TransactionId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Transaction.Status, Is.EqualTo("Pending"));
+            Assert.That(result.Transaction.PaymentUrl, Is.EqualTo($"https://test-payment.momo.vn/v2/gateway/pay?t={result.Transaction.TransactionCode}"));
+            Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Pending));
+            Assert.That(persisted.ProviderPayUrl, Is.EqualTo(result.Transaction.PaymentUrl));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WebhookMarksSucceededBeforeCreateReturns_PreservesSucceededWithoutRegressing()
+    {
+        var (createUseCase, _, rooms, repo, gateway, clock) = BuildSut();
+        var studentId = Guid.NewGuid();
+        rooms.Rooms["room-race-ok"] = CreateEligibleRoom("room-race-ok", Guid.NewGuid(), deposit: 1_500_000m);
+
+        gateway.OnCreate = async req =>
+        {
+            var inFlight = (await repo.GetByIdAsync(req.TransactionId))!;
+            inFlight.ApplyVerifiedSuccess("momo-fast-1", 1_500_000m, "VND", clock.CurrentUtc.AddSeconds(1), "0", "Success", clock.CurrentUtc.AddSeconds(1));
+            await repo.TryUpdateTransactionAsync(inFlight);
+
+            return new Ports.Outbound.GatewayCreatePaymentResult(
+                Ports.Outbound.GatewayCreateOutcome.Created,
+                req.TransactionCode,
+                $"https://test-payment.momo.vn/v2/gateway/pay?t={req.TransactionCode}",
+                "0",
+                "Successful.");
+        };
+
+        var result = await createUseCase.ExecuteAsync(new CreateDepositTransactionCommand(studentId, "room-race-ok", "idem-ok-race"));
+        var persisted = await repo.GetByIdAsync(result.Transaction.TransactionId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Transaction.Status, Is.EqualTo("Succeeded"));
+            Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
+            Assert.That(persisted.ProviderTransactionId, Is.EqualTo("momo-fast-1"));
+        });
+    }
 }

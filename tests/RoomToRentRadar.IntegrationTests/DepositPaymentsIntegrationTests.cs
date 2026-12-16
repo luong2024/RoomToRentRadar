@@ -114,7 +114,7 @@ public sealed class DepositPaymentsIntegrationTests
     private FakeMoMoSandboxHandler _momoHandler = null!;
     private MutableIntegrationClock _clock = null!;
 
-    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5)
+    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true)
     {
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
@@ -128,7 +128,7 @@ public sealed class DepositPaymentsIntegrationTests
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["DepositPayment:Enabled"] = "true",
+                    ["DepositPayment:Enabled"] = depositEnabled ? "true" : "false",
                     ["DepositPayment:Provider"] = "MoMo",
                     ["DepositPayment:Environment"] = "Sandbox",
                     ["DepositPayment:PartnerCode"] = SandboxPartnerCode,
@@ -597,6 +597,109 @@ public sealed class DepositPaymentsIntegrationTests
         {
             Assert.That(recovered.Status, Is.EqualTo("Succeeded"));
             Assert.That(recovered.ProviderTransactionId, Is.EqualTo("999888"));
+        });
+    }
+
+    [Test]
+    public async Task CreateDeposit_WhenFeatureDisabledEvenWithCredentials_Returns503WithoutCreatingTransactionOrCallingGateway()
+    {
+        InitFactory(depositEnabled: false);
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-disabled-int", landlord.UserId, deposit: 1_500_000m, availableRoomCount: 1);
+
+        using var response = await SendCreateDepositAsync(student.AccessToken, "room-disabled-int", "idem-disabled-int");
+        var body = await response.Content.ReadAsStringAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IDepositTransactionRepository>();
+        var pending = await repo.ListPendingForReconciliationAsync(_clock.CurrentUtc.AddHours(1), 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(body, Does.Contain("deposit_payment_disabled"));
+            Assert.That(_momoHandler.CreateRequestCount, Is.EqualTo(0));
+            Assert.That(pending, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task CreateDeposit_PendingWebhookArrivesBeforeMoMoCreateReturns_BackfillsPaymentUrlEndToEnd()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-url-backfill", landlord.UserId, deposit: 1_500_000m, availableRoomCount: 1);
+
+        _momoHandler.OnCreateAsync = async (doc, _, _) =>
+        {
+            var orderId = doc.RootElement.GetProperty("orderId").GetString()!;
+            var amount = doc.RootElement.GetProperty("amount").GetInt64();
+
+            // Simulate MoMo Pending IPN arriving BEFORE the synchronous create HTTP response completes.
+            var pendingIpn = BuildSignedMoMoIpnBody(orderId, amount, 321321L, 1000, "Pending confirmation.");
+            using var ipnResponse = await PostWebhookAsync(pendingIpn);
+            Assert.That(ipnResponse.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+            return FakeMoMoSandboxHandler.JsonResponse(new
+            {
+                partnerCode = SandboxPartnerCode,
+                orderId,
+                requestId = orderId,
+                amount,
+                responseTime = _clock.CurrentUtc.ToUnixTimeMilliseconds(),
+                message = "Successful.",
+                resultCode = 0,
+                payUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={orderId}"
+            });
+        };
+
+        using var createRes = await SendCreateDepositAsync(student.AccessToken, "room-url-backfill", "idem-url-backfill");
+        Assert.That(createRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = (await createRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        using var getRes = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/{created.TransactionId}", student.AccessToken);
+        var fetched = (await getRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.Status, Is.EqualTo("Pending"));
+            Assert.That(created.PaymentUrl, Is.EqualTo($"https://test-payment.momo.vn/v2/gateway/pay?t={created.TransactionCode}"));
+            Assert.That(fetched.Status, Is.EqualTo("Pending"));
+            Assert.That(fetched.PaymentUrl, Is.EqualTo(created.PaymentUrl));
+        });
+    }
+
+    [Test]
+    public async Task Reconcile_IncompleteMoMoQueryResponse_Returns503AndNeverMarksSucceeded()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-incomplete-q", landlord.UserId, deposit: 1_500_000m, availableRoomCount: 1);
+
+        using var createRes = await SendCreateDepositAsync(student.AccessToken, "room-incomplete-q", "idem-inc-q");
+        var tx = (await createRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        // Simulate incomplete MoMo query JSON missing resultCode and orderId.
+        _momoHandler.OnQueryAsync = (_, _, _) => Task.FromResult(FakeMoMoSandboxHandler.JsonResponse(new
+        {
+            partnerCode = SandboxPartnerCode,
+            amount = 1_500_000L,
+            transId = 123456L,
+            message = "Incomplete payload"
+        }));
+
+        using var reconcileRes = await SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/deposits/{tx.TransactionId}/reconcile", student.AccessToken);
+        using var getRes = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/{tx.TransactionId}", student.AccessToken);
+        var fetched = (await getRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reconcileRes.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(fetched.Status, Is.EqualTo("Pending"));
+            Assert.That(fetched.ProviderTransactionId, Is.Null);
         });
     }
 

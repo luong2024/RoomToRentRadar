@@ -530,4 +530,29 @@ public sealed class MoMoSandboxPaymentGatewayTests
 
         Assert.That(result.State, Is.EqualTo(GatewayTransactionState.UncertainOrTimeout));
     }
+
+    [Test]
+    public void CreateAndQuery_WhenFeatureDisabledEvenWithValidCredentials_ThrowsDisabledWithoutHttpCall()
+    {
+        var options = CreateValidSandboxOptions();
+        options.Enabled = false;
+        var logger = new CapturingLogger<MoMoSandboxPaymentGateway>();
+        var handler = new CapturingHttpMessageHandler((_, _) =>
+            throw new AssertionException("Outbound HTTP call must never occur when DepositPayment:Enabled is false."));
+        using var httpClient = new HttpClient(handler);
+        var gateway = new MoMoSandboxPaymentGateway(httpClient, Options.Create(options), logger);
+
+        var createEx = Assert.ThrowsAsync<DepositGatewayUnavailableException>(() =>
+            gateway.CreatePaymentAsync(new GatewayCreatePaymentRequest(
+                Guid.NewGuid(), "DEP_DIS_1", 1_000_000m, "VND", "Deposit", DateTimeOffset.UtcNow.AddMinutes(15))));
+        var queryEx = Assert.ThrowsAsync<DepositGatewayUnavailableException>(() =>
+            gateway.QueryTransactionAsync(new GatewayQueryTransactionRequest("DEP_DIS_1", "DEP_DIS_1", 1_000_000m, "VND")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gateway.IsEnabled, Is.False);
+            Assert.That(createEx!.Code, Is.EqualTo("deposit_payment_disabled"));
+            Assert.That(queryEx!.Code, Is.EqualTo("deposit_payment_disabled"));
+        });
+    }
 }
