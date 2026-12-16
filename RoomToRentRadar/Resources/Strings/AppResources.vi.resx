@@ -3786,4 +3786,226 @@
   <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
     <value>Bản đồ vị trí phòng. Chạm để mở trên bản đồ.</value>
   </data>
+  <data name="AdminMod_Btn_Dashboard" xml:space="preserve">
+    <value>Tổng quan</value>
+  </data>
+  <data name="AdminMod_Btn_Campuses" xml:space="preserve">
+    <value>Cơ sở</value>
+  </data>
+  <data name="AdminMod_Btn_AuditLogs" xml:space="preserve">
+    <value>Nhật ký</value>
+  </data>
+  <data name="AdminDash_Title" xml:space="preserve">
+    <value>Bảng điều khiển quản trị</value>
+  </data>
+  <data name="AdminDash_Subtitle" xml:space="preserve">
+    <value>Tổng quan trạng thái hệ thống theo thời gian thực</value>
+  </data>
+  <data name="AdminDash_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminDash_Refresh_Description" xml:space="preserve">
+    <value>Làm mới bảng điều khiển</value>
+  </data>
+  <data name="AdminDash_Section_Users" xml:space="preserve">
+    <value>Người dùng theo vai trò</value>
+  </data>
+  <data name="AdminDash_TotalUsers" xml:space="preserve">
+    <value>Tổng người dùng</value>
+  </data>
+  <data name="AdminDash_Students" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="AdminDash_Landlords" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminDash_Admins" xml:space="preserve">
+    <value>Quản trị viên</value>
+  </data>
+  <data name="AdminDash_PendingLandlords" xml:space="preserve">
+    <value>Chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminDash_Section_Listings" xml:space="preserve">
+    <value>Tin đăng &amp; kiểm duyệt</value>
+  </data>
+  <data name="AdminDash_ActiveListings" xml:space="preserve">
+    <value>Tin đang hoạt động</value>
+  </data>
+  <data name="AdminDash_SuspendedListings" xml:space="preserve">
+    <value>Tin bị đình chỉ</value>
+  </data>
+  <data name="AdminDash_LowRatedListings" xml:space="preserve">
+    <value>Đánh giá thấp (&lt; 2.5★)</value>
+  </data>
+  <data name="AdminDash_OpenReports" xml:space="preserve">
+    <value>Báo cáo đang mở</value>
+  </data>
+  <data name="AdminDash_UpdatedAtFormat" xml:space="preserve">
+    <value>Cập nhật {0}</value>
+  </data>
+  <data name="AdminDash_Section_Tools" xml:space="preserve">
+    <value>Công cụ vận hành</value>
+  </data>
+  <data name="AdminDash_OpenCampuses" xml:space="preserve">
+    <value>Quản lý cơ sở</value>
+  </data>
+  <data name="AdminDash_OpenAuditLogs" xml:space="preserve">
+    <value>Xem nhật ký kiểm tra</value>
+  </data>
+  <data name="AdminDash_Err_Load" xml:space="preserve">
+    <value>Không thể tải số liệu tổng quan. Vui lòng thử lại.</value>
+  </data>
+  <data name="AdminCampus_Title" xml:space="preserve">
+    <value>Dữ liệu chuẩn cơ sở</value>
+  </data>
+  <data name="AdminCampus_Subtitle" xml:space="preserve">
+    <value>Cập nhật thông tin và tọa độ cơ sở tham chiếu</value>
+  </data>
+  <data name="AdminCampus_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminCampus_Refresh_Description" xml:space="preserve">
+    <value>Làm mới danh sách cơ sở</value>
+  </data>
+  <data name="AdminCampus_Empty" xml:space="preserve">
+    <value>Không tìm thấy cơ sở tham chiếu nào.</value>
+  </data>
+  <data name="AdminCampus_DefaultBadge" xml:space="preserve">
+    <value>Mặc định</value>
+  </data>
+  <data name="AdminCampus_VerifiedBadge" xml:space="preserve">
+    <value>Đã xác minh tọa độ</value>
+  </data>
+  <data name="AdminCampus_UnverifiedBadge" xml:space="preserve">
+    <value>Chưa xác minh</value>
+  </data>
+  <data name="AdminCampus_EditSection" xml:space="preserve">
+    <value>Chỉnh sửa cơ sở đã chọn</value>
+  </data>
+  <data name="AdminCampus_NameLabel" xml:space="preserve">
+    <value>Tên cơ sở</value>
+  </data>
+  <data name="AdminCampus_NamePlaceholder" xml:space="preserve">
+    <value>Nhập tên đầy đủ cơ sở...</value>
+  </data>
+  <data name="AdminCampus_ShortNameLabel" xml:space="preserve">
+    <value>Tên viết tắt</value>
+  </data>
+  <data name="AdminCampus_ShortNamePlaceholder" xml:space="preserve">
+    <value>VD: ICTU</value>
+  </data>
+  <data name="AdminCampus_AddressLabel" xml:space="preserve">
+    <value>Địa chỉ</value>
+  </data>
+  <data name="AdminCampus_AddressPlaceholder" xml:space="preserve">
+    <value>Nhập địa chỉ cơ sở...</value>
+  </data>
+  <data name="AdminCampus_LatitudeLabel" xml:space="preserve">
+    <value>Vĩ độ (-90 đến 90)</value>
+  </data>
+  <data name="AdminCampus_LongitudeLabel" xml:space="preserve">
+    <value>Kinh độ (-180 đến 180)</value>
+  </data>
+  <data name="AdminCampus_VerifiedCoordsLabel" xml:space="preserve">
+    <value>Tọa độ đã xác minh</value>
+  </data>
+  <data name="AdminCampus_SaveButton" xml:space="preserve">
+    <value>Lưu thay đổi</value>
+  </data>
+  <data name="AdminCampus_ReloadButton" xml:space="preserve">
+    <value>Tải bản mới nhất</value>
+  </data>
+  <data name="AdminCampus_SaveSuccess" xml:space="preserve">
+    <value>Đã cập nhật cơ sở {0}.</value>
+  </data>
+  <data name="AdminCampus_Err_NameRequired" xml:space="preserve">
+    <value>Vui lòng nhập tên cơ sở.</value>
+  </data>
+  <data name="AdminCampus_Err_ShortNameRequired" xml:space="preserve">
+    <value>Vui lòng nhập tên viết tắt.</value>
+  </data>
+  <data name="AdminCampus_Err_LatitudeRange" xml:space="preserve">
+    <value>Vĩ độ phải là số hợp lệ từ -90 đến 90.</value>
+  </data>
+  <data name="AdminCampus_Err_LongitudeRange" xml:space="preserve">
+    <value>Kinh độ phải là số hợp lệ từ -180 đến 180.</value>
+  </data>
+  <data name="AdminCampus_Err_Concurrency" xml:space="preserve">
+    <value>Cơ sở này đã bị quản trị viên khác thay đổi. Hãy tải lại bản mới nhất trước khi lưu.</value>
+  </data>
+  <data name="AdminCampus_Err_Load" xml:space="preserve">
+    <value>Không thể tải dữ liệu cơ sở. Vui lòng thử lại.</value>
+  </data>
+  <data name="AdminAudit_Title" xml:space="preserve">
+    <value>Nhật ký kiểm tra</value>
+  </data>
+  <data name="AdminAudit_Subtitle" xml:space="preserve">
+    <value>Theo dõi thao tác quản trị &amp; bảo mật (chỉ đọc)</value>
+  </data>
+  <data name="AdminAudit_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminAudit_Refresh_Description" xml:space="preserve">
+    <value>Làm mới nhật ký</value>
+  </data>
+  <data name="AdminAudit_ActorPlaceholder" xml:space="preserve">
+    <value>Lọc theo tác nhân (user ID hoặc email)...</value>
+  </data>
+  <data name="AdminAudit_ActionLabel" xml:space="preserve">
+    <value>Loại hành động</value>
+  </data>
+  <data name="AdminAudit_ActionAll" xml:space="preserve">
+    <value>Tất cả hành động</value>
+  </data>
+  <data name="AdminAudit_DateRangeToggle" xml:space="preserve">
+    <value>Lọc theo khoảng ngày</value>
+  </data>
+  <data name="AdminAudit_FromDateLabel" xml:space="preserve">
+    <value>Từ ngày</value>
+  </data>
+  <data name="AdminAudit_ToDateLabel" xml:space="preserve">
+    <value>Đến ngày</value>
+  </data>
+  <data name="AdminAudit_ApplyFilters" xml:space="preserve">
+    <value>Áp dụng</value>
+  </data>
+  <data name="AdminAudit_ClearFilters" xml:space="preserve">
+    <value>Xóa lọc</value>
+  </data>
+  <data name="AdminAudit_EmptyTitle" xml:space="preserve">
+    <value>Không có nhật ký</value>
+  </data>
+  <data name="AdminAudit_EmptyMessage" xml:space="preserve">
+    <value>Không có bản ghi nào khớp với bộ lọc hiện tại.</value>
+  </data>
+  <data name="AdminAudit_Err_InvalidDateRange" xml:space="preserve">
+    <value>Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.</value>
+  </data>
+  <data name="AdminAudit_Err_Load" xml:space="preserve">
+    <value>Không thể tải nhật ký kiểm tra. Vui lòng thử lại.</value>
+  </data>
+  <data name="AdminAudit_PageInfoFormat" xml:space="preserve">
+    <value>Trang {0} / {1} (tổng {2})</value>
+  </data>
+  <data name="AdminAudit_PreviousPage" xml:space="preserve">
+    <value>Trang trước</value>
+  </data>
+  <data name="AdminAudit_NextPage" xml:space="preserve">
+    <value>Trang sau</value>
+  </data>
+  <data name="AdminAudit_StatusSuccess" xml:space="preserve">
+    <value>Thành công</value>
+  </data>
+  <data name="AdminAudit_StatusFailed" xml:space="preserve">
+    <value>Thất bại</value>
+  </data>
+  <data name="AdminAudit_DetailsLabel" xml:space="preserve">
+    <value>Chi tiết</value>
+  </data>
+  <data name="AdminAudit_ErrorLabel" xml:space="preserve">
+    <value>Lỗi</value>
+  </data>
+  <data name="AdminAudit_NoDetails" xml:space="preserve">
+    <value>Không có dữ liệu bổ sung.</value>
+  </data>
 </root>

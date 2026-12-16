@@ -54,6 +54,11 @@ public static partial class AppRoutes
     // US19 / T19.2 — Admin user account detail (UC-45), kept outside the 12 T00.15 placeholder DetailRoutes.
     public const string AdminUser = "admin/user";
 
+    // US21 / T21.2 — Admin Dashboard, Campus Master-Data Editor & Audit Logs Viewer (UC-44).
+    public const string AdminDashboard = "admin/dashboard";
+    public const string AdminCampuses = "admin/campuses";
+    public const string AdminAuditLogs = "admin/audit-logs";
+
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {
         RoomDetail,
