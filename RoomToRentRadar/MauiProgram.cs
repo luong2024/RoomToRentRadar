@@ -99,6 +99,8 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouritesService, FavouritesService>();
             builder.Services.AddSingleton(sp => new FavouritesViewModel(sp.GetRequiredService<IFavouritesService>()));
             builder.Services.AddTransient<FavouritesPage>();
+            builder.Services.AddRadarRefitClient<IFavouriteRecommendationsApiService>();
+            builder.Services.AddTransient<SavedRecommendationsViewModel>();
 
             // US08 / T08.1: Landlord Listing Creation API + Mock Fallback + CreateListingViewModel/Page
             builder.Services.AddRadarRefitClient<ILandlordListingApiService>();

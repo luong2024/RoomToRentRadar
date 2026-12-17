@@ -9,12 +9,15 @@ namespace RoomToRentRadar.Pages;
 public partial class FavouritesPage : ContentPage
 {
     private readonly FavouritesViewModel _viewModel;
+    private CancellationTokenSource? _recommendationLoad;
 
     public FavouritesViewModel ViewModel => _viewModel;
+    public SavedRecommendationsViewModel Recommendations { get; }
 
-    public FavouritesPage(FavouritesViewModel viewModel)
+    public FavouritesPage(FavouritesViewModel viewModel, SavedRecommendationsViewModel recommendations)
     {
         _viewModel = viewModel;
+        Recommendations = recommendations;
         BindingContext = _viewModel;
         InitializeComponent();
     }
@@ -22,7 +25,28 @@ public partial class FavouritesPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await _viewModel.LoadFavouritesAsync();
+        var load = new CancellationTokenSource();
+        _recommendationLoad = load;
+        try
+        {
+            await Task.WhenAll(_viewModel.LoadFavouritesAsync(), Recommendations.LoadAsync(load.Token));
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
+        finally
+        {
+            if (_recommendationLoad == load)
+                _recommendationLoad = null;
+            load.Dispose();
+        }
+    }
+
+    protected override void OnDisappearing()
+    {
+        _recommendationLoad?.Cancel();
+        base.OnDisappearing();
     }
 
     private async void OnFavouriteSelectionChanged(object? sender, SelectionChangedEventArgs e)

@@ -40,11 +40,21 @@
                 </DataTemplate>
             </CollectionView.ItemTemplate>
 
+            <CollectionView.Footer>
+                <ContentView>
+                    <ContentView.Triggers>
+                        <DataTrigger TargetType="ContentView" Binding="{Binding IsEmpty}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </ContentView.Triggers>
+                    <controls:SavedRecommendationsView
+                        BindingContext="{Binding Recommendations, Source={x:Reference FavouritesPageRoot}, x:DataType=pages:FavouritesPage}" />
+                </ContentView>
+            </CollectionView.Footer>
+
             <CollectionView.EmptyView>
-                <VerticalStackLayout VerticalOptions="Center"
-                                     HorizontalOptions="Center"
-                                     Padding="24"
-                                     Spacing="8">
+                <ScrollView>
+                <VerticalStackLayout Padding="0,12" Spacing="8">
                     <ActivityIndicator IsRunning="{Binding IsLoading}"
                                        IsVisible="{Binding IsLoading}" />
                     <Label Text="Chưa có phòng yêu thích nào."
@@ -57,7 +67,10 @@
                            TextColor="#64748B"
                            IsVisible="{Binding IsEmpty}"
                            HorizontalTextAlignment="Center" />
+                    <controls:SavedRecommendationsView
+                        BindingContext="{Binding Recommendations, Source={x:Reference FavouritesPageRoot}, x:DataType=pages:FavouritesPage}" />
                 </VerticalStackLayout>
+                </ScrollView>
             </CollectionView.EmptyView>
         </CollectionView>
 
