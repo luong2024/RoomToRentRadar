@@ -764,6 +764,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0019 | `0019_report_moderation_context.sql` | `ListingReports.EnforcementAction`, `ListingReports.ConversationId`, CHECK constraints + reason/conversation indexes | T20.1 | Thien |
 | 0020 | `0020_campus_master_data.sql` | `Campuses.Address`, `IsCoordinatesVerified`, `UpdatedAtUtc`, `Version` | T21.1 | Duyen |
 | 0021 | `0021_ai_assistant.sql` | `AssistantConversations`, `AssistantMessages`, `AssistantPendingActions` + indexes | T17.2 | — |
+| 0022 | `0022_payment_orders.sql` | `PaymentOrders`, `PaymentAttempts`, `PaymentWebhookEvents` + indexes | T15.2 | Hieu |
 
 Rules:
 
