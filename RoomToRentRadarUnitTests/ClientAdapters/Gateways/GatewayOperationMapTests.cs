@@ -38,17 +38,12 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        "getAuditLogs",
         // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
         "deleteRoomReview",
-        // T21.1 backend-only until T21.2 wires the MAUI admin dashboard & campus gateway.
-        "getAdminDashboardSummary",
-        "listAdminCampuses",
-        "getAdminCampus",
-        "updateAdminCampus",
+        // T17.1 AI Assistant operations not yet wired to a MAUI gateway.
         "sendAssistantMessage",
         "listAssistantConversations",
         "getAssistantConversationMessages",
@@ -74,7 +69,7 @@ public class GatewayOperationMapTests
         ("IChatGateway", 6),
         ("IMyListingGateway", 13),
         ("IReportGateway", 3),
-        ("IAdminGateway", 17),
+        ("IAdminGateway", 22),
         ("IProfileGateway", 1),
         ("IPaymentGateway", 5),
         ("ILandlordPaymentGateway", 1),
@@ -175,14 +170,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is77Methods_In16Interfaces()
+    public void GatewayCount_Is82Methods_In16Interfaces()
     {
         Assert.Multiple(() =>
         {
             Assert.That(GatewayInterfaces, Has.Length.EqualTo(16),
                 "T00.14 defines 13 feature gateways plus the 3 US15 payment gateways (IPaymentGateway, ILandlordPaymentGateway, IAdminPaymentGateway).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(77),
-                "77 openapi operations belong to the feature gateways (including 9 US15 payment operations wired in T15.2, 6 US19 admin operations wired in T19.2, 4 US16 review operations wired in T16.2, 2 US18 report operations wired in T18.1, 4 US08 address catalog operations wired in T08.9, and getReportDetail wired in T20.1).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(82),
+                "82 openapi operations belong to the feature gateways (including 9 US15 payment operations wired in T15.2 and 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

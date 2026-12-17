@@ -79,6 +79,8 @@ public partial class MainLandingPageModel : BasePageModel
 
     public ObservableCollection<ActiveFilterChipModel> ActiveFilterChips { get; } = [];
 
+    public ObservableCollection<ExploreQuickFilterItem> QuickFilters { get; } = [];
+
     [ObservableProperty]
     public partial int TotalRoomCount { get; set; }
 
@@ -385,6 +387,18 @@ public partial class MainLandingPageModel : BasePageModel
     }
 
     [RelayCommand]
+    private void ToggleQuickFilter(ExploreQuickFilterItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var updated = ExploreQuickFilterBuilder.Toggle(_searchCriteriaStore.Current, item.Kind);
+        _searchCriteriaStore.Apply(updated);
+    }
+
+    [RelayCommand]
     private void ApplySort(string? sortKey) => _searchCriteriaStore.SetSort(sortKey);
 
     /// <summary>Set by the page to show the native sort ActionSheet.</summary>
@@ -688,6 +702,8 @@ public partial class MainLandingPageModel : BasePageModel
             IsInCompare = _compareTrayService?.Contains(dto.Id) ?? false,
             RoomType = dto.RoomType,
             Furnishing = dto.Furnishing,
+            AverageRating = dto.AverageRating,
+            TotalReviews = dto.ReviewCount,
             CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
             Language = AppResources.Culture?.Name ?? string.Empty
         };
@@ -765,6 +781,10 @@ public partial class MainLandingPageModel : BasePageModel
         ActiveFilterChips.Clear();
         foreach (var chip in ActiveFilterChipBuilder.Build(criteria))
             ActiveFilterChips.Add(chip);
+
+        QuickFilters.Clear();
+        foreach (var quickFilter in ExploreQuickFilterBuilder.Build(criteria))
+            QuickFilters.Add(quickFilter);
 
         OnPropertyChanged(nameof(CurrentSortLabel));
     }

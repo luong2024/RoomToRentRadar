@@ -41,7 +41,29 @@ public sealed record RoomCardDisplayModel
         ? $"{DistanceMeters:F0}m from campus"
         : $"{(DistanceMeters / 1000.0):F1}km from campus";
 
-    public string AreaFormatted => $"{AreaSquareMeters:F0} m²";
+    public string AreaFormatted => $"{AreaSquareMeters.ToString("0.#", Culture)} m²";
+
+    public bool HasRoomType => RoomType.HasValue;
+
+    public string RoomTypeText => RoomType is { } roomType
+        ? AppResources.GetString($"RoomType_{roomType}")
+        : string.Empty;
+
+    public bool HasFurnishing => Furnishing.HasValue;
+
+    public string FurnishingText => Furnishing is { } furnishing
+        ? AppResources.GetString($"Card_Furnishing_{furnishing}")
+        : string.Empty;
+
+    public string EstimatedMotorbikeText
+    {
+        get
+        {
+            const double motorbikeMinutesPerKm = 3.0;
+            var minutes = Math.Max(1, (int)Math.Round((DistanceMeters / 1000.0) * motorbikeMinutesPerKm, MidpointRounding.AwayFromZero));
+            return string.Format(Culture, AppResources.GetString("Card_MotorbikeMinutesFormat"), minutes);
+        }
+    }
 
     /// <summary>"2.5M/mo" / "2,5 tr/tháng", in the same form as the room detail (ui-ux-spec §6).</summary>
     public string PriceText => CultureFormatting.FormatMonthlyPrice((long)PricePerMonth, Culture);

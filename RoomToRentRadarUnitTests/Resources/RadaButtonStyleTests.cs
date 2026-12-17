@@ -77,6 +77,25 @@ public class RadaButtonStyleTests
         });
     }
 
+    [Test]
+    public void ApplyVariantStyle_PrimaryAndAccentVariants_UseThemeAwareInverseTextColor()
+    {
+        var source = File.ReadAllText(Locate(RadaButtonCodeBehind));
+        var primaryStart = source.IndexOf("case RadaButtonVariant.Primary:", StringComparison.Ordinal);
+        var secondaryStart = source.IndexOf("case RadaButtonVariant.Secondary:", primaryStart, StringComparison.Ordinal);
+        var accentStart = source.IndexOf("case RadaButtonVariant.Accent:", secondaryStart, StringComparison.Ordinal);
+        var outlineStart = source.IndexOf("case RadaButtonVariant.Outline:", accentStart, StringComparison.Ordinal);
+
+        var primaryBlock = source[primaryStart..secondaryStart];
+        var accentBlock = source[accentStart..outlineStart];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(primaryBlock, Does.Contain("SetDynamicResource(TextColorProperty, isDark ? \"TextInverseDark\" : \"TextInverseLight\")"));
+            Assert.That(accentBlock, Does.Contain("SetDynamicResource(TextColorProperty, isDark ? \"TextInverseDark\" : \"TextInverseLight\")"));
+        });
+    }
+
     private static string Locate(string relativePath)
     {
         var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);

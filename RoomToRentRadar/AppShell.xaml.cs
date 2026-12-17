@@ -1,6 +1,7 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
@@ -106,6 +107,9 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.MyReports, typeof(Pages.MyReportsPage));
             Routing.RegisterRoute(AppRoutes.AdminReport, typeof(Pages.AdminReportDetailPage));
             Routing.RegisterRoute(AppRoutes.AdminUser, typeof(Pages.AdminUserDetailPage));
+            Routing.RegisterRoute(AppRoutes.AdminDashboard, typeof(Pages.AdminDashboardPage));
+            Routing.RegisterRoute(AppRoutes.AdminCampuses, typeof(Pages.AdminCampusEditorPage));
+            Routing.RegisterRoute(AppRoutes.AdminAuditLogs, typeof(Pages.AdminAuditLogsPage));
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
             Routing.RegisterRoute(AppRoutes.ChatConversation, typeof(Pages.ChatConversationPage));
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
@@ -182,19 +186,32 @@ namespace RoomToRentRadar
         public static async Task DisplaySnackbarAsync(string message)
         {
             var cancellationTokenSource = new CancellationTokenSource();
+            var isDark = Microsoft.Maui.Controls.Application.Current?.RequestedTheme == AppTheme.Dark;
+            var visual = SnackbarVisualConfig.Resolve(isDark, LookupResourceHex);
 
             var snackbarOptions = new SnackbarOptions
             {
-                BackgroundColor = Color.FromArgb("#FF3300"),
-                TextColor = Colors.White,
-                ActionButtonTextColor = Colors.Yellow,
-                CornerRadius = new CornerRadius(0),
-                Font = Font.SystemFontOfSize(18),
+                BackgroundColor = Color.FromArgb(visual.BackgroundHex),
+                TextColor = Color.FromArgb(visual.TextHex),
+                ActionButtonTextColor = Color.FromArgb(visual.ActionTextHex),
+                CornerRadius = new CornerRadius(visual.CornerRadius),
+                Font = Font.SystemFontOfSize(15),
                 ActionButtonFont = Font.SystemFontOfSize(14)
             };
 
             var snackbar = Snackbar.Make(message, visualOptions: snackbarOptions);
             await snackbar.Show(cancellationTokenSource.Token);
+        }
+
+        private static string? LookupResourceHex(string key)
+        {
+            var resources = Microsoft.Maui.Controls.Application.Current?.Resources;
+            if (resources is not null && resources.TryGetValue(key, out var value) && value is Color color)
+            {
+                return color.ToHex();
+            }
+
+            return null;
         }
 
         public static async Task DisplayToastAsync(string message)
