@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Assistant;
@@ -29,7 +29,11 @@ public sealed class AiSystemPromptBuilder
         sb.AppendLine($"- OutputLanguage: {languageInstruction} (ALWAYS reply to the user in this language)");
         if (!string.IsNullOrWhiteSpace(context.CurrentRoute))
         {
-            sb.AppendLine($"- CurrentScreen: {context.CurrentRoute.Trim()}");
+            var safeRoute = SanitizeRoute(context.CurrentRoute);
+            if (!string.IsNullOrEmpty(safeRoute))
+            {
+                sb.AppendLine($"- CurrentScreen: {safeRoute}");
+            }
         }
         if (campusShortNameToId is { Count: > 0 })
         {
@@ -72,4 +76,17 @@ public sealed class AiSystemPromptBuilder
 
         _ => "Restrict capabilities to read-only public assistance."
     };
+
+    private static string SanitizeRoute(string rawRoute)
+    {
+        var trimmed = rawRoute.Trim();
+        var newlineIdx = trimmed.IndexOfAny(['\r', '\n']);
+        if (newlineIdx >= 0)
+        {
+            trimmed = trimmed[..newlineIdx];
+        }
+
+        var clean = new string(trimmed.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        return clean.Length <= 100 ? clean : clean[..100];
+    }
 }

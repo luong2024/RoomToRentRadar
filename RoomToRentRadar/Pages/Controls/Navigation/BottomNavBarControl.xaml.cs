@@ -12,7 +12,7 @@ public partial class BottomNavBarControl : ContentView
 {
     private static readonly Color DefaultActiveLightColor = Color.FromArgb("#163A5F");
     private static readonly Color DefaultActiveDarkColor = Color.FromArgb("#5CE1D6");
-    private static readonly Color DefaultInactiveLightColor = Color.FromArgb("#94A3B8");
+    private static readonly Color DefaultInactiveLightColor = Color.FromArgb("#526174");
     private static readonly Color DefaultInactiveDarkColor = Color.FromArgb("#94A3B8");
 
     private readonly IAppSession? _appSession;

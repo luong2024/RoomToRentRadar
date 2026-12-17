@@ -23,13 +23,21 @@ public static partial class AppRoutes
         AdminReport       // US12 / T12.3
     };
 
+    private static int _registered;
+
     /// <summary>
     /// Registers the 12 detail placeholder routes (T00.15). Each factory carries its catalog entry so
     /// the shared <see cref="PlaceholderPage"/> knows which screen it is. The my-listings and moderation
     /// tabs are ShellContent in AppShell.xaml and are deliberately not registered here.
+    /// Guarded once per process so Android warm relaunches never trigger MAUI's Duplicated Route exception.
     /// </summary>
     public static void RegisterAll()
     {
+        if (Interlocked.Exchange(ref _registered, 1) != 0)
+        {
+            return;
+        }
+
         foreach (var entry in PlaceholderCatalog.All)
         {
             if (entry.Route is MyListings or Moderation || ReplacedRoutes.Contains(entry.Route))
@@ -55,5 +63,12 @@ public static partial class AppRoutes
             page.Configure(_entry);
             return page;
         }
+
+        public override bool Equals(object? obj) =>
+            obj is PlaceholderRouteFactory other &&
+            string.Equals(_entry.Route, other._entry.Route, StringComparison.Ordinal);
+
+        public override int GetHashCode() =>
+            StringComparer.Ordinal.GetHashCode(_entry.Route);
     }
 }

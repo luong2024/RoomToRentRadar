@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Addresses;
 using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.Assistant;
+using RoomToRentRadar.Application.UseCases.Assistant;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
@@ -20,6 +21,7 @@ using RoomToRentRadar.Application.UseCases.SavedSearches;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
 using RoomToRentRadar.Ports.Inbound.UseCases.Addresses;
 using RoomToRentRadar.Ports.Inbound.UseCases.Admin;
+using RoomToRentRadar.Ports.Inbound.UseCases.Assistant;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
@@ -158,6 +160,13 @@ public static class DependencyInjection
 
         services.AddSingleton<IAiToolRegistry, AiToolRegistry>();
         services.AddSingleton<AiSystemPromptBuilder>();
+        services.AddScoped<AiAuditHelper>();
+        services.AddScoped<IAiToolExecutor, AiToolExecutor>();
+        services.AddScoped<ISendAssistantMessageUseCase, SendAssistantMessageUseCase>();
+        services.AddScoped<IConfirmAssistantActionUseCase, ConfirmAssistantActionUseCase>();
+        services.AddScoped<ICancelAssistantActionUseCase, CancelAssistantActionUseCase>();
+        services.AddScoped<IListAssistantConversationsUseCase, ListAssistantConversationsUseCase>();
+        services.AddScoped<IGetAssistantConversationMessagesUseCase, GetAssistantConversationMessagesUseCase>();
 
         return services;
     }
