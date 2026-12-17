@@ -15,7 +15,7 @@ namespace RoomToRentRadar.Services;
 /// </summary>
 public sealed class FavouritesService : IFavouritesService
 {
-    private const string DefaultUserId = "student-ictu-demo";
+    internal const string DevelopmentUserId = "student-ictu-demo";
 
     private readonly IFavouritesApiService _apiService;
     private readonly MockFavouritesService _mockService;
@@ -39,7 +39,7 @@ public sealed class FavouritesService : IFavouritesService
         try
         {
             var response = await _apiService.GetFavouritesAsync(
-                DefaultUserId,
+                DevelopmentUserId,
                 includeUnavailable: true,
                 cancellationToken);
 
@@ -85,7 +85,7 @@ public sealed class FavouritesService : IFavouritesService
                 ListingId = room.Id,
                 Action = "Add"
             };
-            await _apiService.ToggleFavouriteAsync(DefaultUserId, request, cancellationToken);
+            await _apiService.ToggleFavouriteAsync(DevelopmentUserId, request, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -98,7 +98,7 @@ public sealed class FavouritesService : IFavouritesService
         await _mockService.RemoveFavouriteAsync(listingId, cancellationToken);
         try
         {
-            await _apiService.RemoveFavouriteAsync(DefaultUserId, listingId, cancellationToken);
+            await _apiService.RemoveFavouriteAsync(DevelopmentUserId, listingId, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
