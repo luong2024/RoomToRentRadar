@@ -23,7 +23,7 @@
                         <VisualState x:Name="Normal">
                             <VisualState.Setters>
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                             </VisualState.Setters>
                         </VisualState>
                         <VisualState x:Name="PointerOver">
