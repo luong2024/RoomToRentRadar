@@ -40,6 +40,19 @@ public static class ProblemCodes
     public const string AiActionNotFound = "AI_ACTION_NOT_FOUND";
     public const string AiActionExpired = "AI_ACTION_EXPIRED";
     public const string AiActionAlreadyResolved = "AI_ACTION_ALREADY_RESOLVED";
+
+    // US15 / T15.2 payment codes; added to All together with openapi.yaml in the contract promotion unit.
+    public const string RoomNotDepositable = "ROOM_NOT_DEPOSITABLE";
+    public const string RoomDepositInProgress = "ROOM_DEPOSIT_IN_PROGRESS";
+    public const string ActivePaymentOrderExists = "ACTIVE_PAYMENT_ORDER_EXISTS";
+    public const string PaymentIdempotencyConflict = "PAYMENT_IDEMPOTENCY_CONFLICT";
+    public const string PaymentInvalidPurpose = "PAYMENT_INVALID_PURPOSE";
+    public const string PaymentNotAllowed = "PAYMENT_NOT_ALLOWED";
+    public const string PaymentInvalidState = "PAYMENT_INVALID_STATE";
+    public const string PaymentAttemptLimitReached = "PAYMENT_ATTEMPT_LIMIT_REACHED";
+    public const string PaymentProviderUnavailable = "PAYMENT_PROVIDER_UNAVAILABLE";
+    public const string PaymentLaunchTokenInvalid = "PAYMENT_LAUNCH_TOKEN_INVALID";
+
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string Unauthorized = "UNAUTHORIZED";

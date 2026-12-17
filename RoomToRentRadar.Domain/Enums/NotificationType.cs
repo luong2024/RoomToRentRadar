@@ -10,5 +10,9 @@ public enum NotificationType
     LandlordApproved = 5,
     ReportResolved = 6,
     NewMessage = 7,
-    LandlordRejected = 8
+    LandlordRejected = 8,
+    DepositPaymentSucceeded = 9,
+    RoomDepositReceived = 10,
+    DepositPaymentRequiresReview = 11,
+    DepositReviewResolved = 12
 }

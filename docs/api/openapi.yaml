@@ -2100,7 +2100,7 @@ components:
     LandlordVerificationStatus: { type: string, enum: [Pending, Approved, Rejected] }
     NotificationType:
       type: string
-      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage, LandlordRejected]
+      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage, LandlordRejected, DepositPaymentSucceeded, RoomDepositReceived, DepositPaymentRequiresReview, DepositReviewResolved]
     DevicePlatform: { type: string, enum: [Android, iOS] }
 
     # ------------------------------------------------ auth (existing records in RoomToRentRadar.Ports)
@@ -2844,7 +2844,7 @@ components:
         body: { type: string }
         targetType:
           type: [string, 'null']
-          enum: [Room, Conversation, SavedSearch, Report, null]
+          enum: [Room, Conversation, SavedSearch, Report, PaymentOrder, null]
         targetId: { type: [string, 'null'] }
         isRead: { type: boolean }
         createdAtUtc: { type: string, format: date-time }
