@@ -7,9 +7,11 @@ namespace RoomToRentRadar
     {
         private readonly ISessionStore? _sessionStore;
 
-        public App(ISessionStore? sessionStore = null)
+        public App(ISessionStore? sessionStore = null, IThemeService? themeService = null)
         {
             InitializeComponent();
+            // Applied here because Application.Current is not constructed yet during MauiProgram.CreateMauiApp.
+            themeService?.ApplyStartupTheme();
             _sessionStore = sessionStore;
         }
 
