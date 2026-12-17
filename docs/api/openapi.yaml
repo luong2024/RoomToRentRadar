@@ -1,6 +1,8 @@
 # CONTEXT NOTE (2026-11-12): implemented today = auth endpoints (AuthController) + getAuditLogs only.
 # Every other operation, and every field whose description says "PLANNED", is the target contract that code must follow.
 # Changing a shared DTO/operation needs team approval and must be done here in the same PR as the code (AGENTS.md §5, §8).
+# Proposed payment contract (US15 / T15.1, ADR-016) is staged in docs/api/openapi.payment.proposed.yaml.
+# Do not add payment paths/components here until the atomic promotion in Chang B (ADR-016 section 2).
 openapi: 3.1.0
 info:
   title: RoomToRentRadar API
@@ -15,6 +17,7 @@ info:
     - Business rules referenced as BR-* live in docs/business-analysis.md.
     Real-time chat events use the SignalR hub `/hubs/chat` (documented in x-signalr below).
     Photos are served as static files under `/media/...` with immutable cache headers.
+    Proposed payment contract (US15 / T15.1, ADR-016) is staged in docs/api/openapi.payment.proposed.yaml and will be promoted into this runtime-synchronized file atomically with its C# contracts and client gateways.
 servers:
   - url: http://10.0.2.2:5000
     description: Android emulator → local API (Development)
