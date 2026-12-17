@@ -170,7 +170,9 @@ public sealed class DepositCheckoutViewModelTests
         {
             Assert.That(ctx.ViewModel.RequiresAmountReconfirmation, Is.True);
             Assert.That(ctx.ViewModel.Summary!.DepositAmountVnd, Is.EqualTo(2_000_000m));
+            Assert.That(ctx.ViewModel.Summary.ProviderDisplayName, Is.EqualTo("MoMo"));
             Assert.That(ctx.ViewModel.AmountDriftWarningMessage, Does.Contain("1,500,000").And.Contain("2,000,000"));
+            Assert.That(ctx.ViewModel.AmountDriftWarningMessage, Does.Not.Contain("Sandbox").IgnoreCase);
             Assert.That(ctx.ViewModel.CanConfirmPayment, Is.True);
         });
         ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);

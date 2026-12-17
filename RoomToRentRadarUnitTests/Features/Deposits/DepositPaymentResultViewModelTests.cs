@@ -75,6 +75,7 @@ public sealed class DepositPaymentResultViewModelTests
             Assert.That(ctx.ViewModel.SafeFailureReason ?? string.Empty, Does.Not.Contain("raw-internal-stack-trace"));
             Assert.That(ctx.ViewModel.TransactionCodeDisplay, Is.EqualTo("DEP20261216100000D1A4C9F81234"));
             Assert.That(ctx.ViewModel.DepositAmountDisplay, Does.Contain("1,500,000"));
+            Assert.That(ctx.ViewModel.ProviderDisplay, Is.EqualTo("MoMo"));
         });
     }
 

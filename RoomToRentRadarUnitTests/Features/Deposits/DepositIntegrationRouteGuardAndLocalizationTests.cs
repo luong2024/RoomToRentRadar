@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -9,6 +10,7 @@ using RoomToRentRadar.Infrastructure.DependencyInjection;
 using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.Deposits;
 using RoomToRentRadar.Models.RoomDetails;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Deposits;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
@@ -241,5 +243,72 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
             Assert.That(enFormatted, Is.EqualTo("1,500,000 ₫"));
             Assert.That(viFormatted, Is.EqualTo("1.500.000 ₫"));
         });
+    }
+
+    [Test]
+    public void Localization_AllDepositUserFacingStrings_ContainNoSandboxOrDemoWordingAndStayInSync()
+    {
+        string[] forbiddenTerms =
+        [
+            "sandbox",
+            "demo",
+            "simulated",
+            "test environment",
+            "test account",
+            "no real money",
+            "thử nghiệm",
+            "mô phỏng",
+            "tiền thật"
+        ];
+
+        var neutralEntries = ReadDepositResourceEntries(CultureInfo.InvariantCulture);
+        var enEntries = ReadDepositResourceEntries(new CultureInfo("en"));
+        var viEntries = ReadDepositResourceEntries(new CultureInfo("vi"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(neutralEntries, Is.Not.Empty);
+            Assert.That(enEntries.Keys, Is.EquivalentTo(neutralEntries.Keys), "AppResources.en.resx deposit keys must match AppResources.resx.");
+            Assert.That(viEntries.Keys, Is.EquivalentTo(neutralEntries.Keys), "AppResources.vi.resx deposit keys must match AppResources.resx.");
+
+            foreach (var (cultureLabel, entries) in new[]
+            {
+                ("neutral", neutralEntries),
+                ("en", enEntries),
+                ("vi", viEntries)
+            })
+            {
+                foreach (var (key, value) in entries)
+                {
+                    Assert.That(value, Is.Not.Empty, $"Empty value for {key} ({cultureLabel}).");
+                    foreach (var forbidden in forbiddenTerms)
+                    {
+                        Assert.That(
+                            value.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+                            Is.False,
+                            $"Deposit string '{key}' ({cultureLabel}) must not contain '{forbidden}', got: \"{value}\"");
+                    }
+                }
+            }
+        });
+    }
+
+    private static Dictionary<string, string> ReadDepositResourceEntries(CultureInfo culture)
+    {
+        var resourceSet = AppResources.ResourceManager.GetResourceSet(culture, createIfNotExists: true, tryParents: false);
+        Assert.That(resourceSet, Is.Not.Null, $"Resource set missing for culture '{culture.Name}'.");
+
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (DictionaryEntry entry in resourceSet!)
+        {
+            if (entry.Key is string key &&
+                key.StartsWith("Deposit_", StringComparison.Ordinal) &&
+                entry.Value is string value)
+            {
+                entries[key] = value;
+            }
+        }
+
+        return entries;
     }
 }
