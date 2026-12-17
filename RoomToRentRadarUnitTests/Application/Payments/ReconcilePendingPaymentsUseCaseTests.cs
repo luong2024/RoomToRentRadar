@@ -190,6 +190,11 @@ public class ReconcilePendingPaymentsUseCaseTests
             PaymentProviderLookupOutcome.Captured,
             transactionRef: "TX-A1",
             internalOrderId: "SEPAY-A1"));
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Pending,
+            orderStatus: "PENDING",
+            transactionStatus: "PENDING"));
 
         await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
 
@@ -206,7 +211,9 @@ public class ReconcilePendingPaymentsUseCaseTests
             Assert.That(persistedAttempt2.Status, Is.EqualTo(PaymentAttemptStatus.Expired));
             Assert.That(persistedAttempt2.CompletedAtUtc, Is.EqualTo(FixedNow));
             Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Rented));
-            Assert.That(_provider.LookupCalls, Is.EqualTo(new[] { attempt1.ProviderOrderRef }));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { attempt1.ProviderOrderRef, attempt2.ProviderOrderRef }));
         });
     }
 
@@ -431,6 +438,200 @@ public class ReconcilePendingPaymentsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_FailedAttemptThenCapturedLaterAttempt_RecoversLaterCapture()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var seededOrder = (await _orders.GetByIdAsync(order.Id))!;
+        var seededAttempt1 = seededOrder.Attempts.Single(a => a.AttemptNumber == 1);
+        seededOrder.RecordAttemptTerminalFailure(seededAttempt1.Id, "DECLINED", FixedNow);
+        await _orders.UpdateAsync(seededOrder);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var failedAttempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var openAttempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookup(failedAttempt1.ProviderOrderRef, Lookup(
+            failedAttempt1.ProviderOrderRef,
+            PaymentProviderLookupOutcome.TerminalAttemptFailed,
+            transactionRef: "TX-FAIL-1",
+            orderStatus: "CANCELLED",
+            transactionStatus: "FAILED",
+            failureCode: "DECLINED"));
+        _provider.SetLookup(openAttempt2.ProviderOrderRef, Lookup(
+            openAttempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-A2",
+            internalOrderId: "SEPAY-A2"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var webhookEvent = (await _webhooks.ListByOrderIdAsync(order.Id)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderBefore.Status, Is.EqualTo(PaymentOrderStatus.Pending));
+            Assert.That(failedAttempt1.Status, Is.EqualTo(PaymentAttemptStatus.Failed));
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.SucceededAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 1).Status, Is.EqualTo(PaymentAttemptStatus.Failed));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).Status, Is.EqualTo(PaymentAttemptStatus.Succeeded));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).ProviderTransactionRef, Is.EqualTo("TX-A2"));
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
+            Assert.That(webhookEvent.PaymentOrderId, Is.EqualTo(order.Id));
+            Assert.That(webhookEvent.PaymentAttemptId, Is.EqualTo(openAttempt2.Id));
+            Assert.That(webhookEvent.ProviderTransactionRef, Is.EqualTo("TX-A2"));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { failedAttempt1.ProviderOrderRef, openAttempt2.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RecordedAttemptFailureWithPendingLaterAttemptPastExpiry_ExpiresOrder()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookup(attempt1.ProviderOrderRef, Lookup(
+            attempt1.ProviderOrderRef,
+            PaymentProviderLookupOutcome.TerminalAttemptFailed,
+            transactionRef: "TX-FAIL-1",
+            orderStatus: "CANCELLED",
+            transactionStatus: "FAILED",
+            failureCode: "DECLINED"));
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Pending,
+            orderStatus: "PENDING",
+            transactionStatus: "PENDING"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var afterFirstSweep = (await _orders.GetByIdAsync(order.Id))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterFirstSweep.Status, Is.EqualTo(PaymentOrderStatus.Pending));
+            Assert.That(afterFirstSweep.Attempts.Single(a => a.AttemptNumber == 1).Status, Is.EqualTo(PaymentAttemptStatus.Failed));
+            Assert.That(afterFirstSweep.Attempts.Single(a => a.AttemptNumber == 2).Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+        });
+
+        var expiryNow = FixedNow.AddMinutes(16);
+        _clock.UtcNow = expiryNow;
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var eventsAfter = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Expired));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.EqualTo(expiryNow));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 1).Status, Is.EqualTo(PaymentAttemptStatus.Failed));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(eventsAfter, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_OpenAttemptTerminalFailureAndLaterCaptured_CapturedWins()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookup(attempt1.ProviderOrderRef, Lookup(
+            attempt1.ProviderOrderRef,
+            PaymentProviderLookupOutcome.TerminalAttemptFailed,
+            transactionRef: "TX-FAIL-1",
+            orderStatus: "CANCELLED",
+            transactionStatus: "FAILED",
+            failureCode: "DECLINED"));
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-A2",
+            internalOrderId: "SEPAY-A2"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var webhookEvent = (await _webhooks.ListByOrderIdAsync(order.Id)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 1).Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).Status, Is.EqualTo(PaymentAttemptStatus.Succeeded));
+            Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).ProviderTransactionRef, Is.EqualTo("TX-A2"));
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
+            Assert.That(webhookEvent.PaymentAttemptId, Is.EqualTo(attempt2.Id));
+            Assert.That(webhookEvent.NoteCode, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MultipleCapturedAttempts_FlagsContradictoryEvidence()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        await SeedUserAsync(AdminEnId, UserRole.Admin, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var roomBefore = (await _rooms.GetByIdAsync(room.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookup(attempt1.ProviderOrderRef, Lookup(
+            attempt1.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-A1",
+            internalOrderId: "SEPAY-A1"));
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-A2",
+            internalOrderId: "SEPAY-A2"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var webhookEvent = (await _webhooks.ListByOrderIdAsync(order.Id)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.RequiresReview));
+            Assert.That(orderAfter.ReviewReasonCode, Is.EqualTo(PaymentReviewReasonCode.ContradictoryEvidence));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.SucceededAtUtc, Is.Null);
+            Assert.That(orderAfter.Attempts.All(a => a.Status == PaymentAttemptStatus.Initiated), Is.True);
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(roomAfter.Version, Is.EqualTo(roomBefore.Version));
+            Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.NeedsReview));
+            Assert.That(webhookEvent.NoteCode, Is.EqualTo("ContradictoryEvidence"));
+            Assert.That(webhookEvent.PaymentOrderId, Is.EqualTo(order.Id));
+            Assert.That(CountRows("Notifications"), Is.EqualTo(1));
+            Assert.That(PushMessagesFor(AdminEnId), Has.Count.EqualTo(1));
+            Assert.That(PushMessagesFor(PayerId), Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_TerminalAttemptFailureOnFinalAttempt_FailsOrderExpiresOtherAttemptsAndReleasesHold()
     {
         await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
@@ -498,6 +699,7 @@ public class ReconcilePendingPaymentsUseCaseTests
         var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
         var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
         var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
         _provider.SetLookup(attempt1.ProviderOrderRef, Lookup(
             attempt1.ProviderOrderRef,
             PaymentProviderLookupOutcome.TerminalOrderFailed,
@@ -505,6 +707,11 @@ public class ReconcilePendingPaymentsUseCaseTests
             orderStatus: "CANCELLED",
             transactionStatus: "FAILED",
             failureCode: "ORDER_CANCELLED"));
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Pending,
+            orderStatus: "PENDING",
+            transactionStatus: "PENDING"));
 
         await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
 
@@ -518,7 +725,9 @@ public class ReconcilePendingPaymentsUseCaseTests
             Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 1).Status, Is.EqualTo(PaymentAttemptStatus.Failed));
             Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 1).FailureCode, Is.EqualTo("ORDER_CANCELLED"));
             Assert.That(orderAfter.Attempts.Single(a => a.AttemptNumber == 2).Status, Is.EqualTo(PaymentAttemptStatus.Expired));
-            Assert.That(_provider.LookupCalls, Is.EqualTo(new[] { attempt1.ProviderOrderRef }));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { attempt1.ProviderOrderRef, attempt2.ProviderOrderRef }));
             Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
             Assert.That(webhookEvent.NoteCode, Is.Null);
             Assert.That(webhookEvent.PaymentOrderId, Is.EqualTo(order.Id));

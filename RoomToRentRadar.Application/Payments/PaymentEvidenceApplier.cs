@@ -156,7 +156,7 @@ public sealed class PaymentEvidenceApplier
 
     private async Task ReconcileOrderAsync(PaymentOrder order, DateTime now, CancellationToken ct)
     {
-        ReconciliationLookup? decisive = null;
+        var lookups = new List<ReconciliationLookup>();
         try
         {
             foreach (var attempt in order.Attempts.OrderBy(item => item.AttemptNumber))
@@ -164,11 +164,7 @@ public sealed class PaymentEvidenceApplier
                 var lookup = await _paymentProvider
                     .LookupOrderAsync(attempt.ProviderOrderRef, ct)
                     .ConfigureAwait(false);
-                if (LooksDecisive(lookup.Outcome))
-                {
-                    decisive = new ReconciliationLookup(attempt, lookup);
-                    break;
-                }
+                lookups.Add(new ReconciliationLookup(attempt, lookup));
             }
         }
         catch (PaymentProviderUnavailableException)
@@ -181,7 +177,8 @@ public sealed class PaymentEvidenceApplier
             return;
         }
 
-        if (decisive is null && now < order.ExpiresAtUtc)
+        var decision = SelectReconciliationDecision(lookups);
+        if (decision.Decisive is null && now < order.ExpiresAtUtc)
         {
             return;
         }
@@ -192,7 +189,7 @@ public sealed class PaymentEvidenceApplier
             await _unitOfWork.ExecuteAsync(
                 async innerCt =>
                 {
-                    await ApplyReconciliationAsync(order.Id, decisive, now, pendingPushes, innerCt)
+                    await ApplyReconciliationAsync(order.Id, decision, now, pendingPushes, innerCt)
                         .ConfigureAwait(false);
                 },
                 ct).ConfigureAwait(false);
@@ -209,6 +206,56 @@ public sealed class PaymentEvidenceApplier
         }
 
         await DispatchPendingPushesAsync(pendingPushes, ct).ConfigureAwait(false);
+    }
+
+    private static ReconciliationDecision SelectReconciliationDecision(
+        IReadOnlyList<ReconciliationLookup> lookups)
+    {
+        // Every attempt is evaluated so a previously applied failure cannot hide a later capture
+        // or keep a past-expiry order from expiring (BR-PAY-07/13).
+        var candidates = lookups
+            .Select(lookup => (Lookup: lookup, Priority: GetDecisiveOutcomePriority(lookup)))
+            .Where(candidate => candidate.Priority is not null)
+            .OrderBy(candidate => candidate.Priority)
+            .ThenBy(candidate => candidate.Lookup.Attempt.AttemptNumber)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return new ReconciliationDecision(Decisive: null, ForcedReviewReason: null);
+        }
+
+        var decisive = candidates[0].Lookup;
+        var capturedCount = candidates.Count(candidate =>
+            candidate.Lookup.Lookup.Outcome == PaymentProviderLookupOutcome.Captured);
+        return capturedCount > 1
+            ? new ReconciliationDecision(decisive, PaymentReviewReasonCode.ContradictoryEvidence)
+            : new ReconciliationDecision(decisive, ForcedReviewReason: null);
+    }
+
+    private static int? GetDecisiveOutcomePriority(ReconciliationLookup candidate)
+    {
+        var outcome = candidate.Lookup.Outcome;
+        if (!LooksDecisive(outcome))
+        {
+            return null;
+        }
+
+        // A terminal failure already recorded on a closed attempt must not be applied again.
+        if (outcome == PaymentProviderLookupOutcome.TerminalAttemptFailed &&
+            !IsOpenAttempt(candidate.Attempt.Status))
+        {
+            return null;
+        }
+
+        return outcome switch
+        {
+            PaymentProviderLookupOutcome.Captured => 1,
+            PaymentProviderLookupOutcome.TerminalOrderFailed => 2,
+            PaymentProviderLookupOutcome.Voided => 3,
+            PaymentProviderLookupOutcome.Contradictory => 4,
+            PaymentProviderLookupOutcome.TerminalAttemptFailed => 5,
+            _ => null
+        };
     }
 
     private static bool LooksDecisive(PaymentProviderLookupOutcome outcome) =>
@@ -290,9 +337,11 @@ public sealed class PaymentEvidenceApplier
                 TransactionVoidNotificationType,
                 StringComparison.Ordinal))
         {
-            var reason = hasConflict
-                ? PaymentReviewReasonCode.UnmatchedReference
-                : PaymentReviewReasonCode.TransactionVoid;
+            // Succeeded only accepts TransactionVoid as its review reason (ADR-016); conflicting
+            // references are still void evidence rather than an unsupported review reason.
+            var reason = order.Status == PaymentOrderStatus.Succeeded || !hasConflict
+                ? PaymentReviewReasonCode.TransactionVoid
+                : PaymentReviewReasonCode.UnmatchedReference;
             return await FlagForReviewAsync(
                 order,
                 matchedAttempt,
@@ -304,6 +353,23 @@ public sealed class PaymentEvidenceApplier
 
         if (order.Status == PaymentOrderStatus.Succeeded)
         {
+            var conflictReason = EvaluateSucceededOrderPaidEvidenceReason(
+                order,
+                matchedAttempt,
+                hasConflict,
+                payload,
+                txRef);
+            if (conflictReason is not null)
+            {
+                return await RecordSucceededOrderEvidenceConflictAsync(
+                    order,
+                    matchedAttempt,
+                    conflictReason.Value,
+                    evidence,
+                    pendingPushes,
+                    ct).ConfigureAwait(false);
+            }
+
             await AppendAcceptedEventAsync(
                 order.Id,
                 matchedAttempt?.Id,
@@ -317,12 +383,18 @@ public sealed class PaymentEvidenceApplier
                 order.Id);
         }
 
-        if (hasConflict)
+        var evidenceReviewReason = EvaluateOrderPaidEvidenceReason(
+            order,
+            matchedAttempt,
+            hasConflict,
+            payload,
+            txRef);
+        if (evidenceReviewReason is not null)
         {
             return await FlagForReviewAsync(
                 order,
                 matchedAttempt,
-                PaymentReviewReasonCode.UnmatchedReference,
+                evidenceReviewReason.Value,
                 evidence,
                 pendingPushes,
                 ct).ConfigureAwait(false);
@@ -343,87 +415,136 @@ public sealed class PaymentEvidenceApplier
 
         return await ProcessActiveOrderPaidAsync(
             order,
-            matchedAttempt,
+            matchedAttempt!,
             txRef,
             evidence,
             pendingPushes,
             ct).ConfigureAwait(false);
     }
 
-    private async Task<SepayIpnAckDto> ProcessActiveOrderPaidAsync(
+    private static PaymentReviewReasonCode? EvaluateOrderPaidEvidenceReason(
         PaymentOrder order,
         PaymentAttempt? matchedAttempt,
+        bool hasConflict,
+        SepayIpnRequest payload,
+        string txRef)
+    {
+        if (hasConflict || matchedAttempt is null)
+        {
+            return PaymentReviewReasonCode.UnmatchedReference;
+        }
+
+        if (!IsVnd(payload.Order.OrderCurrency) || !IsVnd(payload.Transaction.TransactionCurrency))
+        {
+            return PaymentReviewReasonCode.CurrencyMismatch;
+        }
+
+        if (!MatchesOrderAmount(payload, order.AmountVnd))
+        {
+            return PaymentReviewReasonCode.AmountMismatch;
+        }
+
+        if (!IsCapturedApprovedOrderPaid(payload) || txRef.Length == 0)
+        {
+            return PaymentReviewReasonCode.ContradictoryEvidence;
+        }
+
+        // Attempts of an already-terminal order are expected to be closed (late evidence);
+        // an active order must not treat a Failed/Expired attempt as a fresh success.
+        if (IsActiveOrder(order.Status) && !IsOpenAttempt(matchedAttempt.Status))
+        {
+            return PaymentReviewReasonCode.ContradictoryEvidence;
+        }
+
+        return null;
+    }
+
+    private static PaymentReviewReasonCode? EvaluateSucceededOrderPaidEvidenceReason(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        bool hasConflict,
+        SepayIpnRequest payload,
+        string txRef)
+    {
+        if (hasConflict || matchedAttempt is null)
+        {
+            return PaymentReviewReasonCode.UnmatchedReference;
+        }
+
+        var recordedTxRef = matchedAttempt.ProviderTransactionRef?.Trim();
+        if (string.IsNullOrEmpty(recordedTxRef) ||
+            !string.Equals(recordedTxRef, txRef, StringComparison.Ordinal))
+        {
+            return PaymentReviewReasonCode.UnmatchedReference;
+        }
+
+        if (matchedAttempt.Status != PaymentAttemptStatus.Succeeded ||
+            !IsVnd(payload.Order.OrderCurrency) ||
+            !IsVnd(payload.Transaction.TransactionCurrency) ||
+            !MatchesOrderAmount(payload, order.AmountVnd) ||
+            !IsCapturedApprovedOrderPaid(payload) ||
+            txRef.Length == 0)
+        {
+            return PaymentReviewReasonCode.ContradictoryEvidence;
+        }
+
+        return null;
+    }
+
+    private static bool IsCapturedApprovedOrderPaid(SepayIpnRequest payload) =>
+        string.Equals(
+            payload.Order.OrderStatus?.Trim(),
+            CapturedOrderStatus,
+            StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(
+            payload.Transaction.TransactionStatus?.Trim(),
+            ApprovedTransactionStatus,
+            StringComparison.OrdinalIgnoreCase);
+
+    private static bool MatchesOrderAmount(SepayIpnRequest payload, long orderAmount) =>
+        TryParseVndAmount(payload.Order.OrderAmount, out var reportedOrderAmount) &&
+        TryParseVndAmount(payload.Transaction.TransactionAmount, out var reportedTransactionAmount) &&
+        reportedOrderAmount == orderAmount &&
+        reportedTransactionAmount == orderAmount;
+
+    private async Task<SepayIpnAckDto> RecordSucceededOrderEvidenceConflictAsync(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        PaymentReviewReasonCode reason,
+        WebhookEvidence evidence,
+        List<PendingPush> pendingPushes,
+        CancellationToken ct)
+    {
+        // Succeeded is terminal per ADR-016: retain conflicting evidence and alert Admins without
+        // rewriting the order status.
+        await AppendAcceptedEventAsync(
+            order.Id,
+            matchedAttempt?.Id,
+            PaymentWebhookProcessingStatus.NeedsReview,
+            reason.ToString(),
+            evidence,
+            ct).ConfigureAwait(false);
+        await AddAdminReviewNotificationsAsync(
+            order,
+            reason,
+            evidence.Now,
+            pendingPushes,
+            ct).ConfigureAwait(false);
+
+        return new SepayIpnAckDto(
+            true,
+            PaymentWebhookProcessingStatus.NeedsReview,
+            order.Id);
+    }
+
+    private async Task<SepayIpnAckDto> ProcessActiveOrderPaidAsync(
+        PaymentOrder order,
+        PaymentAttempt matchedAttempt,
         string txRef,
         WebhookEvidence evidence,
         List<PendingPush> pendingPushes,
         CancellationToken ct)
     {
-        var payload = evidence.Payload;
-        if (matchedAttempt is null)
-        {
-            return await FlagForReviewAsync(
-                order,
-                matchedAttempt,
-                PaymentReviewReasonCode.UnmatchedReference,
-                evidence,
-                pendingPushes,
-                ct).ConfigureAwait(false);
-        }
-
-        if (!IsVnd(payload.Order.OrderCurrency) || !IsVnd(payload.Transaction.TransactionCurrency))
-        {
-            return await FlagForReviewAsync(
-                order,
-                matchedAttempt,
-                PaymentReviewReasonCode.CurrencyMismatch,
-                evidence,
-                pendingPushes,
-                ct).ConfigureAwait(false);
-        }
-
-        if (!TryParseVndAmount(payload.Order.OrderAmount, out var orderAmount) ||
-            !TryParseVndAmount(payload.Transaction.TransactionAmount, out var transactionAmount) ||
-            orderAmount != order.AmountVnd ||
-            transactionAmount != order.AmountVnd)
-        {
-            return await FlagForReviewAsync(
-                order,
-                matchedAttempt,
-                PaymentReviewReasonCode.AmountMismatch,
-                evidence,
-                pendingPushes,
-                ct).ConfigureAwait(false);
-        }
-
-        if (!string.Equals(
-                payload.Order.OrderStatus?.Trim(),
-                CapturedOrderStatus,
-                StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(
-                payload.Transaction.TransactionStatus?.Trim(),
-                ApprovedTransactionStatus,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            return await FlagForReviewAsync(
-                order,
-                matchedAttempt,
-                PaymentReviewReasonCode.ContradictoryEvidence,
-                evidence,
-                pendingPushes,
-                ct).ConfigureAwait(false);
-        }
-
-        if (txRef.Length == 0)
-        {
-            return await FlagForReviewAsync(
-                order,
-                matchedAttempt,
-                PaymentReviewReasonCode.ContradictoryEvidence,
-                evidence,
-                pendingPushes,
-                ct).ConfigureAwait(false);
-        }
-
         var room = await _roomRepository.GetByIdAsync(order.RoomId, ct).ConfigureAwait(false);
         if (room is null || room.Status != ListingStatus.Available)
         {
@@ -613,12 +734,13 @@ public sealed class PaymentEvidenceApplier
 
     private async Task ApplyReconciliationAsync(
         string paymentOrderId,
-        ReconciliationLookup? decisive,
+        ReconciliationDecision decision,
         DateTime now,
         List<PendingPush> pendingPushes,
         CancellationToken ct)
     {
         var provider = _paymentProvider.Provider;
+        var decisive = decision.Decisive;
         if (decisive is not null)
         {
             var existing = await _paymentWebhookEventRepository
@@ -652,6 +774,13 @@ public sealed class PaymentEvidenceApplier
 
         var matchedAttempt = order.Attempts
             .FirstOrDefault(attempt => string.Equals(attempt.Id, decisive.Attempt.Id, StringComparison.Ordinal));
+        if (decision.ForcedReviewReason is { } forcedReason)
+        {
+            await FlagReconciledForReviewAsync(
+                order, matchedAttempt, forcedReason, decisive, now, pendingPushes, ct).ConfigureAwait(false);
+            return;
+        }
+
         var lookup = decisive.Lookup;
         switch (lookup.Outcome)
         {
@@ -863,7 +992,11 @@ public sealed class PaymentEvidenceApplier
         DateTime now,
         CancellationToken ct)
     {
-        order.RecordOrderTerminalFailure(matchedAttempt?.Id, lookup.NormalizedFailureCode, now);
+        // A terminal order failure still fails the order when the matched attempt is already closed.
+        var openMatchedAttemptId = matchedAttempt is not null && IsOpenAttempt(matchedAttempt.Status)
+            ? matchedAttempt.Id
+            : null;
+        order.RecordOrderTerminalFailure(openMatchedAttemptId, lookup.NormalizedFailureCode, now);
         await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
         await AppendReconciliationEventAsync(
             order.Id,
@@ -1089,6 +1222,10 @@ public sealed class PaymentEvidenceApplier
     private sealed record ReconciliationLookup(
         PaymentAttempt Attempt,
         PaymentProviderOrderLookupResult Lookup);
+
+    private sealed record ReconciliationDecision(
+        ReconciliationLookup? Decisive,
+        PaymentReviewReasonCode? ForcedReviewReason);
 
     private sealed record PendingPush(
         string RecipientUserId,
