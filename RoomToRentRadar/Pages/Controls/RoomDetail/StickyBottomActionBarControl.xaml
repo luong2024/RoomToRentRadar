@@ -106,14 +106,14 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.chat_20_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="18"
-                                                     Color="White" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Text="{loc:LocalizedStrings RoomDetail_ActionMessage}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
                                    FontSize="{StaticResource FontSizeBodyMedium}"
                                    FontAttributes="Bold"
-                                   TextColor="White"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}"
                                    VerticalTextAlignment="Center" />
                         </HorizontalStackLayout>
                     </Border>
@@ -141,14 +141,14 @@
                                 <FontImageSource Glyph="{x:Static fonts:FluentUI.person_20_regular}"
                                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Size="18"
-                                                 Color="White" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                             </Image.Source>
                         </Image>
                         <Label Text="{loc:LocalizedStrings RoomDetail_SignInToContact}"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                FontSize="{StaticResource FontSizeBodyMedium}"
                                FontAttributes="Bold"
-                               TextColor="White"
+                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}"
                                VerticalTextAlignment="Center" />
                     </HorizontalStackLayout>
                 </Border>

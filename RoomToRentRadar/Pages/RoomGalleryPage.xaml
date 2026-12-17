@@ -178,7 +178,6 @@
                                        SemanticProperties.Description="{loc:LocalizedStrings Gallery_StandardPhotoDescription}" />
                             </Border>
 
-                            <!-- 360° badge (Navy text on Teal, 4.7:1 per ui-ux-spec §3.1.1) -->
                             <Border IsVisible="{Binding IsPanorama}"
                                     StrokeShape="RoundRectangle 6"
                                     StrokeThickness="0"
@@ -192,7 +191,7 @@
                                        FontFamily="{StaticResource FontFamilySemibold}"
                                        FontSize="{StaticResource FontSizeCaption}"
                                        FontAttributes="Bold"
-                                       TextColor="{StaticResource ActionPrimaryLight}" />
+                                       TextColor="{StaticResource TextInverseLight}" />
                             </Border>
 
                             <!-- Selected outline -->

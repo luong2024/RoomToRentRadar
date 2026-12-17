@@ -75,7 +75,7 @@ public partial class RadaBadge : ContentView
         {
             case RadaBadgeType.Verified:
                 SetDynamicResource(BadgeColorProperty, "ActionAccentLight");
-                SetDynamicResource(BadgeTextColorProperty, "ActionPrimaryLight");
+                SetDynamicResource(BadgeTextColorProperty, "TextInverseLight");
                 break;
 
             case RadaBadgeType.Available:

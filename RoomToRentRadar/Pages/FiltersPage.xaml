@@ -164,7 +164,7 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsPresetUnder1_5MSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding PresetUnder1_5MText}"
                                            FontSize="13"
                                            FontAttributes="Bold"
@@ -172,7 +172,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsPresetUnder1_5MSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -204,7 +204,7 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsPresetUnder2MSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding PresetUnder2MText}"
                                            FontSize="13"
                                            FontAttributes="Bold"
@@ -212,7 +212,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsPresetUnder2MSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -243,7 +243,7 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsPresetUnder3MSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding PresetUnder3MText}"
                                            FontSize="13"
                                            FontAttributes="Bold"
@@ -251,7 +251,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsPresetUnder3MSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -361,14 +361,14 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsBoardingRoomSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding RoomTypeBoardingRoomText}"
                                            FontSize="13"
                                            VerticalTextAlignment="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsBoardingRoomSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 <Setter Property="FontAttributes" Value="Bold" />
                                             </DataTrigger>
                                         </Label.Triggers>
@@ -401,14 +401,14 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsMiniApartmentSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding RoomTypeMiniApartmentText}"
                                            FontSize="13"
                                            VerticalTextAlignment="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsMiniApartmentSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 <Setter Property="FontAttributes" Value="Bold" />
                                             </DataTrigger>
                                         </Label.Triggers>
@@ -441,14 +441,14 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsWholeHouseSelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding RoomTypeWholeHouseText}"
                                            FontSize="13"
                                            VerticalTextAlignment="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsWholeHouseSelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 <Setter Property="FontAttributes" Value="Bold" />
                                             </DataTrigger>
                                         </Label.Triggers>
@@ -480,14 +480,14 @@
                                            FontSize="12"
                                            VerticalTextAlignment="Center"
                                            IsVisible="{Binding IsDormitorySelected}"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Label Text="{Binding RoomTypeDormitoryText}"
                                            FontSize="13"
                                            VerticalTextAlignment="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsDormitorySelected}" Value="True">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 <Setter Property="FontAttributes" Value="Bold" />
                                             </DataTrigger>
                                         </Label.Triggers>

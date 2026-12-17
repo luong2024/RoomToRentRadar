@@ -124,7 +124,10 @@ public class ContrastTokenTests
                 ("TextInverseDark", "ActionAccentDark"),
                 ("TextBrandLight", "SurfaceCardLight"),
                 ("TextBrandDark", "SurfaceCardDark"),
-                ("TextPrimaryDark", "SurfaceElevatedDark")
+                ("TextPrimaryDark", "SurfaceElevatedDark"),
+                ("StatusSuccessTextLight", "ActionAccentSubtleLight"),
+                ("TextInverseLight", "StatusDangerLight"),
+                ("TextInverseDark", "StatusDangerDark")
             ];
 
             foreach (var (fgKey, bgKey) in pairs)
@@ -178,6 +181,62 @@ public class ContrastTokenTests
             Assert.That(primaryText, Does.Contain("TextInverseLight").And.Contain("TextInverseDark"));
             Assert.That(accentText, Does.Contain("TextInverseLight").And.Contain("TextInverseDark"));
             Assert.That(postButtonText, Does.Contain("TextInverseLight").And.Contain("TextInverseDark"));
+        });
+    }
+
+    [Test]
+    public void WarmCampusTrustCallers_AcrossAppScreens_PreserveWcagAaContrastInLightAndDarkModes()
+    {
+        var buttonStyles = File.ReadAllText(Locate("RoomToRentRadar/Resources/Styles/ButtonStyles.xaml"));
+        var stickyBar = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/RoomDetail/StickyBottomActionBarControl.xaml"));
+        var mapPage = File.ReadAllText(Locate("RoomToRentRadar/Pages/MapPage.xaml"));
+        var directionsPanel = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/MapPanels/DirectionsPanel.xaml"));
+        var roomHalfSheet = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/MapPanels/RoomHalfSheet.xaml"));
+        var adminMod = File.ReadAllText(Locate("RoomToRentRadar/Pages/AdminModerationPage.xaml"));
+        var adminUser = File.ReadAllText(Locate("RoomToRentRadar/Pages/AdminUserDetailPage.xaml"));
+        var amenitiesStep = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/ListingEditor/AmenitiesStepView.xaml"));
+        var uiCatalog = File.ReadAllText(Locate("RoomToRentRadar/Pages/UiCatalogPage.xaml"));
+        var filtersPage = File.ReadAllText(Locate("RoomToRentRadar/Pages/FiltersPage.xaml"));
+        var radaBadge = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/Common/RadaBadge.xaml.cs"));
+        var roleSelection = File.ReadAllText(Locate("RoomToRentRadar/Pages/RoleSelectionPage.xaml"));
+        var roomGallery = File.ReadAllText(Locate("RoomToRentRadar/Pages/RoomGalleryPage.xaml"));
+        var photosStep = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/ListingEditor/PhotosStepView.xaml"));
+        var roomMapPins = File.ReadAllText(Locate("RoomToRentRadar/Pages/Controls/RoomMap.Pins.cs"));
+        var favFeedback = File.ReadAllText(Locate("RoomToRentRadar/DeviceAdapters/MauiFavouriteFeedbackService.cs"));
+
+        var destructiveStyle = XDocument.Load(Locate("RoomToRentRadar/Resources/Styles/ButtonStyles.xaml"))
+            .Descendants(MauiNs + "Style")
+            .Single(s => (string?)s.Attribute(XNs + "Key") == "DestructiveButton");
+        var destructiveText = (string?)destructiveStyle.Elements(MauiNs + "Setter")
+            .Single(s => (string?)s.Attribute("Property") == "TextColor").Attribute("Value") ?? string.Empty;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(destructiveText, Does.Contain("TextInverseLight").And.Contain("TextInverseDark"));
+            Assert.That(stickyBar, Does.Not.Contain("Color=\"White\""));
+            Assert.That(stickyBar, Does.Not.Contain("TextColor=\"White\""));
+            Assert.That(mapPage, Does.Not.Contain("Value=\"{StaticResource White}\""));
+            Assert.That(mapPage, Does.Not.Contain("Color=\"{StaticResource Teal400}\""));
+            Assert.That(mapPage, Does.Not.Contain("Color=\"{StaticResource TextInverseLight}\""));
+            Assert.That(mapPage, Does.Not.Contain("Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}"));
+            Assert.That(mapPage, Does.Not.Contain("TextColor=\"{StaticResource Slate950}\""));
+            Assert.That(directionsPanel, Does.Not.Contain("Value=\"{StaticResource White}\""));
+            Assert.That(directionsPanel, Does.Not.Contain("Color=\"{StaticResource White}\""));
+            Assert.That(roomHalfSheet, Does.Not.Contain("Color=\"{StaticResource White}\""));
+            Assert.That(adminMod, Does.Not.Contain("Value=\"{StaticResource White}\""));
+            Assert.That(adminMod, Does.Not.Contain("TextColor=\"{StaticResource White}\""));
+            Assert.That(adminUser, Does.Not.Contain("TextColor=\"{StaticResource White}\""));
+            Assert.That(amenitiesStep, Does.Not.Contain("TextColor=\"{StaticResource White}\""));
+            Assert.That(uiCatalog, Does.Not.Contain("Value=\"{StaticResource White}\""));
+            Assert.That(filtersPage, Does.Not.Contain("Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextInverseDark}"));
+            Assert.That(radaBadge, Does.Contain("\"TextInverseLight\""));
+            Assert.That(radaBadge, Does.Not.Contain("SetDynamicResource(BadgeTextColorProperty, \"ActionPrimaryLight\")"));
+            Assert.That(roleSelection, Does.Contain("BadgeTextColor=\"{StaticResource TextInverseLight}\""));
+            Assert.That(roomGallery, Does.Contain("TextColor=\"{StaticResource TextInverseLight}\""));
+            Assert.That(photosStep, Does.Contain("TextColor=\"{StaticResource TextInverseLight}\""));
+            Assert.That(roomMapPins, Does.Not.Contain("Paint(\"Teal500\", \"#4CB5AE\"), Line(\"Navy700\", \"#163A5F\", 2), Paint(\"Navy700\", \"#163A5F\")"));
+            Assert.That(favFeedback, Does.Contain("\"TextBrandDark\""));
+            Assert.That(buttonStyles, Does.Contain("DestructiveButton"));
         });
     }
 
