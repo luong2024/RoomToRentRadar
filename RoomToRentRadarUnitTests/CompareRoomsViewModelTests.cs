@@ -178,7 +178,7 @@ public class CompareRoomsViewModelTests
         vm.ShareComparisonImageRequested += () =>
         {
             shareInvocations++;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         };
 
         await vm.LoadAvailableRoomsCommand.ExecuteAsync(null);
@@ -193,7 +193,25 @@ public class CompareRoomsViewModelTests
 
         vm.AddRoomCommand.Execute(vm.AvailableRooms[2]); // đủ 2 phòng
         await vm.ShareComparisonImageCommand.ExecuteAsync(null);
-        Assert.That(shareInvocations, Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(shareInvocations, Is.EqualTo(1));
+            Assert.That(vm.StatusMessage, Does.Contain("2 phòng đã sẵn sàng để chia sẻ"));
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ShareComparisonImageCommand_WhenShareIsUnavailable_ShowsFailure(bool hasShareHandler)
+    {
+        var vm = new CompareRoomsViewModel(new MockListingsService());
+        if (hasShareHandler)
+            vm.ShareComparisonImageRequested += () => Task.FromResult(false);
+
+        await vm.LoadAvailableRoomsCommand.ExecuteAsync(null);
+        await vm.ShareComparisonImageCommand.ExecuteAsync(null);
+
+        Assert.That(vm.StatusMessage, Does.Contain("Không thể chia sẻ ảnh so sánh"));
     }
 
     [Test]

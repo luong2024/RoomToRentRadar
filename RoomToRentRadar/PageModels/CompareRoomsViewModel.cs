@@ -41,7 +41,7 @@ public partial class CompareRoomsViewModel : ObservableObject
         RefreshAiVerdictCommand = new AsyncRelayCommand(RefreshAiVerdictAsync);
     }
 
-    public event Func<Task>? ShareComparisonImageRequested;
+    public event Func<Task<bool>>? ShareComparisonImageRequested;
 
     public ObservableCollection<RoomComparisonItemModel> ComparedRooms { get; } = [];
     public ObservableCollection<RoomComparisonItemModel> AvailableRooms { get; } = [];
@@ -269,13 +269,21 @@ public partial class CompareRoomsViewModel : ObservableObject
 
     private async Task ShareComparisonImageAsync()
     {
-        if (ComparedRooms.Count < 2)
+        var roomCount = ComparedRooms.Count;
+        if (roomCount < 2)
         {
             StatusMessage = "Cần chọn ít nhất 2 phòng để xuất ảnh so sánh.";
             return;
         }
-        if (ShareComparisonImageRequested is not null) await ShareComparisonImageRequested.Invoke();
-        StatusMessage = $"Sẵn sàng chia sẻ bảng so sánh {ComparedRooms.Count} phòng.";
+
+        var shareImage = ShareComparisonImageRequested;
+        if (shareImage is null || !await shareImage())
+        {
+            StatusMessage = "Không thể chia sẻ ảnh so sánh. Vui lòng thử lại.";
+            return;
+        }
+
+        StatusMessage = $"Ảnh bảng so sánh {roomCount} phòng đã sẵn sàng để chia sẻ.";
     }
 
     private void RebuildComparisonMatrix()
