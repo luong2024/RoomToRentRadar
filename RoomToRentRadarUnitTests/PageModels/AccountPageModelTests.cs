@@ -729,4 +729,71 @@ public class AccountPageModelTests
             Assert.That(model.ItemMyReportsText, Is.EqualTo("Báo cáo của tôi"));
         });
     }
+
+    [Test]
+    public void ThemeSheet_OpenSelectAndRelocalize_UpdatesThemeServiceAndLabels()
+    {
+        var preferences = new RoomToRentRadar.Client.Adapters.Mocks.InMemoryPreferencesStore();
+        var applied = new List<string>();
+        var applier = Substitute.For<IThemeApplier>();
+        applier.When(a => a.Apply(Arg.Any<string>())).Do(c => applied.Add(c.Arg<string>()));
+        var themeService = new RoomToRentRadar.Client.Adapters.Session.ThemeService(preferences, applier);
+
+        var model = new AccountPageModel(_authGateway, _sessionStore, themeService: themeService);
+
+        model.OpenThemeSheetCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsThemeSheetOpen, Is.True);
+            Assert.That(model.ThemeOptions, Has.Count.EqualTo(3));
+            Assert.That(model.ThemeOptions.Single(o => o.IsSelected).Code, Is.EqualTo("system"));
+            Assert.That(model.ThemeName, Is.EqualTo("System default"));
+        });
+
+        model.SelectThemeCommand.Execute("dark");
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsThemeSheetOpen, Is.False);
+            Assert.That(themeService.CurrentTheme, Is.EqualTo("dark"));
+            Assert.That(applied, Is.EqualTo(new[] { "dark" }));
+            Assert.That(model.ThemeName, Is.EqualTo("Dark"));
+            Assert.That(model.ThemeOptions.Single(o => o.IsSelected).Code, Is.EqualTo("dark"));
+        });
+
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.ItemAppearanceText, Is.EqualTo("Giao diện"));
+            Assert.That(model.ThemeName, Is.EqualTo("Tối"));
+            Assert.That(model.AppearanceRowDescription, Is.EqualTo("Giao diện: Tối"));
+            Assert.That(model.ThemeSheetTitleText, Is.EqualTo("Giao diện"));
+        });
+
+        model.SelectThemeCommand.Execute("unsupported");
+        Assert.That(themeService.CurrentTheme, Is.EqualTo("dark"));
+    }
+
+    [Test]
+    public void AccountSheets_OpeningThemeOrLanguageSheet_ClosesTheOtherSheet()
+    {
+        var language = CreateLanguageMock("en");
+        var model = new AccountPageModel(_authGateway, _sessionStore, languageService: language);
+
+        model.OpenLanguageSheetCommand.Execute(null);
+        Assert.That(model.IsLanguageSheetOpen, Is.True);
+
+        model.OpenThemeSheetCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsThemeSheetOpen, Is.True);
+            Assert.That(model.IsLanguageSheetOpen, Is.False);
+        });
+
+        model.OpenLanguageSheetCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.IsLanguageSheetOpen, Is.True);
+            Assert.That(model.IsThemeSheetOpen, Is.False);
+        });
+    }
 }

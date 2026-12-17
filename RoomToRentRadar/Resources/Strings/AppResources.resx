@@ -4163,4 +4163,40 @@
   <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
     <value>Map of the room’s location. Tap to open it on the map.</value>
   </data>
+  <data name="Account_Item_Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Theme_Sheet_Title" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Theme_Sheet_Subtitle" xml:space="preserve">
+    <value>Choose how RoomToRentRadar looks on this device.</value>
+  </data>
+  <data name="Theme_Sheet_Close_A11y" xml:space="preserve">
+    <value>Close appearance picker</value>
+  </data>
+  <data name="Theme_Option_System" xml:space="preserve">
+    <value>System default</value>
+  </data>
+  <data name="Theme_Option_System_Desc" xml:space="preserve">
+    <value>Match your device's display setting</value>
+  </data>
+  <data name="Theme_Option_Light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Theme_Option_Light_Desc" xml:space="preserve">
+    <value>Bright surfaces for daytime reading</value>
+  </data>
+  <data name="Theme_Option_Dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="Theme_Option_Dark_Desc" xml:space="preserve">
+    <value>Low-glare dark surfaces for night use</value>
+  </data>
+  <data name="Theme_Option_Selected_A11y" xml:space="preserve">
+    <value>{0}, selected</value>
+  </data>
+  <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
+    <value>{0}, double tap to select</value>
+  </data>
 </root>

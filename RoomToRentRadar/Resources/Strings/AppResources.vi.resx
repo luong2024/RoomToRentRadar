@@ -4164,4 +4164,40 @@
   <data name="RoomDetail_MapPreview_A11y" xml:space="preserve">
     <value>Bản đồ vị trí phòng. Chạm để mở trên bản đồ.</value>
   </data>
+  <data name="Account_Item_Appearance" xml:space="preserve">
+    <value>Giao diện</value>
+  </data>
+  <data name="Theme_Sheet_Title" xml:space="preserve">
+    <value>Giao diện</value>
+  </data>
+  <data name="Theme_Sheet_Subtitle" xml:space="preserve">
+    <value>Chọn giao diện hiển thị của RoomToRentRadar trên thiết bị này.</value>
+  </data>
+  <data name="Theme_Sheet_Close_A11y" xml:space="preserve">
+    <value>Đóng bảng chọn giao diện</value>
+  </data>
+  <data name="Theme_Option_System" xml:space="preserve">
+    <value>Theo hệ thống</value>
+  </data>
+  <data name="Theme_Option_System_Desc" xml:space="preserve">
+    <value>Tự động theo cài đặt của thiết bị</value>
+  </data>
+  <data name="Theme_Option_Light" xml:space="preserve">
+    <value>Sáng</value>
+  </data>
+  <data name="Theme_Option_Light_Desc" xml:space="preserve">
+    <value>Nền sáng rõ ràng cho ban ngày</value>
+  </data>
+  <data name="Theme_Option_Dark" xml:space="preserve">
+    <value>Tối</value>
+  </data>
+  <data name="Theme_Option_Dark_Desc" xml:space="preserve">
+    <value>Nền tối dịu mắt khi dùng ban đêm</value>
+  </data>
+  <data name="Theme_Option_Selected_A11y" xml:space="preserve">
+    <value>{0}, đang chọn</value>
+  </data>
+  <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
+    <value>{0}, chạm hai lần để chọn</value>
+  </data>
 </root>

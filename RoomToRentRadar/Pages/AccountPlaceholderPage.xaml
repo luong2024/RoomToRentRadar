@@ -208,6 +208,56 @@
                             </Image>
                         </Grid>
 
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+                        <!-- Item 2b: Appearance / Theme (Everyone) -->
+                        <Grid HeightRequest="52"
+                              Padding="16,0"
+                              ColumnDefinitions="Auto, *, Auto, Auto"
+                              ColumnSpacing="12"
+                              VerticalOptions="Center"
+                              AutomationId="AccountAppearanceRow"
+                              SemanticProperties.Description="{Binding AppearanceRowDescription}">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenThemeSheetCommand}" />
+                            </Grid.GestureRecognizers>
+
+                            <Image Grid.Column="0"
+                                   WidthRequest="20"
+                                   HeightRequest="20"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False">
+                                <Image.Source>
+                                    <FontImageSource Glyph="{x:Static fonts:FluentUI.dark_theme_24_regular}"
+                                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Size="20"
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                </Image.Source>
+                            </Image>
+                            <Label Grid.Column="1" Text="{Binding ItemAppearanceText}"
+                                   FontSize="15"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False" />
+                            <Label Grid.Column="2" Text="{Binding ThemeName}"
+                                   FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False" />
+                            <Image Grid.Column="3"
+                                   WidthRequest="16"
+                                   HeightRequest="16"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False">
+                                <Image.Source>
+                                    <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Size="16"
+                                                     Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Image.Source>
+                            </Image>
+                        </Grid>
+
                         <!-- Item 3: Personal details (Authenticated Only) -->
                         <VerticalStackLayout Spacing="0" IsVisible="{Binding IsAuthenticated}">
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
@@ -591,6 +641,156 @@
                                         </VerticalStackLayout>
 
                                         <!-- Radio Indicator -->
+                                        <Grid Grid.Column="2"
+                                              WidthRequest="{StaticResource Space24}"
+                                              HeightRequest="{StaticResource Space24}"
+                                              VerticalOptions="Center"
+                                              AutomationProperties.IsInAccessibleTree="False">
+                                            <Border WidthRequest="22"
+                                                    HeightRequest="22"
+                                                    Padding="{StaticResource PaddingNone}"
+                                                    StrokeShape="RoundRectangle 11"
+                                                    StrokeThickness="1.5"
+                                                    Stroke="{StaticResource BorderInputBrush}"
+                                                    BackgroundColor="{StaticResource Transparent}"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center">
+                                                <Border.Triggers>
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="StrokeThickness" Value="2" />
+                                                        <Setter Property="Stroke" Value="{StaticResource TextBrandBrush}" />
+                                                    </DataTrigger>
+                                                </Border.Triggers>
+                                            </Border>
+                                            <Border WidthRequest="10"
+                                                    HeightRequest="10"
+                                                    Padding="{StaticResource PaddingNone}"
+                                                    StrokeThickness="0"
+                                                    StrokeShape="RoundRectangle 5"
+                                                    Background="{StaticResource TextBrandBrush}"
+                                                    IsVisible="{Binding IsSelected}"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center" />
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- 8. APPEARANCE / THEME PICKER BOTTOM SHEET -->
+        <Grid Grid.RowSpan="3"
+              IsVisible="{Binding IsThemeSheetOpen}"
+              BackgroundColor="{StaticResource Scrim}"
+              AutomationId="ThemeSheet">
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseThemeSheetCommand}" />
+            </Grid.GestureRecognizers>
+
+            <Border VerticalOptions="End"
+                    MaximumWidthRequest="640"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 24,24,0,0"
+                    Padding="20,4,20,28"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
+                    Shadow="{StaticResource Elevation2Shadow}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer />
+                </Border.GestureRecognizers>
+
+                <VerticalStackLayout Spacing="{StaticResource Space16}">
+                    <mapPanels:SheetHandle Command="{Binding CloseThemeSheetCommand}"
+                                           Description="{Binding ThemeSheetCloseA11yText}"
+                                           AutomationId="ThemeSheetHandle" />
+
+                    <Grid ColumnDefinitions="Auto, *"
+                          ColumnSpacing="{StaticResource Space12}"
+                          VerticalOptions="Center">
+                        <Image Grid.Column="0"
+                               WidthRequest="{StaticResource Space24}"
+                               HeightRequest="{StaticResource Space24}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False">
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.dark_theme_24_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Size="{StaticResource Space24}"
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            </Image.Source>
+                        </Image>
+                        <Label Grid.Column="1"
+                               Text="{Binding ThemeSheetTitleText}"
+                               Style="{StaticResource TextH2}"
+                               VerticalOptions="Center" />
+                    </Grid>
+
+                    <Label Text="{Binding ThemeSheetSubtitleText}"
+                           Style="{StaticResource TextBodyMedium}"
+                           LineBreakMode="WordWrap" />
+
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding ThemeOptions}"
+                                         Spacing="{StaticResource Space12}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThemeOptionItem">
+                                <Border MinimumHeightRequest="{StaticResource Space64}"
+                                        Padding="14,12"
+                                        StrokeShape="RoundRectangle 16"
+                                        StrokeThickness="1"
+                                        Stroke="{StaticResource BorderSubtleBrush}"
+                                        Background="{StaticResource SurfaceCardBrush}"
+                                        AutomationId="{Binding AutomationId}"
+                                        SemanticProperties.Description="{Binding A11yText}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="Stroke" Value="{StaticResource TextBrandBrush}" />
+                                            <Setter Property="Background" Value="{StaticResource SurfaceSelectedBrush}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AccountPageModel}}, Path=SelectThemeCommand, x:DataType=vm:AccountPageModel}"
+                                                              CommandParameter="{Binding Code}" />
+                                    </Border.GestureRecognizers>
+
+                                    <Grid ColumnDefinitions="Auto, *, Auto"
+                                          ColumnSpacing="{StaticResource Space12}"
+                                          VerticalOptions="Center">
+                                        <Border Grid.Column="0"
+                                                WidthRequest="{StaticResource Space40}"
+                                                HeightRequest="{StaticResource Space40}"
+                                                Padding="{StaticResource PaddingNone}"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 20"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                                VerticalOptions="Center"
+                                                AutomationProperties.IsInAccessibleTree="False">
+                                            <Label Text="{Binding IconGlyph}"
+                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                   FontSize="20"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                   HorizontalOptions="Center"
+                                                   VerticalOptions="Center" />
+                                        </Border>
+
+                                        <VerticalStackLayout Grid.Column="1"
+                                                             Spacing="{StaticResource Space2}"
+                                                             VerticalOptions="Center">
+                                            <Label Text="{Binding Name}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="{StaticResource FontSizeBodyLarge}"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                   LineBreakMode="WordWrap" />
+                                            <Label Text="{Binding Description}"
+                                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                                   LineBreakMode="WordWrap" />
+                                        </VerticalStackLayout>
+
                                         <Grid Grid.Column="2"
                                               WidthRequest="{StaticResource Space24}"
                                               HeightRequest="{StaticResource Space24}"

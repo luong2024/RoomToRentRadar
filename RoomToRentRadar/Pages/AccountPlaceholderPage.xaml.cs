@@ -20,6 +20,12 @@ public partial class AccountPlaceholderPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
+        if (_viewModel.IsThemeSheetOpen)
+        {
+            _viewModel.CloseThemeSheetCommand.Execute(null);
+            return true;
+        }
+
         if (_viewModel.IsLanguageSheetOpen)
         {
             _viewModel.CloseLanguageSheetCommand.Execute(null);
