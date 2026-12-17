@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using RoomToRentRadar.Application.Localization;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
@@ -131,6 +133,86 @@ public sealed class PaymentEvidenceApplier
             ?? throw new InvalidOperationException(
                 "Payment webhook processing finished without a result.");
     }
+
+    /// <summary>
+    /// Runs one recovery/expiry sweep over active payment orders (BR-PAY-13, UC-55 E5/E6):
+    /// looks up provider order detail for every attempt outside any DB transaction, recovers
+    /// verified CAPTURED evidence, records verified failures, expires stale orders only when the
+    /// provider is healthy, and skips provider outages without ever marking an order Failed.
+    /// </summary>
+    public async Task ReconcileAsync(CancellationToken ct = default)
+    {
+        var now = _clock.UtcNow;
+        var orders = await _paymentOrderRepository
+            .ListActiveAsync(maxCount: 100, ct)
+            .ConfigureAwait(false);
+
+        foreach (var order in orders)
+        {
+            ct.ThrowIfCancellationRequested();
+            await ReconcileOrderAsync(order, now, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ReconcileOrderAsync(PaymentOrder order, DateTime now, CancellationToken ct)
+    {
+        ReconciliationLookup? decisive = null;
+        try
+        {
+            foreach (var attempt in order.Attempts.OrderBy(item => item.AttemptNumber))
+            {
+                var lookup = await _paymentProvider
+                    .LookupOrderAsync(attempt.ProviderOrderRef, ct)
+                    .ConfigureAwait(false);
+                if (LooksDecisive(lookup.Outcome))
+                {
+                    decisive = new ReconciliationLookup(attempt, lookup);
+                    break;
+                }
+            }
+        }
+        catch (PaymentProviderUnavailableException)
+        {
+            // BR-PAY-08/12/13: timeout/5xx leaves the order active and grants expiry grace.
+            return;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (decisive is null && now < order.ExpiresAtUtc)
+        {
+            return;
+        }
+
+        var pendingPushes = new List<PendingPush>();
+        try
+        {
+            await _unitOfWork.ExecuteAsync(
+                async innerCt =>
+                {
+                    await ApplyReconciliationAsync(order.Id, decisive, now, pendingPushes, innerCt)
+                        .ConfigureAwait(false);
+                },
+                ct).ConfigureAwait(false);
+        }
+        catch (PaymentConflictException)
+        {
+            // State changed concurrently; the next sweep or IPN owns the new state.
+            return;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            // Version or event-key race lost to a concurrent writer; roll back and continue.
+            return;
+        }
+
+        await DispatchPendingPushesAsync(pendingPushes, ct).ConfigureAwait(false);
+    }
+
+    private static bool LooksDecisive(PaymentProviderLookupOutcome outcome) =>
+        outcome is not (PaymentProviderLookupOutcome.Pending or PaymentProviderLookupOutcome.NotFoundAtProvider);
 
     private async Task<SepayIpnAckDto> ProcessInTransactionAsync(
         WebhookEvidence evidence,
@@ -410,38 +492,7 @@ public sealed class PaymentEvidenceApplier
         await _roomRepository.UpdateAsync(room, ct).ConfigureAwait(false);
         await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
 
-        var payer = await _userRepository.GetByIdAsync(order.PayerUserId, ct).ConfigureAwait(false);
-        var landlord = await _userRepository.GetByIdAsync(room.LandlordId, ct).ConfigureAwait(false);
-        var payerText = NotificationTextLocalizer.FormatDepositPaymentSucceeded(
-            payer?.PreferredLanguage ?? DefaultLanguage,
-            room.Title,
-            order.AmountVnd);
-        var landlordText = NotificationTextLocalizer.FormatRoomDepositReceived(
-            landlord?.PreferredLanguage ?? DefaultLanguage,
-            room.Title,
-            order.AmountVnd);
-
-        await PaymentNotificationDispatcher.AddInTransactionAsync(
-            _notificationRepository,
-            order.PayerUserId,
-            NotificationType.DepositPaymentSucceeded,
-            payerText.Title,
-            payerText.Body,
-            NotificationTargetType.PaymentOrder,
-            order.Id,
-            now,
-            ct).ConfigureAwait(false);
-        await PaymentNotificationDispatcher.AddInTransactionAsync(
-            _notificationRepository,
-            room.LandlordId,
-            NotificationType.RoomDepositReceived,
-            landlordText.Title,
-            landlordText.Body,
-            NotificationTargetType.PaymentOrder,
-            order.Id,
-            now,
-            ct).ConfigureAwait(false);
-
+        await AddSuccessNotificationsAsync(order, room, now, pendingPushes, ct).ConfigureAwait(false);
         await AppendAcceptedEventAsync(
             order.Id,
             matchedAttempt.Id,
@@ -449,19 +500,6 @@ public sealed class PaymentEvidenceApplier
             noteCode: null,
             evidence,
             ct).ConfigureAwait(false);
-
-        pendingPushes.Add(new PendingPush(
-            order.PayerUserId,
-            NotificationType.DepositPaymentSucceeded,
-            payerText.Title,
-            payerText.Body,
-            order.Id));
-        pendingPushes.Add(new PendingPush(
-            room.LandlordId,
-            NotificationType.RoomDepositReceived,
-            landlordText.Title,
-            landlordText.Body,
-            order.Id));
     }
 
     private async Task AddAdminReviewNotificationsAsync(
@@ -573,6 +611,398 @@ public sealed class PaymentEvidenceApplier
         }
     }
 
+    private async Task ApplyReconciliationAsync(
+        string paymentOrderId,
+        ReconciliationLookup? decisive,
+        DateTime now,
+        List<PendingPush> pendingPushes,
+        CancellationToken ct)
+    {
+        var provider = _paymentProvider.Provider;
+        if (decisive is not null)
+        {
+            var existing = await _paymentWebhookEventRepository
+                .GetByProviderEventKeyAsync(
+                    provider,
+                    BuildReconciliationEventKey(paymentOrderId, decisive),
+                    ct)
+                .ConfigureAwait(false);
+            if (existing is not null)
+            {
+                return;
+            }
+        }
+
+        var order = await _paymentOrderRepository.GetByIdAsync(paymentOrderId, ct).ConfigureAwait(false);
+        if (order is null || !IsActiveOrder(order.Status))
+        {
+            return;
+        }
+
+        if (decisive is null)
+        {
+            if (now >= order.ExpiresAtUtc)
+            {
+                order.Expire(now);
+                await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var matchedAttempt = order.Attempts
+            .FirstOrDefault(attempt => string.Equals(attempt.Id, decisive.Attempt.Id, StringComparison.Ordinal));
+        var lookup = decisive.Lookup;
+        switch (lookup.Outcome)
+        {
+            case PaymentProviderLookupOutcome.Captured:
+                await ApplyReconciledCaptureAsync(
+                    order, matchedAttempt, lookup, decisive, now, pendingPushes, ct).ConfigureAwait(false);
+                break;
+            case PaymentProviderLookupOutcome.TerminalAttemptFailed:
+                await ApplyReconciledAttemptFailureAsync(
+                    order, matchedAttempt, lookup, decisive, now, ct).ConfigureAwait(false);
+                break;
+            case PaymentProviderLookupOutcome.TerminalOrderFailed:
+                await ApplyReconciledOrderFailureAsync(
+                    order, matchedAttempt, lookup, decisive, now, ct).ConfigureAwait(false);
+                break;
+            case PaymentProviderLookupOutcome.Voided:
+                await FlagReconciledForReviewAsync(
+                    order, matchedAttempt, PaymentReviewReasonCode.TransactionVoid,
+                    decisive, now, pendingPushes, ct).ConfigureAwait(false);
+                break;
+            case PaymentProviderLookupOutcome.Contradictory:
+            default:
+                await FlagReconciledForReviewAsync(
+                    order, matchedAttempt, PaymentReviewReasonCode.ContradictoryEvidence,
+                    decisive, now, pendingPushes, ct).ConfigureAwait(false);
+                break;
+        }
+    }
+
+    private async Task<PaymentReviewReasonCode?> FindCaptureReviewReasonAsync(
+        PaymentOrder order,
+        PaymentAttempt matchedAttempt,
+        PaymentProviderOrderLookupResult lookup,
+        CancellationToken ct)
+    {
+        if (!IsVnd(lookup.ReportedCurrency))
+        {
+            return PaymentReviewReasonCode.CurrencyMismatch;
+        }
+
+        if (!TryParseVndAmount(lookup.ReportedAmountRaw, out var reportedAmount) ||
+            reportedAmount != order.AmountVnd)
+        {
+            return PaymentReviewReasonCode.AmountMismatch;
+        }
+
+        var txRef = lookup.ProviderTransactionRef?.Trim() ?? string.Empty;
+        if (txRef.Length == 0)
+        {
+            return PaymentReviewReasonCode.ContradictoryEvidence;
+        }
+
+        if (await HasConflictingTransactionReferenceAsync(order, matchedAttempt, txRef, ct)
+            .ConfigureAwait(false))
+        {
+            return PaymentReviewReasonCode.UnmatchedReference;
+        }
+
+        return IsOpenAttempt(matchedAttempt.Status)
+            ? null
+            : PaymentReviewReasonCode.ContradictoryEvidence;
+    }
+
+    private async Task<bool> HasConflictingTransactionReferenceAsync(
+        PaymentOrder order,
+        PaymentAttempt matchedAttempt,
+        string txRef,
+        CancellationToken ct)
+    {
+        if (matchedAttempt.ProviderTransactionRef is not null &&
+            !string.Equals(matchedAttempt.ProviderTransactionRef.Trim(), txRef, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var existingOrder = await _paymentOrderRepository
+            .GetByProviderTransactionRefAsync(txRef, ct)
+            .ConfigureAwait(false);
+        if (existingOrder is null)
+        {
+            return false;
+        }
+
+        if (!string.Equals(existingOrder.Id, order.Id, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return existingOrder.Attempts.Any(attempt =>
+            !string.Equals(attempt.Id, matchedAttempt.Id, StringComparison.Ordinal) &&
+            attempt.ProviderTransactionRef is not null &&
+            string.Equals(attempt.ProviderTransactionRef.Trim(), txRef, StringComparison.Ordinal));
+    }
+
+    private async Task ApplyReconciledCaptureAsync(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        PaymentProviderOrderLookupResult lookup,
+        ReconciliationLookup decisive,
+        DateTime now,
+        List<PendingPush> pendingPushes,
+        CancellationToken ct)
+    {
+        if (matchedAttempt is null)
+        {
+            await FlagReconciledForReviewAsync(
+                order, matchedAttempt, PaymentReviewReasonCode.ContradictoryEvidence,
+                decisive, now, pendingPushes, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var reviewReason = await FindCaptureReviewReasonAsync(order, matchedAttempt, lookup, ct)
+            .ConfigureAwait(false);
+        if (reviewReason is not null)
+        {
+            await FlagReconciledForReviewAsync(
+                order, matchedAttempt, reviewReason.Value,
+                decisive, now, pendingPushes, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var room = await _roomRepository.GetByIdAsync(order.RoomId, ct).ConfigureAwait(false);
+        if (room is null || room.Status != ListingStatus.Available)
+        {
+            await FlagReconciledForReviewAsync(
+                order, matchedAttempt, PaymentReviewReasonCode.RoomUnavailable,
+                decisive, now, pendingPushes, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var txRef = lookup.ProviderTransactionRef!.Trim();
+        order.ApplyVerifiedSuccess(matchedAttempt.Id, txRef, lookup.ProviderInternalOrderId, now);
+        room.MarkRented();
+        await _roomRepository.UpdateAsync(room, ct).ConfigureAwait(false);
+        await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+        await AddSuccessNotificationsAsync(order, room, now, pendingPushes, ct).ConfigureAwait(false);
+        await AppendReconciliationEventAsync(
+            order.Id,
+            matchedAttempt.Id,
+            PaymentWebhookProcessingStatus.Applied,
+            noteCode: null,
+            decisive,
+            now,
+            ct).ConfigureAwait(false);
+    }
+
+    private async Task FlagReconciledForReviewAsync(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        PaymentReviewReasonCode reason,
+        ReconciliationLookup decisive,
+        DateTime now,
+        List<PendingPush> pendingPushes,
+        CancellationToken ct)
+    {
+        order.FlagRequiresReview(reason, now);
+        await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+        await AddAdminReviewNotificationsAsync(order, reason, now, pendingPushes, ct).ConfigureAwait(false);
+        await AppendReconciliationEventAsync(
+            order.Id,
+            matchedAttempt?.Id ?? decisive.Attempt.Id,
+            PaymentWebhookProcessingStatus.NeedsReview,
+            noteCode: reason.ToString(),
+            decisive,
+            now,
+            ct).ConfigureAwait(false);
+    }
+
+    private async Task ApplyReconciledAttemptFailureAsync(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        PaymentProviderOrderLookupResult lookup,
+        ReconciliationLookup decisive,
+        DateTime now,
+        CancellationToken ct)
+    {
+        if (matchedAttempt is null)
+        {
+            return;
+        }
+
+        var versionBefore = order.Version;
+        var statusBefore = order.Status;
+        order.RecordAttemptTerminalFailure(matchedAttempt.Id, lookup.NormalizedFailureCode, now);
+        if (order.Status != statusBefore || order.Version != versionBefore)
+        {
+            await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await _paymentOrderRepository.UpdateAttemptOnlyAsync(order.Id, matchedAttempt, ct).ConfigureAwait(false);
+        }
+
+        await AppendReconciliationEventAsync(
+            order.Id,
+            matchedAttempt.Id,
+            PaymentWebhookProcessingStatus.Applied,
+            noteCode: null,
+            decisive,
+            now,
+            ct).ConfigureAwait(false);
+    }
+
+    private async Task ApplyReconciledOrderFailureAsync(
+        PaymentOrder order,
+        PaymentAttempt? matchedAttempt,
+        PaymentProviderOrderLookupResult lookup,
+        ReconciliationLookup decisive,
+        DateTime now,
+        CancellationToken ct)
+    {
+        order.RecordOrderTerminalFailure(matchedAttempt?.Id, lookup.NormalizedFailureCode, now);
+        await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+        await AppendReconciliationEventAsync(
+            order.Id,
+            matchedAttempt?.Id ?? decisive.Attempt.Id,
+            PaymentWebhookProcessingStatus.Applied,
+            noteCode: null,
+            decisive,
+            now,
+            ct).ConfigureAwait(false);
+    }
+
+    private async Task AppendReconciliationEventAsync(
+        string paymentOrderId,
+        string? paymentAttemptId,
+        PaymentWebhookProcessingStatus processingStatus,
+        string? noteCode,
+        ReconciliationLookup decisive,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var lookup = decisive.Lookup;
+        var webhookEvent = PaymentWebhookEvent.CreateAccepted(
+            id: Guid.NewGuid().ToString("N"),
+            provider: _paymentProvider.Provider,
+            providerEventKey: BuildReconciliationEventKey(paymentOrderId, decisive),
+            payloadSha256: ComputeReconciliationPayloadSha256(lookup),
+            paymentOrderId: paymentOrderId,
+            paymentAttemptId: paymentAttemptId,
+            processingStatus: processingStatus,
+            providerNotificationType: null,
+            providerOrderInvoiceNumber: lookup.ProviderOrderRef,
+            providerTransactionRef: lookup.ProviderTransactionRef,
+            providerOrderStatus: lookup.ProviderOrderStatus,
+            providerTransactionStatus: lookup.ProviderTransactionStatus,
+            reportedAmountRaw: lookup.ReportedAmountRaw,
+            reportedCurrency: lookup.ReportedCurrency,
+            noteCode: noteCode,
+            receivedAtUtc: now,
+            processedAtUtc: now);
+
+        var appended = await _paymentWebhookEventRepository
+            .TryAppendAsync(webhookEvent, ct)
+            .ConfigureAwait(false);
+        if (!appended)
+        {
+            throw new ConcurrencyConflictException(
+                $"Reconciliation evidence for payment order '{paymentOrderId}' was already accepted concurrently.");
+        }
+    }
+
+    private static string BuildReconciliationEventKey(string paymentOrderId, ReconciliationLookup decisive)
+    {
+        var reference = decisive.Lookup.ProviderTransactionRef?.Trim();
+        var suffix = string.IsNullOrEmpty(reference)
+            ? decisive.Lookup.Outcome.ToString()
+            : reference;
+        return $"reconcile:{paymentOrderId}:{decisive.Attempt.Id}:{suffix}";
+    }
+
+    private static string ComputeReconciliationPayloadSha256(PaymentProviderOrderLookupResult lookup)
+    {
+        var canonical = string.Join(
+            "\n",
+            new[]
+            {
+                "reconcile",
+                lookup.Outcome.ToString(),
+                lookup.ProviderOrderRef ?? string.Empty,
+                lookup.ProviderOrderStatus ?? string.Empty,
+                lookup.ProviderTransactionStatus ?? string.Empty,
+                lookup.ProviderInternalOrderId ?? string.Empty,
+                lookup.ProviderTransactionRef ?? string.Empty,
+                lookup.ReportedAmountRaw ?? string.Empty,
+                lookup.ReportedCurrency ?? string.Empty,
+                lookup.NormalizedFailureCode ?? string.Empty
+            });
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private async Task AddSuccessNotificationsAsync(
+        PaymentOrder order,
+        Room room,
+        DateTime now,
+        List<PendingPush> pendingPushes,
+        CancellationToken ct)
+    {
+        var payer = await _userRepository.GetByIdAsync(order.PayerUserId, ct).ConfigureAwait(false);
+        var landlord = await _userRepository.GetByIdAsync(room.LandlordId, ct).ConfigureAwait(false);
+        var payerText = NotificationTextLocalizer.FormatDepositPaymentSucceeded(
+            payer?.PreferredLanguage ?? DefaultLanguage,
+            room.Title,
+            order.AmountVnd);
+        var landlordText = NotificationTextLocalizer.FormatRoomDepositReceived(
+            landlord?.PreferredLanguage ?? DefaultLanguage,
+            room.Title,
+            order.AmountVnd);
+
+        await PaymentNotificationDispatcher.AddInTransactionAsync(
+            _notificationRepository,
+            order.PayerUserId,
+            NotificationType.DepositPaymentSucceeded,
+            payerText.Title,
+            payerText.Body,
+            NotificationTargetType.PaymentOrder,
+            order.Id,
+            now,
+            ct).ConfigureAwait(false);
+        await PaymentNotificationDispatcher.AddInTransactionAsync(
+            _notificationRepository,
+            room.LandlordId,
+            NotificationType.RoomDepositReceived,
+            landlordText.Title,
+            landlordText.Body,
+            NotificationTargetType.PaymentOrder,
+            order.Id,
+            now,
+            ct).ConfigureAwait(false);
+
+        pendingPushes.Add(new PendingPush(
+            order.PayerUserId,
+            NotificationType.DepositPaymentSucceeded,
+            payerText.Title,
+            payerText.Body,
+            order.Id));
+        pendingPushes.Add(new PendingPush(
+            room.LandlordId,
+            NotificationType.RoomDepositReceived,
+            landlordText.Title,
+            landlordText.Body,
+            order.Id));
+    }
+
+    private static bool IsActiveOrder(PaymentOrderStatus status) =>
+        status is PaymentOrderStatus.Created or PaymentOrderStatus.Pending;
+
+    private static bool IsOpenAttempt(PaymentAttemptStatus status) =>
+        status is PaymentAttemptStatus.Initiated or PaymentAttemptStatus.Launched;
+
     private static (string NotificationType, string EventKey) ValidateNormalizedPayload(
         SepayIpnRequest payload)
     {
@@ -655,6 +1085,10 @@ public sealed class PaymentEvidenceApplier
         string EventKey,
         string PayloadSha256,
         DateTime Now);
+
+    private sealed record ReconciliationLookup(
+        PaymentAttempt Attempt,
+        PaymentProviderOrderLookupResult Lookup);
 
     private sealed record PendingPush(
         string RecipientUserId,

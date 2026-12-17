@@ -180,6 +180,7 @@ public static class DependencyInjection
         services.AddScoped<ICancelPaymentOrderUseCase, CancelPaymentOrderUseCase>();
         services.AddScoped<IRenderPaymentCheckoutFormUseCase, RenderPaymentCheckoutFormUseCase>();
         services.AddScoped<IProcessSepayWebhookUseCase, ProcessSepayWebhookUseCase>();
+        services.AddScoped<IReconcilePendingPaymentsUseCase, ReconcilePendingPaymentsUseCase>();
         services.AddScoped<IListLandlordDepositReceiptsUseCase, ListLandlordDepositReceiptsUseCase>();
         services.AddScoped<IListAdminPaymentOrdersUseCase, ListAdminPaymentOrdersUseCase>();
         services.AddScoped<IGetAdminPaymentOrderUseCase, GetAdminPaymentOrderUseCase>();
