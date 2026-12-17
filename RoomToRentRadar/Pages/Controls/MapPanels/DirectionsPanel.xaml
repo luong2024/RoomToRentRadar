@@ -120,12 +120,12 @@
                 <Button.Triggers>
                     <DataTrigger TargetType="Button" Binding="{Binding IsMotorbike}" Value="True">
                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         <Setter Property="ImageSource">
                             <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                              Glyph="{x:Static fonts:FluentUI.vehicle_motorcycle_20_regular}"
                                              Size="20"
-                                             Color="{StaticResource White}" />
+                                             Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         </Setter>
                     </DataTrigger>
                 </Button.Triggers>
@@ -145,12 +145,12 @@
                 <Button.Triggers>
                     <DataTrigger TargetType="Button" Binding="{Binding IsWalking}" Value="True">
                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         <Setter Property="ImageSource">
                             <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                              Glyph="{x:Static fonts:FluentUI.person_walking_20_regular}"
                                              Size="20"
-                                             Color="{StaticResource White}" />
+                                             Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         </Setter>
                     </DataTrigger>
                 </Button.Triggers>
@@ -168,15 +168,15 @@
                       Padding="{StaticResource PaddingDefault}">
                     <Label Style="{StaticResource DirectionsIcon}"
                            FontSize="40"
-                           TextColor="{StaticResource White}"
+                           TextColor="{StaticResource TextInverseLight}"
                            Text="{Binding NextTurnManeuver, Converter={StaticResource ManeuverGlyph}}"
                            ScaleX="{Binding NextTurnManeuver, Converter={StaticResource ManeuverMirror}}" />
                     <VerticalStackLayout Grid.Column="1" SemanticProperties.Description="{Binding NextTurnDescription}">
                         <Label Style="{StaticResource TextH1}"
-                               TextColor="{StaticResource White}"
+                               TextColor="{StaticResource TextInverseLight}"
                                Text="{Binding DistanceToTurnText}" />
                         <Label Style="{StaticResource TextBodyLarge}"
-                               TextColor="{StaticResource White}"
+                               TextColor="{StaticResource TextInverseLight}"
                                Text="{Binding NextTurnInstruction}" />
                     </VerticalStackLayout>
                 </Grid>
@@ -184,14 +184,14 @@
                       ColumnSpacing="{StaticResource Space12}"
                       Padding="16,10"
                       IsVisible="{Binding HasFollowingStep}"
-                      BackgroundColor="{StaticResource Navy900}">
+                      BackgroundColor="{StaticResource SurfaceElevatedDark}">
                     <Label Style="{StaticResource DirectionsIcon}"
-                           TextColor="{StaticResource Teal400}"
+                           TextColor="{StaticResource TextBrandDark}"
                            Text="{Binding FollowingTurnManeuver, Converter={StaticResource ManeuverGlyph}}"
                            ScaleX="{Binding FollowingTurnManeuver, Converter={StaticResource ManeuverMirror}}" />
                     <Label Grid.Column="1"
                            Style="{StaticResource TextBodyMedium}"
-                           TextColor="{StaticResource White}"
+                           TextColor="{StaticResource TextPrimaryDark}"
                            Text="{Binding FollowingInstruction}" />
                 </Grid>
             </VerticalStackLayout>

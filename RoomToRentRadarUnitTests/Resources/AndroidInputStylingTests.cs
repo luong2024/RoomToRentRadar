@@ -14,7 +14,7 @@ public class AndroidInputStylingTests
     private static readonly XNamespace XNs = "http://schemas.microsoft.com/winfx/2009/xaml";
 
     [Test]
-    public void AndroidColorsXml_UsesNavyOceanBrandColors_AndContainsNoMauiTemplatePurple()
+    public void AndroidColorsXml_UsesWarmCampusTrustBrandColors_AndContainsNoMauiTemplatePurple()
     {
         var doc = XDocument.Load(Locate("RoomToRentRadar/Platforms/Android/Resources/values/colors.xml"));
         var colors = doc.Descendants("color")
@@ -25,9 +25,9 @@ public class AndroidInputStylingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(colors.GetValueOrDefault("colorPrimary"), Is.EqualTo("#163A5F"));
-            Assert.That(colors.GetValueOrDefault("colorPrimaryDark"), Is.EqualTo("#0F2942"));
-            Assert.That(colors.GetValueOrDefault("colorAccent"), Is.EqualTo("#256D85"));
+            Assert.That(colors.GetValueOrDefault("colorPrimary"), Is.EqualTo("#134E4A"));
+            Assert.That(colors.GetValueOrDefault("colorPrimaryDark"), Is.EqualTo("#0F3F3C"));
+            Assert.That(colors.GetValueOrDefault("colorAccent"), Is.EqualTo("#C24A28"));
             Assert.That(colors.Values, Does.Not.Contain("#512BD4"));
             Assert.That(colors.Values, Does.Not.Contain("#2B0B98"));
         });

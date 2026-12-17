@@ -119,7 +119,7 @@
                                     <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Glyph="{x:Static fonts:FluentUI.directions_20_regular}"
                                                      Size="20"
-                                                     Color="{StaticResource White}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                 </Button.ImageSource>
                             </Button>
                             <Label Style="{StaticResource SheetActionName}"
