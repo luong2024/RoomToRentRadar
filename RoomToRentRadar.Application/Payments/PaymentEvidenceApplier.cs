@@ -30,6 +30,8 @@ public sealed class PaymentEvidenceApplier
     private const string ApprovedTransactionStatus = "APPROVED";
     private const string DefaultLanguage = "en";
     private const string UnmatchedReferenceNote = "UnmatchedReference";
+    // BR-PAY-12/13: provider 5xx/timeout grants up to +5 minutes past ExpiresAtUtc before expiry.
+    private static readonly TimeSpan ProviderOutageExpiryGrace = TimeSpan.FromMinutes(5);
 
     private readonly IPaymentProviderPort _paymentProvider;
     private readonly IPaymentWebhookEventRepository _paymentWebhookEventRepository;
@@ -137,8 +139,9 @@ public sealed class PaymentEvidenceApplier
     /// <summary>
     /// Runs one recovery/expiry sweep over active payment orders (BR-PAY-13, UC-55 E5/E6):
     /// looks up provider order detail for every attempt outside any DB transaction, recovers
-    /// verified CAPTURED evidence, records verified failures, expires stale orders only when the
-    /// provider is healthy, and skips provider outages without ever marking an order Failed.
+    /// verified CAPTURED evidence, records verified failures, expires stale orders when the
+    /// provider is healthy or after the +5 minute outage grace, and never marks an order Failed
+    /// from a provider outage.
     /// </summary>
     public async Task ReconcileAsync(CancellationToken ct = default)
     {
@@ -157,28 +160,30 @@ public sealed class PaymentEvidenceApplier
     private async Task ReconcileOrderAsync(PaymentOrder order, DateTime now, CancellationToken ct)
     {
         var lookups = new List<ReconciliationLookup>();
-        try
+        var providerUnavailable = false;
+        foreach (var attempt in order.Attempts.OrderBy(item => item.AttemptNumber))
         {
-            foreach (var attempt in order.Attempts.OrderBy(item => item.AttemptNumber))
+            try
             {
                 var lookup = await _paymentProvider
                     .LookupOrderAsync(attempt.ProviderOrderRef, ct)
                     .ConfigureAwait(false);
                 lookups.Add(new ReconciliationLookup(attempt, lookup));
             }
-        }
-        catch (PaymentProviderUnavailableException)
-        {
-            // BR-PAY-08/12/13: timeout/5xx leaves the order active and grants expiry grace.
-            return;
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return;
+            catch (PaymentProviderUnavailableException)
+            {
+                // BR-PAY-08/12/13: timeout/5xx leaves this attempt unknown and grants expiry grace;
+                // decisive evidence already collected from other attempts can still be applied.
+                providerUnavailable = true;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return;
+            }
         }
 
         var decision = SelectReconciliationDecision(lookups);
-        if (decision.Decisive is null && now < order.ExpiresAtUtc)
+        if (decision.Decisive is null && !HasReachedExpiryThreshold(order, now, providerUnavailable))
         {
             return;
         }
@@ -206,6 +211,17 @@ public sealed class PaymentEvidenceApplier
         }
 
         await DispatchPendingPushesAsync(pendingPushes, ct).ConfigureAwait(false);
+    }
+
+    private static bool HasReachedExpiryThreshold(
+        PaymentOrder order,
+        DateTime now,
+        bool providerUnavailable)
+    {
+        var threshold = providerUnavailable
+            ? order.ExpiresAtUtc.Add(ProviderOutageExpiryGrace)
+            : order.ExpiresAtUtc;
+        return now >= threshold;
     }
 
     private static ReconciliationDecision SelectReconciliationDecision(

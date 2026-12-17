@@ -839,6 +839,177 @@ public class ReconcilePendingPaymentsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_ProviderUnavailableWithinGracePastExpiry_LeavesOrderActiveWithoutWebhookEvent()
+    {
+        var order = await SeedActiveSetupAsync();
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var roomBefore = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookupUnavailable(attempt.ProviderOrderRef);
+        _clock.UtcNow = orderBefore.ExpiresAtUtc.AddMinutes(5).AddSeconds(-1);
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var eventsAfter = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Created));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.Null);
+            Assert.That(orderAfter.FailedAtUtc, Is.Null);
+            Assert.That(orderAfter.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+            Assert.That(orderAfter.Attempts.Single().CompletedAtUtc, Is.Null);
+            Assert.That(eventsAfter, Is.Empty);
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(_pushPort.Sent, Is.Empty);
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(roomAfter.Version, Is.EqualTo(roomBefore.Version));
+            Assert.That(_provider.LookupCalls, Is.EqualTo(new[] { attempt.ProviderOrderRef }));
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task ExecuteAsync_ProviderUnavailableAtOrPastGraceEnd_ExpiresOrderWithoutWebhookEvent(
+        int secondsPastGraceEnd)
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var roomBefore = (await _rooms.GetByIdAsync(room.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookupUnavailable(attempt1.ProviderOrderRef);
+        _provider.SetLookupUnavailable(attempt2.ProviderOrderRef);
+        var sweepNow = orderBefore.ExpiresAtUtc.AddMinutes(5).AddSeconds(secondsPastGraceEnd);
+        _clock.UtcNow = sweepNow;
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var eventsAfter = await _webhooks.ListByOrderIdAsync(order.Id);
+        var persistedAttempt1 = orderAfter.Attempts.Single(a => a.AttemptNumber == 1);
+        var persistedAttempt2 = orderAfter.Attempts.Single(a => a.AttemptNumber == 2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Expired));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.EqualTo(sweepNow));
+            Assert.That(orderAfter.FailedAtUtc, Is.Null);
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(persistedAttempt1.Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(persistedAttempt1.CompletedAtUtc, Is.EqualTo(sweepNow));
+            Assert.That(persistedAttempt2.Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(persistedAttempt2.CompletedAtUtc, Is.EqualTo(sweepNow));
+            Assert.That(eventsAfter, Is.Empty);
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(_pushPort.Sent, Is.Empty);
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(roomAfter.Version, Is.EqualTo(roomBefore.Version));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { attempt1.ProviderOrderRef, attempt2.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ProviderUnavailableThenHealthyPendingPastGrace_ExpiresOrder()
+    {
+        var order = await SeedActiveSetupAsync();
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var roomBefore = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookupUnavailable(attempt.ProviderOrderRef);
+        _clock.UtcNow = orderBefore.ExpiresAtUtc.AddMinutes(1);
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var afterOutageSweep = (await _orders.GetByIdAsync(order.Id))!;
+        var eventsAfterOutageSweep = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterOutageSweep.Status, Is.EqualTo(PaymentOrderStatus.Created));
+            Assert.That(afterOutageSweep.Version, Is.EqualTo(orderBefore.Version));
+            Assert.That(afterOutageSweep.ExpiredAtUtc, Is.Null);
+            Assert.That(afterOutageSweep.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+            Assert.That(eventsAfterOutageSweep, Is.Empty);
+        });
+
+        _provider.SetLookup(attempt.ProviderOrderRef, Lookup(
+            attempt.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Pending,
+            orderStatus: "PENDING",
+            transactionStatus: "PENDING"));
+        var recoveryNow = orderBefore.ExpiresAtUtc.AddMinutes(5);
+        _clock.UtcNow = recoveryNow;
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var eventsAfterRecovery = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Expired));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.EqualTo(recoveryNow));
+            Assert.That(orderAfter.FailedAtUtc, Is.Null);
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(orderAfter.Attempts.Single().CompletedAtUtc, Is.EqualTo(recoveryNow));
+            Assert.That(eventsAfterRecovery, Is.Empty);
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(_pushPort.Sent, Is.Empty);
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(roomAfter.Version, Is.EqualTo(roomBefore.Version));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ProviderUnavailableOnOneAttemptAndCapturedOnAnother_StillAppliesCapture()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookupUnavailable(attempt1.ProviderOrderRef);
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-A2",
+            internalOrderId: "SEPAY-A2"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var webhookEvent = (await _webhooks.ListByOrderIdAsync(order.Id)).Single();
+        var persistedAttempt1 = orderAfter.Attempts.Single(a => a.AttemptNumber == 1);
+        var persistedAttempt2 = orderAfter.Attempts.Single(a => a.AttemptNumber == 2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(persistedAttempt1.Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(persistedAttempt2.Status, Is.EqualTo(PaymentAttemptStatus.Succeeded));
+            Assert.That(persistedAttempt2.ProviderTransactionRef, Is.EqualTo("TX-A2"));
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
+            Assert.That(webhookEvent.PaymentAttemptId, Is.EqualTo(attempt2.Id));
+            Assert.That(webhookEvent.ProviderTransactionRef, Is.EqualTo("TX-A2"));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { attempt1.ProviderOrderRef, attempt2.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_ProviderUnavailableForPastExpiryOrder_SkipsItAndStillRecoversOtherOrder()
     {
         await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
