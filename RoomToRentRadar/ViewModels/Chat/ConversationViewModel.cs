@@ -18,6 +18,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
     private readonly IAuthenticationSessionService _sessionService;
     private CancellationTokenSource? _loadCts;
     private long? _nextBeforeSequence;
+    private long _latestLoadedSequence;
+    private long _lastMarkedReadSequence;
+    private bool _hasLoadedPage;
     private bool _isActive;
 
     public ConversationViewModel(
@@ -59,6 +62,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
     public partial string? RoomPriceText { get; set; }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     public partial string Draft { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -88,6 +92,18 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
         {
             ConversationId = id.ToString()!.Trim();
         }
+    }
+
+    partial void OnConversationIdChanged(string value)
+    {
+        Interlocked.Exchange(ref _loadCts, null)?.Cancel();
+        Messages.Clear();
+        _nextBeforeSequence = null;
+        _latestLoadedSequence = 0;
+        _lastMarkedReadSequence = 0;
+        _hasLoadedPage = false;
+        HasOlderMessages = false;
+        IsBusy = false;
     }
 
     public async Task ActivateAsync()
@@ -145,11 +161,35 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             isMine: true);
         Messages.Add(optimistic);
         Draft = string.Empty;
+        await SendMessageAsync(optimistic, clientMessageId);
+    }
+
+    [RelayCommand]
+    private Task RetrySendAsync(ChatMessageItem? message)
+    {
+        if (IsSending || message?.IsFailed != true || message.ClientMessageId is not { } clientMessageId ||
+            !Messages.Contains(message))
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendMessageAsync(message, clientMessageId);
+    }
+
+    private async Task SendMessageAsync(ChatMessageItem optimistic, string clientMessageId)
+    {
+        var conversationId = ConversationId;
         ErrorMessage = string.Empty;
         IsSending = true;
+        optimistic.DeliveryStatus = ChatMessageDeliveryStatus.Sending;
         try
         {
-            var result = await _messageService.SendMessageAsync(ConversationId, clientMessageId, content);
+            var result = await _messageService.SendMessageAsync(conversationId, clientMessageId, optimistic.Content);
+            if (!optimistic.IsSending || !Messages.Contains(optimistic))
+            {
+                return;
+            }
+
             if (!result.IsSuccess || result.Data is null)
             {
                 optimistic.DeliveryStatus = ChatMessageDeliveryStatus.Failed;
@@ -157,12 +197,15 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 return;
             }
 
-            optimistic.Confirm(result.Data);
+            MergeMessages([result.Data with { ClientMessageId = clientMessageId }], result.Data.SenderId);
         }
         catch (Exception)
         {
-            optimistic.DeliveryStatus = ChatMessageDeliveryStatus.Failed;
-            ErrorMessage = "Message could not be sent. Please try again.";
+            if (optimistic.IsSending && Messages.Contains(optimistic))
+            {
+                optimistic.DeliveryStatus = ChatMessageDeliveryStatus.Failed;
+                ErrorMessage = "Message could not be sent. Please try again.";
+            }
         }
         finally
         {
@@ -172,7 +215,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 
     private bool CanSend() => !IsSending && !string.IsNullOrWhiteSpace(Draft);
 
-    private async Task LoadMessagesAsync(bool reset)
+    private async Task LoadMessagesAsync(bool reset, bool polling = false)
     {
         if (string.IsNullOrWhiteSpace(ConversationId))
         {
@@ -186,6 +229,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             return;
         }
 
+        var conversationId = ConversationId;
+        var currentUserId = _sessionService.CurrentUser?.Id;
+        var previousMessages = reset ? Messages.Where(message => message.Sequence > 0).ToArray() : [];
         var currentCts = new CancellationTokenSource();
         Interlocked.Exchange(ref _loadCts, currentCts)?.Cancel();
         IsBusy = true;
@@ -194,7 +240,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
         {
             if (reset)
             {
-                var detail = await _conversationService.GetConversationDetailAsync(ConversationId, currentCts.Token);
+                var detail = await _conversationService.GetConversationDetailAsync(conversationId, currentCts.Token);
+                currentCts.Token.ThrowIfCancellationRequested();
                 if (!detail.IsSuccess || detail.Data is null)
                 {
                     ErrorMessage = detail.ErrorMessage ?? "Unable to open this conversation.";
@@ -202,55 +249,70 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 }
 
                 var metadata = await _metadataResolver.ResolveAsync(detail.Data.RoomId, currentCts.Token);
+                currentCts.Token.ThrowIfCancellationRequested();
+                var readSequence = detail.Data.TenantId == currentUserId
+                    ? detail.Data.TenantLastReadSequence
+                    : detail.Data.LandlordLastReadSequence;
+                _lastMarkedReadSequence = Math.Max(_lastMarkedReadSequence, readSequence);
                 RoomTitle = metadata.RoomTitle;
                 RoomPriceText = metadata.PriceText;
             }
 
-            var result = await _messageService.GetMessagesAsync(ConversationId, PageSize, reset ? null : _nextBeforeSequence, currentCts.Token);
-            if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+            var cursor = reset || polling ? null : _nextBeforeSequence;
+            var incoming = new List<ChatMessageModel>();
+            PagedMessagesResult page;
+            do
             {
-                return;
-            }
+                var result = await _messageService.GetMessagesAsync(conversationId, PageSize, cursor, currentCts.Token);
+                if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+                {
+                    return;
+                }
 
-            if (!result.IsSuccess || result.Data is null)
-            {
-                ErrorMessage = result.ErrorMessage ?? "Unable to load messages.";
-                return;
-            }
+                if (!result.IsSuccess || result.Data is null)
+                {
+                    ErrorMessage = result.ErrorMessage ?? "Unable to load messages.";
+                    return;
+                }
 
-            var currentUserId = _sessionService.CurrentUser?.Id;
-            var page = result.Data.Items
-                .OrderBy(message => message.Sequence)
-                .Select(message => new ChatMessageItem(message, message.SenderId == currentUserId))
-                .ToList();
+                page = result.Data;
+                incoming.AddRange(page.Items);
+                cursor = page.NextBeforeSequence;
+                // A busy conversation can gain more than one page between sync ticks.
+            }
+            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence - 1 > _latestLoadedSequence);
 
             if (reset)
             {
-                var optimistic = Messages.Where(message => message.IsSending || message.IsFailed).ToArray();
-                Messages.Clear();
-                foreach (var message in page)
-                {
-                    Messages.Add(message);
-                }
-                foreach (var message in optimistic)
-                {
-                    Messages.Add(message);
-                }
-            }
-            else
-            {
-                for (var index = page.Count - 1; index >= 0; index--)
-                {
-                    Messages.Insert(0, page[index]);
-                }
+                _latestLoadedSequence = 0;
             }
 
-            _nextBeforeSequence = result.Data.NextBeforeSequence;
-            HasOlderMessages = result.Data.HasMore;
-            var lastSequence = Messages.Where(message => message.Sequence > 0).Select(message => message.Sequence).DefaultIfEmpty().Max();
-            if (lastSequence > 0)
+            foreach (var message in previousMessages)
             {
-                _ = _conversationService.MarkAsReadAsync(ConversationId, lastSequence, CancellationToken.None);
+                Messages.Remove(message);
+            }
+
+            MergeMessages(incoming, currentUserId);
+            if (!polling)
+            {
+                _nextBeforeSequence = page.NextBeforeSequence;
+                HasOlderMessages = page.HasMore;
+                _hasLoadedPage = true;
+            }
+
+            if (reset || polling)
+            {
+                var lastSequence = incoming.Select(message => message.Sequence).DefaultIfEmpty().Max();
+                _latestLoadedSequence = Math.Max(_latestLoadedSequence, lastSequence);
+                if (_latestLoadedSequence > _lastMarkedReadSequence)
+                {
+                    var readSequence = _latestLoadedSequence;
+                    var read = await _conversationService.MarkAsReadAsync(conversationId, readSequence, currentCts.Token);
+                    if (read.IsSuccess && ReferenceEquals(_loadCts, currentCts))
+                    {
+                        _lastMarkedReadSequence = readSequence;
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
@@ -268,6 +330,38 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
         }
     }
 
+    private void MergeMessages(IEnumerable<ChatMessageModel> page, Guid? currentUserId)
+    {
+        var persistedIds = Messages.Where(message => message.Sequence > 0)
+            .Select(message => message.Id).ToHashSet(StringComparer.Ordinal);
+        var pending = Messages.Where(message => message.Sequence == 0 && message.ClientMessageId is not null)
+            .ToDictionary(message => message.ClientMessageId!, StringComparer.Ordinal);
+        foreach (var message in page.OrderBy(message => message.Sequence))
+        {
+            var isMine = message.SenderId == currentUserId;
+            ChatMessageItem? optimistic = null;
+            if (isMine && message.ClientMessageId is { } clientMessageId &&
+                pending.Remove(clientMessageId, out optimistic))
+            {
+                Messages.Remove(optimistic);
+                optimistic.Confirm(message);
+            }
+
+            if (!persistedIds.Add(message.Id))
+            {
+                continue;
+            }
+
+            var index = Messages.Count;
+            while (index > 0 && (Messages[index - 1].Sequence == 0 || Messages[index - 1].Sequence > message.Sequence))
+            {
+                index--;
+            }
+
+            Messages.Insert(index, optimistic ?? new ChatMessageItem(message, isMine));
+        }
+    }
+
     private void OnSyncTickReceived(object? sender, EventArgs eventArgs)
     {
 #if ANDROID || IOS || MACCATALYST || WINDOWS
@@ -281,7 +375,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
     {
         if (_isActive && !IsBusy && !IsSending)
         {
-            await LoadMessagesAsync(reset: true);
+            await LoadMessagesAsync(reset: !_hasLoadedPage, polling: _hasLoadedPage);
         }
     }
 }

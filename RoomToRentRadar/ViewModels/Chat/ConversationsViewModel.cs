@@ -21,6 +21,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
     private CancellationTokenSource? _loadCts;
     private DateTimeOffset? _nextBeforeUpdatedAt;
     private string? _nextBeforeId;
+    private bool _hasLoadedPage;
     private bool _isActive;
 
     public ConversationsViewModel(
@@ -42,6 +43,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
     public ObservableCollection<ConversationListItem> Conversations { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMore))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -127,11 +129,12 @@ public sealed partial class ConversationsViewModel : ObservableObject
         await _navigationService.GoToAsync($"{AppRoutes.Conversation}?id={Uri.EscapeDataString(item.ConversationId)}");
     }
 
-    private async Task LoadPageAsync(bool reset)
+    private async Task LoadPageAsync(bool reset, bool polling = false)
     {
         if (_sessionService.CurrentUser?.CanUseChat != true)
         {
             Conversations.Clear();
+            _hasLoadedPage = false;
             IsEmpty = true;
             HasMore = false;
             ErrorMessage = "Verify your account to view messages.";
@@ -147,8 +150,8 @@ public sealed partial class ConversationsViewModel : ObservableObject
         {
             var result = await _conversationService.GetConversationsAsync(
                 PageSize,
-                reset ? null : _nextBeforeUpdatedAt,
-                reset ? null : _nextBeforeId,
+                reset || polling ? null : _nextBeforeUpdatedAt,
+                reset || polling ? null : _nextBeforeId,
                 currentCts.Token);
             if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
             {
@@ -161,6 +164,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 if (reset)
                 {
                     Conversations.Clear();
+                    _hasLoadedPage = false;
                     IsEmpty = true;
                     HasMore = false;
                     OnPropertyChanged(nameof(HasConversations));
@@ -180,14 +184,16 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 Conversations.Clear();
             }
 
-            foreach (var row in rows)
+            var hadRows = Conversations.Count > 0;
+            MergeRows(rows, polling);
+            if (!polling || !hadRows)
             {
-                Conversations.Add(row);
+                _nextBeforeUpdatedAt = result.Data.NextBeforeUpdatedAt;
+                _nextBeforeId = result.Data.NextBeforeId;
+                HasMore = result.Data.HasMore;
+                _hasLoadedPage = true;
             }
 
-            _nextBeforeUpdatedAt = result.Data.NextBeforeUpdatedAt;
-            _nextBeforeId = result.Data.NextBeforeId;
-            HasMore = result.Data.HasMore;
             IsEmpty = Conversations.Count == 0;
             OnPropertyChanged(nameof(HasConversations));
         }
@@ -207,6 +213,51 @@ public sealed partial class ConversationsViewModel : ObservableObject
         }
     }
 
+    private void MergeRows(IEnumerable<ConversationListItem> rows, bool polling)
+    {
+        var existing = Conversations.ToDictionary(row => row.ConversationId, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var headIndex = 0;
+        foreach (var row in rows)
+        {
+            if (!seen.Add(row.ConversationId))
+            {
+                continue;
+            }
+
+            if (existing.TryGetValue(row.ConversationId, out var current))
+            {
+                if (!polling)
+                {
+                    continue;
+                }
+
+                var index = Conversations.IndexOf(current);
+                if (index != headIndex)
+                {
+                    Conversations.Move(index, headIndex);
+                }
+
+                if (current.RoomTitle != row.RoomTitle || current.PriceText != row.PriceText || current.ThumbnailUrl != row.ThumbnailUrl)
+                {
+                    Conversations[headIndex] = row;
+                }
+                else
+                {
+                    current.Preview = row.Preview;
+                    current.UpdatedAt = row.UpdatedAt;
+                    current.UnreadCount = row.UnreadCount;
+                }
+            }
+            else
+            {
+                Conversations.Insert(polling ? headIndex : Conversations.Count, row);
+            }
+
+            headIndex++;
+        }
+    }
+
     private void OnSyncTickReceived(object? sender, EventArgs eventArgs)
     {
 #if ANDROID || IOS || MACCATALYST || WINDOWS
@@ -220,7 +271,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
     {
         if (_isActive && !IsBusy && !IsRefreshing)
         {
-            await RefreshAsync();
+            await LoadPageAsync(reset: !_hasLoadedPage, polling: _hasLoadedPage);
         }
     }
 }

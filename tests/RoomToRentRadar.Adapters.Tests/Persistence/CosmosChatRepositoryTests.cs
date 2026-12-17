@@ -93,6 +93,31 @@ public sealed class CosmosChatRepositoryTests
     }
 
     [Test]
+    public async Task UpdateReadPositionAsync_WhenAlreadyRead_ShouldNotReplaceCosmosDocument()
+    {
+        var conversation = Conversation.Create("room-001", Guid.NewGuid(), Guid.NewGuid(), FixedNow);
+        var message = Message.Create(conversation.Id, conversation.TenantId, "first", "Hello", 1, FixedNow);
+        conversation.UpdateLastMessage(message, FixedNow);
+        conversation.MarkAsRead(conversation.LandlordId, 1, FixedNow);
+        var container = new Mock<ICosmosContainer<ChatDocument>>(MockBehavior.Strict);
+        container.Setup(c => c.ReadItemAsync(conversation.Id, conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatDocument.FromConversation(conversation));
+        var context = new Mock<ICosmosDbContext>();
+        context.SetupGet(c => c.Chat).Returns(container.Object);
+        context.Setup(c => c.EnsureChatContainerAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var repository = new CosmosChatRepository(context.Object);
+
+        var result = await repository.UpdateReadPositionAsync(
+            conversation.Id, conversation.LandlordId, 1, FixedNow.AddMinutes(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.WasAdvanced, Is.False);
+            Assert.That(result.Conversation.UpdatedAt, Is.EqualTo(FixedNow));
+        });
+    }
+
+    [Test]
     public async Task DeleteForParticipantAsync_ShouldHideHistoryForOneParticipantUntilANewMessageArrives()
     {
         var conversation = await CreateConversationAsync();

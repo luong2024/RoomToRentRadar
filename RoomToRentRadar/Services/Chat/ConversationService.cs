@@ -28,7 +28,7 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
                 "api/conversations",
                 new CreateConversationRequest(roomId.Trim()),
                 cancellationToken),
-            MapDetail);
+            MapDetail, cancellationToken);
     }
 
     public Task<ChatResult<PagedConversationsResult>> GetConversationsAsync(
@@ -60,7 +60,8 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
                 (response.Items ?? []).Select(MapSummary).ToArray(),
                 response.HasMore,
                 response.NextBeforeUpdatedAt,
-                response.NextBeforeId));
+                response.NextBeforeId),
+            cancellationToken);
     }
 
     public Task<ChatResult<ConversationDetailModel>> GetConversationDetailAsync(
@@ -70,29 +71,23 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
             ? Task.FromResult(ChatResult<ConversationDetailModel>.Failure("Conversation information is missing.", isValidationError: true))
             : ExecuteAsync(
                 () => apiClient.GetAsync<ConversationResponse>($"api/conversations/{Uri.EscapeDataString(conversationId.Trim())}", cancellationToken),
-                MapDetail);
+                MapDetail, cancellationToken);
 
-    public async Task<ChatResult<bool>> DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            await deleteApiClient.DeleteAsync($"api/conversations/{Uri.EscapeDataString(conversationId)}", cancellationToken);
-            return ChatResult<bool>.Success(true);
-        }
-        catch (HttpRequestException exception) when (exception.StatusCode is { } status)
-        {
-            return ChatFailure<bool>(status);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or WebException or OperationCanceledException)
-        {
-            return ChatResult<bool>.Failure("Unable to reach the chat service. Please try again.");
-        }
-    }
+    public Task<ChatResult<bool>> DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(
+            async () =>
+            {
+                await deleteApiClient.DeleteAsync($"api/conversations/{Uri.EscapeDataString(conversationId)}", cancellationToken);
+                return true;
+            },
+            deleted => deleted,
+            cancellationToken);
 
     public Task<ChatResult<int>> GetUnreadCountAsync(CancellationToken cancellationToken = default) =>
         ExecuteAsync(
             () => apiClient.GetAsync<UnreadCountResponse>("api/conversations/unread-count", cancellationToken),
-            response => Math.Max(0, response.Count));
+            response => Math.Max(0, response.Count),
+            cancellationToken);
 
     public Task<ChatResult<ConversationDetailModel>> MarkAsReadAsync(
         string conversationId,
@@ -109,14 +104,15 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
                 $"api/conversations/{Uri.EscapeDataString(conversationId.Trim())}/read",
                 new MarkAsReadRequest(lastReadSequence),
                 cancellationToken),
-            MapDetail);
+            MapDetail, cancellationToken);
     }
 
     private static bool IsValidPageSize(int limit) => limit is >= 1 and <= MaxPageSize;
 
     internal static async Task<ChatResult<TModel>> ExecuteAsync<TResponse, TModel>(
         Func<Task<TResponse?>> operation,
-        Func<TResponse, TModel> map)
+        Func<TResponse, TModel> map,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -129,13 +125,17 @@ public sealed class ConversationService(IApiClient apiClient, IPatchApiClient pa
         {
             return ChatFailure<TModel>(status);
         }
-        catch (Exception exception) when (exception is HttpRequestException or WebException or OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ChatResult<TModel>.Failure("The chat request timed out. Please try again.");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or WebException)
         {
             return ChatResult<TModel>.Failure("Unable to reach the chat service. Please try again.");
         }
     }
 
-    internal static ChatResult<T> ChatFailure<T>(HttpStatusCode status) => status switch
+    private static ChatResult<T> ChatFailure<T>(HttpStatusCode status) => status switch
     {
         HttpStatusCode.BadRequest => ChatResult<T>.Failure("The chat request is invalid.", isValidationError: true),
         HttpStatusCode.Unauthorized => ChatResult<T>.Failure("Please sign in to use messages.", isUnauthorized: true),

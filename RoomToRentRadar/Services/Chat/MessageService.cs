@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Serialization;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.Chat;
@@ -28,12 +27,13 @@ public sealed class MessageService(IApiClient apiClient) : IMessageService
             endpoint += $"&beforeSequence={sequence}";
         }
 
-        return ExecuteAsync(
+        return ConversationService.ExecuteAsync(
             () => apiClient.GetAsync<PagedMessagesResponse>(endpoint, cancellationToken),
             response => new PagedMessagesResult(
                 (response.Items ?? []).Select(MapMessage).ToArray(),
                 response.HasMore,
-                response.NextBeforeSequence));
+                response.NextBeforeSequence),
+            cancellationToken);
     }
 
     public Task<ChatResult<ChatMessageModel>> SendMessageAsync(
@@ -49,38 +49,17 @@ public sealed class MessageService(IApiClient apiClient) : IMessageService
             return Task.FromResult(ChatResult<ChatMessageModel>.Failure("A message must contain between 1 and 2000 characters.", isValidationError: true));
         }
 
-        return ExecuteAsync(
+        return ConversationService.ExecuteAsync(
             () => apiClient.PostAsync<SendMessageRequest, MessageResponse>(
                 $"api/conversations/{Uri.EscapeDataString(conversationId.Trim())}/messages",
                 new SendMessageRequest(clientMessageId.Trim(), normalizedContent),
                 cancellationToken),
-            MapMessage);
-    }
-
-    private static async Task<ChatResult<TModel>> ExecuteAsync<TResponse, TModel>(
-        Func<Task<TResponse?>> operation,
-        Func<TResponse, TModel> map)
-    {
-        try
-        {
-            var response = await operation();
-            return response is null
-                ? ChatResult<TModel>.Failure("The server returned an empty response.")
-                : ChatResult<TModel>.Success(map(response));
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
-        {
-            return ConversationService.ChatFailure<TModel>(status);
-        }
-        catch (HttpRequestException)
-        {
-            return ChatResult<TModel>.Failure("Unable to reach the chat service. Please try again.");
-        }
+            MapMessage, cancellationToken);
     }
 
     private static ChatMessageModel MapMessage(MessageResponse response) => new(
         response.Id, response.ConversationId, response.SenderId, response.Content,
-        response.Sequence, response.SentAt);
+        response.Sequence, response.SentAt, response.ClientMessageId);
 
     private sealed record SendMessageRequest(
         [property: JsonPropertyName("clientMessageId")] string ClientMessageId,
@@ -91,7 +70,8 @@ public sealed class MessageService(IApiClient apiClient) : IMessageService
         [property: JsonPropertyName("senderId")] Guid SenderId,
         [property: JsonPropertyName("content")] string Content,
         [property: JsonPropertyName("sequence")] long Sequence,
-        [property: JsonPropertyName("sentAt")] DateTimeOffset SentAt);
+        [property: JsonPropertyName("sentAt")] DateTimeOffset SentAt,
+        [property: JsonPropertyName("clientMessageId")] string? ClientMessageId);
     private sealed record PagedMessagesResponse(
         [property: JsonPropertyName("items")] IReadOnlyList<MessageResponse>? Items,
         [property: JsonPropertyName("hasMore")] bool HasMore,

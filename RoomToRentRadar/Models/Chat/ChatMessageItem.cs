@@ -20,7 +20,7 @@ public sealed partial class ChatMessageItem : ObservableObject
     public string? ClientMessageId { get; }
     public string Content { get; }
     public long Sequence { get; private set; }
-    public DateTimeOffset SentAt { get; }
+    public DateTimeOffset SentAt { get; private set; }
     public bool IsMine { get; }
 
     [ObservableProperty]
@@ -36,8 +36,11 @@ public sealed partial class ChatMessageItem : ObservableObject
     {
         Id = message.Id;
         Sequence = message.Sequence;
+        SentAt = message.SentAt;
         DeliveryStatus = ChatMessageDeliveryStatus.Sent;
         OnPropertyChanged(nameof(Id));
         OnPropertyChanged(nameof(Sequence));
+        OnPropertyChanged(nameof(SentAt));
+        OnPropertyChanged(nameof(SentAtText));
     }
 }

@@ -41,5 +41,6 @@ internal static class ChatDtoMapper
         message.SenderId,
         message.Content,
         message.Sequence,
-        message.SentAt);
+        message.SentAt,
+        message.ClientMessageId);
 }

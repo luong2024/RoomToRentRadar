@@ -134,7 +134,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
         }
     }
 
-    public async Task<Conversation> UpdateReadPositionAsync(
+    public async Task<ConversationReadUpdateResult> UpdateReadPositionAsync(
         string conversationId,
         Guid userId,
         long sequence,
@@ -145,13 +145,16 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
         var document = await _dbContext.Chat.ReadItemAsync(conversationId, conversationId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
         var conversation = document.ToConversation();
-        conversation.MarkAsRead(userId, sequence, utcNow);
+        if (!conversation.MarkAsRead(userId, sequence, utcNow))
+        {
+            return new ConversationReadUpdateResult(conversation, false);
+        }
 
         try
         {
             var updated = await _dbContext.Chat.ReplaceItemAsync(
                 ChatDocument.FromConversation(conversation), conversation.Id, conversation.Id, document.ETag, cancellationToken);
-            return updated.ToConversation();
+            return new ConversationReadUpdateResult(updated.ToConversation(), true);
         }
         catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
         {

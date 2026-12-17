@@ -150,6 +150,70 @@ public sealed class ChatUseCaseTests
         Assert.ThrowsAsync<ConversationAccessDeniedException>(() => useCase.ExecuteAsync(Guid.NewGuid(), conversation.Id));
     }
 
+    [Test]
+    public async Task MarkAsRead_WhenSequenceIsEqualOrOlder_ShouldKeepTimestampAndPublishOnlyOnce()
+    {
+        var conversation = await SeedConversationAsync();
+        await AppendAsync(conversation, conversation.TenantId, "first", "Hello", 1);
+        var markRead = new MarkConversationAsReadUseCase(_repository, _realtime, _timeProvider);
+        _timeProvider.Advance(TimeSpan.FromMinutes(1));
+        var firstRead = await markRead.ExecuteAsync(conversation.LandlordId, conversation.Id, 1);
+        _timeProvider.Advance(TimeSpan.FromMinutes(1));
+
+        var replay = await markRead.ExecuteAsync(conversation.LandlordId, conversation.Id, 1);
+        var stale = await markRead.ExecuteAsync(conversation.LandlordId, conversation.Id, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay, Is.EqualTo(firstRead));
+            Assert.That(stale, Is.EqualTo(firstRead));
+            Assert.That(_realtime.ReadEvents, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task DeleteConversation_WhenUserIsNotParticipant_ShouldDenyAccess()
+    {
+        var conversation = await SeedConversationAsync();
+        var delete = new DeleteConversationUseCase(_repository);
+
+        Assert.ThrowsAsync<ConversationAccessDeniedException>(
+            () => delete.ExecuteAsync(Guid.NewGuid(), conversation.Id, CancellationToken.None));
+        Assert.That((await _repository.GetByParticipantAsync(conversation.TenantId, 10, null)), Has.Count.EqualTo(1));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task DeleteConversation_HidesOnlyTheReadersHistoryAndReappearsWithNewMessage(bool tenantDeletes)
+    {
+        var conversation = await SeedConversationAsync();
+        var readerId = tenantDeletes ? conversation.TenantId : conversation.LandlordId;
+        var otherId = conversation.GetOtherParticipant(readerId);
+        var delete = new DeleteConversationUseCase(_repository);
+        var inbox = new GetConversationsUseCase(_repository, _repository);
+        var timeline = new GetMessagesUseCase(_repository, _repository);
+        var detail = new GetConversationDetailUseCase(_repository);
+        var send = new SendMessageUseCase(_repository, _repository, _realtime, _timeProvider);
+        var first = await send.ExecuteAsync(otherId, conversation.Id, "first", "Before deletion");
+
+        await delete.ExecuteAsync(readerId, conversation.Id, CancellationToken.None);
+
+        Assert.That((await inbox.ExecuteAsync(readerId, 10, null, null)).Items, Is.Empty);
+        Assert.That((await inbox.ExecuteAsync(otherId, 10, null, null)).Items, Has.Count.EqualTo(1));
+        Assert.That((await timeline.ExecuteAsync(readerId, conversation.Id, 10, null)).Items, Is.Empty);
+        Assert.That((await timeline.ExecuteAsync(otherId, conversation.Id, 10, null)).Items.Single(), Is.EqualTo(first));
+        Assert.That((await detail.ExecuteAsync(readerId, conversation.Id)).LastMessageContent, Is.Null);
+
+        var second = await send.ExecuteAsync(otherId, conversation.Id, "second", "After deletion");
+
+        var restored = (await inbox.ExecuteAsync(readerId, 10, null, null)).Items.Single();
+        Assert.That(restored.Id, Is.EqualTo(conversation.Id));
+        Assert.That(restored.UnreadCount, Is.EqualTo(1));
+        Assert.That((await timeline.ExecuteAsync(readerId, conversation.Id, 10, null)).Items, Is.EqualTo(new[] { second }));
+        Assert.That((await timeline.ExecuteAsync(otherId, conversation.Id, 10, null)).Items, Is.EqualTo(new[] { second, first }));
+        Assert.That(second.ClientMessageId, Is.EqualTo("second"));
+    }
+
     private async Task<Conversation> SeedConversationAsync()
     {
         var conversation = Conversation.Create("room-001", Guid.NewGuid(), Guid.NewGuid(), _timeProvider.GetUtcNow());
@@ -246,7 +310,8 @@ public sealed class ChatUseCaseTests
 
         public Task<IReadOnlyList<Conversation>> GetByParticipantAsync(Guid userId, int limit, ConversationCursor? cursor, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Conversation>>(Conversations.Values
-                .Where(conversation => conversation.IsParticipant(userId))
+                .Where(conversation => conversation.IsParticipant(userId) &&
+                    (conversation.GetDeletedThrough(userId) is not long deletedThrough || conversation.LastSequence > deletedThrough))
                 .Where(conversation => cursor is null || conversation.UpdatedAt < cursor.UpdatedAt || (conversation.UpdatedAt == cursor.UpdatedAt && string.CompareOrdinal(conversation.Id, cursor.Id) < 0))
                 .OrderByDescending(conversation => conversation.UpdatedAt)
                 .ThenByDescending(conversation => conversation.Id, StringComparer.Ordinal)
@@ -261,13 +326,13 @@ public sealed class ChatUseCaseTests
             return Task.CompletedTask;
         }
 
-        public Task<Conversation> UpdateReadPositionAsync(string conversationId, Guid userId, long sequence, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
+        public Task<ConversationReadUpdateResult> UpdateReadPositionAsync(string conversationId, Guid userId, long sequence, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
         {
             lock (Conversations)
             {
                 var conversation = Conversations[conversationId];
-                conversation.MarkAsRead(userId, sequence, utcNow);
-                return Task.FromResult(Copy(conversation));
+                var wasAdvanced = conversation.MarkAsRead(userId, sequence, utcNow);
+                return Task.FromResult(new ConversationReadUpdateResult(Copy(conversation), wasAdvanced));
             }
         }
 
@@ -307,7 +372,7 @@ public sealed class ChatUseCaseTests
 
         private static Conversation Copy(Conversation c) => Conversation.Reconstitute(c.Id, c.RoomId, c.TenantId, c.LandlordId,
             c.LastMessageId, c.LastMessageContent, c.LastMessageAt, c.LastSequence, c.TenantLastReadSequence,
-            c.LandlordLastReadSequence, c.CreatedAt, c.UpdatedAt);
+            c.LandlordLastReadSequence, c.CreatedAt, c.UpdatedAt, c.TenantDeletedThrough, c.LandlordDeletedThrough);
 
         public Task<IReadOnlyList<Message>> GetByConversationAsync(string conversationId, int limit, long? beforeSequence, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Message>>(Messages.GetValueOrDefault(conversationId, [])

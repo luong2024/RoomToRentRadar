@@ -28,9 +28,11 @@ public sealed partial class ConversationListItem : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnreadMessages))]
     [NotifyPropertyChangedFor(nameof(UnreadText))]
+    [NotifyPropertyChangedFor(nameof(AccessibilityDescription))]
     public partial int UnreadCount { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityDescription))]
     public partial string Preview { get; set; }
 
     [ObservableProperty]

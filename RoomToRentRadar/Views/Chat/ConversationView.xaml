@@ -179,13 +179,14 @@
                                     IsVisible="{Binding IsSending}"
                                     Style="{StaticResource Caption}"
                                     Text="Sending…" />
-                                <Label
+                                <Button
                                     Grid.Column="1"
-                                    FontAttributes="Bold"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ConversationViewModel}}, Path=RetrySendCommand}"
+                                    CommandParameter="{Binding .}"
                                     FontSize="11"
                                     IsVisible="{Binding IsFailed}"
-                                    Text="Not sent"
-                                    TextColor="#B91C1C" />
+                                    SemanticProperties.Description="Retry sending message"
+                                    Text="Retry" />
                             </Grid>
                         </VerticalStackLayout>
                     </DataTemplate>

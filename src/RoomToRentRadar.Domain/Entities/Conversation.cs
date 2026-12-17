@@ -170,7 +170,7 @@ public sealed class Conversation
         UpdatedAt = utcNow;
     }
 
-    public void MarkAsRead(Guid userId, long sequence, DateTimeOffset utcNow)
+    public bool MarkAsRead(Guid userId, long sequence, DateTimeOffset utcNow)
     {
         if (!IsParticipant(userId))
         {
@@ -182,16 +182,22 @@ public sealed class Conversation
             throw new InvalidConversationException("The read sequence must be within the conversation message range.");
         }
 
+        if (sequence <= GetLastReadSequence(userId))
+        {
+            return false;
+        }
+
         if (userId == TenantId)
         {
-            TenantLastReadSequence = Math.Max(TenantLastReadSequence, sequence);
+            TenantLastReadSequence = sequence;
         }
         else
         {
-            LandlordLastReadSequence = Math.Max(LandlordLastReadSequence, sequence);
+            LandlordLastReadSequence = sequence;
         }
 
         UpdatedAt = utcNow;
+        return true;
     }
 
     public static string BuildId(string roomId, Guid tenantId, Guid landlordId)
