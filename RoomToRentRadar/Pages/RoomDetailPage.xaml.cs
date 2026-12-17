@@ -13,23 +13,42 @@ public partial class RoomDetailPage : ContentPage, IQueryAttributable
     private readonly RoomDetailViewModel _viewModel;
     private readonly RadarApiEndpoint _apiEndpoint;
     private readonly ILogger<RoomDetailPage> _logger;
+    private readonly ReportListingViewModel _reportViewModel;
     private bool _isOpeningGallery;
     private int _panoramaLoadVersion;
 
-    public RoomDetailPage(RoomDetailViewModel viewModel, RadarApiEndpoint apiEndpoint, ILogger<RoomDetailPage> logger)
+    public RoomDetailPage(RoomDetailViewModel viewModel, RadarApiEndpoint apiEndpoint,
+        ILogger<RoomDetailPage> logger, ReportListingViewModel reportViewModel)
     {
         InitializeComponent();
         _viewModel = viewModel;
         _apiEndpoint = apiEndpoint;
         _logger = logger;
+        _reportViewModel = reportViewModel;
         BindingContext = _viewModel;
+        ReportSheet.BindingContext = _reportViewModel;
         _viewModel.PropertyChanged += OnDetailChanged;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         ClosePanorama();
+        _reportViewModel.Close();
         _ = _viewModel.ApplyNavigationParametersAsync(query);
+    }
+
+    private void OnReportListingClicked(object? sender, EventArgs e)
+    {
+        if (!_viewModel.IsBusy && !_viewModel.HasError)
+            _reportViewModel.Open(_viewModel.RoomId, _viewModel.Title);
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (!_reportViewModel.IsOpen) return base.OnBackButtonPressed();
+
+        _reportViewModel.Close();
+        return true;
     }
 
     private async void OnOpenGalleryClicked(object? sender, EventArgs e)
@@ -99,6 +118,9 @@ public partial class RoomDetailPage : ContentPage, IQueryAttributable
     {
         if (e.PropertyName is nameof(RoomDetailViewModel.RoomId) or nameof(RoomDetailViewModel.PanoramaUrl))
             ClosePanorama();
+
+        if (e.PropertyName == nameof(RoomDetailViewModel.RoomId))
+            _reportViewModel.Close();
     }
 
     private void ClosePanorama()

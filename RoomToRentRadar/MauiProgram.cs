@@ -135,6 +135,9 @@ namespace RoomToRentRadar
             builder.Services.AddTransient<CommuteViewModel>();
             builder.Services.AddTransient<CommutePreviewPage>();
 
+            builder.Services.AddRadarRefitClient<IListingReportsApiService>();
+            builder.Services.AddTransient<ReportListingViewModel>();
+
             return builder.Build();
         }
     }
