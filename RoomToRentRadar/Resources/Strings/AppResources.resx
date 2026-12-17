@@ -3331,6 +3331,12 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Republish</value>
   </data>
+  <data name="MyListings_Action_HouseRules" xml:space="preserve">
+    <value>House rules</value>
+  </data>
+  <data name="MyListings_Action_View" xml:space="preserve">
+    <value>View</value>
+  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Requires a verified account</value>
   </data>

@@ -51,33 +51,41 @@
     <!-- SCR-LL-01 My listings (US08): pending-landlord banner, 5 status chips,
          cards with per-state actions (BR-LST-04), Loading/Empty/Error/Offline states. -->
     <Grid RowDefinitions="Auto, *, Auto">
-        <!-- Header: title + primary "Post listing" action (disabled while unverified). -->
         <Border Grid.Row="0"
+                StrokeShape="Rectangle"
                 StrokeThickness="0"
-                Padding="{OnPlatform Default='16,12', iOS='16,48,16,12'}"
+                Padding="0"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12" VerticalOptions="Center">
-                <Label Grid.Column="0"
-                       Text="{Binding PageTitle}"
-                       FontFamily="{StaticResource FontFamilySemibold}"
-                       FontSize="{StaticResource FontSizeH2}"
-                       FontAttributes="Bold"
-                       VerticalOptions="Center"
-                       LineBreakMode="TailTruncation"
-                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                       SemanticProperties.HeadingLevel="Level1" />
+            <Grid RowDefinitions="Auto, 1">
+                <Grid Grid.Row="0"
+                      Padding="{OnPlatform Default='16,12', iOS='16,48,16,12'}"
+                      ColumnDefinitions="*, Auto"
+                      ColumnSpacing="12"
+                      VerticalOptions="Center">
+                    <Label Grid.Column="0"
+                           Text="{Binding PageTitle}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeH2}"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center"
+                           LineBreakMode="TailTruncation"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                           SemanticProperties.HeadingLevel="Level1" />
 
-                <Button Grid.Column="1"
-                        Text="{Binding PostListingText}"
-                        Command="{Binding PostListingCommand}"
-                        IsEnabled="{Binding CanPostListing}"
-                        Style="{StaticResource MyListingsPostButton}"
-                        HeightRequest="48"
-                        MinimumHeightRequest="48"
-                        MinimumWidthRequest="48"
-                        Padding="14,0"
-                        VerticalOptions="Center"
-                        SemanticProperties.Description="{Binding PostListingDescription}" />
+                    <Button Grid.Column="1"
+                            Text="{Binding PostListingText}"
+                            Command="{Binding PostListingCommand}"
+                            IsEnabled="{Binding CanPostListing}"
+                            Style="{StaticResource MyListingsPostButton}"
+                            HeightRequest="48"
+                            MinimumHeightRequest="48"
+                            MinimumWidthRequest="48"
+                            Padding="14,0"
+                            VerticalOptions="Center"
+                            SemanticProperties.Description="{Binding PostListingDescription}" />
+                </Grid>
+                <BoxView Grid.Row="1"
+                         Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
             </Grid>
         </Border>
 
@@ -186,11 +194,10 @@
                     </Grid>
                 </Border>
 
-                <!-- Status chips (All + 4 statuses, always with counts). -->
                 <ScrollView Grid.Row="2"
                             Orientation="Horizontal"
                             HorizontalScrollBarVisibility="Never"
-                            Padding="16,4,16,8">
+                            Padding="16,4,24,8">
                     <HorizontalStackLayout BindableLayout.ItemsSource="{Binding StatusChips}" Spacing="8">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="listings:MyListingStatusChipItem">
@@ -267,7 +274,7 @@
                                                 StrokeShape="RoundRectangle 14"
                                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                            <Grid RowDefinitions="Auto, Auto, Auto">
+                                            <Grid RowDefinitions="Auto, 1, Auto, Auto">
                                                 <!-- Row 0: tappable summary (opens RoomDetail). -->
                                                 <Grid Grid.Row="0"
                                                       Padding="12"
@@ -423,17 +430,42 @@
                                                                        Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
                                                 </Grid>
 
-                                                <!-- Row 1: self-service transitions (BR-LST-04 / UC-33). -->
-                                                <FlexLayout Grid.Row="1"
+                                                <BoxView Grid.Row="1"
+                                                         Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+                                                <FlexLayout Grid.Row="2"
                                                             Direction="Row"
                                                             Wrap="Wrap"
-                                                            JustifyContent="End"
-                                                            IsVisible="{Binding HasAnyAction}"
-                                                            Padding="12,0,12,10">
+                                                            JustifyContent="Start"
+                                                            Padding="12,10,12,6">
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_View}"
+                                                                       Variant="Outline"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,8,6"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=OpenRoomDetailCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}" />
+
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_HouseRules}"
+                                                                       Variant="Outline"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,8,6"
+                                                                       IsVisible="{Binding CanEditHouseRules}"
+                                                                       IsEnabled="{Binding IsEditHouseRulesEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=OpenHouseRulesCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsEditHouseRulesEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+
                                                     <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_MarkRented}"
                                                                        Variant="Outline"
                                                                        ButtonHeight="48"
-                                                                       Margin="0,0,6,6"
+                                                                       Margin="0,0,8,6"
                                                                        IsVisible="{Binding CanMarkRented}"
                                                                        IsEnabled="{Binding IsMarkRentedEnabled}"
                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=MarkRentedCommand, x:DataType=vm:MyListingsPageModel}"
@@ -450,7 +482,7 @@
                                                     <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_MarkAvailable}"
                                                                        Variant="Outline"
                                                                        ButtonHeight="48"
-                                                                       Margin="0,0,6,6"
+                                                                       Margin="0,0,8,6"
                                                                        IsVisible="{Binding CanMarkAvailable}"
                                                                        IsEnabled="{Binding IsMarkAvailableEnabled}"
                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=MarkAvailableCommand, x:DataType=vm:MyListingsPageModel}"
@@ -467,7 +499,7 @@
                                                     <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Unpublish}"
                                                                        Variant="Outline"
                                                                        ButtonHeight="48"
-                                                                       Margin="0,0,6,6"
+                                                                       Margin="0,0,8,6"
                                                                        IsVisible="{Binding CanUnpublish}"
                                                                        IsEnabled="{Binding IsUnpublishEnabled}"
                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=UnpublishCommand, x:DataType=vm:MyListingsPageModel}"
@@ -484,7 +516,7 @@
                                                     <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Republish}"
                                                                        Variant="Primary"
                                                                        ButtonHeight="48"
-                                                                       Margin="0,0,6,6"
+                                                                       Margin="0,0,8,6"
                                                                        IsVisible="{Binding CanRepublish}"
                                                                        IsEnabled="{Binding IsRepublishEnabled}"
                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=RepublishCommand, x:DataType=vm:MyListingsPageModel}"
@@ -499,8 +531,7 @@
                                                     </common:RadaButton>
                                                 </FlexLayout>
 
-                                                <!-- Row 2: verification hint for gated Republish / Mark available actions. -->
-                                                <Label Grid.Row="2"
+                                                <Label Grid.Row="3"
                                                        Text="{loc:LocalizedStrings Key=MyListings_RequiresVerifiedHint}"
                                                        FontFamily="{StaticResource FontFamilyRegular}"
                                                        FontSize="{StaticResource FontSizeCaption}"

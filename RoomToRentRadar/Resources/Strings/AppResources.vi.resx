@@ -3332,6 +3332,12 @@
   <data name="MyListings_Action_Republish" xml:space="preserve">
     <value>Đăng lại</value>
   </data>
+  <data name="MyListings_Action_HouseRules" xml:space="preserve">
+    <value>Nội quy</value>
+  </data>
+  <data name="MyListings_Action_View" xml:space="preserve">
+    <value>Xem tin</value>
+  </data>
   <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
     <value>Cần tài khoản đã xác minh</value>
   </data>

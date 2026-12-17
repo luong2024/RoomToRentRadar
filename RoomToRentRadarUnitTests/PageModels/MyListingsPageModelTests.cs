@@ -594,6 +594,33 @@ public class MyListingsPageModelTests
     }
 
     [Test]
+    public async Task OpenHouseRules_UsesEscapedRoomId_AndSkipsSuspendedListings()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+
+        const string activeId = "room/2 b";
+        const string suspendedId = "room-suspended";
+        _listingGateway.ListMyListingsAsync(null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page(
+                [
+                    Listing(activeId, ListingStatus.Available),
+                    Listing(suspendedId, ListingStatus.Suspended)
+                ],
+                2,
+                Counts((ListingStatus.Available, 1), (ListingStatus.Suspended, 1))));
+
+        await _sut.AppearAsync();
+        await _sut.OpenHouseRulesCommand.ExecuteAsync(_sut.Items[0]);
+        await _sut.OpenHouseRulesCommand.ExecuteAsync(_sut.Items[1]);
+        await _sut.OpenHouseRulesCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToAsync(
+            $"{AppRoutes.HouseRulesEditor}?id={Uri.EscapeDataString(activeId)}");
+        await _navigation.DidNotReceive().GoToAsync(
+            Arg.Is<string>(route => route.Contains(suspendedId, StringComparison.Ordinal)));
+    }
+
+    [Test]
     public async Task ML26_SignInCommand_WhenGuest_RequiresSignIn()
     {
         _sessionStore.HasValidTokenAsync().Returns(false);

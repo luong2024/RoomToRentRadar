@@ -331,6 +331,17 @@ public partial class MyListingsPageModel : BasePageModel
     }
 
     [RelayCommand]
+    private Task OpenHouseRulesAsync(MyListingCardItem? card)
+    {
+        if (card is null || !card.CanEditHouseRules)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _navigation.GoToAsync($"{AppRoutes.HouseRulesEditor}?id={Uri.EscapeDataString(card.Id)}");
+    }
+
+    [RelayCommand]
     private Task MarkRentedAsync(MyListingCardItem card) =>
         RunTransitionAsync(card, MyListingTransitionAction.MarkRented);
 
