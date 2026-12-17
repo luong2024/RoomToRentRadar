@@ -45,6 +45,9 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddScoped<IListingReportRepository, SqliteListingReportRepository>();
             services.AddScoped<IAssistantConversationRepository, SqliteAssistantConversationRepository>();
             services.AddScoped<IAssistantPendingActionRepository, SqliteAssistantPendingActionRepository>();
+            services.AddScoped<IPaymentOrderRepository, SqlitePaymentOrderRepository>();
+            services.AddScoped<IPaymentWebhookEventRepository, SqlitePaymentWebhookEventRepository>();
+            services.AddScoped<IPaymentAdminRecipientRepository, SqlitePaymentAdminRecipientRepository>();
 
             return services;
         }
