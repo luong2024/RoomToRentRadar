@@ -138,6 +138,9 @@ namespace RoomToRentRadar
             builder.Services.AddTransient<CommuteViewModel>();
             builder.Services.AddTransient<CommutePreviewPage>();
 
+#if ANDROID
+            builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<AppShell, Platforms.Android.CountedTabShellRenderer>());
+#endif
             return builder.Build();
         }
     }
