@@ -242,9 +242,10 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
 
     public string CurrencyDisplay => Transaction?.Currency ?? DepositCheckoutSummary.DefaultCurrency;
 
-    public string ProviderDisplay => Transaction is not null
-        ? $"{Transaction.Provider} ({Transaction.Environment})"
-        : DepositCheckoutSummary.DefaultSandboxProviderDisplay;
+    public string ProviderDisplay =>
+        !string.IsNullOrWhiteSpace(Transaction?.Provider)
+            ? Transaction.Provider.Trim()
+            : DepositCheckoutSummary.DefaultProviderDisplay;
 
     public string CreatedAtDisplay => FormatTimestamp(Transaction?.CreatedAtUtc);
 

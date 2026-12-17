@@ -56,7 +56,7 @@ public sealed class DepositCheckoutViewModelTests
             Assert.That(ctx.ViewModel.TotalAmountDisplay, Is.EqualTo(ctx.ViewModel.DepositAmountDisplay));
             Assert.That(ctx.ViewModel.MonthlyRentDisplay, Is.Not.EqualTo(ctx.ViewModel.DepositAmountDisplay));
             Assert.That(ctx.ViewModel.Summary!.StudentEmail, Is.EqualTo("student@ictu.edu.vn"));
-            Assert.That(ctx.ViewModel.Summary.ProviderDisplayName, Does.Contain("Sandbox"));
+            Assert.That(ctx.ViewModel.Summary.ProviderDisplayName, Is.EqualTo("MoMo"));
         });
 
         // Verify LoadCheckout / OnAppearing never auto-submits payment!

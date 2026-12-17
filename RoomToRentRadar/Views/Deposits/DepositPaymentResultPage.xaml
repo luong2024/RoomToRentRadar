@@ -59,31 +59,6 @@
                 Spacing="14"
                 WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
 
-                <!-- Sandbox Notice Banner -->
-                <Border
-                    Padding="12"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
-                    Stroke="{StaticResource Warning}"
-                    StrokeShape="RoundRectangle 12"
-                    StrokeThickness="1">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                        <Label
-                            Grid.Column="0"
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="20"
-                            Text="{x:Static f:FluentUI.warning_24_regular}"
-                            TextColor="{StaticResource Warning}"
-                            VerticalOptions="Center" />
-                        <Label
-                            Grid.Column="1"
-                            FontSize="12.5"
-                            LineBreakMode="WordWrap"
-                            Text="{loc:Translate Deposit_Sandbox_Notice}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
-                            VerticalOptions="Center" />
-                    </Grid>
-                </Border>
-
                 <!-- Verifying / Reconciling Progress Indicator -->
                 <Border
                     Padding="16"

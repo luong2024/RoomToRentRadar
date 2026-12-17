@@ -59,38 +59,6 @@
                 Spacing="14"
                 WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
 
-                <!-- Mandatory Sandbox Test Environment Banner -->
-                <Border
-                    Padding="14"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
-                    Stroke="{StaticResource Warning}"
-                    StrokeShape="RoundRectangle 14"
-                    StrokeThickness="1.5">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                        <Label
-                            Grid.Column="0"
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="24"
-                            SemanticProperties.Description="{loc:Translate Deposit_Sandbox_BadgeTitle}"
-                            Text="{x:Static f:FluentUI.warning_24_regular}"
-                            TextColor="{StaticResource Warning}"
-                            VerticalOptions="Start" />
-                        <VerticalStackLayout Grid.Column="1" Spacing="4">
-                            <Label
-                                FontAttributes="Bold"
-                                FontSize="14"
-                                LineBreakMode="WordWrap"
-                                Text="{loc:Translate Deposit_Sandbox_BadgeTitle}"
-                                TextColor="{StaticResource Warning}" />
-                            <Label
-                                FontSize="13"
-                                LineBreakMode="WordWrap"
-                                Text="{loc:Translate Deposit_Sandbox_Notice}"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                        </VerticalStackLayout>
-                    </Grid>
-                </Border>
-
                 <!-- Loading Indicator -->
                 <Border
                     Padding="20"

@@ -74,7 +74,7 @@ internal static class DepositErrorMapper
             HttpStatusCode.ServiceUnavailable => code switch
             {
                 "deposit_payment_disabled" or "payment_gateway_not_configured" or "sandbox_endpoint_violation"
-                    => Text("Deposit_Error_SandboxUnavailable"),
+                    => Text("Deposit_Error_PaymentUnavailable"),
                 _ => Text("Deposit_Error_ServiceUnavailable")
             },
             HttpStatusCode.GatewayTimeout => Text("Deposit_Error_GatewayTimeout"),

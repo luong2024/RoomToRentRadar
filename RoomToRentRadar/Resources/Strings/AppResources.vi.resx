@@ -494,7 +494,7 @@
     <value>Bạn chưa có yêu cầu xác nhận thuê nào.</value>
   </data>
   <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
-    <value>Đặt cọc (Sandbox)</value>
+    <value>Đặt cọc phòng</value>
   </data>
   <data name="Deposit_RoomDetail_ResumeAction" xml:space="preserve">
     <value>Kiểm tra / Tiếp tục đặt cọc</value>
@@ -507,12 +507,6 @@
   </data>
   <data name="Deposit_Checkout_Back" xml:space="preserve">
     <value>Quay lại</value>
-  </data>
-  <data name="Deposit_Sandbox_BadgeTitle" xml:space="preserve">
-    <value>Môi trường thử nghiệm Sandbox</value>
-  </data>
-  <data name="Deposit_Sandbox_Notice" xml:space="preserve">
-    <value>Đây là thanh toán thử nghiệm qua MoMo Sandbox. Không sử dụng tiền thật.</value>
   </data>
   <data name="Deposit_Checkout_Loading" xml:space="preserve">
     <value>Đang tải thông tin phòng và tiền đặt cọc...</value>
@@ -557,10 +551,10 @@
     <value>Không áp dụng</value>
   </data>
   <data name="Deposit_Checkout_NoAutoRentalNotice" xml:space="preserve">
-    <value>Hoàn tất đặt cọc thử nghiệm không tự động xác nhận hợp đồng thuê phòng.</value>
+    <value>Hoàn tất đặt cọc không tự động xác nhận hợp đồng thuê phòng.</value>
   </data>
   <data name="Deposit_Checkout_ConfirmAndPay" xml:space="preserve">
-    <value>Xác nhận &amp; Thanh toán cọc (Sandbox)</value>
+    <value>Xác nhận &amp; Thanh toán cọc</value>
   </data>
   <data name="Deposit_Checkout_Processing" xml:space="preserve">
     <value>Đang khởi tạo giao dịch đặt cọc...</value>
@@ -575,7 +569,7 @@
     <value>Kiểm tra kết quả thanh toán</value>
   </data>
   <data name="Deposit_Checkout_ReopenPayment" xml:space="preserve">
-    <value>Mở lại trang thanh toán Sandbox</value>
+    <value>Mở lại trang thanh toán</value>
   </data>
   <data name="Deposit_Checkout_ExistingTransactionNotice" xml:space="preserve">
     <value>Bạn đang có một giao dịch đặt cọc chờ xử lý cho phòng này. Hãy kiểm tra trạng thái trước khi tạo giao dịch mới.</value>
@@ -590,7 +584,7 @@
     <value>Số tiền đặt cọc đã thay đổi</value>
   </data>
   <data name="Deposit_Checkout_AmountChangedDetails" xml:space="preserve">
-    <value>Hệ thống đã cập nhật tiền đặt cọc từ {0} thành {1}. Vui lòng kiểm tra và xác nhận lại trước khi chuyển sang cổng thanh toán Sandbox.</value>
+    <value>Hệ thống đã cập nhật tiền đặt cọc từ {0} thành {1}. Vui lòng kiểm tra và xác nhận lại trước khi tiếp tục thanh toán.</value>
   </data>
   <data name="Deposit_Checkout_AmountChangedGeneric" xml:space="preserve">
     <value>Số tiền đặt cọc chính thức từ hệ thống là {0}. Vui lòng kiểm tra và xác nhận lại trước khi tiếp tục.</value>
@@ -641,13 +635,13 @@
     <value>Chi tiết</value>
   </data>
   <data name="Deposit_Result_RentalNotConfirmedNote" xml:space="preserve">
-    <value>Đặt cọc thử nghiệm đã thành công. Xác nhận thuê phòng vẫn là bước riêng biệt và chưa tự động hoàn tất.</value>
+    <value>Đặt cọc đã thành công. Xác nhận thuê phòng vẫn là bước riêng biệt và chưa tự động hoàn tất.</value>
   </data>
   <data name="Deposit_Result_RefreshAction" xml:space="preserve">
     <value>Kiểm tra lại trạng thái</value>
   </data>
   <data name="Deposit_Result_ContinuePaymentAction" xml:space="preserve">
-    <value>Tiếp tục thanh toán Sandbox</value>
+    <value>Tiếp tục thanh toán</value>
   </data>
   <data name="Deposit_Result_RetryNewDepositAction" xml:space="preserve">
     <value>Thử đặt cọc lại</value>
@@ -716,10 +710,10 @@
     <value>Chưa xác định được trạng thái</value>
   </data>
   <data name="Deposit_Result_Desc_Succeeded" xml:space="preserve">
-    <value>Máy chủ đã xác minh giao dịch đặt cọc Sandbox của bạn thành công.</value>
+    <value>Máy chủ đã xác minh giao dịch đặt cọc của bạn thành công.</value>
   </data>
   <data name="Deposit_Result_Desc_Pending" xml:space="preserve">
-    <value>Giao dịch đang chờ cổng thanh toán MoMo Sandbox xác nhận. Bạn có thể làm mới hoặc tiếp tục thanh toán.</value>
+    <value>Giao dịch đang chờ cổng thanh toán MoMo xác nhận. Bạn có thể làm mới hoặc tiếp tục thanh toán.</value>
   </data>
   <data name="Deposit_Result_Desc_Unknown" xml:space="preserve">
     <value>Chưa xác định được kết quả cuối cùng. Không tạo giao dịch mới; hãy bấm kiểm tra lại trạng thái.</value>
@@ -728,7 +722,7 @@
     <value>Máy chủ xác nhận giao dịch đặt cọc không thành công. Bạn có thể thử đặt cọc lại nếu phòng vẫn đủ điều kiện.</value>
   </data>
   <data name="Deposit_Result_Desc_Cancelled" xml:space="preserve">
-    <value>Máy chủ xác nhận thanh toán Sandbox đã bị hủy trước khi hoàn tất. Bạn có thể tạo giao dịch đặt cọc mới.</value>
+    <value>Máy chủ xác nhận thanh toán đã bị hủy trước khi hoàn tất. Bạn có thể tạo giao dịch đặt cọc mới.</value>
   </data>
   <data name="Deposit_Result_Desc_Expired" xml:space="preserve">
     <value>Đã quá thời hạn thanh toán của giao dịch này. Bạn có thể thử đặt cọc lại nếu phòng còn trống.</value>
@@ -740,19 +734,19 @@
     <value>Máy chủ trả về trạng thái chưa được nhận diện. Vui lòng kiểm tra lại trạng thái mới nhất.</value>
   </data>
   <data name="Deposit_FailureReason_CancelledByUser" xml:space="preserve">
-    <value>Giao dịch đã bị hủy trên cổng MoMo Sandbox.</value>
+    <value>Giao dịch đã bị hủy trên cổng thanh toán MoMo.</value>
   </data>
   <data name="Deposit_FailureReason_InsufficientFunds" xml:space="preserve">
-    <value>Tài khoản thử nghiệm Sandbox không đủ số dư.</value>
+    <value>Tài khoản thanh toán không đủ số dư.</value>
   </data>
   <data name="Deposit_FailureReason_Expired" xml:space="preserve">
     <value>Yêu cầu thanh toán đã hết hạn trước khi được xác nhận.</value>
   </data>
   <data name="Deposit_FailureReason_OrderNotFound" xml:space="preserve">
-    <value>Cổng Sandbox xác nhận không tồn tại đơn thanh toán này.</value>
+    <value>Cổng thanh toán xác nhận không tồn tại đơn thanh toán này.</value>
   </data>
   <data name="Deposit_FailureReason_GatewayRejected" xml:space="preserve">
-    <value>Cổng thanh toán MoMo Sandbox đã từ chối giao dịch này.</value>
+    <value>Cổng thanh toán MoMo đã từ chối giao dịch này.</value>
   </data>
   <data name="Deposit_FailureReason_Generic" xml:space="preserve">
     <value>Không thể hoàn tất thanh toán đặt cọc.</value>
@@ -764,7 +758,7 @@
     <value>Phòng này chưa có số tiền đặt cọc hợp lệ.</value>
   </data>
   <data name="Deposit_Error_InvalidAmount" xml:space="preserve">
-    <value>Số tiền đặt cọc nằm ngoài giới hạn hỗ trợ của cổng thanh toán Sandbox.</value>
+    <value>Số tiền đặt cọc nằm ngoài giới hạn hỗ trợ của cổng thanh toán.</value>
   </data>
   <data name="Deposit_Error_InvalidRequest" xml:space="preserve">
     <value>Yêu cầu đặt cọc không hợp lệ. Vui lòng tải lại màn hình và thử lại.</value>
@@ -811,8 +805,8 @@
   <data name="Deposit_Error_RetryAfterCooldown" xml:space="preserve">
     <value>Vui lòng đợi {0} giây trước khi thử lại yêu cầu đặt cọc này.</value>
   </data>
-  <data name="Deposit_Error_SandboxUnavailable" xml:space="preserve">
-    <value>Chức năng thanh toán đặt cọc Sandbox hiện đang tắt hoặc chưa được cấu hình trên máy chủ.</value>
+  <data name="Deposit_Error_PaymentUnavailable" xml:space="preserve">
+    <value>Chức năng thanh toán đặt cọc trực tuyến hiện không khả dụng. Vui lòng thử lại sau.</value>
   </data>
   <data name="Deposit_Error_ServiceUnavailable" xml:space="preserve">
     <value>Dịch vụ thanh toán tạm thời không khả dụng. Trạng thái giao dịch của bạn vẫn được giữ nguyên; vui lòng thử lại sau.</value>
@@ -836,10 +830,10 @@
     <value>Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.</value>
   </data>
   <data name="Deposit_Error_InvalidPaymentUrl" xml:space="preserve">
-    <value>Đường dẫn thanh toán không thuộc cổng MoMo Sandbox hợp lệ và đã bị chặn để bảo đảm an toàn.</value>
+    <value>Đường dẫn thanh toán không thể xác minh là địa chỉ thanh toán hợp lệ và đã bị chặn để bảo đảm an toàn.</value>
   </data>
   <data name="Deposit_Error_BrowserLaunchFailed" xml:space="preserve">
-    <value>Không thể mở trang thanh toán Sandbox trên trình duyệt. Giao dịch đã được lưu; bạn có thể mở lại trang thanh toán hoặc kiểm tra kết quả.</value>
+    <value>Không thể mở trang thanh toán trên trình duyệt. Giao dịch đã được lưu; bạn có thể mở lại trang thanh toán hoặc kiểm tra kết quả.</value>
   </data>
   <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
     <value>Không thể tự động chuyển sang màn hình kết quả. Giao dịch đã được lưu; hãy bấm nút bên dưới để xem trạng thái.</value>

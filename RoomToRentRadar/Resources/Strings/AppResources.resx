@@ -494,7 +494,7 @@
     <value>You have no rental confirmation requests yet.</value>
   </data>
   <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
-    <value>Pay Deposit (Sandbox)</value>
+    <value>Pay Deposit</value>
   </data>
   <data name="Deposit_RoomDetail_ResumeAction" xml:space="preserve">
     <value>Check / Resume Deposit</value>
@@ -507,12 +507,6 @@
   </data>
   <data name="Deposit_Checkout_Back" xml:space="preserve">
     <value>Back</value>
-  </data>
-  <data name="Deposit_Sandbox_BadgeTitle" xml:space="preserve">
-    <value>Sandbox Test Environment</value>
-  </data>
-  <data name="Deposit_Sandbox_Notice" xml:space="preserve">
-    <value>This is a simulated MoMo Sandbox payment. No real money will be charged.</value>
   </data>
   <data name="Deposit_Checkout_Loading" xml:space="preserve">
     <value>Loading room and deposit details...</value>
@@ -557,10 +551,10 @@
     <value>Not provided</value>
   </data>
   <data name="Deposit_Checkout_NoAutoRentalNotice" xml:space="preserve">
-    <value>Completing a sandbox deposit does not automatically confirm a rental contract.</value>
+    <value>Completing a deposit payment does not automatically confirm a rental contract.</value>
   </data>
   <data name="Deposit_Checkout_ConfirmAndPay" xml:space="preserve">
-    <value>Confirm &amp; Pay Deposit (Sandbox)</value>
+    <value>Confirm &amp; Pay Deposit</value>
   </data>
   <data name="Deposit_Checkout_Processing" xml:space="preserve">
     <value>Processing deposit transaction...</value>
@@ -575,7 +569,7 @@
     <value>Check Payment Status</value>
   </data>
   <data name="Deposit_Checkout_ReopenPayment" xml:space="preserve">
-    <value>Open Sandbox Payment Page</value>
+    <value>Open Payment Page</value>
   </data>
   <data name="Deposit_Checkout_ExistingTransactionNotice" xml:space="preserve">
     <value>You already have an active deposit transaction for this room. Check its status before starting another payment.</value>
@@ -590,7 +584,7 @@
     <value>Deposit Amount Updated</value>
   </data>
   <data name="Deposit_Checkout_AmountChangedDetails" xml:space="preserve">
-    <value>The system updated the deposit amount from {0} to {1}. Please review and confirm before continuing to Sandbox payment.</value>
+    <value>The system updated the deposit amount from {0} to {1}. Please review and confirm before continuing to payment.</value>
   </data>
   <data name="Deposit_Checkout_AmountChangedGeneric" xml:space="preserve">
     <value>The authoritative deposit amount is {0}. Please review and confirm before continuing.</value>
@@ -641,13 +635,13 @@
     <value>Details</value>
   </data>
   <data name="Deposit_Result_RentalNotConfirmedNote" xml:space="preserve">
-    <value>Your sandbox deposit succeeded. Rental confirmation (contract submission) remains a separate step.</value>
+    <value>Your deposit payment succeeded. Rental confirmation (contract submission) remains a separate step.</value>
   </data>
   <data name="Deposit_Result_RefreshAction" xml:space="preserve">
     <value>Check Status Again</value>
   </data>
   <data name="Deposit_Result_ContinuePaymentAction" xml:space="preserve">
-    <value>Continue Sandbox Payment</value>
+    <value>Continue Payment</value>
   </data>
   <data name="Deposit_Result_RetryNewDepositAction" xml:space="preserve">
     <value>Try Deposit Again</value>
@@ -716,10 +710,10 @@
     <value>Status Could Not Be Determined</value>
   </data>
   <data name="Deposit_Result_Desc_Succeeded" xml:space="preserve">
-    <value>The server verified your Sandbox deposit payment.</value>
+    <value>The server verified your deposit payment.</value>
   </data>
   <data name="Deposit_Result_Desc_Pending" xml:space="preserve">
-    <value>Your transaction is awaiting confirmation from the MoMo Sandbox gateway. You can refresh or continue paying.</value>
+    <value>Your transaction is awaiting confirmation from the MoMo payment gateway. You can refresh or continue paying.</value>
   </data>
   <data name="Deposit_Result_Desc_Unknown" xml:space="preserve">
     <value>The final payment outcome has not been confirmed yet. Do not create a new transaction; please check status again.</value>
@@ -728,7 +722,7 @@
     <value>The server confirmed that this deposit transaction did not succeed. You may try a new deposit if the room is still eligible.</value>
   </data>
   <data name="Deposit_Result_Desc_Cancelled" xml:space="preserve">
-    <value>The server confirmed that this Sandbox payment was cancelled before completion. You may start a new deposit attempt.</value>
+    <value>The server confirmed that this payment was cancelled before completion. You may start a new deposit attempt.</value>
   </data>
   <data name="Deposit_Result_Desc_Expired" xml:space="preserve">
     <value>The payment window has expired without completion. You may start a new deposit attempt if the room is still available.</value>
@@ -740,19 +734,19 @@
     <value>The server returned an unrecognized transaction status. Please refresh to check the latest status.</value>
   </data>
   <data name="Deposit_FailureReason_CancelledByUser" xml:space="preserve">
-    <value>Payment was cancelled on the MoMo Sandbox gateway.</value>
+    <value>Payment was cancelled on the MoMo gateway.</value>
   </data>
   <data name="Deposit_FailureReason_InsufficientFunds" xml:space="preserve">
-    <value>The Sandbox test account did not have sufficient balance.</value>
+    <value>Your payment account did not have sufficient balance.</value>
   </data>
   <data name="Deposit_FailureReason_Expired" xml:space="preserve">
     <value>The payment request expired before confirmation.</value>
   </data>
   <data name="Deposit_FailureReason_OrderNotFound" xml:space="preserve">
-    <value>The Sandbox gateway reported that this payment order was not created.</value>
+    <value>The payment gateway reported that this payment order was not created.</value>
   </data>
   <data name="Deposit_FailureReason_GatewayRejected" xml:space="preserve">
-    <value>The MoMo Sandbox gateway declined this transaction.</value>
+    <value>The MoMo payment gateway declined this transaction.</value>
   </data>
   <data name="Deposit_FailureReason_Generic" xml:space="preserve">
     <value>The deposit payment could not be completed.</value>
@@ -764,7 +758,7 @@
     <value>This room does not have a valid deposit amount configured.</value>
   </data>
   <data name="Deposit_Error_InvalidAmount" xml:space="preserve">
-    <value>The room deposit amount is outside the supported Sandbox payment limits.</value>
+    <value>The room deposit amount is outside the supported payment limits.</value>
   </data>
   <data name="Deposit_Error_InvalidRequest" xml:space="preserve">
     <value>The deposit request could not be validated. Please reload the screen and try again.</value>
@@ -811,8 +805,8 @@
   <data name="Deposit_Error_RetryAfterCooldown" xml:space="preserve">
     <value>Please wait {0} seconds before retrying this deposit request.</value>
   </data>
-  <data name="Deposit_Error_SandboxUnavailable" xml:space="preserve">
-    <value>Sandbox deposit payment is currently disabled or not configured on the server.</value>
+  <data name="Deposit_Error_PaymentUnavailable" xml:space="preserve">
+    <value>Online deposit payment is currently unavailable. Please try again later.</value>
   </data>
   <data name="Deposit_Error_ServiceUnavailable" xml:space="preserve">
     <value>The payment service is temporarily unavailable. Your transaction status has been preserved; please try again shortly.</value>
@@ -836,10 +830,10 @@
     <value>An unexpected error occurred. Please try again.</value>
   </data>
   <data name="Deposit_Error_InvalidPaymentUrl" xml:space="preserve">
-    <value>The payment link could not be verified as an approved MoMo Sandbox URL and was blocked for your safety.</value>
+    <value>The payment link could not be verified as a trusted payment URL and was blocked for your safety.</value>
   </data>
   <data name="Deposit_Error_BrowserLaunchFailed" xml:space="preserve">
-    <value>Unable to open the Sandbox payment page in your browser. Your transaction was saved; you can reopen the payment page or check status.</value>
+    <value>Unable to open the payment page in your browser. Your transaction was saved; you can reopen the payment page or check status.</value>
   </data>
   <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
     <value>Unable to open the next screen automatically. Your transaction is saved; use the button below to view its status.</value>

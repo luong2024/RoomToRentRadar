@@ -200,8 +200,6 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
             "Deposit_RoomDetail_PayAction",
             "Deposit_RoomDetail_ResumeAction",
             "Deposit_Checkout_Title",
-            "Deposit_Sandbox_BadgeTitle",
-            "Deposit_Sandbox_Notice",
             "Deposit_Checkout_ConfirmAndPay",
             "Deposit_Result_Title",
             "Deposit_Status_Succeeded",
@@ -219,6 +217,7 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
             "Deposit_Error_RoomUnavailable",
             "Deposit_Error_TransactionNotFound",
             "Deposit_Error_RateLimited",
+            "Deposit_Error_PaymentUnavailable",
             "Deposit_Error_NavigationFailed"
         ];
 

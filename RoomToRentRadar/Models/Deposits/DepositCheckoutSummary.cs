@@ -26,7 +26,7 @@ public sealed record DepositCheckoutSummary(
     string? UnavailableMessage)
 {
     public const string DefaultCurrency = "VND";
-    public const string DefaultSandboxProviderDisplay = "MoMo (Sandbox)";
+    public const string DefaultProviderDisplay = "MoMo";
     public const decimal MinSandboxDepositVnd = 1_000m;
     public const decimal MaxSandboxDepositVnd = 50_000_000m;
 
@@ -81,7 +81,7 @@ public sealed record DepositCheckoutSummary(
             MonthlyRentVnd: room.Price,
             DepositAmountVnd: room.Deposit,
             Currency: DefaultCurrency,
-            ProviderDisplayName: DefaultSandboxProviderDisplay,
+            ProviderDisplayName: DefaultProviderDisplay,
             IsRoomAvailable: room.IsAvailable && room.Status == ListingStatus.Available,
             AvailableRoomCount: room.AvailableRoomCount,
             UnavailableMessage: string.IsNullOrWhiteSpace(room.UnavailableMessage) ? null : room.UnavailableMessage.Trim());
@@ -93,7 +93,7 @@ public sealed record DepositCheckoutSummary(
 
         var providerDisplay = string.IsNullOrWhiteSpace(transaction.Provider)
             ? ProviderDisplayName
-            : $"{transaction.Provider} ({transaction.Environment})";
+            : transaction.Provider.Trim();
 
         return this with
         {

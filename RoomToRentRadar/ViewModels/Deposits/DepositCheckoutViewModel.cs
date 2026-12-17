@@ -522,7 +522,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
             if (!transaction.IsSandboxEnvironment)
             {
-                SubmissionError = Text("Deposit_Error_SandboxUnavailable");
+                SubmissionError = Text("Deposit_Error_PaymentUnavailable");
                 return;
             }
 
