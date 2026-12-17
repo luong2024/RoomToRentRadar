@@ -1886,6 +1886,9 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string, enum: [en, vi], default: vi }
       responses:
         '200':
           description: Pending action executed successfully
@@ -1915,6 +1918,9 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string, enum: [en, vi], default: vi }
       responses:
         '200':
           description: Pending action cancelled

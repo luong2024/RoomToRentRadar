@@ -118,10 +118,20 @@ public static class DependencyInjection
         {
             services.TryAddSingleton<IAiAssistantProviderPort, MockAiAssistantProviderAdapter>();
         }
+        else if (string.Equals(effectiveAiSettings.Provider?.Trim(), AiAssistantSettings.GeminiProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            services.TryAddSingleton<IAiAssistantProviderPort>(sp =>
+                new GeminiAiAssistantProviderAdapter(SharedRoutingHttpClient, sp.GetRequiredService<AiAssistantSettings>()));
+        }
+        else if (string.Equals(effectiveAiSettings.Provider?.Trim(), AiAssistantSettings.OpenAiCompatibleProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            services.TryAddSingleton<IAiAssistantProviderPort>(sp =>
+                new OpenAiCompatibleAiAssistantProviderAdapter(SharedRoutingHttpClient, sp.GetRequiredService<AiAssistantSettings>()));
+        }
         else
         {
             services.TryAddSingleton<IAiAssistantProviderPort>(
-                new UnconfiguredAiAssistantProviderAdapter(effectiveAiSettings.Provider));
+                new UnconfiguredAiAssistantProviderAdapter(effectiveAiSettings.Provider ?? "Unknown"));
         }
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
