@@ -29,7 +29,16 @@ public class ContractEnumsOpenApiSyncTests
         (typeof(NotificationType), "NotificationType"),
         (typeof(NotificationTargetType), "NotificationTargetType"),
         (typeof(DevicePlatform), "DevicePlatform"),
-        (typeof(ModerationQueue), "ModerationQueue")
+        (typeof(ModerationQueue), "ModerationQueue"),
+        (typeof(PaymentOrderStatus), "PaymentOrderStatus"),
+        (typeof(PaymentAttemptStatus), "PaymentAttemptStatus"),
+        (typeof(PaymentPurposeType), "PaymentPurposeType"),
+        (typeof(PaymentProvider), "PaymentProvider"),
+        (typeof(PaymentReviewResolutionAction), "PaymentReviewResolutionAction"),
+        (typeof(PaymentReviewReasonCode), "PaymentReviewReasonCode"),
+        (typeof(PaymentWebhookAuthenticationResult), "PaymentWebhookAuthenticationResult"),
+        (typeof(PaymentWebhookProcessingStatus), "PaymentWebhookProcessingStatus"),
+        (typeof(PaymentCurrency), "PaymentCurrency")
     ];
 
     private static IEnumerable<TestCaseData> EnumCases() =>
@@ -61,6 +70,15 @@ public class ContractEnumsOpenApiSyncTests
         yield return new TestCaseData(DevicePlatform.iOS, "iOS");
         // ModerationQueue wire values are lowercase; the gateway lowercases, the converter writes the member name.
         yield return new TestCaseData(ModerationQueue.Pending, "Pending");
+        yield return new TestCaseData(PaymentOrderStatus.RequiresReview, "RequiresReview");
+        yield return new TestCaseData(PaymentAttemptStatus.Launched, "Launched");
+        yield return new TestCaseData(PaymentPurposeType.RoomDeposit, "RoomDeposit");
+        yield return new TestCaseData(PaymentProvider.SepayGateway, "SepayGateway");
+        yield return new TestCaseData(PaymentReviewResolutionAction.ResolveOffline, "ResolveOffline");
+        yield return new TestCaseData(PaymentReviewReasonCode.AmountMismatch, "AmountMismatch");
+        yield return new TestCaseData(PaymentWebhookAuthenticationResult.Rejected, "Rejected");
+        yield return new TestCaseData(PaymentWebhookProcessingStatus.UnmatchedOrder, "UnmatchedOrder");
+        yield return new TestCaseData(PaymentCurrency.VND, "VND");
     }
 
     [TestCaseSource(nameof(EnumCases))]

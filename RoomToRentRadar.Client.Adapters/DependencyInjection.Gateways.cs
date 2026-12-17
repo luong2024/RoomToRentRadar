@@ -21,6 +21,9 @@ public static partial class DependencyInjection
         AddApiHttpClient<IFavouriteGateway, HttpFavouriteGateway>(services, options);
         AddGateway<ISavedSearchGateway, HttpSavedSearchGateway, MockSavedSearchGateway>(services, options);
         AddGateway<INotificationGateway, HttpNotificationGateway, MockNotificationGateway>(services, options);
+        AddGateway<IPaymentGateway, HttpPaymentGateway, MockPaymentGateway>(services, options);
+        AddGateway<ILandlordPaymentGateway, HttpLandlordPaymentGateway, MockLandlordPaymentGateway>(services, options);
+        AddGateway<IAdminPaymentGateway, HttpAdminPaymentGateway, MockAdminPaymentGateway>(services, options);
         AddApiHttpClient<IChatGateway, HttpChatGateway>(services, options);
         AddApiHttpClient<IMyListingGateway, HttpMyListingGateway>(services, options);
         AddGateway<IReportGateway, HttpReportGateway, MockReportGateway>(services, options);

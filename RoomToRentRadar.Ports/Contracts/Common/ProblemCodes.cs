@@ -41,7 +41,7 @@ public static class ProblemCodes
     public const string AiActionExpired = "AI_ACTION_EXPIRED";
     public const string AiActionAlreadyResolved = "AI_ACTION_ALREADY_RESOLVED";
 
-    // US15 / T15.2 payment codes; added to All together with openapi.yaml in the contract promotion unit.
+    // US15 / T15.2 payment codes (promoted into docs/api/openapi.yaml).
     public const string RoomNotDepositable = "ROOM_NOT_DEPOSITABLE";
     public const string RoomDepositInProgress = "ROOM_DEPOSIT_IN_PROGRESS";
     public const string ActivePaymentOrderExists = "ACTIVE_PAYMENT_ORDER_EXISTS";
@@ -97,6 +97,16 @@ public static class ProblemCodes
         AiActionNotFound,
         AiActionExpired,
         AiActionAlreadyResolved,
+        RoomNotDepositable,
+        RoomDepositInProgress,
+        ActivePaymentOrderExists,
+        PaymentIdempotencyConflict,
+        PaymentInvalidPurpose,
+        PaymentNotAllowed,
+        PaymentInvalidState,
+        PaymentAttemptLimitReached,
+        PaymentProviderUnavailable,
+        PaymentLaunchTokenInvalid,
         NotFound,
         Forbidden,
         Unauthorized,
