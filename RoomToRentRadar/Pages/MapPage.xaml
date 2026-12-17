@@ -233,7 +233,7 @@
                             SemanticProperties.Description="{Binding FiltersDescription}">
                         <Button.ImageSource>
                             <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Glyph="{x:Static fonts:FluentUI.options_20_regular}"
+                                             Glyph="{x:Static fonts:FluentUI.filter_20_regular}"
                                              Size="20"
                                              Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                         </Button.ImageSource>

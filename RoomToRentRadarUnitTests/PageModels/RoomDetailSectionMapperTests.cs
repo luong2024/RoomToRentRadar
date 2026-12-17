@@ -1,4 +1,5 @@
 using System.Globalization;
+using Fonts;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -72,6 +73,30 @@ public class RoomDetailSectionMapperTests
             Assert.That(rows, Has.Count.EqualTo(2));
             Assert.That(rows[0].HasRight, Is.True);
             Assert.That(rows[1].HasRight, Is.False);
+        });
+    }
+
+    [Test]
+    public void BuildAmenities_AllFifteenAmenities_HaveDistinctSemanticallyAccurateGlyphs()
+    {
+        var allAmenities = Enum.GetValues<Amenity>();
+
+        var mapped = RoomDetailSectionMapper.BuildAmenities(allAmenities);
+        var byAmenity = mapped.ToDictionary(item => item.Amenity, item => item.IconGlyph);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mapped, Has.Count.EqualTo(15));
+            Assert.That(mapped.All(item => !string.IsNullOrWhiteSpace(item.IconGlyph)), Is.True);
+            Assert.That(mapped.Select(item => item.IconGlyph).Distinct().Count(), Is.EqualTo(15));
+            Assert.That(byAmenity[Amenity.MotorbikeParking], Is.EqualTo(FluentUI.vehicle_motorcycle_24_regular));
+            Assert.That(byAmenity[Amenity.PrivateBathroom], Is.EqualTo(FluentUI.showerhead_24_regular));
+            Assert.That(byAmenity[Amenity.WaterHeater], Is.EqualTo(FluentUI.temperature_24_regular));
+            Assert.That(byAmenity[Amenity.WashingMachine], Is.EqualTo(FluentUI.washer_24_regular));
+            Assert.That(byAmenity[Amenity.Kitchen], Is.EqualTo(FluentUI.oven_24_regular));
+            Assert.That(byAmenity[Amenity.Elevator], Is.EqualTo(FluentUI.elevator_24_regular));
+            Assert.That(byAmenity[Amenity.Wardrobe], Is.EqualTo(FluentUI.drawer_24_regular));
+            Assert.That(byAmenity[Amenity.Balcony], Is.EqualTo(FluentUI.door_arrow_left_24_regular));
         });
     }
 
