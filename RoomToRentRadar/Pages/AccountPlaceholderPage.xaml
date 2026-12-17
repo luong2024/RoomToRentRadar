@@ -20,32 +20,31 @@
                    FontFamily="{StaticResource FontFamilySemibold}"
                    FontSize="28"
                    FontAttributes="Bold"
-                   TextColor="{AppThemeBinding Light={StaticResource Navy700}, Dark=White}" />
+                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextPrimaryDark}}" />
         </Grid>
 
         <!-- Main Scrollable Content -->
         <ScrollView Grid.Row="1" Padding="16,0,16,16">
             <VerticalStackLayout Spacing="16" MaximumWidthRequest="460" HorizontalOptions="Center">
 
-                <!-- 1A. USER PROFILE HERO CARD (AUTHENTICATED ONLY) -->
                 <Border StrokeShape="RoundRectangle 16"
-                        StrokeThickness="0"
-                        BackgroundColor="{StaticResource Navy800}"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource BorderInputDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource SurfaceElevatedDark}}"
                         Padding="16"
                         IsVisible="{Binding IsAuthenticated}"
                         Shadow="{StaticResource Elevation2Shadow}">
                     <Grid ColumnDefinitions="Auto, *" ColumnSpacing="16" VerticalOptions="Center">
-                        <!-- Circle Avatar with Initials -->
                         <Border Grid.Column="0"
                                 WidthRequest="56"
                                 HeightRequest="56"
                                 StrokeShape="RoundRectangle 28"
                                 StrokeThickness="0"
-                                BackgroundColor="{StaticResource Ocean600}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}"
                                 HorizontalOptions="Center"
                                 VerticalOptions="Center">
                             <Label Text="{Binding Initials}"
-                                   TextColor="White"
+                                   TextColor="{StaticResource TextInverseLight}"
                                    FontSize="20"
                                    FontAttributes="Bold"
                                    FontFamily="{StaticResource FontFamilySemibold}"
@@ -53,30 +52,28 @@
                                    VerticalOptions="Center" />
                         </Border>
 
-                        <!-- User Info & Role Pill -->
                         <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                             <Label Text="{Binding DisplayName}"
-                                   TextColor="White"
+                                   TextColor="{StaticResource TextPrimaryDark}"
                                    FontSize="18"
                                    FontAttributes="Bold"
                                    FontFamily="{StaticResource FontFamilySemibold}" />
 
                             <Label Text="{Binding Email}"
                                    AutomationId="AccountUserEmail"
-                                   TextColor="{StaticResource Slate400}"
+                                   TextColor="{StaticResource TextSecondaryDark}"
                                    FontSize="13"
                                    FontFamily="{StaticResource FontFamilyRegular}" />
 
-                            <!-- Role Pill Badge -->
                             <Border StrokeShape="RoundRectangle 12"
                                     StrokeThickness="1"
-                                    Stroke="{StaticResource Navy600}"
-                                    BackgroundColor="{StaticResource Navy950}"
+                                    Stroke="{StaticResource BorderInputDark}"
+                                    BackgroundColor="{StaticResource SurfaceSubtleDark}"
                                     Padding="10,3"
                                     HorizontalOptions="Start"
                                     Margin="0,4,0,0">
                                 <Label Text="{Binding RoleBadgeText}"
-                                       TextColor="White"
+                                       TextColor="{StaticResource TextPrimaryDark}"
                                        FontSize="11"
                                        FontAttributes="Bold"
                                        FontFamily="{StaticResource FontFamilySemibold}" />
@@ -85,23 +82,23 @@
                     </Grid>
                 </Border>
 
-                <!-- 1B. GUEST WELCOME HERO CARD (GUEST ONLY) -->
                 <Border AutomationId="AccountGuestCard"
                         StrokeShape="RoundRectangle 16"
-                        StrokeThickness="0"
-                        BackgroundColor="{StaticResource Navy800}"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource BorderInputDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource SurfaceElevatedDark}}"
                         Padding="20"
                         IsVisible="{Binding IsGuest}"
                         Shadow="{StaticResource Elevation2Shadow}">
                     <VerticalStackLayout Spacing="12">
                         <Label Text="{Binding GuestWelcomeTitleText}"
-                               TextColor="White"
+                               TextColor="{StaticResource TextPrimaryDark}"
                                FontSize="18"
                                FontAttributes="Bold"
                                FontFamily="{StaticResource FontFamilySemibold}" />
 
                         <Label Text="{Binding GuestWelcomeMessageText}"
-                               TextColor="{StaticResource Slate300}"
+                               TextColor="{StaticResource TextSecondaryDark}"
                                FontSize="13"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                LineBreakMode="WordWrap" />
@@ -148,7 +145,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.location_24_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="20"
-                                                     Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Grid.Column="1" Text="{Binding ItemMyCampusText}"
@@ -164,7 +161,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="16"
-                                                     Color="{StaticResource Slate400}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                 </Image.Source>
                             </Image>
                         </Grid>
@@ -187,7 +184,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.globe_24_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="20"
-                                                     Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Grid.Column="1" Text="{Binding ItemLanguageText}"
@@ -203,7 +200,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="16"
-                                                     Color="{StaticResource Slate400}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                 </Image.Source>
                             </Image>
                         </Grid>
@@ -275,7 +272,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.person_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="20"
-                                                         Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                     </Image.Source>
                                 </Image>
                                 <Label Grid.Column="1" Text="{Binding ItemPersonalDetailsText}"
@@ -287,7 +284,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="16"
-                                                         Color="{StaticResource Slate400}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                     </Image.Source>
                                 </Image>
                             </Grid>
@@ -310,7 +307,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.star_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="20"
-                                                         Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                     </Image.Source>
                                 </Image>
                                 <Label Grid.Column="1" Text="{Binding ItemSavedSearchesText}"
@@ -327,7 +324,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="16"
-                                                         Color="{StaticResource Slate400}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                     </Image.Source>
                                 </Image>
                             </Grid>
@@ -350,7 +347,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.alert_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="20"
-                                                         Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                     </Image.Source>
                                 </Image>
                                 <Label Grid.Column="1" Text="{Binding ItemNotificationsText}"
@@ -367,7 +364,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="16"
-                                                         Color="{StaticResource Slate400}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                     </Image.Source>
                                 </Image>
                             </Grid>
@@ -391,7 +388,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="20"
-                                                         Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                     </Image.Source>
                                 </Image>
                                 <Label Grid.Column="1" Text="{Binding ItemMyReportsText}"
@@ -403,7 +400,7 @@
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                          Size="16"
-                                                         Color="{StaticResource Slate400}" />
+                                                         Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                     </Image.Source>
                                 </Image>
                             </Grid>
@@ -426,7 +423,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.info_24_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="20"
-                                                     Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Grid.Column="1" Text="{Binding ItemHelpText}"
@@ -438,7 +435,7 @@
                                     <FontImageSource Glyph="{x:Static fonts:FluentUI.chevron_right_20_regular}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="16"
-                                                     Color="{StaticResource Slate400}" />
+                                                     Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                                 </Image.Source>
                             </Image>
                         </Grid>
@@ -460,7 +457,7 @@
                                 <FontImageSource Glyph="{x:Static fonts:FluentUI.alert_24_regular}"
                                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Size="20"
-                                                 Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                             </Image.Source>
                         </Image>
 
@@ -562,7 +559,7 @@
                                 <FontImageSource Glyph="{x:Static fonts:FluentUI.globe_24_regular}"
                                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Size="{StaticResource Space24}"
-                                                 Color="{AppThemeBinding Light={StaticResource Navy700}, Dark={StaticResource Teal400}}" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                             </Image.Source>
                         </Image>
                         <Label Grid.Column="1"

@@ -44,7 +44,7 @@
                                 HorizontalOptions="Center"
                                 VerticalOptions="Start"
                                 StrokeThickness="0"
-                                BackgroundColor="{StaticResource Teal500}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
                                 IsVisible="{Binding IsSelected}">
                             <Border.StrokeShape>
                                 <RoundRectangle CornerRadius="1.5" />
@@ -75,7 +75,7 @@
                                     HorizontalOptions="End"
                                     VerticalOptions="Start"
                                     StrokeThickness="0"
-                                    BackgroundColor="{StaticResource StatusDangerLight}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                     IsVisible="{Binding HasBadge}">
                                 <Border.StrokeShape>
                                     <RoundRectangle CornerRadius="9" />
