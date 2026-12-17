@@ -64,6 +64,8 @@ public class DarkModeTokenConsistencyTests
             Assert.That(xaml, Does.Not.Contain("{StaticResource Teal500}"));
             Assert.That(xaml, Does.Contain("Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}"));
             Assert.That(xaml, Does.Contain("Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}"));
+            Assert.That(xaml, Does.Contain("Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}"));
+            Assert.That(xaml, Does.Not.Contain("TextColor=\"White\""));
             Assert.That(code, Does.Contain("\"TextBrandDark\""));
             Assert.That(code, Does.Contain("\"TextBrandLight\""));
             Assert.That(code, Does.Contain("\"TextMutedDark\""));

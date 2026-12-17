@@ -82,7 +82,7 @@
                                 </Border.StrokeShape>
 
                                 <Label Text="{Binding BadgeText}"
-                                       TextColor="White"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}"
                                        FontSize="10"
                                        FontAttributes="Bold"
                                        HorizontalOptions="Center"
