@@ -82,6 +82,30 @@ public class MainLandingPageModelTests
         Assert.DoesNotThrow(() => LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN")));
     }
 
+    [Test]
+    public async Task LoadRooms_MapsAverageRatingAndReviewCountOntoRoomCardDisplayModel()
+    {
+        var ratedRoom = Room("rated-1") with
+        {
+            AverageRating = 4.8,
+            ReviewCount = 12,
+            RatingTier = RatingTier.High
+        };
+        GatewayReturnsRooms(ratedRoom);
+        var model = CreateModel();
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Rooms, Has.Count.EqualTo(1));
+            Assert.That(model.Rooms[0].HasRating, Is.True);
+            Assert.That(model.Rooms[0].AverageRating, Is.EqualTo(4.8));
+            Assert.That(model.Rooms[0].TotalReviews, Is.EqualTo(12));
+            Assert.That(model.Rooms[0].RatingBadgeText, Is.EqualTo("4.8 (12)"));
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task CultureChangeToVi_LiveModel_UpdatesExploreTextsAndRemapsError(bool hasError)
@@ -686,30 +710,6 @@ public class MainLandingPageModelTests
         {
             Assert.That(model.State, Is.EqualTo(ViewState.Offline));
             Assert.That(model.Rooms, Has.Count.EqualTo(1));
-        });
-    }
-
-    [Test]
-    public async Task LoadRooms_MapsAverageRatingAndReviewCountOntoRoomCardDisplayModel()
-    {
-        var ratedRoom = Room("rated-1") with
-        {
-            AverageRating = 4.8,
-            ReviewCount = 12,
-            RatingTier = RatingTier.High
-        };
-        GatewayReturnsRooms(ratedRoom);
-        var model = CreateModel();
-
-        await model.InitializeAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(model.Rooms, Has.Count.EqualTo(1));
-            Assert.That(model.Rooms[0].HasRating, Is.True);
-            Assert.That(model.Rooms[0].AverageRating, Is.EqualTo(4.8));
-            Assert.That(model.Rooms[0].TotalReviews, Is.EqualTo(12));
-            Assert.That(model.Rooms[0].RatingBadgeText, Is.EqualTo("4.8 (12)"));
         });
     }
 

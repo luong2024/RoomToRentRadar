@@ -1172,6 +1172,9 @@
   <data name="Card_Distance" xml:space="preserve">
     <value>{0} km tới {1}</value>
   </data>
+  <data name="Card_MotorbikeMinutesFormat" xml:space="preserve">
+    <value>~{0} phút xe máy</value>
+  </data>
   <data name="Card_Furnishing_Full" xml:space="preserve">
     <value>Có nội thất</value>
   </data>
@@ -4199,8 +4202,5 @@
   </data>
   <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
     <value>{0}, chạm hai lần để chọn</value>
-  </data>
-  <data name="Card_MotorbikeMinutesFormat" xml:space="preserve">
-    <value>~{0} phút xe máy</value>
   </data>
 </root>

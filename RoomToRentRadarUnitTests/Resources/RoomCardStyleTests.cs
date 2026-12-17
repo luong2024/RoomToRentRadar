@@ -39,6 +39,19 @@ public class RoomCardStyleTests
             Assert.That(namedElements, Does.Contain("ComparePill"));
             Assert.That(namedElements, Does.Contain("CompareGlyph"));
             Assert.That(namedElements, Does.Contain("CompareLabel"));
+
+            var priceLabel = doc.Descendants(MauiNs + "Label")
+                .Single(l => (string?)l.Attribute("AutomationId") == "RoomCardPrice");
+            Assert.That((string?)priceLabel.Attribute("MaxLines"), Is.EqualTo("1"));
+            Assert.That(priceLabel.Parent?.Name.LocalName, Is.EqualTo("VerticalStackLayout"),
+                "Price label must occupy its own full-width row so 130% OS font scaling never squeezes or wraps prices.");
+
+            var badgeFlex = doc.Descendants(MauiNs + "FlexLayout")
+                .FirstOrDefault(f => (string?)f.Attribute("Wrap") == "Wrap"
+                    && f.Value.Length == 0
+                    && f.Descendants(MauiNs + "Label").Any(l => (string?)l.Attribute("Text") == "{Binding Room.AreaFormatted}"));
+            Assert.That(badgeFlex, Is.Not.Null,
+                "Area and Furnishing pills must live in a wrapping FlexLayout below the price row.");
         });
     }
 

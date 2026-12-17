@@ -127,44 +127,43 @@
                                  Padding="16,14,16,8"
                                  Spacing="8"
                                  SemanticProperties.Description="{Binding Room.AccessibilityText}">
-                <Grid ColumnDefinitions="*, Auto"
-                      ColumnSpacing="8">
-                    <Label Grid.Column="0"
-                           Text="{Binding Room.PriceText}"
-                           AutomationId="RoomCardPrice"
-                           FontFamily="{StaticResource FontFamilySemibold}"
-                           FontSize="20"
-                           FontAttributes="Bold"
-                           VerticalOptions="Center"
-                           AutomationProperties.IsInAccessibleTree="False"
-                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                <Label Text="{Binding Room.PriceText}"
+                       AutomationId="RoomCardPrice"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="20"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       AutomationProperties.IsInAccessibleTree="False"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
-                    <HorizontalStackLayout Grid.Column="1"
-                                           Spacing="6"
-                                           VerticalOptions="Center">
-                        <Border Padding="8,3"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 8"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                            <Label Text="{Binding Room.AreaFormatted}"
-                                   FontFamily="{StaticResource FontFamilySemibold}"
-                                   FontSize="{StaticResource FontSizeCaption}"
-                                   AutomationProperties.IsInAccessibleTree="False"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        </Border>
-                        <Border IsVisible="{Binding Room.HasFurnishing}"
-                                Padding="8,3"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 8"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
-                            <Label Text="{Binding Room.FurnishingText}"
-                                   FontFamily="{StaticResource FontFamilySemibold}"
-                                   FontSize="{StaticResource FontSizeCaption}"
-                                   AutomationProperties.IsInAccessibleTree="False"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
-                        </Border>
-                    </HorizontalStackLayout>
-                </Grid>
+                <FlexLayout Direction="Row"
+                            Wrap="Wrap"
+                            AlignItems="Center">
+                    <Border Padding="8,3"
+                            Margin="0,0,6,4"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Label Text="{Binding Room.AreaFormatted}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Border>
+                    <Border IsVisible="{Binding Room.HasFurnishing}"
+                            Padding="8,3"
+                            Margin="0,0,6,4"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                        <Label Text="{Binding Room.FurnishingText}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    </Border>
+                </FlexLayout>
 
                 <Label Text="{Binding Room.Title}"
                        AutomationId="RoomCardTitle"
