@@ -11,6 +11,7 @@ using RoomToRentRadar.Application.UseCases.Campuses;
 using RoomToRentRadar.Application.UseCases.Chat;
 using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
+using RoomToRentRadar.Application.Payments;
 using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Payments;
 using RoomToRentRadar.Application.UseCases.Photos;
@@ -171,12 +172,14 @@ public static class DependencyInjection
         services.AddScoped<IGetAssistantConversationMessagesUseCase, GetAssistantConversationMessagesUseCase>();
 
         // US15 / T15.2 — payment orders (UC-53, UC-54, BR-PAY-01..06/15).
+        services.AddScoped<PaymentEvidenceApplier>();
         services.AddScoped<ICreatePaymentOrderUseCase, CreatePaymentOrderUseCase>();
         services.AddScoped<IListMyPaymentOrdersUseCase, ListMyPaymentOrdersUseCase>();
         services.AddScoped<IGetMyPaymentOrderUseCase, GetMyPaymentOrderUseCase>();
         services.AddScoped<ICreatePaymentAttemptUseCase, CreatePaymentAttemptUseCase>();
         services.AddScoped<ICancelPaymentOrderUseCase, CancelPaymentOrderUseCase>();
         services.AddScoped<IRenderPaymentCheckoutFormUseCase, RenderPaymentCheckoutFormUseCase>();
+        services.AddScoped<IProcessSepayWebhookUseCase, ProcessSepayWebhookUseCase>();
         services.AddScoped<IListLandlordDepositReceiptsUseCase, ListLandlordDepositReceiptsUseCase>();
         services.AddScoped<IListAdminPaymentOrdersUseCase, ListAdminPaymentOrdersUseCase>();
         services.AddScoped<IGetAdminPaymentOrderUseCase, GetAdminPaymentOrderUseCase>();
