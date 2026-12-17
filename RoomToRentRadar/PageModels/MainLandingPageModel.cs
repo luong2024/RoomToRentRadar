@@ -79,6 +79,8 @@ public partial class MainLandingPageModel : BasePageModel
 
     public ObservableCollection<ActiveFilterChipModel> ActiveFilterChips { get; } = [];
 
+    public ObservableCollection<ExploreQuickFilterItem> QuickFilters { get; } = [];
+
     [ObservableProperty]
     public partial int TotalRoomCount { get; set; }
 
@@ -382,6 +384,18 @@ public partial class MainLandingPageModel : BasePageModel
             return;
 
         _searchCriteriaStore.RemoveChip(chip.Kind, chip.RoomType);
+    }
+
+    [RelayCommand]
+    private void ToggleQuickFilter(ExploreQuickFilterItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var updated = ExploreQuickFilterBuilder.Toggle(_searchCriteriaStore.Current, item.Kind);
+        _searchCriteriaStore.Apply(updated);
     }
 
     [RelayCommand]
@@ -765,6 +779,10 @@ public partial class MainLandingPageModel : BasePageModel
         ActiveFilterChips.Clear();
         foreach (var chip in ActiveFilterChipBuilder.Build(criteria))
             ActiveFilterChips.Add(chip);
+
+        QuickFilters.Clear();
+        foreach (var quickFilter in ExploreQuickFilterBuilder.Build(criteria))
+            QuickFilters.Add(quickFilter);
 
         OnPropertyChanged(nameof(CurrentSortLabel));
     }

@@ -4199,4 +4199,25 @@
   <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
     <value>{0}, double tap to select</value>
   </data>
+  <data name="Explore_QuickFilter_Under1_5M" xml:space="preserve">
+    <value>Under 1.5M</value>
+  </data>
+  <data name="Explore_QuickFilter_Under2_5M" xml:space="preserve">
+    <value>Under 2.5M</value>
+  </data>
+  <data name="Explore_QuickFilter_Within1Km" xml:space="preserve">
+    <value>Within 1 km</value>
+  </data>
+  <data name="Explore_QuickFilter_BoardingRoom" xml:space="preserve">
+    <value>Boarding room</value>
+  </data>
+  <data name="Explore_QuickFilter_MiniApartment" xml:space="preserve">
+    <value>Mini apartment</value>
+  </data>
+  <data name="Explore_QuickFilter_Newest" xml:space="preserve">
+    <value>Newest</value>
+  </data>
+  <data name="Explore_QuickFilter_ToggleHint" xml:space="preserve">
+    <value>Toggle quick filter {0}</value>
+  </data>
 </root>

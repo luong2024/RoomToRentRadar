@@ -4200,4 +4200,25 @@
   <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
     <value>{0}, chạm hai lần để chọn</value>
   </data>
+  <data name="Explore_QuickFilter_Under1_5M" xml:space="preserve">
+    <value>Dưới 1,5tr</value>
+  </data>
+  <data name="Explore_QuickFilter_Under2_5M" xml:space="preserve">
+    <value>Dưới 2,5tr</value>
+  </data>
+  <data name="Explore_QuickFilter_Within1Km" xml:space="preserve">
+    <value>Dưới 1 km</value>
+  </data>
+  <data name="Explore_QuickFilter_BoardingRoom" xml:space="preserve">
+    <value>Phòng trọ</value>
+  </data>
+  <data name="Explore_QuickFilter_MiniApartment" xml:space="preserve">
+    <value>Chung cư mini</value>
+  </data>
+  <data name="Explore_QuickFilter_Newest" xml:space="preserve">
+    <value>Mới nhất</value>
+  </data>
+  <data name="Explore_QuickFilter_ToggleHint" xml:space="preserve">
+    <value>Bật hoặc tắt bộ lọc nhanh {0}</value>
+  </data>
 </root>
