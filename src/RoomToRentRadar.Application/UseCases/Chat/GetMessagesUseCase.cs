@@ -27,7 +27,10 @@ public sealed class GetMessagesUseCase : IGetMessagesUseCase
 
         var conversation = await ChatConversationAccess.GetForParticipantAsync(_conversationRepository, userId, conversationId, cancellationToken);
         var messages = await _messageRepository.GetByConversationAsync(conversation.Id, pageSize + 1, beforeSequence, cancellationToken);
-        var page = messages.Take(pageSize).Select(ChatDtoMapper.ToResponse).ToList();
-        return new PagedMessagesResponse(page, messages.Count > pageSize, messages.Count > pageSize ? page[^1].Sequence : null);
+        var deletedThrough = conversation.GetDeletedThrough(userId) ?? 0;
+        var visibleMessages = messages.Where(message => message.Sequence > deletedThrough).ToList();
+        var page = visibleMessages.Take(pageSize).Select(ChatDtoMapper.ToResponse).ToList();
+        var hasMore = visibleMessages.Count > pageSize;
+        return new PagedMessagesResponse(page, hasMore, hasMore ? page[^1].Sequence : null);
     }
 }

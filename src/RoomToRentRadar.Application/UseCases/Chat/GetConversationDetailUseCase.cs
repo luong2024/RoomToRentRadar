@@ -12,5 +12,5 @@ public sealed class GetConversationDetailUseCase : IGetConversationDetailUseCase
         _conversationRepository = conversationRepository ?? throw new ArgumentNullException(nameof(conversationRepository));
 
     public async Task<ConversationResponse> ExecuteAsync(Guid userId, string conversationId, CancellationToken cancellationToken = default) =>
-        ChatDtoMapper.ToResponse(await ChatConversationAccess.GetForParticipantAsync(_conversationRepository, userId, conversationId, cancellationToken));
+        ChatDtoMapper.ToResponse(await ChatConversationAccess.GetForParticipantAsync(_conversationRepository, userId, conversationId, cancellationToken), userId);
 }

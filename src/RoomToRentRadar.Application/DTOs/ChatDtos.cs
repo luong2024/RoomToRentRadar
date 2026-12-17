@@ -43,7 +43,8 @@ public sealed record MessageResponse(
     Guid SenderId,
     string Content,
     long Sequence,
-    DateTimeOffset SentAt);
+    DateTimeOffset SentAt,
+    string? ClientMessageId = null);
 
 public sealed record PagedMessagesResponse(
     IReadOnlyList<MessageResponse> Items,

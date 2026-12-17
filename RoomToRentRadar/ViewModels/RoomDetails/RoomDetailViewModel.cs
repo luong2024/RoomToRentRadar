@@ -10,6 +10,7 @@ using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
@@ -36,6 +37,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _reportCts;
     private CancellationTokenSource? _viewingRequestCts;
     private readonly IViewingAppointmentService? _viewingAppointmentService;
+    private readonly IConversationService? _conversationService;
 
     public RoomGalleryViewModel Gallery { get; }
 
@@ -121,7 +123,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _comparisonSelection?.GetRooms().Count ?? 0,
         RoomComparisonSelection.MaximumRooms);
 
-    partial void OnRoomChanged(RoomDetailModel? value) => SetComparisonMessage(null);
+    partial void OnRoomChanged(RoomDetailModel? value)
+    {
+        SetComparisonMessage(null);
+        OnPropertyChanged(nameof(CanMessageLandlord));
+    }
 
     private void SetComparisonMessage(string? key) =>
         SetProperty(ref _comparisonMessageKey, key, nameof(ComparisonMessage));
@@ -243,10 +249,16 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ? LocalizationResourceManager.Instance["G4_RoomStatus_13"]
         : LocalizationResourceManager.Instance["G4_RoomStatus_14"]);
 
-    public bool HasLandlordContact => !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
+    public bool CanSeeLandlordContact => _sessionService.CurrentUser?.IsVerified == true;
+    public bool ShowContactVerificationHint => IsAvailable && !CanSeeLandlordContact;
+    public bool HasLandlordContact => CanSeeLandlordContact && !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
         && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
-    public string DisplayPhoneNumber => Room?.LandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+    public bool CanMessageLandlord => IsAvailable && CanSeeLandlordContact && _conversationService is not null &&
+        string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase);
+    public string DisplayPhoneNumber => HasLandlordContact
+        ? Room!.LandlordPhone!
+        : LocalizationResourceManager.Instance["G4_RoomStatus_15"];
     public string LandlordNameDisplay => string.IsNullOrWhiteSpace(Room?.LandlordName) || Room.LandlordName == "Landlord information unavailable"
         ? LocalizationResourceManager.Instance["Room_LandlordUnavailable"] : Room.LandlordName;
 
@@ -296,7 +308,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         INavigationService? navigationService = null,
         RoomGalleryViewModel? galleryViewModel = null,
         RoomComparisonSelection? comparisonSelection = null,
-        IViewingAppointmentService? viewingAppointmentService = null)
+        IViewingAppointmentService? viewingAppointmentService = null,
+        IConversationService? conversationService = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -311,6 +324,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _openReportDialogAsync = openReportDialogAsync;
         _comparisonSelection = comparisonSelection;
         _viewingAppointmentService = viewingAppointmentService;
+        _conversationService = conversationService;
         _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
         _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
         _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
@@ -384,6 +398,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
 #endif
         OnPropertyChanged(nameof(CanEditHouseRules));
+        OnPropertyChanged(nameof(CanSeeLandlordContact));
+        OnPropertyChanged(nameof(ShowContactVerificationHint));
+        OnPropertyChanged(nameof(HasLandlordContact));
+        OnPropertyChanged(nameof(CanCallLandlord));
+        OnPropertyChanged(nameof(CanMessageLandlord));
+        OnPropertyChanged(nameof(DisplayPhoneNumber));
         RefreshComparison();
     }
 
@@ -872,6 +892,33 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
     }
 
+    [RelayCommand]
+    private async Task StartConversationAsync()
+    {
+        if (!CanMessageLandlord || Room is not { } room || _conversationService is null)
+        {
+            return;
+        }
+
+        var roomId = RoomId;
+        var sessionEpoch = _sessionService.SessionEpoch;
+        var userId = _sessionService.CurrentUser?.Id;
+        var result = await _conversationService.CreateOrGetConversationAsync(room.Id);
+        if (sessionEpoch != _sessionService.SessionEpoch || userId != _sessionService.CurrentUser?.Id ||
+            !CanSeeLandlordContact || !IsSameRoomContext(room, roomId))
+        {
+            return;
+        }
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            await ShowFeedbackAsync("Messages", result.ErrorMessage ?? "Unable to start a conversation.");
+            return;
+        }
+
+        await _navigationService.GoToAsync($"{AppRoutes.Conversation}?id={Uri.EscapeDataString(result.Data.Id)}");
+    }
+
     private void ResetViewingRequestUiState()
     {
         Interlocked.Exchange(ref _viewingRequestCts, null)?.Cancel();
@@ -1300,11 +1347,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(IsUnavailable));
         OnPropertyChanged(nameof(IsAddressHidden));
         OnPropertyChanged(nameof(CanBookOrContact));
+        OnPropertyChanged(nameof(ShowContactVerificationHint));
         OnPropertyChanged(nameof(ShowSimilarRooms));
         OnPropertyChanged(nameof(ListingStatusTitle));
         OnPropertyChanged(nameof(ListingStatusMessage));
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
+        OnPropertyChanged(nameof(CanMessageLandlord));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
         OnPropertyChanged(nameof(HasStructuredHouseRules));
         OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
