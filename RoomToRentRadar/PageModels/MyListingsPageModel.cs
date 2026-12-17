@@ -333,7 +333,7 @@ public partial class MyListingsPageModel : BasePageModel
     [RelayCommand]
     private Task OpenHouseRulesAsync(MyListingCardItem? card)
     {
-        if (card is null || !card.CanEditHouseRules)
+        if (card is null || card.IsActionBusy || !card.CanEditHouseRules)
         {
             return Task.CompletedTask;
         }

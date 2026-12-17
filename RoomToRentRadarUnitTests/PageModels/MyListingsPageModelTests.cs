@@ -621,6 +621,23 @@ public class MyListingsPageModelTests
     }
 
     [Test]
+    public async Task OpenHouseRules_WhenCardIsActionBusy_DoesNotNavigate()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+
+        _listingGateway.ListMyListingsAsync(null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("busy-room", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+
+        await _sut.AppearAsync();
+        _sut.Items[0].IsActionBusy = true;
+
+        await _sut.OpenHouseRulesCommand.ExecuteAsync(_sut.Items[0]);
+
+        await _navigation.DidNotReceive().GoToAsync(Arg.Any<string>());
+    }
+
+    [Test]
     public async Task ML26_SignInCommand_WhenGuest_RequiresSignIn()
     {
         _sessionStore.HasValidTokenAsync().Returns(false);
