@@ -65,6 +65,11 @@ public static class PageRegistration
         services.AddPage<AdminModerationPage, AdminModerationPageModel>();
         services.AddPage<AdminUserDetailPage, AdminUserDetailPageModel>();
 
+        // Admin Dashboard, Campus Editor & Audit Logs Viewer (US21 / T21.2)
+        services.AddPage<AdminDashboardPage, AdminDashboardPageModel>();
+        services.AddPage<AdminCampusEditorPage, AdminCampusEditorPageModel>();
+        services.AddPage<AdminAuditLogsPage, AdminAuditLogsPageModel>();
+
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
 

@@ -1437,6 +1437,15 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         }
     }
 
+    [RelayCommand]
+    private Task OpenAdminDashboardAsync() => _navigation.GoToAsync(AppRoutes.AdminDashboard);
+
+    [RelayCommand]
+    private Task OpenAdminCampusesAsync() => _navigation.GoToAsync(AppRoutes.AdminCampuses);
+
+    [RelayCommand]
+    private Task OpenAdminAuditLogsAsync() => _navigation.GoToAsync(AppRoutes.AdminAuditLogs);
+
     protected override void OnLanguageChanged()
     {
         foreach (var user in Users)

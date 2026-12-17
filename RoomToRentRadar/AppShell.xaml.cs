@@ -107,6 +107,9 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.MyReports, typeof(Pages.MyReportsPage));
             Routing.RegisterRoute(AppRoutes.AdminReport, typeof(Pages.AdminReportDetailPage));
             Routing.RegisterRoute(AppRoutes.AdminUser, typeof(Pages.AdminUserDetailPage));
+            Routing.RegisterRoute(AppRoutes.AdminDashboard, typeof(Pages.AdminDashboardPage));
+            Routing.RegisterRoute(AppRoutes.AdminCampuses, typeof(Pages.AdminCampusEditorPage));
+            Routing.RegisterRoute(AppRoutes.AdminAuditLogs, typeof(Pages.AdminAuditLogsPage));
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
             Routing.RegisterRoute(AppRoutes.ChatConversation, typeof(Pages.ChatConversationPage));
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));

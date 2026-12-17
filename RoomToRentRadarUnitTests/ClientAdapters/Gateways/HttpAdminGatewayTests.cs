@@ -6,8 +6,10 @@ using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -461,6 +463,147 @@ public class HttpAdminGatewayTests
             Throws.TypeOf<ArgumentOutOfRangeException>());
 
         Assert.That(stub.Requests, Is.Empty, "Invalid inputs must fail before hitting the network.");
+    }
+
+    // ---------------------------------------------------------------- US21 dashboard, campuses & audit logs (T21.2)
+
+    [Test]
+    public async Task GetAdminDashboardSummaryAsync_Success_DeserializesCounters()
+    {
+        var summary = new AdminDashboardSummaryDto(
+            UsersByRole: new AdminUsersByRoleCountDto(120, 15, 2, 137),
+            PendingLandlordsCount: 4,
+            Listings: new AdminListingsSummaryCountDto(85, 3, 2),
+            OpenReportsCount: 6,
+            GeneratedAtUtc: FixedNow);
+
+        var (gateway, stub, client) = Create(_ => Json(summary));
+        using var _ = client;
+
+        var result = await gateway.GetAdminDashboardSummaryAsync();
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.PathAndQuery, Is.EqualTo("/api/admin/dashboard/summary"));
+            Assert.That(result.UsersByRole.TotalUsers, Is.EqualTo(137));
+            Assert.That(result.PendingLandlordsCount, Is.EqualTo(4));
+            Assert.That(result.Listings.LowRatedFlaggedCount, Is.EqualTo(2));
+            Assert.That(result.OpenReportsCount, Is.EqualTo(6));
+        });
+    }
+
+    [Test]
+    public async Task ListAdminCampusesAsync_And_GetAdminCampusAsync_HitExpectedEndpoints()
+    {
+        var campus = new AdminCampusDto("ictu", "ICTU", "ICTU", "Z115", 21.5851, 105.8066, true, true, 1, FixedNow, 3);
+        var (gateway, stub, client) = Create(req =>
+            req.RequestUri!.AbsolutePath == "/api/admin/campuses"
+                ? Json(new[] { campus })
+                : Json(campus));
+        using var _ = client;
+
+        var list = await gateway.ListAdminCampusesAsync();
+        var single = await gateway.GetAdminCampusAsync("ictu");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stub.Requests[0].Uri.PathAndQuery, Is.EqualTo("/api/admin/campuses"));
+            Assert.That(stub.Requests[1].Uri.PathAndQuery, Is.EqualTo("/api/admin/campuses/ictu"));
+            Assert.That(list.Single().ShortName, Is.EqualTo("ICTU"));
+            Assert.That(single.Version, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task UpdateAdminCampusAsync_SendsPutWithIfMatchAndCamelCaseBody()
+    {
+        var updated = new AdminCampusDto("ictu", "ICTU Updated", "ICTU", "Quyet Thang", 21.5855, 105.8070, true, true, 1, FixedNow, 4);
+        var (gateway, stub, client) = Create(_ => Json(updated));
+        using var _ = client;
+
+        var request = new UpdateAdminCampusRequest("ICTU Updated", "ICTU", "Quyet Thang", 21.5855, 105.8070, true);
+        var result = await gateway.UpdateAdminCampusAsync("ictu", request, expectedVersion: 3);
+
+        var recorded = stub.Requests.Single();
+        var bodyJson = Encoding.UTF8.GetString(recorded.Body!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Put));
+            Assert.That(recorded.Uri.PathAndQuery, Is.EqualTo("/api/admin/campuses/ictu"));
+            Assert.That(recorded.Headers["If-Match"], Is.EquivalentTo(new[] { "\"3\"" }));
+            Assert.That(bodyJson, Does.Contain("\"name\":\"ICTU Updated\""));
+            Assert.That(bodyJson, Does.Contain("\"isCoordinatesVerified\":true"));
+            Assert.That(result.Version, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public async Task UpdateAdminCampusAsync_PreconditionFailed_ThrowsApiException()
+    {
+        var (gateway, _, client) = Create(_ => Problem(HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH"));
+        using var _ = client;
+
+        var request = new UpdateAdminCampusRequest("ICTU", "ICTU", "Z115", 21.5851, 105.8066, true);
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.UpdateAdminCampusAsync("ictu", request, expectedVersion: 1));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionFailed));
+    }
+
+    [Test]
+    public async Task GetAuditLogsAsync_WithFilters_BuildsExpectedQueryString()
+    {
+        var log = new AuditLogDto(
+            "log-1", "admin-1", "admin@ictu.edu.vn", "Admin", "CAMPUS_UPDATED",
+            "Campus", "ictu", "{\"shortName\":\"ICTU\"}", "127.0.0.1", "Test", 200, 12, true, null, FixedNow);
+        var page = new PagedResult<AuditLogDto>([log], 1, 2, 20);
+        var (gateway, stub, client) = Create(_ => Json(page));
+        using var _ = client;
+
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var toUtc = new DateTime(2026, 12, 15, 23, 59, 59, DateTimeKind.Utc);
+        var query = new AuditLogQueryRequest(
+            UserId: null,
+            Action: "CAMPUS_UPDATED",
+            EntityType: null,
+            FromUtc: fromUtc,
+            ToUtc: toUtc,
+            PageNumber: 2,
+            PageSize: 20,
+            Actor: "admin@ictu.edu.vn");
+
+        var result = await gateway.GetAuditLogsAsync(query);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.PathAndQuery, Does.StartWith("/api/admin/audit-logs?"));
+            Assert.That(recorded.Uri.PathAndQuery, Does.Contain("actor=admin%40ictu.edu.vn"));
+            Assert.That(recorded.Uri.PathAndQuery, Does.Contain("action=CAMPUS_UPDATED"));
+            Assert.That(recorded.Uri.PathAndQuery, Does.Contain("pageNumber=2"));
+            Assert.That(recorded.Uri.PathAndQuery, Does.Contain("pageSize=20"));
+            Assert.That(result.Items.Single().Id, Is.EqualTo("log-1"));
+        });
+    }
+
+    [Test]
+    public async Task Us21Methods_InvalidInputs_FailBeforeNetwork()
+    {
+        var (gateway, stub, client) = Create(_ => Json(new { }));
+        using var _ = client;
+
+        var validUpdate = new UpdateAdminCampusRequest("ICTU", "ICTU", null, 21.5, 105.8, true);
+
+        Assert.ThrowsAsync<ArgumentException>(async () => await gateway.GetAdminCampusAsync(" "));
+        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await gateway.UpdateAdminCampusAsync("ictu", validUpdate, expectedVersion: 0));
+        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await gateway.GetAuditLogsAsync(new AuditLogQueryRequest(PageNumber: 0)));
+
+        Assert.That(stub.Requests, Is.Empty);
     }
 
     private static AdminUserDetailDto SampleAdminUserDetail(
