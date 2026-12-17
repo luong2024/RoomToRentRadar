@@ -17,19 +17,19 @@ public static class RoomDetailSectionMapper
         new Dictionary<Amenity, (string ResourceKey, string IconGlyph)>
         {
             [Amenity.AirConditioner] = ("Amenity_AirConditioner", FluentUI.weather_snowflake_24_regular),
-            [Amenity.WaterHeater] = ("Amenity_WaterHeater", FluentUI.drop_24_regular),
-            [Amenity.PrivateBathroom] = ("Amenity_PrivateBathroom", FluentUI.drop_24_regular),
+            [Amenity.WaterHeater] = ("Amenity_WaterHeater", FluentUI.temperature_24_regular),
+            [Amenity.PrivateBathroom] = ("Amenity_PrivateBathroom", FluentUI.showerhead_24_regular),
             [Amenity.Wifi] = ("Amenity_Wifi", FluentUI.wifi_1_24_regular),
             [Amenity.Bed] = ("Amenity_Bed", FluentUI.bed_24_regular),
             [Amenity.Fridge] = ("Amenity_Fridge", FluentUI.food_24_regular),
-            [Amenity.MotorbikeParking] = ("Amenity_MotorbikeParking", FluentUI.vehicle_bicycle_24_regular),
-            [Amenity.Wardrobe] = ("Amenity_Wardrobe", FluentUI.desk_24_regular),
+            [Amenity.MotorbikeParking] = ("Amenity_MotorbikeParking", FluentUI.vehicle_motorcycle_24_regular),
+            [Amenity.Wardrobe] = ("Amenity_Wardrobe", FluentUI.drawer_24_regular),
             [Amenity.Desk] = ("Amenity_Desk", FluentUI.desk_24_regular),
-            [Amenity.Balcony] = ("Amenity_Balcony", FluentUI.window_24_regular),
+            [Amenity.Balcony] = ("Amenity_Balcony", FluentUI.door_arrow_left_24_regular),
             [Amenity.Window] = ("Amenity_Window", FluentUI.window_24_regular),
-            [Amenity.WashingMachine] = ("Amenity_WashingMachine", FluentUI.drop_24_regular),
-            [Amenity.Kitchen] = ("Amenity_Kitchen", FluentUI.food_24_regular),
-            [Amenity.Elevator] = ("Amenity_Elevator", FluentUI.arrow_sort_up_24_regular),
+            [Amenity.WashingMachine] = ("Amenity_WashingMachine", FluentUI.washer_24_regular),
+            [Amenity.Kitchen] = ("Amenity_Kitchen", FluentUI.oven_24_regular),
+            [Amenity.Elevator] = ("Amenity_Elevator", FluentUI.elevator_24_regular),
             [Amenity.DryingArea] = ("Amenity_DryingArea", FluentUI.weather_sunny_high_24_regular)
         };
 
