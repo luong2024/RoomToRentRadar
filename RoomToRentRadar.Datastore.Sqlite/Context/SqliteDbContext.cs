@@ -28,7 +28,7 @@ public sealed class SqliteDbContext : IDisposable
         {
             _keepAliveInMemoryConnection = new SqliteConnection(settings.ConnectionString);
             _keepAliveInMemoryConnection.Open();
-            EnableForeignKeys(_keepAliveInMemoryConnection);
+            ConfigureConnection(_keepAliveInMemoryConnection);
         }
     }
 
@@ -43,7 +43,7 @@ public sealed class SqliteDbContext : IDisposable
 
         var connection = new SqliteConnection(_settings.ConnectionString);
         connection.Open();
-        EnableForeignKeys(connection);
+        ConfigureConnection(connection);
         return connection;
     }
 
@@ -67,8 +67,8 @@ public sealed class SqliteDbContext : IDisposable
             if (conn != _keepAliveInMemoryConnection)
             {
                 conn.Open();
-                // PRAGMA foreign_keys is a no-op inside a transaction, so it must precede Migrate.
-                EnableForeignKeys(conn);
+                // PRAGMA foreign_keys is a no-op inside a transaction, so pragmas must precede Migrate.
+                ConfigureConnection(conn);
             }
 
             try
@@ -114,10 +114,10 @@ public sealed class SqliteDbContext : IDisposable
         }
     }
 
-    private static void EnableForeignKeys(SqliteConnection conn)
+    private static void ConfigureConnection(SqliteConnection conn)
     {
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "PRAGMA foreign_keys = ON;";
+        cmd.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
         cmd.ExecuteNonQuery();
     }
 

@@ -5,11 +5,12 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 namespace RoomToRentRadar.Datastore.Sqlite.Transactions;
 
 /// <summary>
-/// SQLite <see cref="IUnitOfWork"/> (US08 create/update listing): opens one connection and one
-/// transaction, publishes them through <see cref="SqliteAmbientTransaction"/> so the repositories in
-/// <paramref name="action"/> join the same transaction, then commits — or rolls back when the action
-/// throws. A nested call joins the outer unit of work instead of starting a second transaction
-/// (SQLite has no nested transactions).
+/// SQLite <see cref="IUnitOfWork"/> (US08 create/update listing): serializes top-level units of work
+/// through <see cref="SqliteSharedConnectionGate"/>, opens one connection and one
+/// <c>BEGIN IMMEDIATE</c> transaction, publishes them through <see cref="SqliteAmbientTransaction"/>
+/// so the repositories in <paramref name="action"/> join the same transaction, then commits — or rolls
+/// back when the action throws. A nested call joins the outer unit of work instead of starting a
+/// second transaction (SQLite has no nested transactions).
 /// </summary>
 public sealed class SqliteUnitOfWork : IUnitOfWork
 {
@@ -31,10 +32,11 @@ public sealed class SqliteUnitOfWork : IUnitOfWork
             return;
         }
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, alwaysSerialize: true, ct);
         var connection = _dbContext.CreateOpenConnection();
         try
         {
-            using var transaction = connection.BeginTransaction();
+            using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
                 using (SqliteAmbientTransaction.Push(connection, transaction))
