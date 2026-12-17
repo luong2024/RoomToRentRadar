@@ -689,6 +689,43 @@ public class MainLandingPageModelTests
         });
     }
 
+    [Test]
+    public async Task ToggleQuickFilterCommand_AppliesCriteriaToStoreAndReloadsRooms()
+    {
+        var store = new SearchCriteriaStore();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, searchCriteriaStore: store);
+        await model.InitializeAsync();
+        _roomGateway.ClearReceivedCalls();
+
+        var chip = model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Within1Km);
+        model.ToggleQuickFilterCommand.Execute(chip);
+
+        await WaitUntilAsync(() => _roomGateway.ReceivedCalls().Any());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Current.MaxDistanceKm, Is.EqualTo(1.0));
+            Assert.That(model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Within1Km).IsSelected, Is.True);
+        });
+    }
+
+    [Test]
+    public void LanguageSwitch_RefreshesQuickFilterLabels()
+    {
+        var model = CreateModel();
+        var englishLabels = model.QuickFilters.Select(c => c.Label).ToArray();
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        var vietnameseLabels = model.QuickFilters.Select(c => c.Label).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vietnameseLabels, Has.Length.EqualTo(6));
+            Assert.That(vietnameseLabels, Is.Not.EqualTo(englishLabels));
+        });
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
