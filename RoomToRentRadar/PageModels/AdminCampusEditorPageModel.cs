@@ -300,8 +300,9 @@ public sealed partial class AdminCampusEditorPageModel : BasePageModel
         RunAsync(async () =>
         {
             var items = await _adminGateway.ListAdminCampusesAsync();
+            var sorted = items.OrderBy(c => c.SortOrder).ToList();
             Campuses.Clear();
-            foreach (var dto in items.OrderBy(c => c.SortOrder))
+            foreach (var dto in sorted)
             {
                 var model = new AdminCampusItemModel(dto)
                 {
@@ -310,9 +311,9 @@ public sealed partial class AdminCampusEditorPageModel : BasePageModel
                 Campuses.Add(model);
             }
 
-            if (_editingCampus is null && items.Count > 0)
+            if (_editingCampus is null && sorted.Count > 0)
             {
-                ApplyEditingCampus(items[0]);
+                ApplyEditingCampus(sorted[0]);
             }
 
             return Campuses.Count > 0;

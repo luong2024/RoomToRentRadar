@@ -84,15 +84,21 @@
                                  MaximumWidthRequest="920"
                                  HorizontalOptions="Fill">
 
-                <Entry Text="{Binding ActorQuery}"
-                       Placeholder="{loc:LocalizedStrings Key=AdminAudit_ActorPlaceholder}"
-                       ReturnCommand="{Binding ApplyFiltersCommand}"
-                       MinimumHeightRequest="48" />
+                <Border Padding="12,2"
+                        StrokeShape="RoundRectangle 10"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                    <Entry Text="{Binding ActorQuery}"
+                           Placeholder="{loc:LocalizedStrings Key=AdminAudit_ActorPlaceholder}"
+                           ReturnCommand="{Binding ApplyFiltersCommand}"
+                           MinimumHeightRequest="48" />
+                </Border>
 
                 <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10">
                     <Picker Grid.Column="0"
                             Title="{loc:LocalizedStrings Key=AdminAudit_ActionLabel}"
-                            ItemsSource="{Binding ActionOptions}"
+                            ItemsSource="{Binding ActionDisplayOptions}"
                             SelectedIndex="{Binding SelectedActionIndex}"
                             MinimumHeightRequest="48" />
 

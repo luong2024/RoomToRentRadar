@@ -79,10 +79,11 @@ public sealed partial class AuditLogItemModel : ObservableObject
 
     public void RefreshLocalizedText()
     {
+        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
         StatusLabel = IsSuccess
             ? AppResources.GetString("AdminAudit_StatusSuccess")
             : AppResources.GetString("AdminAudit_StatusFailed");
-        TimestampText = TimestampUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        TimestampText = TimestampUtc.ToLocalTime().ToString("g", culture);
     }
 }
 
@@ -99,6 +100,7 @@ public sealed partial class AdminAuditLogsPageModel : BasePageModel
     private readonly IAppSession? _appSession;
 
     public ObservableCollection<AuditLogItemModel> Logs { get; } = new();
+    public ObservableCollection<string> ActionDisplayOptions { get; } = new();
 
     public IReadOnlyList<string> ActionOptions { get; } =
     [
@@ -184,6 +186,7 @@ public sealed partial class AdminAuditLogsPageModel : BasePageModel
             }
         };
 
+        RefreshActionDisplayOptions();
         UpdatePageInfoText();
     }
 
@@ -232,7 +235,21 @@ public sealed partial class AdminAuditLogsPageModel : BasePageModel
             item.RefreshLocalizedText();
         }
 
+        RefreshActionDisplayOptions();
         UpdatePageInfoText();
+    }
+
+    private void RefreshActionDisplayOptions()
+    {
+        var savedIndex = SelectedActionIndex;
+        ActionDisplayOptions.Clear();
+        ActionDisplayOptions.Add(AppResources.GetString("AdminAudit_ActionAll"));
+        for (var i = 1; i < ActionOptions.Count; i++)
+        {
+            ActionDisplayOptions.Add(ActionOptions[i]);
+        }
+
+        SelectedActionIndex = savedIndex >= 0 && savedIndex < ActionDisplayOptions.Count ? savedIndex : 0;
     }
 
     private Task LoadPageAsync(int pageNumber, bool isRefresh)
@@ -286,8 +303,9 @@ public sealed partial class AdminAuditLogsPageModel : BasePageModel
 
     private void UpdatePageInfoText()
     {
+        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
         PageInfoText = string.Format(
-            CultureInfo.CurrentCulture,
+            culture,
             AppResources.GetString("AdminAudit_PageInfoFormat"),
             PageNumber,
             TotalPages,

@@ -219,9 +219,15 @@
                                        FontFamily="{StaticResource FontFamilySemibold}"
                                        FontSize="13"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                <Entry Text="{Binding NameInput}"
-                                       Placeholder="{loc:LocalizedStrings Key=AdminCampus_NamePlaceholder}"
-                                       MinimumHeightRequest="48" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding NameInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_NamePlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
                             </VerticalStackLayout>
 
                             <!-- Short Name -->
@@ -230,9 +236,15 @@
                                        FontFamily="{StaticResource FontFamilySemibold}"
                                        FontSize="13"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                <Entry Text="{Binding ShortNameInput}"
-                                       Placeholder="{loc:LocalizedStrings Key=AdminCampus_ShortNamePlaceholder}"
-                                       MinimumHeightRequest="48" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding ShortNameInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_ShortNamePlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
                             </VerticalStackLayout>
 
                             <!-- Address -->
@@ -241,9 +253,15 @@
                                        FontFamily="{StaticResource FontFamilySemibold}"
                                        FontSize="13"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                <Entry Text="{Binding AddressInput}"
-                                       Placeholder="{loc:LocalizedStrings Key=AdminCampus_AddressPlaceholder}"
-                                       MinimumHeightRequest="48" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding AddressInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_AddressPlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
                             </VerticalStackLayout>
 
                             <!-- Coordinates -->
@@ -253,9 +271,15 @@
                                            FontFamily="{StaticResource FontFamilySemibold}"
                                            FontSize="13"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                    <Entry Text="{Binding LatitudeInput}"
-                                           Keyboard="Numeric"
-                                           MinimumHeightRequest="48" />
+                                    <Border Padding="12,2"
+                                            StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="1"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                        <Entry Text="{Binding LatitudeInput}"
+                                               Keyboard="Numeric"
+                                               MinimumHeightRequest="48" />
+                                    </Border>
                                 </VerticalStackLayout>
 
                                 <VerticalStackLayout Grid.Column="1" Spacing="4">
@@ -263,9 +287,15 @@
                                            FontFamily="{StaticResource FontFamilySemibold}"
                                            FontSize="13"
                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                    <Entry Text="{Binding LongitudeInput}"
-                                           Keyboard="Numeric"
-                                           MinimumHeightRequest="48" />
+                                    <Border Padding="12,2"
+                                            StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="1"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                        <Entry Text="{Binding LongitudeInput}"
+                                               Keyboard="Numeric"
+                                               MinimumHeightRequest="48" />
+                                    </Border>
                                 </VerticalStackLayout>
                             </Grid>
 

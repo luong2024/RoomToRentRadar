@@ -125,10 +125,11 @@ public sealed partial class AdminDashboardPageModel : BasePageModel
         LowRatedFlaggedCount = summary.Listings.LowRatedFlaggedCount;
         OpenReportsCount = summary.OpenReportsCount;
 
+        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
         var localTime = summary.GeneratedAtUtc.ToLocalTime();
-        var formatted = localTime.ToString("g", CultureInfo.CurrentCulture);
+        var formatted = localTime.ToString("g", culture);
         UpdatedAtText = string.Format(
-            CultureInfo.CurrentCulture,
+            culture,
             AppResources.GetString("AdminDash_UpdatedAtFormat"),
             formatted);
     }

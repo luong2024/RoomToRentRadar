@@ -45,7 +45,7 @@ public class AdminCampusEditorPageModelTests
             Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
             Assert.That(_sut.Campuses.Select(c => c.Id), Is.EqualTo(new[] { "ictu", "tnut" }));
             Assert.That(_sut.HasSelectedCampus, Is.True);
-            Assert.That(_sut.SelectedCampusId, Is.EqualTo("tnut"));
+            Assert.That(_sut.SelectedCampusId, Is.EqualTo("ictu"));
         });
     }
 
