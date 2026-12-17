@@ -63,7 +63,8 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton(sp => new RoomListViewModel(
                 sp.GetRequiredService<IListingsService>(),
                 sp.GetService<IFavouritesService>(),
-                sp.GetService<INavigationService>()));
+                sp.GetService<INavigationService>(),
+                sp.GetRequiredService<ISearchFilterService>()));
             builder.Services.AddSingleton<RoomListPage>();
 
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page

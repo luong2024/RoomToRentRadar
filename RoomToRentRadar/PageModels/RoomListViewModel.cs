@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Models;
+using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.Services;
 
 namespace RoomToRentRadar.PageModels
@@ -23,9 +24,13 @@ namespace RoomToRentRadar.PageModels
         private readonly IListingsService _listingsService;
         private readonly IFavouritesService? _favouritesService;
         private readonly INavigationService? _navigationService;
+        private readonly ISearchFilterService? _searchFilters;
         private readonly HashSet<string> _loadedIds = new(StringComparer.Ordinal);
         private int _currentPage = 1;
+        private int _loadVersion;
         private bool _hasInitialized;
+
+        [ObservableProperty] private string _activeQuickCategory = "all";
 
         private SortOptionItem? _selectedSortOption;
         private string _selectedCampusId = "ictu-main";
@@ -55,7 +60,7 @@ namespace RoomToRentRadar.PageModels
             {
                 if (SetProperty(ref _selectedSortOption, value) && _hasInitialized && value is not null)
                 {
-                    _ = LoadInitialListingsAsync();
+                    _ = ReloadListingsAsync();
                 }
             }
         }
@@ -126,11 +131,13 @@ namespace RoomToRentRadar.PageModels
         public RoomListViewModel(
             IListingsService listingsService,
             IFavouritesService? favouritesService = null,
-            INavigationService? navigationService = null)
+            INavigationService? navigationService = null,
+            ISearchFilterService? searchFilters = null)
         {
             _listingsService = listingsService;
             _favouritesService = favouritesService;
             _navigationService = navigationService;
+            _searchFilters = searchFilters;
             _selectedSortOption = SortOptions[0]; // Mặc định sortBy = "distance" (US01 AC1)
         }
 
@@ -151,33 +158,46 @@ namespace RoomToRentRadar.PageModels
         /// <summary>
         /// Nạp trang 1 (dùng khi mở màn hình lần đầu và khi kéo RefreshView làm mới).
         /// </summary>
-        [RelayCommand]
-        public async Task LoadInitialListingsAsync()
+        [RelayCommand(AllowConcurrentExecutions = true)]
+        private async Task SelectQuickCategoryAsync(string category)
         {
-            if (IsLoading)
+            if (category == ActiveQuickCategory)
                 return;
+
+            ActiveQuickCategory = category;
+            Listings.Clear();
+            _loadedIds.Clear();
+            TotalCount = 0;
+            await ReloadListingsAsync();
+        }
+
+        [RelayCommand]
+        public Task LoadInitialListingsAsync() => IsLoading ? Task.CompletedTask : ReloadListingsAsync();
+
+        private async Task ReloadListingsAsync()
+        {
+            var version = ++_loadVersion;
 
             try
             {
                 IsLoading = true;
+                IsLoadingMore = false;
                 HasError = false;
                 ErrorMessage = string.Empty;
                 HasReachedEnd = false;
                 _currentPage = 1;
 
-                var sortKey = SelectedSortOption?.Key ?? "distance";
-                var result = await _listingsService.GetListingsAsync(
-                    SelectedCampusId,
-                    pageIndex: 1,
-                    pageSize: DefaultPageSize,
-                    sortBy: sortKey,
-                    CancellationToken.None);
+                var result = await GetPageAsync(1);
+                if (version != _loadVersion)
+                    return;
 
                 Listings.Clear();
                 _loadedIds.Clear();
 
                 AppendUniqueItems(result.Items);
                 await SyncFavouriteStatesAsync();
+                if (version != _loadVersion)
+                    return;
                 TotalCount = result.TotalCount > 0 ? result.TotalCount : Listings.Count;
 
                 if (result.Items.Count < DefaultPageSize || !result.HasNextPage)
@@ -193,13 +213,19 @@ namespace RoomToRentRadar.PageModels
             }
             catch (Exception ex)
             {
+                if (version != _loadVersion)
+                    return;
+
                 HasError = true;
                 ErrorMessage = $"Không thể tải danh sách phòng trọ. Vui lòng kiểm tra kết nối và thử lại. ({ex.Message})";
             }
             finally
             {
-                IsLoading = false;
-                IsRefreshing = false;
+                if (version == _loadVersion)
+                {
+                    IsLoading = false;
+                    IsRefreshing = false;
+                }
             }
         }
 
@@ -213,6 +239,7 @@ namespace RoomToRentRadar.PageModels
             if (IsLoading || IsRefreshing || IsLoadingMore || HasReachedEnd)
                 return;
 
+            var version = _loadVersion;
             try
             {
                 IsLoadingMore = true;
@@ -220,17 +247,14 @@ namespace RoomToRentRadar.PageModels
                 ErrorMessage = string.Empty;
 
                 var nextPage = _currentPage + 1;
-                var sortKey = SelectedSortOption?.Key ?? "distance";
-
-                var result = await _listingsService.GetListingsAsync(
-                    SelectedCampusId,
-                    pageIndex: nextPage,
-                    pageSize: DefaultPageSize,
-                    sortBy: sortKey,
-                    CancellationToken.None);
+                var result = await GetPageAsync(nextPage);
+                if (version != _loadVersion)
+                    return;
 
                 AppendUniqueItems(result.Items);
                 await SyncFavouriteStatesAsync();
+                if (version != _loadVersion)
+                    return;
                 _currentPage = nextPage;
 
                 if (result.TotalCount > 0)
@@ -250,14 +274,41 @@ namespace RoomToRentRadar.PageModels
             }
             catch (Exception ex)
             {
+                if (version != _loadVersion)
+                    return;
+
                 // Edge case 3: Mất mạng giữa chừng -> báo lỗi êm ái, giữ nguyên danh sách đã tải
                 HasError = true;
                 ErrorMessage = $"Không tải thêm được phòng trọ. Vui lòng kiểm tra kết nối. ({ex.Message})";
             }
             finally
             {
-                IsLoadingMore = false;
+                if (version == _loadVersion)
+                    IsLoadingMore = false;
             }
+        }
+
+        private async Task<PagedResult<RoomListingItemModel>> GetPageAsync(int page)
+        {
+            var sort = SelectedSortOption?.Key ?? "distance";
+            if (ActiveQuickCategory == "all" || _searchFilters is null)
+                return await _listingsService.GetListingsAsync(SelectedCampusId, page, DefaultPageSize, sort);
+
+            var result = await _searchFilters.SearchAsync(new SearchListingsQueryContract
+            {
+                CampusId = SelectedCampusId,
+                PageIndex = page,
+                PageSize = DefaultPageSize,
+                SortBy = sort,
+                MaxRent = ActiveQuickCategory == "under-1.5" ? 1_500_000m : null,
+                MaxDistanceMeters = ActiveQuickCategory == "near-ictu" ? 500 : null
+            });
+            return new PagedResult<RoomListingItemModel>
+            {
+                Items = result.Response.Items.Select(RoomListingItemModel.FromDto).ToList(),
+                TotalCount = result.Response.TotalCount,
+                HasNextPage = result.Response.HasNextPage
+            };
         }
 
         [RelayCommand]
