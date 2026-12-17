@@ -204,7 +204,7 @@ public partial class BottomNavBarControl : ContentView
     private static Color GetActiveColor()
     {
         bool isDark = Microsoft.Maui.Controls.Application.Current?.RequestedTheme == AppTheme.Dark;
-        string key = isDark ? "Teal400" : "ActionPrimaryLight";
+        string key = isDark ? "TextBrandDark" : "TextBrandLight";
 
         if (Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue(key, out var res) == true && res is Color c)
         {
@@ -217,7 +217,7 @@ public partial class BottomNavBarControl : ContentView
     private static Color GetInactiveColor()
     {
         bool isDark = Microsoft.Maui.Controls.Application.Current?.RequestedTheme == AppTheme.Dark;
-        string key = isDark ? "Slate400" : "TextMutedLight";
+        string key = isDark ? "TextMutedDark" : "TextMutedLight";
 
         if (Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue(key, out var res) == true && res is Color c)
         {
