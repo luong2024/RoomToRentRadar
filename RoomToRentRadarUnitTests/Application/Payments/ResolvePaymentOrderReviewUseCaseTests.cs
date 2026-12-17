@@ -797,6 +797,52 @@ public class ResolvePaymentOrderReviewUseCaseTests
         });
     }
 
+    [TestCase("1", "VND")]
+    [TestCase("not-a-number", "VND")]
+    [TestCase("0", "VND")]
+    [TestCase("2000000", "USD")]
+    public async Task ExecuteAsync_ConfirmSucceeded_LatePaymentWithMismatchedAcceptedEventEvidence_ThrowsPaymentInvalidState(
+        string reportedAmountRaw,
+        string reportedCurrency)
+    {
+        await SeedUserAsync(PayerId, UserRole.Student);
+        await SeedUserAsync(LandlordId, UserRole.Landlord);
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedReviewOrderAsync(PayerId, room.Id, PaymentReviewReasonCode.LatePayment);
+        Assert.That(await _webhooks.TryAppendAsync(
+            NewAcceptedEvent(
+                order,
+                order.Attempts[0].Id,
+                "TX-123",
+                FixedNow.AddSeconds(10),
+                reportedAmountRaw: reportedAmountRaw,
+                reportedCurrency: reportedCurrency)), Is.True);
+        var orderVersionBefore = order.Version;
+        var roomVersionBefore = room.Version;
+
+        var exception = Assert.ThrowsAsync<PaymentConflictException>(async () =>
+            await _useCase.ExecuteAsync(Command(
+                order,
+                PaymentReviewResolutionAction.ConfirmSucceeded,
+                note: "Try to confirm mismatched evidence")));
+
+        var persistedOrder = (await _orders.GetByIdAsync(order.Id))!;
+        var persistedRoom = (await _rooms.GetByIdAsync(room.Id))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo(ProblemCodes.PaymentInvalidState));
+            Assert.That(persistedOrder.Status, Is.EqualTo(PaymentOrderStatus.RequiresReview));
+            Assert.That(persistedOrder.Version, Is.EqualTo(orderVersionBefore));
+            Assert.That(persistedOrder.SucceededAtUtc, Is.Null);
+            Assert.That(persistedOrder.ReviewedByUserId, Is.Null);
+            Assert.That(persistedOrder.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+            Assert.That(persistedRoom.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(persistedRoom.Version, Is.EqualTo(roomVersionBefore));
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(CountRows("AuditLogs"), Is.Zero);
+        });
+    }
+
     [Test]
     public async Task ExecuteAsync_ConfirmSucceeded_NoAcceptedEvent_FallsBackToHighestAttempt()
     {
@@ -973,7 +1019,9 @@ public class ResolvePaymentOrderReviewUseCaseTests
         PaymentOrder order,
         string attemptId,
         string? providerTransactionRef,
-        DateTime receivedAtUtc)
+        DateTime receivedAtUtc,
+        string? reportedAmountRaw = null,
+        string? reportedCurrency = null)
     {
         var attempt = order.Attempts.Single(candidate => candidate.Id == attemptId);
         return PaymentWebhookEvent.CreateAccepted(
@@ -989,8 +1037,8 @@ public class ResolvePaymentOrderReviewUseCaseTests
             providerTransactionRef: providerTransactionRef,
             providerOrderStatus: "CAPTURED",
             providerTransactionStatus: "APPROVED",
-            reportedAmountRaw: order.AmountVnd.ToString(CultureInfo.InvariantCulture),
-            reportedCurrency: "VND",
+            reportedAmountRaw: reportedAmountRaw ?? order.AmountVnd.ToString(CultureInfo.InvariantCulture),
+            reportedCurrency: reportedCurrency ?? "VND",
             noteCode: null,
             receivedAtUtc: receivedAtUtc,
             processedAtUtc: receivedAtUtc.AddSeconds(5));

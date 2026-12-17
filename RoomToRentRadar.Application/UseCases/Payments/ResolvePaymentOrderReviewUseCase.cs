@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using RoomToRentRadar.Application.Localization;
 using RoomToRentRadar.Application.Mappers;
@@ -224,7 +225,8 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
                 ProblemCodes.PaymentInvalidState);
         }
 
-        var (matchedAttemptId, providerTransactionRef) = SelectMatchedAttempt(order, webhookEvents);
+        var (matchedAttemptId, providerTransactionRef, matchedEvent) = SelectMatchedAttempt(order, webhookEvents);
+        EnsureMatchedEventEvidenceMatches(order, matchedEvent);
         order.ConfirmReviewSucceeded(matchedAttemptId, providerTransactionRef, adminUserId, request.Note, now);
 
         room.MarkRented();
@@ -280,7 +282,10 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
         }
     }
 
-    private static (string AttemptId, string? ProviderTransactionRef) SelectMatchedAttempt(
+    private static (
+        string AttemptId,
+        string? ProviderTransactionRef,
+        PaymentWebhookEvent? MatchedEvent) SelectMatchedAttempt(
         PaymentOrder order,
         IReadOnlyList<PaymentWebhookEvent> webhookEvents)
     {
@@ -295,7 +300,7 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
             .LastOrDefault();
         if (matchedEvent?.PaymentAttemptId is not null)
         {
-            return (matchedEvent.PaymentAttemptId, matchedEvent.ProviderTransactionRef);
+            return (matchedEvent.PaymentAttemptId, matchedEvent.ProviderTransactionRef, matchedEvent);
         }
 
         var fallbackAttempt = order.Attempts
@@ -308,7 +313,41 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
                 ProblemCodes.PaymentInvalidState);
         }
 
-        return (fallbackAttempt.Id, null);
+        return (fallbackAttempt.Id, null, null);
+    }
+
+    private static void EnsureMatchedEventEvidenceMatches(PaymentOrder order, PaymentWebhookEvent? matchedEvent)
+    {
+        if (matchedEvent is null)
+        {
+            return;
+        }
+
+        var reportedCurrency = matchedEvent.ReportedCurrency;
+        if (!string.IsNullOrWhiteSpace(reportedCurrency) &&
+            !string.Equals(reportedCurrency.Trim(), "VND", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new PaymentConflictException(
+                $"Payment order '{order.Id}' cannot be confirmed because the matched webhook evidence reports currency '{reportedCurrency}' instead of VND.",
+                ProblemCodes.PaymentInvalidState);
+        }
+
+        var reportedAmountRaw = matchedEvent.ReportedAmountRaw;
+        if (!string.IsNullOrWhiteSpace(reportedAmountRaw) &&
+            !IsMatchingPositiveAmount(reportedAmountRaw, order.AmountVnd))
+        {
+            throw new PaymentConflictException(
+                $"Payment order '{order.Id}' cannot be confirmed because the matched webhook evidence reports amount '{reportedAmountRaw}' instead of {order.AmountVnd} VND.",
+                ProblemCodes.PaymentInvalidState);
+        }
+    }
+
+    private static bool IsMatchingPositiveAmount(string reportedAmountRaw, long expectedAmountVnd)
+    {
+        var trimmed = reportedAmountRaw.Trim();
+        return long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var reportedAmount) &&
+            reportedAmount > 0 &&
+            reportedAmount == expectedAmountVnd;
     }
 
     private async Task<(string PayerLanguage, string? LandlordUserId, string? LandlordLanguage)> ResolveOfflineAsync(
