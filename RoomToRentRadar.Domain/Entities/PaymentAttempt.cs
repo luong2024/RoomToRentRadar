@@ -157,6 +157,25 @@ public sealed class PaymentAttempt
         CompletedAtUtc = EnsureUtc(utcNow);
     }
 
+    // BR-PAY-14: Admin ConfirmSucceeded may complete an Expired/Failed attempt from late/contradictory review evidence.
+    internal void MarkSucceededFromReview(string? providerTransactionRef, string? providerInternalOrderId, DateTime utcNow)
+    {
+        if (Status is not (PaymentAttemptStatus.Initiated
+            or PaymentAttemptStatus.Launched
+            or PaymentAttemptStatus.Expired
+            or PaymentAttemptStatus.Failed))
+        {
+            throw new PaymentConflictException(
+                $"Payment attempt '{Id}' cannot transition from {Status} to {PaymentAttemptStatus.Succeeded}.");
+        }
+
+        Status = PaymentAttemptStatus.Succeeded;
+        ProviderTransactionRef = NormalizeOptional(providerTransactionRef);
+        ProviderInternalOrderId = NormalizeOptional(providerInternalOrderId);
+        FailureCode = null;
+        CompletedAtUtc = EnsureUtc(utcNow);
+    }
+
     internal void MarkFailed(string? normalizedFailureCode, DateTime utcNow)
     {
         EnsureCanComplete(PaymentAttemptStatus.Failed);
