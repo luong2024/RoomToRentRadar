@@ -71,6 +71,24 @@ public static class RoomModerationMapper
             RejectionReason: room.RejectionReason);
     }
 
+    public static RemoveReportedListingResultDto ToRemovedResultDto(Room room, int resolvedReportsCount)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        return new RemoveReportedListingResultDto(
+            RoomId: room.Id,
+            CampusId: room.CampusId,
+            Title: room.Title,
+            Status: room.Status.ToString(),
+            ModerationStatus: room.ModerationStatus,
+            IsVerified: room.IsVerified,
+            IsPublished: room.IsPublished,
+            RemovalReason: room.RemovalReason ?? string.Empty,
+            RemovedByAdminId: room.RemovedByAdminId ?? room.ModeratedBy ?? Guid.Empty,
+            RemovedAtUtc: room.RemovedAtUtc ?? room.ModeratedAt ?? DateTimeOffset.UtcNow,
+            ResolvedReportsCount: resolvedReportsCount);
+    }
+
     private static DateTimeOffset EnsureUtcOffset(DateTime value)
     {
         var utc = value.Kind switch

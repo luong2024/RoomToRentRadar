@@ -17,6 +17,11 @@ public sealed record RejectRoomModerationCommand(
     Guid ModeratorId,
     string? Reason);
 
+public sealed record RemoveReportedListingCommand(
+    string RoomId,
+    Guid AdminId,
+    string? RemovalReason);
+
 public sealed record PendingRoomModerationDto(
     string Id,
     string CampusId,
@@ -53,3 +58,16 @@ public sealed record RoomModerationDecisionDto(
     Guid ModeratedBy,
     DateTimeOffset ModeratedAt,
     string? RejectionReason);
+
+public sealed record RemoveReportedListingResultDto(
+    string RoomId,
+    string CampusId,
+    string Title,
+    string Status,
+    ModerationStatus ModerationStatus,
+    bool IsVerified,
+    bool IsPublished,
+    string RemovalReason,
+    Guid RemovedByAdminId,
+    DateTimeOffset RemovedAtUtc,
+    int ResolvedReportsCount);

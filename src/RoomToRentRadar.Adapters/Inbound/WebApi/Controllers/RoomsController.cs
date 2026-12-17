@@ -75,6 +75,7 @@ public class RoomsController : ControllerBase
     /// <param name="cancellationToken">Token huỷ thao tác</param>
     /// <returns>Dữ liệu chi tiết phòng trọ</returns>
     [HttpGet("{id}")]
+    [HttpGet("~/api/v1/rooms/{id}")]
     [ProducesResponseType(typeof(RoomDetailsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(string id, CancellationToken cancellationToken)
