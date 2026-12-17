@@ -1171,6 +1171,9 @@
   <data name="Card_Distance" xml:space="preserve">
     <value>{0} km to {1}</value>
   </data>
+  <data name="Card_MotorbikeMinutesFormat" xml:space="preserve">
+    <value>~{0} min ride</value>
+  </data>
   <data name="Card_Furnishing_Full" xml:space="preserve">
     <value>Furnished</value>
   </data>

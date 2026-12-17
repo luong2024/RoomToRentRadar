@@ -702,6 +702,8 @@ public partial class MainLandingPageModel : BasePageModel
             IsInCompare = _compareTrayService?.Contains(dto.Id) ?? false,
             RoomType = dto.RoomType,
             Furnishing = dto.Furnishing,
+            AverageRating = dto.AverageRating,
+            TotalReviews = dto.ReviewCount,
             CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
             Language = AppResources.Culture?.Name ?? string.Empty
         };
