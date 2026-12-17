@@ -4199,4 +4199,7 @@
   <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
     <value>{0}, double tap to select</value>
   </data>
+  <data name="Card_MotorbikeMinutesFormat" xml:space="preserve">
+    <value>~{0} min ride</value>
+  </data>
 </root>

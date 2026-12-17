@@ -4200,4 +4200,7 @@
   <data name="Theme_Option_NotSelected_A11y" xml:space="preserve">
     <value>{0}, chạm hai lần để chọn</value>
   </data>
+  <data name="Card_MotorbikeMinutesFormat" xml:space="preserve">
+    <value>~{0} phút xe máy</value>
+  </data>
 </root>

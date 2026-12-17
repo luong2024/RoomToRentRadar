@@ -689,6 +689,30 @@ public class MainLandingPageModelTests
         });
     }
 
+    [Test]
+    public async Task LoadRooms_MapsAverageRatingAndReviewCountOntoRoomCardDisplayModel()
+    {
+        var ratedRoom = Room("rated-1") with
+        {
+            AverageRating = 4.8,
+            ReviewCount = 12,
+            RatingTier = RatingTier.High
+        };
+        GatewayReturnsRooms(ratedRoom);
+        var model = CreateModel();
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Rooms, Has.Count.EqualTo(1));
+            Assert.That(model.Rooms[0].HasRating, Is.True);
+            Assert.That(model.Rooms[0].AverageRating, Is.EqualTo(4.8));
+            Assert.That(model.Rooms[0].TotalReviews, Is.EqualTo(12));
+            Assert.That(model.Rooms[0].RatingBadgeText, Is.EqualTo("4.8 (12)"));
+        });
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
