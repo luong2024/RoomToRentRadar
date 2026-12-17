@@ -31,6 +31,9 @@ public class AdminCampusEditorPageModelTests
         _sut = new AdminCampusEditorPageModel(_adminGateway, _navigation);
     }
 
+    [TearDown]
+    public void TearDown() => LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+
     [Test]
     public async Task InitializeAsync_LoadsCampusesAndAutoSelectsFirst()
     {

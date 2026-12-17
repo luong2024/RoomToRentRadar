@@ -30,6 +30,9 @@ public class AdminDashboardPageModelTests
         _sut = new AdminDashboardPageModel(_adminGateway, _navigation);
     }
 
+    [TearDown]
+    public void TearDown() => LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+
     [Test]
     public async Task InitializeAsync_Success_PopulatesAllKpiCountersAndContentState()
     {
