@@ -12,6 +12,7 @@ public static class AuthorizationPolicies
     public const string LandlordPolicy = "LandlordPolicy";
     public const string VerifiedLandlordPolicy = "VerifiedLandlordPolicy";
     public const string AdminPolicy = "AdminPolicy";
+    public const string PaymentPayerPolicy = "PaymentPayerPolicy";
     public const string VerifiedClaimType = "is_verified";
 
     public static void ConfigurePolicies(AuthorizationOptions options)
@@ -33,6 +34,10 @@ public static class AuthorizationPolicies
         options.AddPolicy(AdminPolicy, policy =>
             policy.RequireAuthenticatedUser()
                   .RequireRole(nameof(UserRole.Admin)));
+
+        // BR-PAY-01: role-agnostic authentication; use cases enforce payer eligibility.
+        options.AddPolicy(PaymentPayerPolicy, policy =>
+            policy.RequireAuthenticatedUser());
     }
 
     public static bool IsAuthenticatedUser(this ClaimsPrincipal? principal) =>
