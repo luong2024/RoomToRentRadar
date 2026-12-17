@@ -93,12 +93,9 @@
                     <feedback:OfflineBannerView IsVisible="{Binding IsOffline}" />
 
                     <!-- Campus List -->
-                    <CollectionView ItemsSource="{Binding Campuses}"
-                                    SelectionMode="None">
-                        <CollectionView.ItemsLayout>
-                            <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
-                        </CollectionView.ItemsLayout>
-                        <CollectionView.ItemTemplate>
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Campuses}"
+                                         Spacing="8">
+                        <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:AdminCampusItemModel">
                                 <Border Padding="14"
                                         MinimumHeightRequest="64"
@@ -171,8 +168,8 @@
                                     </Grid>
                                 </Border>
                             </DataTemplate>
-                        </CollectionView.ItemTemplate>
-                    </CollectionView>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
 
                     <!-- Edit Form -->
                     <Border IsVisible="{Binding HasSelectedCampus}"
@@ -287,7 +284,7 @@
 
                             <Button Text="{loc:LocalizedStrings Key=AdminCampus_SaveButton}"
                                     Command="{Binding SaveCampusCommand}"
-                                    IsEnabled="{Binding IsSaving, Converter={StaticResource InvertedBoolConverter}}"
+                                    IsEnabled="{Binding IsSaving, Converter={StaticResource InverseBoolConverter}}"
                                     MinimumHeightRequest="48"
                                     Style="{StaticResource PrimaryButton}" />
                         </VerticalStackLayout>
