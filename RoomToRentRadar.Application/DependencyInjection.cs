@@ -174,6 +174,9 @@ public static class DependencyInjection
         services.AddScoped<ICreatePaymentOrderUseCase, CreatePaymentOrderUseCase>();
         services.AddScoped<IListMyPaymentOrdersUseCase, ListMyPaymentOrdersUseCase>();
         services.AddScoped<IGetMyPaymentOrderUseCase, GetMyPaymentOrderUseCase>();
+        services.AddScoped<ICreatePaymentAttemptUseCase, CreatePaymentAttemptUseCase>();
+        services.AddScoped<ICancelPaymentOrderUseCase, CancelPaymentOrderUseCase>();
+        services.AddScoped<IRenderPaymentCheckoutFormUseCase, RenderPaymentCheckoutFormUseCase>();
 
         return services;
     }
