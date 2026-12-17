@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Resources.Strings;
 
@@ -14,11 +15,51 @@ public enum ExploreQuickFilterKind
     Newest
 }
 
-public sealed record ExploreQuickFilterItem(
-    ExploreQuickFilterKind Kind,
-    string Label,
-    string AccessibilityLabel,
-    bool IsSelected);
+public sealed class ExploreQuickFilterItem : ObservableObject
+{
+    private string _label;
+    private string _accessibilityLabel;
+    private bool _isSelected;
+
+    public ExploreQuickFilterItem(
+        ExploreQuickFilterKind kind,
+        string label,
+        string accessibilityLabel,
+        bool isSelected)
+    {
+        Kind = kind;
+        _label = label;
+        _accessibilityLabel = accessibilityLabel;
+        _isSelected = isSelected;
+    }
+
+    public ExploreQuickFilterKind Kind { get; }
+
+    public string Label
+    {
+        get => _label;
+        private set => SetProperty(ref _label, value);
+    }
+
+    public string AccessibilityLabel
+    {
+        get => _accessibilityLabel;
+        private set => SetProperty(ref _accessibilityLabel, value);
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        private set => SetProperty(ref _isSelected, value);
+    }
+
+    public void Apply(string label, string accessibilityLabel, bool isSelected)
+    {
+        Label = label;
+        AccessibilityLabel = accessibilityLabel;
+        IsSelected = isSelected;
+    }
+}
 
 public static class ExploreQuickFilterBuilder
 {
@@ -52,6 +93,51 @@ public static class ExploreQuickFilterBuilder
         }
 
         return items;
+    }
+
+    public static void Sync(IList<ExploreQuickFilterItem> target, RoomSearchCriteria criteria)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        var hintTemplate = AppResources.GetString("Explore_QuickFilter_ToggleHint");
+
+        if (HasMatchingPresetOrder(target))
+        {
+            for (var i = 0; i < Presets.Length; i++)
+            {
+                var (kind, resourceKey) = Presets[i];
+                var label = AppResources.GetString(resourceKey);
+                var accessibilityLabel = string.Format(CultureInfo.CurrentCulture, hintTemplate, label);
+                target[i].Apply(label, accessibilityLabel, IsSelected(criteria, kind));
+            }
+
+            return;
+        }
+
+        target.Clear();
+        foreach (var item in Build(criteria))
+        {
+            target.Add(item);
+        }
+    }
+
+    private static bool HasMatchingPresetOrder(IList<ExploreQuickFilterItem> target)
+    {
+        if (target.Count != Presets.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < Presets.Length; i++)
+        {
+            if (target[i].Kind != Presets[i].Kind)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static RoomSearchCriteria Toggle(RoomSearchCriteria criteria, ExploreQuickFilterKind kind)

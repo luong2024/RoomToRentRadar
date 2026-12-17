@@ -750,6 +750,33 @@ public class MainLandingPageModelTests
         });
     }
 
+    [Test]
+    public void ToggleQuickFilterCommand_PreservesChipInstancesWithoutResettingCollection()
+    {
+        var store = new SearchCriteriaStore();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, searchCriteriaStore: store);
+        var initialChips = model.QuickFilters.ToArray();
+        var collectionChanges = 0;
+        model.QuickFilters.CollectionChanged += (_, _) => collectionChanges++;
+
+        var target = model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Under2_5M);
+        model.ToggleQuickFilterCommand.Execute(target);
+        model.ToggleQuickFilterCommand.Execute(target);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collectionChanges, Is.EqualTo(0));
+            Assert.That(model.QuickFilters, Has.Count.EqualTo(initialChips.Length));
+            for (var i = 0; i < initialChips.Length; i++)
+            {
+                Assert.That(model.QuickFilters[i], Is.SameAs(initialChips[i]));
+            }
+
+            Assert.That(target.IsSelected, Is.False);
+        });
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
