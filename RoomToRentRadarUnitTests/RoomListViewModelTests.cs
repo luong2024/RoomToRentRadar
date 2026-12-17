@@ -67,6 +67,52 @@ public class RoomListViewModelTests
         }
     }
 
+    private sealed class FakeQuickSearch : ISearchFilterService
+    {
+        public List<SearchListingsQueryContract> Requests { get; } = [];
+        public TaskCompletionSource<SearchFilterFetchResult> NearResults { get; } = new();
+
+        public Task<SearchFilterFetchResult> SearchAsync(
+            SearchListingsQueryContract query, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(query);
+            return query.MaxDistanceMeters.HasValue
+                ? NearResults.Task
+                : Task.FromResult(Result($"price-{query.PageIndex}", query.PageIndex == 1));
+        }
+
+        public static SearchFilterFetchResult Result(string id, bool hasNext = false) => new(
+            new SearchListingsResponseContract
+            {
+                Items = Enumerable.Range(0, hasNext ? RoomListViewModel.DefaultPageSize : 1)
+                    .Select(index => new ListingCardDto { Id = $"{id}-{index}" }).ToList(),
+                TotalCount = hasNext ? RoomListViewModel.DefaultPageSize + 1 : 1,
+                HasNextPage = hasNext
+            }, true);
+    }
+
+    [Test]
+    public async Task QuickCategoryChange_DiscardsPreviousResponseAndKeepsFilterOnNextPage()
+    {
+        var search = new FakeQuickSearch();
+        var vm = new RoomListViewModel(new FakeListingsService(), searchFilters: search);
+
+        var nearby = vm.SelectQuickCategoryCommand.ExecuteAsync("near-ictu");
+        await vm.SelectQuickCategoryCommand.ExecuteAsync("under-1.5");
+        search.NearResults.SetResult(FakeQuickSearch.Result("near"));
+        await nearby;
+        await vm.LoadMoreListingsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(search.Requests[0].MaxDistanceMeters, Is.EqualTo(500));
+            Assert.That(search.Requests.Skip(1).Select(query => query.MaxRent), Is.All.EqualTo(1_500_000m));
+            Assert.That(search.Requests.Select(query => query.PageIndex), Is.EqualTo(new[] { 1, 1, 2 }));
+            Assert.That(vm.Listings.All(room => room.Id.StartsWith("price-")), Is.True);
+            Assert.That(vm.Listings.Count, Is.EqualTo(RoomListViewModel.DefaultPageSize + 1));
+        });
+    }
+
     [Test]
     public async Task MockListingsService_Generates45VerifiedAvailableRoomsSortedByDistance()
     {
