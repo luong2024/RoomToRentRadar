@@ -17,6 +17,18 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class CreateListingViewModelTests
 {
+    [Test]
+    public void PhotoCounter_TracksAddingAndRemovingPanorama()
+    {
+        var vm = new CreateListingViewModel(new MockLandlordListingService());
+        Assert.That(vm.PhotoCounterText, Is.EqualTo("0 / 3+ ảnh"));
+        vm.TryAddPhoto("panorama.jpg", "image/jpeg", 1024, "/tmp/panorama.jpg", is360: true);
+        Assert.That(vm.PhotoCounterText, Is.EqualTo("1 / 3+ ảnh"));
+        Assert.That(vm.Photos[0].Is360, Is.True);
+        vm.RemovePhotoCommand.Execute(vm.Photos[0]);
+        Assert.That(vm.PhotoCounterText, Is.EqualTo("0 / 3+ ảnh"));
+    }
+
     private sealed class RecordingLandlordListingService(bool isFromLiveApi = false) : ILandlordListingService
     {
         public CreateListingRequestContract? LastRequest { get; private set; }
