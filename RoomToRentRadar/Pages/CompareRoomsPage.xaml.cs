@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
@@ -31,16 +32,13 @@ public partial class CompareRoomsPage : ContentPage
         }
     }
 
-    private async Task OnShareComparisonImageRequestedAsync()
+    private async Task<bool> OnShareComparisonImageRequestedAsync()
     {
         try
         {
             var screenshot = await ComparisonGrid.CaptureAsync();
             if (screenshot is null)
-            {
-                await DisplayAlertAsync("Chia sẻ so sánh", "Không thể chụp bảng so sánh trên thiết bị này.", "Đóng");
-                return;
-            }
+                return false;
 
             var filePath = Path.Combine(
                 FileSystem.CacheDirectory,
@@ -56,10 +54,12 @@ public partial class CompareRoomsPage : ContentPage
                 Title = "Bảng so sánh phòng trọ quanh ICTU",
                 File = new ShareFile(filePath)
             });
+            return true;
         }
         catch (Exception ex)
         {
-            await DisplayAlertAsync("Chia sẻ so sánh", $"Đã tạo ảnh bảng so sánh (lỗi hộp thoại hệ thống: {ex.Message}).", "Đóng");
+            Debug.WriteLine(ex);
+            return false;
         }
     }
 }
