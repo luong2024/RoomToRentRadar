@@ -46,6 +46,7 @@ public partial class CreateListingViewModel : ObservableObject
         _landlordListingService = landlordListingService;
 
         PickPhotosCommand = new AsyncRelayCommand(PickPhotosAsync);
+        PickPanoramaCommand = new AsyncRelayCommand(PickPanoramaAsync);
         AddSamplePhotosCommand = new RelayCommand(AddSamplePhotos);
         RemovePhotoCommand = new RelayCommand<ListingPhotoDraftModel>(RemovePhoto);
         TogglePhoto360Command = new RelayCommand<ListingPhotoDraftModel>(TogglePhoto360);
@@ -58,6 +59,7 @@ public partial class CreateListingViewModel : ObservableObject
     }
 
     public event Func<Task>? PickPhotosRequested;
+    public event Func<Task>? PickPanoramaRequested;
 
     public ObservableCollection<ListingPhotoDraftModel> Photos { get; } = [];
     public ObservableCollection<SelectableAmenityModel> Amenities { get; } = [];
@@ -65,6 +67,7 @@ public partial class CreateListingViewModel : ObservableObject
     public ObservableCollection<string> ModerationReasons { get; } = [];
 
     public IAsyncRelayCommand PickPhotosCommand { get; }
+    public IAsyncRelayCommand PickPanoramaCommand { get; }
     public IRelayCommand AddSamplePhotosCommand { get; }
     public IRelayCommand<ListingPhotoDraftModel> RemovePhotoCommand { get; }
     public IRelayCommand<ListingPhotoDraftModel> TogglePhoto360Command { get; }
@@ -126,6 +129,7 @@ public partial class CreateListingViewModel : ObservableObject
     public string PhotosError { get => _photosError; private set { if (SetProperty(ref _photosError, value)) OnPropertyChanged(nameof(HasPhotosError)); } }
     public bool HasPhotosError => !string.IsNullOrEmpty(PhotosError);
     public bool HasPhotos => Photos.Count > 0;
+    public string PhotoCounterText => $"{Photos.Count} / {MinimumRequiredPhotos}+ ảnh";
 
     public string PhotoCountSummaryText => Photos.Count >= MinimumRequiredPhotos
         ? $"Đã chọn {Photos.Count} ảnh hợp lệ (đạt tối thiểu {MinimumRequiredPhotos} ảnh)"
@@ -207,6 +211,7 @@ public partial class CreateListingViewModel : ObservableObject
         PhotosError = Photos.Count >= MinimumRequiredPhotos ? string.Empty : PhotosError;
         OnPropertyChanged(nameof(HasPhotos));
         OnPropertyChanged(nameof(PhotoCountSummaryText));
+        OnPropertyChanged(nameof(PhotoCounterText));
         return (true, null);
     }
 
@@ -240,6 +245,12 @@ public partial class CreateListingViewModel : ObservableObject
         AddSamplePhotos();
     }
 
+    private async Task PickPanoramaAsync()
+    {
+        if (PickPanoramaRequested is not null)
+            await PickPanoramaRequested.Invoke();
+    }
+
     private void AddSamplePhotos()
     {
         foreach (var sample in CreateListingDefaults.GetSamplePhotos())
@@ -260,6 +271,7 @@ public partial class CreateListingViewModel : ObservableObject
         RenumberPhotos();
         OnPropertyChanged(nameof(HasPhotos));
         OnPropertyChanged(nameof(PhotoCountSummaryText));
+        OnPropertyChanged(nameof(PhotoCounterText));
     }
 
     private static void TogglePhoto360(ListingPhotoDraftModel? photo)
@@ -359,6 +371,7 @@ public partial class CreateListingViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasPhotos));
         OnPropertyChanged(nameof(PhotoCountSummaryText));
+        OnPropertyChanged(nameof(PhotoCounterText));
     }
 
     private void RenumberPhotos()

@@ -19,9 +19,14 @@ public partial class CreateListingPage : ContentPage
         _viewModel = viewModel;
         BindingContext = _viewModel;
         _viewModel.PickPhotosRequested += OnPickPhotosRequestedAsync;
+        _viewModel.PickPanoramaRequested += OnPickPanoramaRequestedAsync;
     }
 
-    private async Task OnPickPhotosRequestedAsync()
+    private Task OnPickPhotosRequestedAsync() => PickPhotosAsync(false);
+
+    private Task OnPickPanoramaRequestedAsync() => PickPhotosAsync(true);
+
+    private async Task PickPhotosAsync(bool isPanorama)
     {
         try
         {
@@ -33,33 +38,45 @@ public partial class CreateListingPage : ContentPage
                 { DevicePlatform.MacCatalyst, new[] { "public.jpeg", "public.png" } }
             });
 
-            var pickedFiles = await FilePicker.Default.PickMultipleAsync(new PickOptions
+            var options = new PickOptions
             {
-                PickerTitle = "Chọn tối thiểu 3 ảnh phòng trọ (JPG/PNG ≤ 10MB)",
+                PickerTitle = isPanorama ? "Chọn ảnh toàn cảnh 360°" : "Chọn ảnh phòng trọ (JPG/PNG ≤ 10MB)",
                 FileTypes = imageFileType
-            });
+            };
+
+            var pickedFiles = isPanorama
+                ? new[] { await FilePicker.Default.PickAsync(options) }.Where(file => file is not null).Cast<FileResult>()
+                : await FilePicker.Default.PickMultipleAsync(options);
 
             if (pickedFiles is null)
                 return;
 
             foreach (var file in pickedFiles)
             {
-                long sizeBytes = 0;
-                if (!string.IsNullOrWhiteSpace(file.FullPath) && File.Exists(file.FullPath))
+                await using var stream = await file.OpenReadAsync();
+                using var bytes = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(buffer)) > 0 && bytes.Length <= CreateListingViewModel.MaxPhotoSizeBytes)
+                    await bytes.WriteAsync(buffer.AsMemory(0, read));
+                var sizeBytes = bytes.Length;
+
+                var validation = RoomToRentRadar.Utilities.CreateListingValidator.ValidatePhotoFile(file.FileName, file.ContentType, sizeBytes);
+                if (!validation.IsValid)
                 {
-                    sizeBytes = new FileInfo(file.FullPath).Length;
+                    await DisplayAlertAsync("Ảnh không hợp lệ", validation.ErrorMessage ?? "Không thể chọn ảnh.", "Đã hiểu");
+                    continue;
                 }
-                else
-                {
-                    await using var stream = await file.OpenReadAsync();
-                    sizeBytes = stream.CanSeek ? stream.Length : 1_024_000;
-                }
+
+                var cachedPath = Path.Combine(FileSystem.CacheDirectory, $"listing-{Guid.NewGuid():N}{Path.GetExtension(file.FileName)}");
+                await File.WriteAllBytesAsync(cachedPath, bytes.ToArray());
 
                 var (success, error) = _viewModel.TryAddPhoto(
                     file.FileName,
                     file.ContentType ?? string.Empty,
                     sizeBytes,
-                    file.FullPath);
+                    cachedPath,
+                    isPanorama);
 
                 if (!success && !string.IsNullOrWhiteSpace(error))
                 {
