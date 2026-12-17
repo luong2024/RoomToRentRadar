@@ -12,6 +12,7 @@ using RoomToRentRadar.Application.UseCases.Chat;
 using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Application.UseCases.Notifications;
+using RoomToRentRadar.Application.UseCases.Payments;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
 using RoomToRentRadar.Application.UseCases.Reports;
@@ -29,6 +30,7 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Chat;
 using RoomToRentRadar.Ports.Inbound.UseCases.Favourites;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
+using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
 using RoomToRentRadar.Ports.Inbound.UseCases.Reports;
@@ -167,6 +169,11 @@ public static class DependencyInjection
         services.AddScoped<ICancelAssistantActionUseCase, CancelAssistantActionUseCase>();
         services.AddScoped<IListAssistantConversationsUseCase, ListAssistantConversationsUseCase>();
         services.AddScoped<IGetAssistantConversationMessagesUseCase, GetAssistantConversationMessagesUseCase>();
+
+        // US15 / T15.2 — payment orders (UC-53, UC-54, BR-PAY-01..06/15).
+        services.AddScoped<ICreatePaymentOrderUseCase, CreatePaymentOrderUseCase>();
+        services.AddScoped<IListMyPaymentOrdersUseCase, ListMyPaymentOrdersUseCase>();
+        services.AddScoped<IGetMyPaymentOrderUseCase, GetMyPaymentOrderUseCase>();
 
         return services;
     }
