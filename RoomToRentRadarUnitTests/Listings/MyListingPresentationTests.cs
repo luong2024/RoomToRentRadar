@@ -479,6 +479,26 @@ public sealed class MyListingPresentationTests
         Assert.That(card.StatusReasonText, Is.EqualTo("Reason: Photos need to be clearer"));
     }
 
+    [TestCase(ListingStatus.Available, true)]
+    [TestCase(ListingStatus.PendingReview, true)]
+    [TestCase(ListingStatus.Rented, true)]
+    [TestCase(ListingStatus.Rejected, true)]
+    [TestCase(ListingStatus.Unpublished, true)]
+    [TestCase(ListingStatus.Suspended, false)]
+    public void CanEditHouseRules_TrueForNonSuspendedStatuses_FalseForSuspended(ListingStatus status, bool expected)
+    {
+        var card = new MyListingCardItem(CreateDto(status), isLandlordVerified: true, English);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.CanEditHouseRules, Is.EqualTo(expected));
+            Assert.That(card.IsEditHouseRulesEnabled, Is.EqualTo(expected));
+        });
+
+        card.IsActionBusy = true;
+        Assert.That(card.IsEditHouseRulesEnabled, Is.False);
+    }
+
     private static void AssertZeroActions(MyListingCardItem card)
     {
         Assert.That(card.CanMarkRented, Is.False);
@@ -530,6 +550,8 @@ public sealed class MyListingPresentationTests
         "MyListings_Action_MarkAvailable",
         "MyListings_Action_Unpublish",
         "MyListings_Action_Republish",
+        "MyListings_Action_HouseRules",
+        "MyListings_Action_View",
         "MyListings_RequiresVerifiedHint",
         "MyListings_FilterDescription",
         "MyListings_Confirm",
