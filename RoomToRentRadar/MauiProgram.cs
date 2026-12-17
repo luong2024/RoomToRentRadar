@@ -66,6 +66,7 @@ namespace RoomToRentRadar
                 sp.GetService<INavigationService>(),
                 sp.GetRequiredService<ISearchFilterService>()));
             builder.Services.AddSingleton<RoomListPage>();
+            builder.Services.AddRadarRefitClient<IListingNotificationsApiService>();
 
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page
             builder.Services.AddRadarRefitClient<ISpatialSearchApiService>();
