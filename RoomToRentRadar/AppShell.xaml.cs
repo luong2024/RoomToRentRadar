@@ -99,6 +99,8 @@ namespace RoomToRentRadar
 
         private static void RegisterRentalConfirmationRoutes()
         {
+            Routing.RegisterRoute(AppRoutes.RentalInbox, typeof(RentalInboxPage));
+            Routing.RegisterRoute(AppRoutes.RentalReviewDetail, typeof(RentalReviewDetailPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));

@@ -17,6 +17,16 @@ public sealed record RentalConfirmationRequest(
 {
     public const string PendingConfirmation = "pendingConfirmation";
     public const string NeedsMoreInformation = "needsMoreInformation";
+    public const string Confirmed = "confirmed";
+    public const string Rejected = "rejected";
+
+    public Guid? ReviewerId { get; init; }
+    public string? UnitLabel { get; init; }
+    public DateTimeOffset? DecisionAt { get; init; }
+    public string? DecisionReason { get; init; }
+
+    public RentalConfirmationRequest Decide(string status, string? reason, DateTimeOffset now) =>
+        this with { Status = status, DecisionReason = reason, DecisionAt = now };
 
     public RentalConfirmationRequest Resubmit(
         RentalConfirmationRoom room, DateOnly moveInDate, RentalContractReference contract, DateTimeOffset now) =>
@@ -26,6 +36,10 @@ public sealed record RentalConfirmationRequest(
             MoveInDate = moveInDate,
             SubmittedAt = now,
             Status = PendingConfirmation,
+            ReviewerId = null,
+            UnitLabel = null,
+            DecisionAt = null,
+            DecisionReason = null,
             SubmissionVersion = checked(SubmissionVersion + 1),
             Contract = contract
         };
