@@ -180,6 +180,7 @@ public static class DependencyInjection
         services.AddScoped<IListLandlordDepositReceiptsUseCase, ListLandlordDepositReceiptsUseCase>();
         services.AddScoped<IListAdminPaymentOrdersUseCase, ListAdminPaymentOrdersUseCase>();
         services.AddScoped<IGetAdminPaymentOrderUseCase, GetAdminPaymentOrderUseCase>();
+        services.AddScoped<IResolvePaymentOrderReviewUseCase, ResolvePaymentOrderReviewUseCase>();
 
         return services;
     }
