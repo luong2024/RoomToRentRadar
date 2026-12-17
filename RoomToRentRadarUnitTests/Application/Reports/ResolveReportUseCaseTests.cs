@@ -643,4 +643,301 @@ public class ResolveReportUseCaseTests
                 Arg.Any<CancellationToken>());
         }
     }
+
+    [Test]
+    public async Task ExecuteAsync_UserReportLockUser_AdminTarget_ThrowsForbiddenRoleWithoutSideEffects()
+    {
+        var adminTarget = AdminModerationTestData.Landlord(id: "admin-target", preferredLanguage: "en", role: UserRole.Admin);
+        _users.GetByIdAsync("admin-target", Arg.Any<CancellationToken>()).Returns(adminTarget);
+
+        var userReport = ListingReport.CreateForUser("rpt-admin-target", "admin-target", "student-1", ReportReason.Harassment, "Reported before promotion", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-admin-target", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        Assert.ThrowsAsync<ForbiddenRoleException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-admin-target",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Attempt to lock admin."))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(userReport.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(adminTarget.IsLockedByAdmin, Is.False);
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(0));
+        });
+
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _audit.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _notifications.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _push.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserReportLockUser_AdminSelfLock_ThrowsForbiddenRoleWithoutSideEffects()
+    {
+        var selfTarget = AdminModerationTestData.Landlord(id: "admin-1", preferredLanguage: "en", role: UserRole.Landlord);
+        _users.GetByIdAsync("admin-1", Arg.Any<CancellationToken>()).Returns(selfTarget);
+
+        var userReport = ListingReport.CreateForUser("rpt-self-lock", "admin-1", "student-1", ReportReason.Scam, "Self target", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-self-lock", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        Assert.ThrowsAsync<ForbiddenRoleException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-self-lock",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Self lock attempt."))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(userReport.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(selfTarget.IsLockedByAdmin, Is.False);
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(0));
+        });
+
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _audit.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _notifications.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [TestCase(ListingStatus.Rented)]
+    [TestCase(ListingStatus.Unpublished)]
+    public async Task ExecuteAsync_SuspendListing_OnRentedAndUnpublishedRooms_SuspendsAuditsAndNotifies(ListingStatus initialStatus)
+    {
+        _room = AdminModerationTestData.NewRoom(id: "room-1", landlordId: "landlord-1", status: initialStatus);
+        _rooms.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(_room);
+
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspended due to fraud report.")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(result.EnforcementAction, Is.EqualTo(ReportEnforcementAction.SuspendListing));
+            Assert.That(result.RoomStatus, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
+        });
+
+        await _rooms.Received(1).UpdateAsync(_room, Arg.Any<CancellationToken>());
+        await _audit.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e =>
+                e.Action == "LISTING_SUSPENDED" &&
+                e.EntityType == "Room" &&
+                e.EntityId == "room-1" &&
+                e.DetailsJson != null &&
+                e.DetailsJson.Contains(initialStatus.ToString(), StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>());
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "landlord-1" && n.Type == NotificationType.ListingSuspended && n.TargetType == NotificationTargetType.Room && n.TargetId == "room-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(ReportResolution.Dismissed, null, "vi", "en")]
+    [TestCase(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "en", "vi")]
+    [TestCase(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "vi", "en")]
+    public async Task ExecuteAsync_ListingReport_DispatchesLocalizedPushAndPrunesInvalidTokensForReporterAndLandlord(
+        ReportResolution resolution,
+        ReportEnforcementAction? action,
+        string reporterLanguage,
+        string landlordLanguage)
+    {
+        _users.GetByIdAsync("student-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord(id: "student-1", preferredLanguage: reporterLanguage, role: UserRole.Student));
+        _users.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(AdminModerationTestData.Landlord(id: "landlord-1", preferredLanguage: landlordLanguage, role: UserRole.Landlord));
+
+        _devices.ListByUserIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(
+        [
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "rep-token-ok", DevicePlatform.Android, Now.AddDays(-1)),
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "rep-token-stale", DevicePlatform.Android, Now.AddDays(-2))
+        ]);
+        _devices.ListByUserIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(
+        [
+            DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "ll-token-ok", DevicePlatform.Android, Now.AddDays(-1)),
+            DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "ll-token-stale", DevicePlatform.Android, Now.AddDays(-2))
+        ]);
+
+        _push.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("rep-token-stale")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(1, ["rep-token-stale"], false));
+        _push.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("ll-token-stale")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(1, ["ll-token-stale"], false));
+
+        var note = resolution == ReportResolution.ActionTaken ? "Confirmed violation on listing." : null;
+        await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(resolution, action, note)));
+
+        await _push.Received(1).SendAsync(
+            Arg.Is<IReadOnlyList<string>>(t => t.Count == 2 && t.Contains("rep-token-ok") && t.Contains("rep-token-stale")),
+            Arg.Is<PushMessage>(m =>
+                m.Type == NotificationType.ReportResolved &&
+                m.TargetType == NotificationTargetType.Report &&
+                m.TargetId == "rpt-1"),
+            Arg.Any<CancellationToken>());
+        await _devices.Received(1).DeleteByPushTokensAsync(
+            Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.SequenceEqual(new[] { "rep-token-stale" })),
+            Arg.Any<CancellationToken>());
+
+        if (resolution == ReportResolution.Dismissed)
+        {
+            await _push.DidNotReceive().SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("ll-token-ok")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>());
+            await _devices.DidNotReceive().DeleteByPushTokensAsync(
+                Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.Contains("ll-token-stale")),
+                Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            var expectedType = action == ReportEnforcementAction.SuspendListing
+                ? NotificationType.ListingSuspended
+                : NotificationType.ReportResolved;
+
+            await _push.Received(1).SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Count == 2 && t.Contains("ll-token-ok") && t.Contains("ll-token-stale")),
+                Arg.Is<PushMessage>(m =>
+                    m.Type == expectedType &&
+                    m.TargetType == NotificationTargetType.Room &&
+                    m.TargetId == "room-1" &&
+                    m.Body.Contains("Confirmed violation on listing.", StringComparison.Ordinal)),
+                Arg.Any<CancellationToken>());
+            await _devices.Received(1).DeleteByPushTokensAsync(
+                Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.SequenceEqual(new[] { "ll-token-stale" })),
+                Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ReporterNotificationFails_StillNotifiesAffectedLandlordAndTargetUser()
+    {
+        _notifications.AddAsync(
+                Arg.Is<Notification>(n => n.UserId == "student-1"),
+                Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("Reporter inbox write failed"));
+
+        var listingResult = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing.")));
+
+        Assert.That(listingResult.Status, Is.EqualTo(ReportStatus.ActionTaken));
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "landlord-1" && n.Type == NotificationType.ListingSuspended),
+            Arg.Any<CancellationToken>());
+
+        var userReport = ListingReport.CreateForUser("rpt-u-fault", "landlord-1", "student-1", ReportReason.Harassment, "Abuse", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u-fault", Arg.Any<CancellationToken>()).Returns(userReport);
+
+        var userResult = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-u-fault",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Confirmed abuse.")));
+
+        Assert.That(userResult.Status, Is.EqualTo(ReportStatus.ActionTaken));
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "landlord-1" && n.Type == NotificationType.ReportResolved && n.Body.Contains("Confirmed abuse.")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_AffectedSubjectNotificationFails_DoesNotFailCommittedResolveAfterReporterNotified()
+    {
+        _notifications.AddAsync(
+                Arg.Is<Notification>(n => n.UserId == "landlord-1"),
+                Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("Landlord inbox write failed"));
+
+        var result = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing.")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Suspended));
+        });
+
+        await _notifications.Received(1).AddAsync(
+            Arg.Is<Notification>(n => n.UserId == "student-1" && n.Type == NotificationType.ReportResolved),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RoomUpdateConcurrencyConflict_PropagatesWithoutAuditOrNotifications()
+    {
+        _rooms.UpdateAsync(_room, Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new ConcurrencyConflictException("Room modified concurrently."));
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed fraud."))));
+
+        await _audit.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _notifications.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _push.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UserUpdateConcurrencyConflict_PropagatesWithoutAuditOrNotifications()
+    {
+        var userReport = ListingReport.CreateForUser("rpt-u-conc", "landlord-1", "student-1", ReportReason.Scam, "Scam", Now.AddHours(-1));
+        _reports.GetByIdAsync("rpt-u-conc", Arg.Any<CancellationToken>()).Returns(userReport);
+        _users.UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new ConcurrencyConflictException("User modified concurrently."));
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-u-conc",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.LockUser, "Confirmed scammer."))));
+
+        await _audit.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+        await _notifications.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _push.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ActionTakenNoteBoundary_Accepts500CharsAndRejects501Chars()
+    {
+        var over500 = Assert.ThrowsAsync<DomainValidationException>(() => _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, new string('a', ListingReport.MaxResolutionNoteLength + 1)))));
+
+        Assert.That(over500!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+
+        var exact500 = await _useCase.ExecuteAsync(new ResolveReportCommand(
+            "admin-1",
+            "rpt-1",
+            VersionOneIfMatch,
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, new string('b', ListingReport.MaxResolutionNoteLength))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exact500.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(exact500.ResolutionNote, Has.Length.EqualTo(ListingReport.MaxResolutionNoteLength));
+        });
+    }
 }
