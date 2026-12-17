@@ -1,18 +1,90 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
+using RoomToRentRadar.PageModels;
+using RoomToRentRadar.Services;
 using Font = Microsoft.Maui.Font;
 
 namespace RoomToRentRadar
 {
     public partial class AppShell : Shell
     {
-        public AppShell()
+        private readonly CompareRoomsViewModel _compare;
+        private readonly FavouritesViewModel _saved;
+        private readonly IFavouritesService _favourites;
+        private int _savedBadgeVersion;
+
+        public AppShell(CompareRoomsViewModel compare, FavouritesViewModel saved, IFavouritesService favourites)
         {
             InitializeComponent();
+            _compare = compare;
+            _saved = saved;
+            _favourites = favourites;
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
             Routing.RegisterRoute("photo-gallery", typeof(PhotoGalleryModal));
             Routing.RegisterRoute("viewer-360", typeof(Viewer360Page));
             var currentTheme = Application.Current!.RequestedTheme;
             ThemeSegmentedControl.SelectedIndex = currentTheme == AppTheme.Light ? 0 : 1;
+        }
+
+        private void OnLoaded(object? sender, EventArgs e)
+        {
+            _compare.ComparedRooms.CollectionChanged += OnComparisonChanged;
+            _saved.PropertyChanged += OnSavedPageChanged;
+            _favourites.FavouritesChanged += OnFavouritesChanged;
+            OnComparisonChanged(null, null);
+            _ = RefreshSavedBadgeAsync();
+        }
+
+        private void OnUnloaded(object? sender, EventArgs e)
+        {
+            _compare.ComparedRooms.CollectionChanged -= OnComparisonChanged;
+            _saved.PropertyChanged -= OnSavedPageChanged;
+            _favourites.FavouritesChanged -= OnFavouritesChanged;
+            _savedBadgeVersion++;
+        }
+
+        private void OnComparisonChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs? e)
+        {
+            CompareTab.Count = _compare.ComparedRooms.Count;
+#if !ANDROID
+            CompareTab.Title = $"So sánh ({CompareTab.Count})";
+#endif
+        }
+
+        private void OnSavedPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(FavouritesViewModel.FavouriteCount))
+            {
+                _savedBadgeVersion++;
+                UpdateSavedBadge(_saved.FavouriteCount);
+            }
+        }
+
+        private void OnFavouritesChanged(object? sender, EventArgs e) =>
+            Dispatcher.Dispatch(() => _ = RefreshSavedBadgeAsync());
+
+        private async Task RefreshSavedBadgeAsync()
+        {
+            var version = ++_savedBadgeVersion;
+            try
+            {
+                var items = await _favourites.GetFavouritesAsync();
+                if (version == _savedBadgeVersion)
+                    UpdateSavedBadge(_saved.ShowUndoBar ? _saved.FavouriteCount : items.Count);
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine(exception);
+            }
+        }
+
+        private void UpdateSavedBadge(int count)
+        {
+            SavedTab.Count = count;
+#if !ANDROID
+            SavedTab.Title = $"Đã lưu ({count})";
+#endif
         }
         public static async Task DisplaySnackbarAsync(string message)
         {

@@ -115,8 +115,9 @@ namespace RoomToRentRadar
             builder.Services.AddRadarRefitClient<ICompareAiApiService>();
             builder.Services.AddSingleton<MockCompareAiService>();
             builder.Services.AddSingleton<ICompareAiService, CompareAiService>();
-            builder.Services.AddTransient<CompareRoomsViewModel>();
+            builder.Services.AddSingleton<CompareRoomsViewModel>();
             builder.Services.AddTransient<CompareRoomsPage>();
+            builder.Services.AddTransient<AppShell>();
 
             // US15 / T15.3: Support Center Overlay + Mock Fallback
             builder.Services.AddRadarRefitClient<ISupportCenterApiService>();

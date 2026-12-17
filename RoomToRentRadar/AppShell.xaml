@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:sf="clr-namespace:Syncfusion.Maui.Toolkit.SegmentedControl;assembly=Syncfusion.Maui.Toolkit"
     xmlns:pages="clr-namespace:RoomToRentRadar.Pages"
+    xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
     xmlns:fonts="clr-namespace:Fonts"
     Shell.FlyoutBehavior="Flyout"
     Shell.TabBarBackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#0F172A}"
@@ -31,20 +32,20 @@
             </Tab.Icon>
             <ShellContent Route="map" ContentTemplate="{DataTemplate pages:MapSearchPage}" />
         </Tab>
-        <Tab Route="compare-tab" Title="So sánh">
+        <controls:CountedTab x:Name="CompareTab" AutomationId="CompareTab" Route="compare-tab" Title="So sánh">
             <Tab.Icon>
                 <FontImageSource Glyph="{x:Static fonts:FluentUI.branch_24_regular}"
                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
             </Tab.Icon>
             <ShellContent Route="compare-rooms" ContentTemplate="{DataTemplate pages:CompareRoomsPage}" />
-        </Tab>
-        <Tab Route="saved-tab" Title="Đã lưu">
+        </controls:CountedTab>
+        <controls:CountedTab x:Name="SavedTab" AutomationId="SavedTab" Route="saved-tab" Title="Đã lưu">
             <Tab.Icon>
                 <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_24_regular}"
                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}" Size="22" />
             </Tab.Icon>
             <ShellContent Route="favourites" ContentTemplate="{DataTemplate pages:FavouritesPage}" />
-        </Tab>
+        </controls:CountedTab>
         <Tab Route="publish-tab" Title="Đăng tin">
             <Tab.Icon>
                 <FontImageSource Glyph="{x:Static fonts:FluentUI.add_square_24_regular}"

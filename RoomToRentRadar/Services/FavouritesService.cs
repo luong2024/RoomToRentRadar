@@ -29,7 +29,6 @@ public sealed class FavouritesService : IFavouritesService
         _apiService = apiService;
         _mockService = mockService;
         _logger = logger;
-        _mockService.FavouritesChanged += (_, e) => FavouritesChanged?.Invoke(this, e);
     }
 
     public event EventHandler? FavouritesChanged;
@@ -91,6 +90,7 @@ public sealed class FavouritesService : IFavouritesService
         {
             _logger.LogWarning(ex, "Chưa đồng bộ được AddFavourite {ListingId} lên Backend T06.1.", room.Id);
         }
+        FavouritesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task RemoveFavouriteAsync(string listingId, CancellationToken cancellationToken = default)
@@ -104,5 +104,6 @@ public sealed class FavouritesService : IFavouritesService
         {
             _logger.LogWarning(ex, "Chưa đồng bộ được RemoveFavourite {ListingId} lên Backend T06.1.", listingId);
         }
+        FavouritesChanged?.Invoke(this, EventArgs.Empty);
     }
 }
