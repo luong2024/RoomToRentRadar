@@ -295,4 +295,12 @@
   <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Landlord information unavailable</value></data>
   <data name="Nav_AdminModeration" xml:space="preserve"><value>Room Moderation</value></data>
   <data name="Nav_AdminModeration_Hint" xml:space="preserve"><value>Review and moderate pending room listings</value></data>
+  <data name="Room_AvailabilityTitle" xml:space="preserve"><value>Availability &amp; move-in</value></data>
+  <data name="Room_FeesTitle" xml:space="preserve"><value>Monthly &amp; utility fees</value></data>
+  <data name="Room_FacilitiesTitle" xml:space="preserve"><value>Room facilities</value></data>
+  <data name="Room_RentalRulesTitle" xml:space="preserve"><value>Rental terms &amp; policies</value></data>
+  <data name="Room_ContactSignInRequired" xml:space="preserve"><value>Sign in to view landlord phone number</value></data>
+  <data name="Room_ContactSignInButton" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
+  <data name="Room_AddressHidden" xml:space="preserve"><value>Address is temporarily hidden</value></data>
 </root>

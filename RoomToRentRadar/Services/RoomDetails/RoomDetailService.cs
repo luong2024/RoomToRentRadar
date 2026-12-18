@@ -76,73 +76,81 @@ public sealed class RoomDetailService : IRoomDetailService
     private static RoomDetailModel MapDtoToModel(RoomDetailApiDto dto)
     {
         var status = ParseStatus(dto.Status, dto.IsAvailable);
+        var isAvailable = status == ListingStatus.Available;
+        var resolvedPhone = !string.IsNullOrWhiteSpace(dto.LandlordPhone)
+            ? dto.LandlordPhone
+            : dto.ContactInformation?.ContactPhone;
 
         return new RoomDetailModel
         {
-        Id = dto.Id,
-        Title = dto.Title,
-        Description = dto.Description,
-        Price = dto.Price,
-        Deposit = dto.Deposit,
-        AreaSquareMeters = dto.Area,
-        RoomType = dto.RoomType,
-        Bedrooms = dto.Bedrooms,
-        Bathrooms = dto.Bathrooms,
-        Address = dto.Address,
-        Latitude = dto.Latitude,
-        Longitude = dto.Longitude,
-        Status = status,
-        LastUpdated = dto.LastUpdatedDate,
-        IsVerified = dto.IsVerified,
-        IsAvailable = status == ListingStatus.Available,
-        UnavailableMessage = dto.UnavailableMessage,
-        ImageUrls = dto.ImageUrls ?? [],
-        LandlordPhone = dto.LandlordPhone,
-        LandlordName = string.IsNullOrWhiteSpace(dto.ContactInformation?.ContactName) ? "Landlord information unavailable" : dto.ContactInformation.ContactName,
-        AvailableRoomCount = dto.AvailableRoomCount,
-        MaxOccupants = dto.MaxOccupants,
-        AvailableFrom = dto.AvailableFrom,
-        RentalFees = dto.RentalFees,
-        ContactInformation = dto.ContactInformation,
-        Facilities = dto.Facilities,
-        RentalRules = dto.RentalRules,
-        HouseRules = dto.HouseRules ?? [],
-        StructuredHouseRules = dto.StructuredHouseRules is null ? null : MapHouseRulesDto(dto.StructuredHouseRules),
-        Amenities = (dto.Amenities ?? []).Select(amenity => new RoomAmenityModel
-        {
-            Name = amenity,
-            IconGlyph = ResolveAmenityGlyph(amenity)
-        }).ToList(),
-        SimilarRooms = (dto.SimilarRooms ?? []).Select(similar => new SimilarRoomModel
-        {
-            Id = similar.Id,
-            Title = similar.Title,
-            Price = similar.Price,
-            AreaSquareMeters = similar.Area,
-            Address = similar.Address,
-            ThumbnailUrl = similar.ThumbnailUrl,
-            RoomType = similar.RoomType,
-            IsVerified = similar.IsVerified
-        }).ToList()
+            Id = dto.Id,
+            Title = dto.Title,
+            Description = dto.Description,
+            Price = dto.Price,
+            Deposit = dto.Deposit,
+            AreaSquareMeters = dto.Area,
+            RoomType = dto.RoomType,
+            Bedrooms = dto.Bedrooms,
+            Bathrooms = dto.Bathrooms,
+            Address = isAvailable ? dto.Address : string.Empty,
+            Latitude = dto.Latitude,
+            Longitude = dto.Longitude,
+            Status = status,
+            LastUpdated = dto.LastUpdatedDate,
+            IsVerified = dto.IsVerified,
+            IsAvailable = isAvailable,
+            UnavailableMessage = dto.UnavailableMessage,
+            ImageUrls = dto.ImageUrls ?? [],
+            LandlordPhone = isAvailable ? resolvedPhone : null,
+            LandlordName = !isAvailable || string.IsNullOrWhiteSpace(dto.ContactInformation?.ContactName)
+                ? "Landlord information unavailable"
+                : dto.ContactInformation.ContactName,
+            AvailableRoomCount = dto.AvailableRoomCount,
+            MaxOccupants = dto.MaxOccupants,
+            AvailableFrom = dto.AvailableFrom,
+            RentalFees = dto.RentalFees,
+            AdministrativeAddress = isAvailable ? dto.AdministrativeAddress : null,
+            ContactInformation = isAvailable ? dto.ContactInformation : null,
+            Facilities = dto.Facilities,
+            RentalRules = dto.RentalRules,
+            HouseRules = dto.HouseRules ?? [],
+            StructuredHouseRules = dto.StructuredHouseRules is null ? null : MapHouseRulesDto(dto.StructuredHouseRules),
+            Amenities = (dto.Amenities ?? []).Select(amenity => new RoomAmenityModel
+            {
+                Name = amenity,
+                IconGlyph = ResolveAmenityGlyph(amenity)
+            }).ToList(),
+            SimilarRooms = (dto.SimilarRooms ?? []).Select(similar => new SimilarRoomModel
+            {
+                Id = similar.Id,
+                Title = similar.Title,
+                Price = similar.Price,
+                AreaSquareMeters = similar.Area,
+                Address = similar.Address,
+                ThumbnailUrl = similar.ThumbnailUrl,
+                RoomType = similar.RoomType,
+                IsVerified = similar.IsVerified
+            }).ToList()
         };
     }
 
     private static ListingStatus ParseStatus(string? status, bool? isAvailable)
     {
-        if (string.Equals(status, "Available", StringComparison.OrdinalIgnoreCase))
-        {
-            return ListingStatus.Available;
-        }
-
         if (string.Equals(status, "Rented", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(status, "Occupied", StringComparison.OrdinalIgnoreCase))
         {
             return ListingStatus.Rented;
         }
 
-        if (string.Equals(status, "Unavailable", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(status, "Unavailable", StringComparison.OrdinalIgnoreCase) ||
+            isAvailable is false)
         {
             return ListingStatus.Unavailable;
+        }
+
+        if (string.Equals(status, "Available", StringComparison.OrdinalIgnoreCase))
+        {
+            return ListingStatus.Available;
         }
 
         return isAvailable is true

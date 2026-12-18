@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
@@ -48,6 +49,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public string DestinationCoordinates => _travel.DestinationCoordinates;
     public Task SelectDestinationAsync(double latitude, double longitude) => _travel.SelectDestinationAsync(latitude, longitude);
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
+    private (bool IsAuthenticated, long SessionEpoch, Guid? UserId)? _loadedRoomSession;
+    private bool _isPageActive;
+    private bool _pendingSessionReload;
 
     [ObservableProperty]
     public partial string Title { get; set; } = "Room details";
@@ -98,6 +102,24 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(BookButtonText))]
     [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
     [NotifyPropertyChangedFor(nameof(AdditionalDetailsDisplay))]
+    [NotifyPropertyChangedFor(nameof(DisplayAddress))]
+    [NotifyPropertyChangedFor(nameof(AvailabilityItems))]
+    [NotifyPropertyChangedFor(nameof(HasAvailabilityDetails))]
+    [NotifyPropertyChangedFor(nameof(FeeItems))]
+    [NotifyPropertyChangedFor(nameof(HasFeeDetails))]
+    [NotifyPropertyChangedFor(nameof(FacilityItems))]
+    [NotifyPropertyChangedFor(nameof(HasFacilityDetails))]
+    [NotifyPropertyChangedFor(nameof(ExtendedRuleItems))]
+    [NotifyPropertyChangedFor(nameof(HasExtendedRuleDetails))]
+    [NotifyPropertyChangedFor(nameof(LandlordTypeDisplay))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordType))]
+    [NotifyPropertyChangedFor(nameof(LandlordZaloDisplay))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordZalo))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordContact))]
+    [NotifyPropertyChangedFor(nameof(CanCallLandlord))]
+    [NotifyPropertyChangedFor(nameof(RequiresSignInForContact))]
+    [NotifyPropertyChangedFor(nameof(ShowCallLandlordButton))]
+    [NotifyPropertyChangedFor(nameof(DisplayPhoneNumber))]
     [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBedroomsDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBathroomsDisplay))]
@@ -237,10 +259,73 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ? LocalizationResourceManager.Instance["G4_RoomStatus_13"]
         : LocalizationResourceManager.Instance["G4_RoomStatus_14"]);
 
-    public bool HasLandlordContact => !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
-        && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
+    public string DisplayAddress => !IsAvailable
+        ? LocalizationResourceManager.Instance["Room_AddressHidden"]
+        : Room?.FormattedFullAddress ?? string.Empty;
+
+    public IReadOnlyList<RoomDetailFieldItem> AvailabilityItems => Room?.AvailabilityItems ?? [];
+    public bool HasAvailabilityDetails => Room?.HasAvailabilityDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> FeeItems => Room?.FeeItems ?? [];
+    public bool HasFeeDetails => Room?.HasFeeDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> FacilityItems => Room?.FacilityItems ?? [];
+    public bool HasFacilityDetails => Room?.HasFacilityDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> ExtendedRuleItems => Room?.ExtendedRuleItems ?? [];
+    public bool HasExtendedRuleDetails => Room?.HasExtendedRuleDetails == true;
+
+    public string LandlordTypeDisplay => IsAvailable ? (Room?.LandlordTypeDisplay ?? string.Empty) : string.Empty;
+    public bool HasLandlordType => !string.IsNullOrWhiteSpace(LandlordTypeDisplay);
+    public bool HasLandlordZalo => IsAvailable && _sessionService.IsAuthenticated && !string.IsNullOrWhiteSpace(Room?.ContactInformation?.ContactZalo);
+    public string LandlordZaloDisplay => HasLandlordZalo
+        ? string.Format(LocalizationResourceManager.Instance["Room_ContactZaloFormat"], Room!.ContactInformation!.ContactZalo)
+        : string.Empty;
+
+    private static bool IsMaskedPhone(string? phone) =>
+        string.IsNullOrWhiteSpace(phone) || phone.TrimStart().StartsWith("***", StringComparison.Ordinal);
+
+    private string? EffectiveLandlordPhone
+    {
+        get
+        {
+            if (!IsAvailable || !_sessionService.IsAuthenticated || Room is null)
+            {
+                return null;
+            }
+
+            if (!IsMaskedPhone(Room.LandlordPhone))
+            {
+                return Room.LandlordPhone!.Trim();
+            }
+
+            if (!IsMaskedPhone(Room.ContactInformation?.ContactPhone))
+            {
+                return Room.ContactInformation!.ContactPhone!.Trim();
+            }
+
+            return null;
+        }
+    }
+
+    public bool HasLandlordContact => !string.IsNullOrWhiteSpace(EffectiveLandlordPhone);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
-    public string DisplayPhoneNumber => Room?.LandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+    public bool RequiresSignInForContact => IsAvailable && !_sessionService.IsAuthenticated;
+    public bool ShowCallLandlordButton => !RequiresSignInForContact;
+    public string DisplayPhoneNumber
+    {
+        get
+        {
+            if (!IsAvailable)
+            {
+                return LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+            }
+
+            if (!_sessionService.IsAuthenticated)
+            {
+                return LocalizationResourceManager.Instance["Room_ContactSignInRequired"];
+            }
+
+            return EffectiveLandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+        }
+    }
     public string LandlordNameDisplay => string.IsNullOrWhiteSpace(Room?.LandlordName) || Room.LandlordName == "Landlord information unavailable"
         ? LocalizationResourceManager.Instance["Room_LandlordUnavailable"] : Room.LandlordName;
 
@@ -345,6 +430,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(ListingStatusTitle));
                     viewModel.OnPropertyChanged(nameof(ListingStatusMessage));
                     viewModel.OnPropertyChanged(nameof(DisplayPhoneNumber));
+                    viewModel.OnPropertyChanged(nameof(DisplayAddress));
+                    viewModel.OnPropertyChanged(nameof(AvailabilityItems));
+                    viewModel.OnPropertyChanged(nameof(HasAvailabilityDetails));
+                    viewModel.OnPropertyChanged(nameof(FeeItems));
+                    viewModel.OnPropertyChanged(nameof(HasFeeDetails));
+                    viewModel.OnPropertyChanged(nameof(FacilityItems));
+                    viewModel.OnPropertyChanged(nameof(HasFacilityDetails));
+                    viewModel.OnPropertyChanged(nameof(ExtendedRuleItems));
+                    viewModel.OnPropertyChanged(nameof(HasExtendedRuleDetails));
+                    viewModel.OnPropertyChanged(nameof(LandlordTypeDisplay));
+                    viewModel.OnPropertyChanged(nameof(HasLandlordType));
+                    viewModel.OnPropertyChanged(nameof(LandlordZaloDisplay));
+                    viewModel.OnPropertyChanged(nameof(HasLandlordZalo));
                     viewModel.OnPropertyChanged(nameof(BookButtonText));
                     viewModel.OnPropertyChanged(nameof(RoomPriceDisplay));
                     viewModel.OnPropertyChanged(nameof(AdditionalDetailsTitle));
@@ -377,9 +475,65 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 #endif
+        if (!_sessionService.IsAuthenticated && Room is { } loadedRoom)
+        {
+            loadedRoom.LandlordPhone = null;
+            if (loadedRoom.ContactInformation is { } contact)
+            {
+                contact.ContactPhone = null;
+                contact.ContactZalo = null;
+            }
+        }
+
         OnPropertyChanged(nameof(CanEditHouseRules));
+        OnPropertyChanged(nameof(CanToggleFavorite));
+        OnPropertyChanged(nameof(HasLandlordContact));
+        OnPropertyChanged(nameof(CanCallLandlord));
+        OnPropertyChanged(nameof(RequiresSignInForContact));
+        OnPropertyChanged(nameof(ShowCallLandlordButton));
+        OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(HasLandlordZalo));
+        OnPropertyChanged(nameof(LandlordZaloDisplay));
+        OnPropertyChanged(nameof(LandlordTypeDisplay));
+        OnPropertyChanged(nameof(HasLandlordType));
         RefreshComparison();
+
+        if (!string.IsNullOrWhiteSpace(RoomId) && Room is not null && HasSessionChangedSinceLoad())
+        {
+            if (_sessionService.IsAuthenticated)
+            {
+                _pendingSessionReload = true;
+                if (_isPageActive && !IsBusy)
+                {
+                    _ = RefreshForSessionChangeIfNeededAsync();
+                }
+            }
+        }
     }
+
+    public void SetPageActive(bool isActive) => _isPageActive = isActive;
+
+    public async Task RefreshForSessionChangeIfNeededAsync()
+    {
+        if (string.IsNullOrWhiteSpace(RoomId) || IsBusy)
+        {
+            return;
+        }
+
+        if (!_pendingSessionReload && !HasSessionChangedSinceLoad())
+        {
+            return;
+        }
+
+        _pendingSessionReload = false;
+        await LoadRoomDetailsAsync();
+    }
+
+    private bool HasSessionChangedSinceLoad() =>
+        _loadedRoomSession is { } loaded &&
+        (loaded.IsAuthenticated != _sessionService.IsAuthenticated ||
+         loaded.SessionEpoch != _sessionService.SessionEpoch ||
+         loaded.UserId != _sessionService.CurrentUser?.Id);
 
     public void CancelTravelInfo() => _travel.CancelTravelInfo();
     public void PauseTravelInfo() => _travel.PauseTravelInfo();
@@ -457,7 +611,17 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = [];
             NotifyStatusPropertiesChanged();
 
-            var room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+            RoomDetailModel? room;
+            try
+            {
+                room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
+            {
+                // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
+                // retry once as an anonymous guest so room details remain viewable with contact info masked.
+                room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+            }
 
             if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
             {
@@ -467,6 +631,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             if (room is null)
             {
                 Room = null;
+                _loadedRoomSession = null;
                 SimilarRooms = [];
                 IsNotFound = true;
                 HasLoadError = false;
@@ -476,6 +641,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             Room = room;
+            _loadedRoomSession = (_sessionService.IsAuthenticated, _sessionService.SessionEpoch, _sessionService.CurrentUser?.Id);
+            _pendingSessionReload = false;
             Title = room.Title;
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
@@ -897,11 +1064,22 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task CallLandlordAsync()
     {
-        var phoneNumber = Room?.LandlordPhone;
+        var phoneNumber = EffectiveLandlordPhone;
         if (CanCallLandlord && !string.IsNullOrWhiteSpace(phoneNumber) && PhoneDialer.Default.IsSupported)
         {
             PhoneDialer.Default.Open(phoneNumber);
         }
+    }
+
+    [RelayCommand]
+    public async Task SignInToViewContactAsync()
+    {
+        if (!RequiresSignInForContact)
+        {
+            return;
+        }
+
+        await NavigateAsync($"//{AppRoutes.Login}");
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -1299,7 +1477,22 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(ListingStatusMessage));
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
+        OnPropertyChanged(nameof(RequiresSignInForContact));
+        OnPropertyChanged(nameof(ShowCallLandlordButton));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(DisplayAddress));
+        OnPropertyChanged(nameof(AvailabilityItems));
+        OnPropertyChanged(nameof(HasAvailabilityDetails));
+        OnPropertyChanged(nameof(FeeItems));
+        OnPropertyChanged(nameof(HasFeeDetails));
+        OnPropertyChanged(nameof(FacilityItems));
+        OnPropertyChanged(nameof(HasFacilityDetails));
+        OnPropertyChanged(nameof(ExtendedRuleItems));
+        OnPropertyChanged(nameof(HasExtendedRuleDetails));
+        OnPropertyChanged(nameof(LandlordTypeDisplay));
+        OnPropertyChanged(nameof(HasLandlordType));
+        OnPropertyChanged(nameof(LandlordZaloDisplay));
+        OnPropertyChanged(nameof(HasLandlordZalo));
         OnPropertyChanged(nameof(HasStructuredHouseRules));
         OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
         OnPropertyChanged(nameof(ShowEmptyHouseRulesState));

@@ -367,4 +367,12 @@
   <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Không có thông tin chủ trọ</value></data>
   <data name="Nav_AdminModeration" xml:space="preserve"><value>Kiểm duyệt tin đăng</value></data>
   <data name="Nav_AdminModeration_Hint" xml:space="preserve"><value>Duyệt hoặc từ chối tin đăng phòng trọ chờ kiểm duyệt</value></data>
+  <data name="Room_AvailabilityTitle" xml:space="preserve"><value>Tình trạng phòng &amp; nhận phòng</value></data>
+  <data name="Room_FeesTitle" xml:space="preserve"><value>Chi phí điện, nước &amp; dịch vụ</value></data>
+  <data name="Room_FacilitiesTitle" xml:space="preserve"><value>Tiện nghi phòng</value></data>
+  <data name="Room_RentalRulesTitle" xml:space="preserve"><value>Quy định thuê phòng</value></data>
+  <data name="Room_ContactSignInRequired" xml:space="preserve"><value>Đăng nhập để xem số điện thoại chủ trọ</value></data>
+  <data name="Room_ContactSignInButton" xml:space="preserve"><value>Đăng nhập</value></data>
+  <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
+  <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
 </root>

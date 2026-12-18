@@ -37,9 +37,19 @@ public class RoomDetailApiDto
     public int? MaxOccupants { get; set; }
     public string? AvailableFrom { get; set; }
     public RentalFeesApiDto? RentalFees { get; set; }
+    public AdministrativeAddressApiDto? AdministrativeAddress { get; set; }
     public ContactInformationApiDto? ContactInformation { get; set; }
     public RoomFacilitiesApiDto? Facilities { get; set; }
     public RentalRulesApiDto? RentalRules { get; set; }
+}
+
+public sealed class AdministrativeAddressApiDto
+{
+    public string? ProvinceCode { get; set; }
+    public string? ProvinceName { get; set; }
+    public string? WardCode { get; set; }
+    public string? WardName { get; set; }
+    public string? StreetAddress { get; set; }
 }
 
 public sealed class UtilityFeeApiDto
