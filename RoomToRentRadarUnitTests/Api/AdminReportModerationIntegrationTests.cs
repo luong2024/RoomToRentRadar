@@ -827,7 +827,14 @@ public class AdminReportModerationIntegrationTests
         var roomRaceResults = await Task.WhenAll(roomResolveTask, landlordMarkRentedTask);
         try
         {
-            Assert.That(roomRaceResults.Any(r => (int)r.StatusCode >= 500), Is.False);
+            Assert.Multiple(() =>
+            {
+                Assert.That(roomRaceResults.Any(r => (int)r.StatusCode >= 500), Is.False);
+                Assert.That(
+                    roomRaceResults[1].StatusCode,
+                    Is.AnyOf(HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.PreconditionFailed));
+                Assert.That(roomRaceResults.Any(r => r.StatusCode == HttpStatusCode.OK), Is.True);
+            });
             var roomReportDetail = await GetReportDetailAsync(adminCheck, roomReport.Id);
 
             if (roomRaceResults[0].StatusCode == HttpStatusCode.Conflict)
@@ -835,6 +842,7 @@ public class AdminReportModerationIntegrationTests
                 await AssertProblemAsync(roomRaceResults[0], HttpStatusCode.Conflict, ProblemCodes.ConcurrencyConflict);
                 Assert.Multiple(() =>
                 {
+                    Assert.That(roomRaceResults[1].StatusCode, Is.EqualTo(HttpStatusCode.OK));
                     Assert.That(roomReportDetail.Status, Is.EqualTo(ReportStatus.Open));
                     Assert.That(roomReportDetail.Version, Is.EqualTo(1));
                     Assert.That(ReadAuditRows(fileFactory, "REPORT_RESOLVED", roomReport.Id), Is.Empty);
@@ -877,7 +885,14 @@ public class AdminReportModerationIntegrationTests
         var userRaceResults = await Task.WhenAll(userResolveTask, directAdminLockTask);
         try
         {
-            Assert.That(userRaceResults.Any(r => (int)r.StatusCode >= 500), Is.False);
+            Assert.Multiple(() =>
+            {
+                Assert.That(userRaceResults.Any(r => (int)r.StatusCode >= 500), Is.False);
+                Assert.That(
+                    userRaceResults[1].StatusCode,
+                    Is.AnyOf(HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.PreconditionFailed));
+                Assert.That(userRaceResults.Any(r => r.StatusCode == HttpStatusCode.OK), Is.True);
+            });
             var userReportDetail = await GetReportDetailAsync(adminCheck, userReport.Id);
 
             if (userRaceResults[0].StatusCode == HttpStatusCode.Conflict)
@@ -885,6 +900,7 @@ public class AdminReportModerationIntegrationTests
                 await AssertProblemAsync(userRaceResults[0], HttpStatusCode.Conflict, ProblemCodes.ConcurrencyConflict);
                 Assert.Multiple(() =>
                 {
+                    Assert.That(userRaceResults[1].StatusCode, Is.EqualTo(HttpStatusCode.OK));
                     Assert.That(userReportDetail.Status, Is.EqualTo(ReportStatus.Open));
                     Assert.That(userReportDetail.Version, Is.EqualTo(1));
                     Assert.That(ReadAuditRows(fileFactory, "REPORT_RESOLVED", userReport.Id), Is.Empty);

@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.UseCases.Reports;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -56,6 +57,17 @@ public class ReportNotificationLocalizerTests
                 Assert.That(viPlaceholders, Is.EquivalentTo(enPlaceholders), $"Placeholder mismatch for key '{key}'.");
             }
         });
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("fr")]
+    [TestCase("EN")]
+    [TestCase("Vi")]
+    public void UserPreferredLanguage_NullOrUnsupportedLanguage_RejectedByDomainInvariant(string? unsupportedLanguage)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            AdminModerationTestData.Landlord(preferredLanguage: unsupportedLanguage!));
     }
 
     [TestCase("en", ReportResolution.Dismissed, null, "Report reviewed", "dismissed", null, null, null)]
