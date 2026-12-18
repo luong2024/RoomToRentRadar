@@ -38,6 +38,8 @@ public class NotificationsPageModelTests
         LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
     }
 
+    private static DateTime StableTodayUtc => DateTime.Today.AddHours(12).ToUniversalTime();
+
     private static NotificationDto MakeDto(
         string id,
         DateTime createdAtUtc,
@@ -57,8 +59,8 @@ public class NotificationsPageModelTests
     [Test]
     public async Task AppearAsync_GroupsTodayAndEarlierUpdatesBadgeAndContentState()
     {
-        var todayUtc = DateTime.UtcNow;
-        var earlierUtc = DateTime.UtcNow.AddDays(-2);
+        var todayUtc = StableTodayUtc;
+        var earlierUtc = StableTodayUtc.AddDays(-2);
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n-today", todayUtc, isRead: false), MakeDto("n-old", earlierUtc, isRead: true)],
@@ -102,7 +104,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task LoadMoreAndRetryLoadMore_AppendsPageTwo()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc)], TotalCount: 2, PageNumber: 1, PageSize: 20, UnreadCount: 2));
         _gateway.ListMyNotificationsAsync(2, 20, Arg.Any<CancellationToken>())
@@ -128,7 +130,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OpenNotification_MarksUnreadAsReadAndDeepLinksByTargetType()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [
@@ -170,7 +172,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task MarkAllRead_MarksEveryItemAndClearsUnreadCount()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n1", todayUtc, isRead: false), MakeDto("n2", todayUtc.AddDays(-2), isRead: false)],
@@ -199,7 +201,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OnLanguageChanged_UpdatesGroupTitlesAndLabels()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc)], 1, 1, 20, 1));
         var vm = BuildVm();
@@ -218,7 +220,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task MarkAllRead_OfflineOrApiError_ShowsBannerAndKeepsUnreadState()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc, isRead: false)], 1, 1, 20, 1));
         var vm = BuildVm();
@@ -251,7 +253,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OpenNotification_WhenMarkReadFails_StillNavigatesToTarget()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n-room", todayUtc, isRead: false, NotificationTargetType.Room, "room-77")],
@@ -270,7 +272,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task LoadMore_PreservesExistingGroupInstancesWhileAppendingItems()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n1", todayUtc)],
@@ -308,7 +310,7 @@ public class NotificationsPageModelTests
     {
         // US18 AC4 / BR-RPT-08: tapping a ReportResolved notification deep-links to my-reports?reportId=...;
         // warning notifications (TargetType=null) mark read without navigating.
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         var reporterNotif = new NotificationDto(
             Id: "n-rpt-resolved",
             Type: NotificationType.ReportResolved,
