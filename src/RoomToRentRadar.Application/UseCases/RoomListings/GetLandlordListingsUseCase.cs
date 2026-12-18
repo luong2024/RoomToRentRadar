@@ -11,6 +11,11 @@ internal static class LandlordListingMapper
 {
     public static string ResolveModerationState(Room room)
     {
+        if (room.ModerationStatus == ModerationStatus.Removed)
+        {
+            return "Removed";
+        }
+
         if (room.ModerationStatus == ModerationStatus.Rejected)
         {
             return "Rejected";
@@ -50,7 +55,11 @@ internal static class LandlordListingMapper
         PhotoCount: room.ImageUrls.Count,
         CreatedAtUtc: room.CreatedAt,
         LastUpdatedUtc: room.LastUpdatedDate,
-        Location: room.GetLocation());
+        Location: room.GetLocation(),
+        CanPublish: !room.IsDisplayable &&
+                    !room.IsVerified &&
+                    room.ModerationStatus != ModerationStatus.Rejected &&
+                    !room.RequiresAdminApproval);
 
     public static LandlordListingDetail ToDetail(
         Room room,

@@ -73,6 +73,33 @@ public sealed class CosmosRentalConfirmationRepositoryTests
     }
 
     [Test]
+    public async Task CloseSubmission_FencesLateUploadsAndPreservesCommittedReceipt()
+    {
+        using var cosmos = CosmosDbContext.CreateInMemory();
+        var now = DateTimeOffset.UtcNow;
+        var repository = new CosmosRentalConfirmationRepository(cosmos, TimeProvider.System);
+        var owner = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var submissionKey = Guid.NewGuid();
+        var key = $"submit:{owner:N}:{submissionKey:N}";
+        var otherKey = $"submit:{other:N}:{submissionKey:N}";
+        Assert.That(await repository.CloseSubmissionAsync(owner, key, CancellationToken.None), Is.Null);
+        var delayed = Assert.ThrowsAsync<RentalConfirmationException>(() => repository.ReserveAsync(
+            owner, key, "fingerprint", null, now.AddMinutes(10), CancellationToken.None));
+        Assert.That(delayed!.Code, Is.EqualTo("submission_closed"));
+
+        var active = await repository.ReserveAsync(other, otherKey, "fingerprint", null, now.AddMinutes(10), CancellationToken.None);
+        var busy = Assert.ThrowsAsync<RentalConfirmationException>(() => repository.CloseSubmissionAsync(other, otherKey, CancellationToken.None));
+        Assert.That(busy!.Code, Is.EqualTo("submission_in_progress"));
+        var request = new RentalConfirmationRequest(Guid.NewGuid(), other, new("room-a", "Room A", null),
+            new DateOnly(2025, 12, 30), now, now, RentalConfirmationRequest.PendingConfirmation, 1,
+            new("blob", "image/png", 64));
+        Assert.That(await repository.CommitAsync(active, request, null, CancellationToken.None), Is.True);
+        Assert.That((await repository.CloseSubmissionAsync(other, otherKey, CancellationToken.None))?.RequestId, Is.EqualTo(request.RequestId));
+        Assert.That(await repository.CloseSubmissionAsync(owner, key, CancellationToken.None), Is.Null);
+    }
+
+    [Test]
     public async Task Reserve_UsesEtagFromCreatedResource()
     {
         var container = new Mock<ICosmosContainer<RentalConfirmationDocument>>(MockBehavior.Strict);

@@ -77,6 +77,9 @@ public sealed class RoomListingDocument : IProjectionVersionedDocument
     [JsonProperty("isDeleted")]
     public bool IsDeleted { get; set; }
 
+    [JsonProperty("isRemoved")]
+    public bool IsRemoved { get; set; }
+
     [JsonProperty("_etag")]
     public string? ETag { get; set; }
 }

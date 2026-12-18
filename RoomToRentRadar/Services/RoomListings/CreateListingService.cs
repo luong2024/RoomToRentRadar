@@ -112,10 +112,16 @@ public class CreateListingService : ICreateListingService
 
             cancellationToken.ThrowIfCancellationRequested();
             requestStarted = true;
-            var response = await _apiClient.PostMultipartAsync<CreateListingApiResponse>(
-                "api/v1/landlord/listings",
-                multipartContent,
-                cancellationToken);
+            var response = !string.IsNullOrWhiteSpace(request.IdempotencyKey)
+                ? await _apiClient.PostMultipartAsync<CreateListingApiResponse>(
+                    "api/v1/landlord/listings",
+                    multipartContent,
+                    request.IdempotencyKey,
+                    cancellationToken)
+                : await _apiClient.PostMultipartAsync<CreateListingApiResponse>(
+                    "api/v1/landlord/listings",
+                    multipartContent,
+                    cancellationToken);
 
             if (response is null || response.ResolvedId is not { } listingId || string.IsNullOrWhiteSpace(listingId))
             {

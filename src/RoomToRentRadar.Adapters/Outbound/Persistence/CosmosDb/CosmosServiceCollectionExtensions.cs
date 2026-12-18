@@ -119,6 +119,8 @@ public static class CosmosServiceCollectionExtensions
 
             var current = _roomRepository?.GetSnapshotById(room.Id) ?? room;
             if (!current.IsDisplayable ||
+                current.IsRemoved ||
+                (_roomRepository is not null && _roomRepository.IsRemovedTombstone(current.Id)) ||
                 (_roomRepository is not null && syncId.HasValue && current.PendingSyncId != syncId.Value))
             {
                 return [];
@@ -135,7 +137,19 @@ public static class CosmosServiceCollectionExtensions
                 var latest = _roomRepository.GetSnapshotById(current.Id);
                 if ((latest is null || !latest.IsDisplayable) && _projectionSink is not null)
                 {
-                    await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+                    if (latest?.ModerationStatus == Domain.Enums.ModerationStatus.Removed ||
+                        _roomRepository.IsRemovedTombstone(current.Id))
+                    {
+                        await _projectionSink.HideRemovedAsync(
+                            current.Id,
+                            latest?.CampusId ?? current.CampusId,
+                            sequence,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+                    }
                 }
             }
 

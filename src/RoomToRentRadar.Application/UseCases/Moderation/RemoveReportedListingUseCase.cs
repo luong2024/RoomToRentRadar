@@ -1,0 +1,98 @@
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
+using RoomToRentRadar.Application.Ports.Inbound;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.Validators;
+
+namespace RoomToRentRadar.Application.UseCases.Moderation;
+
+public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
+{
+    private readonly IRoomModerationRepository _moderationRepository;
+    private readonly IRoomModerationProjectionSynchronizer _projectionSynchronizer;
+    private readonly IRoomListingCacheInvalidator _cacheInvalidator;
+    private readonly IListingReportRepository _reportRepository;
+    private readonly TimeProvider _timeProvider;
+
+    public RemoveReportedListingUseCase(
+        IRoomModerationRepository moderationRepository,
+        IRoomModerationProjectionSynchronizer projectionSynchronizer,
+        IRoomListingCacheInvalidator cacheInvalidator,
+        IListingReportRepository reportRepository,
+        TimeProvider? timeProvider = null)
+    {
+        _moderationRepository = moderationRepository ?? throw new ArgumentNullException(nameof(moderationRepository));
+        _projectionSynchronizer = projectionSynchronizer ?? throw new ArgumentNullException(nameof(projectionSynchronizer));
+        _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
+        _reportRepository = reportRepository ?? throw new ArgumentNullException(nameof(reportRepository));
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public async Task<RemoveReportedListingResultDto> ExecuteAsync(
+        RemoveReportedListingCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var (roomId, adminId, trimmedReason) = RoomModerationValidator.ValidateRemoveCommand(command);
+
+        var room = await _moderationRepository.GetByIdForModerationAsync(roomId, cancellationToken)
+            ?? throw new NotFoundException($"Room '{roomId}' was not found.");
+
+        var removedAtUtc = _timeProvider.GetUtcNow();
+        room.RemoveByAdmin(adminId, trimmedReason, removedAtUtc);
+
+        await _moderationRepository.SaveModerationAsync(room, cancellationToken);
+
+        // Complete projection hiding and campus cache invalidation even if the caller disconnects.
+        // PendingSyncId stays durably set until both steps succeed so reconciliation can recover transient failures.
+        var affectedCampuses = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(room.CampusId))
+        {
+            affectedCampuses.Add(room.CampusId.Trim());
+        }
+
+        var hiddenCampuses = await _projectionSynchronizer.HideRemovedAsync(
+            room,
+            room.PendingSyncId,
+            CancellationToken.None);
+
+        foreach (var campusId in hiddenCampuses)
+        {
+            if (!string.IsNullOrWhiteSpace(campusId))
+            {
+                affectedCampuses.Add(campusId.Trim());
+            }
+        }
+
+        foreach (var campusId in affectedCampuses)
+        {
+            await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
+        }
+
+        await _projectionSynchronizer.CompleteSyncAsync(
+            room.Id,
+            room.PendingSyncId,
+            isPublication: false,
+            CancellationToken.None);
+
+        // Close all open (Pending / InReview) reports for the removed listing with short retries
+        // using CancellationToken.None so caller disconnect cannot strand open reports.
+        var resolvedReportsCount = await RemovedListingReportCloser.CloseOpenReportsAsync(
+            _reportRepository,
+            room.Id,
+            adminId,
+            trimmedReason,
+            removedAtUtc,
+            cancellationToken: CancellationToken.None);
+
+        try
+        {
+            await _projectionSynchronizer.MarkReportsReconciledAsync(room.Id, CancellationToken.None);
+        }
+        catch
+        {
+            // Best-effort marker only; background reconciliation is idempotent if this patch fails.
+        }
+
+        return RoomModerationMapper.ToRemovedResultDto(room, resolvedReportsCount);
+    }
+}

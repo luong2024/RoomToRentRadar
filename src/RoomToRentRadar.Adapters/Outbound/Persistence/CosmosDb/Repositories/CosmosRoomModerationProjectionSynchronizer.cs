@@ -24,6 +24,12 @@ public sealed class CosmosRoomModerationProjectionSynchronizer : IRoomModeration
         CancellationToken cancellationToken = default) =>
         _roomListingRepository.HideRejectedRoomAsync(room, syncId, cancellationToken);
 
+    public Task<IReadOnlyList<string>> HideRemovedAsync(
+        Room room,
+        Guid? syncId,
+        CancellationToken cancellationToken = default) =>
+        _roomListingRepository.HideRemovedRoomAsync(room, syncId, cancellationToken);
+
     public Task CompleteSyncAsync(
         string roomId,
         Guid? syncId,
@@ -39,4 +45,9 @@ public sealed class CosmosRoomModerationProjectionSynchronizer : IRoomModeration
             ? _roomListingRepository.CompletePublicationSyncAsync(roomId, syncId.Value, cancellationToken)
             : _roomListingRepository.CompleteVisibilitySyncAsync(roomId, syncId.Value, cancellationToken);
     }
+
+    public Task MarkReportsReconciledAsync(
+        string roomId,
+        CancellationToken cancellationToken = default) =>
+        _roomListingRepository.MarkReportsReconciledAsync(roomId, cancellationToken);
 }

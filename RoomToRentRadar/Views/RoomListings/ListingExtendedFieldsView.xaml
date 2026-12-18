@@ -403,108 +403,120 @@
 
             <!-- 4 Tri-State Facility Rows (Horizontal Segmented Pill Bars matching Mockup) -->
             <!-- Washing Machine -->
-            <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
-                    <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Washing Machine" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
-                    <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
-                            <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="None" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
+            <VerticalStackLayout Spacing="4">
+                <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Washing Machine" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                        <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
+                                <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="None" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWashingPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectWashingMachineCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Label FontSize="11.5" IsVisible="{Binding WashingMachineError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding WashingMachineError}" TextColor="{StaticResource Error}" />
+            </VerticalStackLayout>
 
             <!-- Bathroom -->
-            <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
-                    <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Bathroom" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
-                    <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
-                            <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="None" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
+            <VerticalStackLayout Spacing="4">
+                <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Bathroom" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                        <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
+                                <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="None" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBathroomPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectBathroomCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Label FontSize="11.5" IsVisible="{Binding BathroomError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding BathroomError}" TextColor="{StaticResource Error}" />
+            </VerticalStackLayout>
 
             <!-- Kitchen -->
-            <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
-                    <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Kitchen" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
-                    <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
-                            <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="None" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
+            <VerticalStackLayout Spacing="4">
+                <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Kitchen" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                        <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
+                                <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="None" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsKitchenPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectKitchenCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Label FontSize="11.5" IsVisible="{Binding KitchenError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding KitchenError}" TextColor="{StaticResource Error}" />
+            </VerticalStackLayout>
 
             <!-- Parking -->
-            <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
-                    <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Parking" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
-                    <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
-                            <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="None" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                            <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
-                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
-                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
-                                <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            </Border>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
+            <VerticalStackLayout Spacing="4">
+                <Border Padding="12,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label Grid.Column="0" FontAttributes="Bold" FontSize="13.5" Text="Parking" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                        <Border Grid.Column="1" Padding="3" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="2">
+                                <Border Grid.Column="0" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingNone}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="None" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="None" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="1" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingShared}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="Shared" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Shared" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                                <Border Grid.Column="2" Padding="10,6" StrokeThickness="0" StrokeShape="RoundRectangle 8" BackgroundColor="Transparent">
+                                    <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsParkingPrivate}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /></DataTrigger></Border.Triggers>
+                                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectParkingCommand}" CommandParameter="Private" /></Border.GestureRecognizers>
+                                    <Label FontSize="12" Text="Private" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Label FontSize="11.5" IsVisible="{Binding ParkingError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ParkingError}" TextColor="{StaticResource Error}" />
+            </VerticalStackLayout>
         </VerticalStackLayout>
 
         <!-- STEP 4 EXTENDED: RENTAL RULES & LEASE CONDITIONS -->
@@ -530,6 +542,7 @@
                         <Label FontSize="13" HorizontalOptions="Center" Text="Curfew" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                 </Grid>
+                <Label FontSize="11.5" IsVisible="{Binding AccessHoursError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding AccessHoursError}" TextColor="{StaticResource Error}" />
                 <Border IsVisible="{Binding IsCurfewAccess}" Padding="10,2" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                     <TimePicker Time="{Binding CurfewTimeValue}" Format="HH:mm" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                 </Border>
@@ -552,6 +565,7 @@
                             <Label FontSize="12.5" HorizontalOptions="Center" Text="No" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                     </Grid>
+                    <Label FontSize="11.5" IsVisible="{Binding LivesWithLandlordError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding LivesWithLandlordError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Row="0" Grid.Column="1" Spacing="4">
@@ -568,6 +582,7 @@
                             <Label FontSize="12.5" HorizontalOptions="Center" Text="No" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                     </Grid>
+                    <Label FontSize="11.5" IsVisible="{Binding AllowsPetsError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding AllowsPetsError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Row="1" Grid.Column="0" Spacing="4">
@@ -584,6 +599,7 @@
                             <Label FontSize="12.5" HorizontalOptions="Center" Text="No" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                     </Grid>
+                    <Label FontSize="11.5" IsVisible="{Binding AllowsCookingError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding AllowsCookingError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Row="1" Grid.Column="1" Spacing="4">
@@ -600,6 +616,7 @@
                             <Label FontSize="12.5" HorizontalOptions="Center" Text="No" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                     </Grid>
+                    <Label FontSize="11.5" IsVisible="{Binding HasRentalContractError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding HasRentalContractError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
             </Grid>
 
@@ -623,6 +640,7 @@
                         <Label FontSize="12.5" HorizontalOptions="Center" Text="Conditional" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                 </Grid>
+                <Label FontSize="11.5" IsVisible="{Binding VisitorPolicyError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding VisitorPolicyError}" TextColor="{StaticResource Error}" />
                 <Border IsVisible="{Binding IsVisitorConditional}" Padding="10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                     <Editor HeightRequest="76" MaxLength="500" Placeholder="Specify visitor hours, ID registration, or overnight rules..." Text="{Binding VisitorConditions}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                 </Border>
@@ -649,6 +667,7 @@
                         <Label FontSize="12.5" HorizontalOptions="Center" Text="Female Only" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                 </Grid>
+                <Label FontSize="11.5" IsVisible="{Binding TenantGenderError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding TenantGenderError}" TextColor="{StaticResource Error}" />
             </VerticalStackLayout>
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
@@ -657,12 +676,14 @@
                     <Border Padding="10,0" HeightRequest="46" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                         <Picker ItemsSource="{x:Static vm:ListingExtendedFormState.MinimumLeaseOptions}" SelectedItem="{Binding SelectedMinimumLeaseOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
+                    <Label FontSize="11.5" IsVisible="{Binding MinimumLeaseError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding MinimumLeaseError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
                 <VerticalStackLayout Grid.Column="1" Spacing="4">
                     <Label FontAttributes="Bold" FontSize="12.5" Text="Payment Cycle" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                     <Border Padding="10,0" HeightRequest="46" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                         <Picker ItemsSource="{x:Static vm:ListingExtendedFormState.PaymentCycleOptions}" SelectedItem="{Binding SelectedPaymentCycleOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
+                    <Label FontSize="11.5" IsVisible="{Binding PaymentCycleError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding PaymentCycleError}" TextColor="{StaticResource Error}" />
                 </VerticalStackLayout>
             </Grid>
         </VerticalStackLayout>

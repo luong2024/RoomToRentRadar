@@ -70,6 +70,23 @@ public sealed class RentalConfirmationRequestsController(RentalConfirmationServi
         return File(content, mediaType, $"contract.{extension}");
     }
 
+    [HttpGet("submissions/{key:guid}")]
+    public async Task<IActionResult> GetSubmission(Guid key, [FromQuery] Guid? requestId, CancellationToken cancellationToken)
+    {
+        var result = await service.FindSubmissionResultAsync(GetUserId(), requestId, key, cancellationToken);
+        return result is null ? NotFound() : Ok(RentalConfirmationResponse.From(result));
+    }
+
+    [HttpPost("submissions/{key:guid}/close")]
+    [EnableRateLimiting(RateLimitingPolicies.RentalConfirmations)]
+    public async Task<IActionResult> CloseSubmission(Guid key, [FromQuery] Guid? requestId, CancellationToken cancellationToken)
+    {
+        if (key == Guid.Empty)
+            return BadRequest();
+        var result = await service.CloseSubmissionAsync(GetUserId(), requestId, key, cancellationToken);
+        return result is null ? NoContent() : Ok(RentalConfirmationResponse.From(result));
+    }
+
     private Guid GetUserId()
     {
         var claim = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
