@@ -107,7 +107,7 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsUsersTab}" Value="True">
-                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     </DataTrigger>
                                 </Label.Triggers>
                             </Label>
@@ -120,7 +120,7 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsUsersTab}" Value="True">
-                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     </DataTrigger>
                                 </Label.Triggers>
                             </Label>
@@ -153,7 +153,7 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
-                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     </DataTrigger>
                                 </Label.Triggers>
                             </Label>
@@ -166,11 +166,95 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
-                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     </DataTrigger>
                                 </Label.Triggers>
                             </Label>
                         </VerticalStackLayout>
+                    </Border>
+                </Grid>
+
+                <!-- US21 / T21.2: Compact Quick-Access Strip (Dashboard | Campuses | Audit Logs) -->
+                <Grid ColumnDefinitions="*, *, *" ColumnSpacing="8">
+                    <Border Grid.Column="0"
+                            MinimumHeightRequest="48"
+                            Padding="10,8"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenAdminDashboardCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" VerticalOptions="Center">
+                            <Label Text="{x:Static fonts:FluentUI.chart_multiple_20_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="16"
+                                   VerticalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Btn_Dashboard}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="12"
+                                   VerticalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </HorizontalStackLayout>
+                    </Border>
+
+                    <Border Grid.Column="1"
+                            MinimumHeightRequest="48"
+                            Padding="10,8"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenAdminCampusesCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" VerticalOptions="Center">
+                            <Label Text="{x:Static fonts:FluentUI.building_20_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="16"
+                                   VerticalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Btn_Campuses}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="12"
+                                   VerticalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </HorizontalStackLayout>
+                    </Border>
+
+                    <Border Grid.Column="2"
+                            MinimumHeightRequest="48"
+                            Padding="10,8"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenAdminAuditLogsCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" VerticalOptions="Center">
+                            <Label Text="{x:Static fonts:FluentUI.clipboard_data_bar_20_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="16"
+                                   VerticalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Btn_AuditLogs}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="12"
+                                   VerticalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </HorizontalStackLayout>
                     </Border>
                 </Grid>
             </VerticalStackLayout>
@@ -301,7 +385,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsStatusAll}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -335,7 +419,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsStatusPendingLandlord}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -369,7 +453,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsStatusActive}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -403,7 +487,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsStatusLocked}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -437,7 +521,7 @@
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsStatusRejectedLandlord}" Value="True">
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -495,7 +579,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsRoleAll}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
@@ -529,7 +613,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsRoleStudent}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
@@ -563,7 +647,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsRoleLandlord}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
@@ -597,7 +681,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsRoleAdmin}" Value="True">
-                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
@@ -666,7 +750,7 @@
                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                                 <Label.Triggers>
                                                     <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                     </DataTrigger>
                                                 </Label.Triggers>
                                             </Label>
@@ -732,7 +816,7 @@
                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                                 <Label.Triggers>
                                                     <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                     </DataTrigger>
                                                 </Label.Triggers>
                                             </Label>
@@ -1054,14 +1138,14 @@
                                                                        FontSize="16"
                                                                        VerticalTextAlignment="Center"
                                                                        AutomationProperties.IsInAccessibleTree="False"
-                                                                       TextColor="{StaticResource White}" />
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                                 <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
                                                                        FontFamily="{StaticResource FontFamilySemibold}"
                                                                        FontSize="14"
                                                                        VerticalTextAlignment="Center"
                                                                        LineBreakMode="TailTruncation"
                                                                        MaxLines="1"
-                                                                       TextColor="{StaticResource White}" />
+                                                                       TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                             </HorizontalStackLayout>
                                                         </Border>
                                                     </Grid>
@@ -1086,12 +1170,12 @@
                                                                    FontSize="16"
                                                                    VerticalTextAlignment="Center"
                                                                    AutomationProperties.IsInAccessibleTree="False"
-                                                                   TextColor="{StaticResource White}" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                             <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
                                                                    FontFamily="{StaticResource FontFamilySemibold}"
                                                                    FontSize="14"
                                                                    VerticalTextAlignment="Center"
-                                                                   TextColor="{StaticResource White}" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                         </HorizontalStackLayout>
                                                     </Border>
 

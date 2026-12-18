@@ -98,6 +98,9 @@
                                                 OpenSortCommand="{Binding OpenSortCommand}"
                                                 OpenMapCommand="{Binding OpenMapCommand}" />
 
+                <search:ExploreQuickFiltersControl QuickFilters="{Binding QuickFilters}"
+                                                   ToggleFilterCommand="{Binding ToggleQuickFilterCommand}" />
+
                 <search:ActiveFilterChipsControl Chips="{Binding ActiveFilterChips}"
                                                  HasActiveFilters="{Binding HasActiveFilters}"
                                                  RemoveChipCommand="{Binding RemoveFilterChipCommand}"

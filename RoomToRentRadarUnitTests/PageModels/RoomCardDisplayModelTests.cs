@@ -109,6 +109,54 @@ public class RoomCardDisplayModelTests
             Is.EqualTo("Private room with balcony, 2.5M/mo, 25 m² · Boarding room · Furnished, 1.2 km to TNUT, Verified"));
     }
 
+    [TestCase("en-US", RoomType.BoardingRoom, Furnishing.Full, "Boarding room", "Furnished")]
+    [TestCase("vi-VN", RoomType.MiniApartment, Furnishing.Basic, "Chung cư mini", "Nội thất cơ bản")]
+    public void RoomTypeAndFurnishingBadges_FormatLocalized(
+        string culture,
+        RoomType roomType,
+        Furnishing furnishing,
+        string expectedRoomType,
+        string expectedFurnishing)
+    {
+        UseLanguage(culture);
+        var card = Card(furnishing: furnishing) with { RoomType = roomType };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.HasRoomType, Is.True);
+            Assert.That(card.RoomTypeText, Is.EqualTo(expectedRoomType));
+            Assert.That(card.HasFurnishing, Is.True);
+            Assert.That(card.FurnishingText, Is.EqualTo(expectedFurnishing));
+        });
+    }
+
+    [Test]
+    public void RoomTypeAndFurnishingBadges_OmitWhenNull()
+    {
+        var card = Card(furnishing: null) with { RoomType = null };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.HasRoomType, Is.False);
+            Assert.That(card.RoomTypeText, Is.Empty);
+            Assert.That(card.HasFurnishing, Is.False);
+            Assert.That(card.FurnishingText, Is.Empty);
+        });
+    }
+
+    [TestCase("en-US", 0, "~1 min ride")]
+    [TestCase("en-US", 1200, "~4 min ride")]
+    [TestCase("vi-VN", 2500, "~8 phút xe máy")]
+    public void EstimatedMotorbikeText_ComputesMinimumOneMinuteAndLocalizedFormat(
+        string culture,
+        double meters,
+        string expected)
+    {
+        UseLanguage(culture);
+
+        Assert.That(Card(distanceMeters: meters).EstimatedMotorbikeText, Is.EqualTo(expected));
+    }
+
     [TestCase("en-US")]
     [TestCase("vi-VN")]
     public void ExploreAndCardKeys_ExistInBothLanguages(string culture)

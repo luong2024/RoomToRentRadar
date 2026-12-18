@@ -74,10 +74,10 @@
                                         VerticalOptions="Start"
                                         StrokeThickness="0"
                                         StrokeShape="RoundRectangle 6"
-                                        BackgroundColor="{StaticResource Teal500}">
+                                        BackgroundColor="{StaticResource ActionAccentLight}">
                                     <Label Text="{loc:LocalizedStrings Key=ListingEditor_Photos_360}"
                                            Style="{StaticResource TextBadgeLabel}"
-                                           TextColor="{StaticResource Navy700}" />
+                                           TextColor="{StaticResource TextInverseLight}" />
                                 </Border>
 
                                 <!-- Real upload state only: an indeterminate ring, never a fake percentage. -->

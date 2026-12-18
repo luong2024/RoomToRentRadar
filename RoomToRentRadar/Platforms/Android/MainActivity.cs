@@ -7,6 +7,7 @@ using Plugin.Firebase.CloudMessaging;
 using Plugin.Firebase.CloudMessaging.EventArgs;
 using Plugin.Firebase.Core.Platforms.Android;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Notifications.Core;
 
@@ -21,8 +22,15 @@ namespace RoomToRentRadar
         protected override void OnCreate(Bundle? savedInstanceState)
         {
             base.OnCreate(savedInstanceState);
+            MauiThemeApplier.SyncAndroidSystemBars();
             InitializeFirebaseSafe();
             ProcessPushIntent(Intent);
+        }
+
+        protected override void OnResume()
+        {
+            base.OnResume();
+            MauiThemeApplier.SyncAndroidSystemBars();
         }
 
         protected override void OnNewIntent(Intent? intent)

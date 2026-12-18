@@ -31,9 +31,9 @@ public static partial class AppRoutes
     public const string ChatConversation = "chat/conversation";
     public const string SavedSearches = "saved-searches";
     public const string Notifications = "notifications";
-    // Must not start with a tab route: MAUI reads "account/campus" as a path into the Account tab and throws.
+    // Must not start with a tab route: MAUI reads "account/..." as a path into the Account tab and throws.
     public const string AccountCampus = "account-campus";
-    public const string AccountLanguage = "account/language";
+    public const string AccountLanguage = "account-language";
     public const string ListingEditor = "listings/editor";
     public const string AdminReview = "admin/review";
     public const string AdminReport = "admin/report";
@@ -53,6 +53,11 @@ public static partial class AppRoutes
 
     // US19 / T19.2 — Admin user account detail (UC-45), kept outside the 12 T00.15 placeholder DetailRoutes.
     public const string AdminUser = "admin/user";
+
+    // US21 / T21.2 — Admin Dashboard, Campus Master-Data Editor & Audit Logs Viewer (UC-44).
+    public const string AdminDashboard = "admin/dashboard";
+    public const string AdminCampuses = "admin/campuses";
+    public const string AdminAuditLogs = "admin/audit-logs";
 
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {

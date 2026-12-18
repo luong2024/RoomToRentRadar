@@ -208,7 +208,7 @@ public partial class RadaButton : ContentView
             case RadaButtonVariant.Primary:
                 ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "ActionPrimaryDark" : "ActionPrimaryLight");
                 ButtonBorder.Stroke = Brush.Transparent;
-                TextColor = Colors.White;
+                SetDynamicResource(TextColorProperty, isDark ? "TextInverseDark" : "TextInverseLight");
                 break;
 
             case RadaButtonVariant.Secondary:
@@ -220,7 +220,7 @@ public partial class RadaButton : ContentView
             case RadaButtonVariant.Accent:
                 ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "ActionAccentDark" : "ActionAccentLight");
                 ButtonBorder.Stroke = Brush.Transparent;
-                SetDynamicResource(TextColorProperty, isDark ? "TextInverseDark" : "ActionPrimaryLight");
+                SetDynamicResource(TextColorProperty, isDark ? "TextInverseDark" : "TextInverseLight");
                 break;
 
             case RadaButtonVariant.Outline:

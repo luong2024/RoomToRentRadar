@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.AdminCampusEditorPage"
+             x:DataType="vm:AdminCampusEditorPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- US21 / T21.2 (AC2): Admin Campus Master-Data Editor -->
+    <Grid RowDefinitions="Auto, *">
+
+        <!-- 1. TOP APP BAR -->
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto, 1"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Grid Grid.Row="0"
+                  Padding="{OnPlatform Default='8,10,8,10', iOS='8,48,8,10'}"
+                  ColumnDefinitions="Auto, *, Auto"
+                  ColumnSpacing="8"
+                  MaximumWidthRequest="920"
+                  HorizontalOptions="Fill">
+
+                <Grid Grid.Column="0"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminCampus_Back_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding BackCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.chevron_left_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="22"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                    <Label Text="{loc:LocalizedStrings Key=AdminCampus_Title}"
+                           Style="{StaticResource TextH2}"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           SemanticProperties.HeadingLevel="Level1" />
+                    <Label Text="{loc:LocalizedStrings Key=AdminCampus_Subtitle}"
+                           FontFamily="{StaticResource FontFamilyRegular}"
+                           FontSize="12"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="1"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                </VerticalStackLayout>
+
+                <Grid Grid.Column="2"
+                      WidthRequest="{StaticResource MinTouchTarget}"
+                      HeightRequest="{StaticResource MinTouchTarget}"
+                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminCampus_Refresh_Description}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding RefreshCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.arrow_sync_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="20"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+            </Grid>
+            <BoxView Grid.Row="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
+
+        <!-- 2. MAIN CONTENT -->
+        <feedback:StateView Grid.Row="1"
+                            State="{Binding State}"
+                            HasContent="{Binding HasContent}"
+                            ErrorMessage="{Binding ErrorMessage}"
+                            RetryCommand="{Binding RetryCommand}"
+                            EmptyGlyph="{x:Static fonts:FluentUI.building_20_regular}"
+                            EmptyTitle="{loc:LocalizedStrings Key=AdminCampus_Title}"
+                            EmptyMessage="{loc:LocalizedStrings Key=AdminCampus_Empty}">
+            <ScrollView>
+                <VerticalStackLayout Padding="16,16,16,32"
+                                     Spacing="14"
+                                     MaximumWidthRequest="920"
+                                     HorizontalOptions="Fill">
+
+                    <feedback:OfflineBannerView IsVisible="{Binding IsOffline}" />
+
+                    <!-- Campus List -->
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Campuses}"
+                                         Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AdminCampusItemModel">
+                                <Border Padding="14"
+                                        MinimumHeightRequest="64"
+                                        StrokeShape="RoundRectangle 14"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminCampusEditorPageModel}}, Path=SelectCampusCommand, x:DataType=vm:AdminCampusEditorPageModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto, Auto" ColumnSpacing="10" RowSpacing="4">
+                                        <Label Grid.Row="0" Grid.Column="0"
+                                               Text="{Binding Name}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               FontSize="15"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="1"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                        <Border Grid.Row="0" Grid.Column="1"
+                                                Padding="8,3"
+                                                StrokeShape="RoundRectangle 9999"
+                                                StrokeThickness="0"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                            <Label Text="{Binding ShortName}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="11"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                        </Border>
+
+                                        <Label Grid.Row="1" Grid.ColumnSpan="2"
+                                               Text="{Binding Address}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="13"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="1"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                        <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" Spacing="10">
+                                            <Label Text="{Binding CoordinatesText}"
+                                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                                   FontSize="12"
+                                                   VerticalOptions="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Label Text="{Binding VerificationBadgeText}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="12"
+                                                   VerticalOptions="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsCoordinatesVerified}" Value="True">
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                            <Label IsVisible="{Binding IsDefault}"
+                                                   Text="{Binding DefaultBadgeText}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="12"
+                                                   VerticalOptions="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                        </HorizontalStackLayout>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!-- Edit Form -->
+                    <Border IsVisible="{Binding HasSelectedCampus}"
+                            Padding="16"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="{loc:LocalizedStrings Key=AdminCampus_EditSection}"
+                                   Style="{StaticResource TextH3}" />
+
+                            <!-- Feedback Banner -->
+                            <Border IsVisible="{Binding HasFeedback}"
+                                    Padding="12,10"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsFeedbackError}" Value="True">
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="{Binding FeedbackMessage}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsFeedbackError}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                    <Button IsVisible="{Binding IsConcurrencyConflict}"
+                                            Text="{loc:LocalizedStrings Key=AdminCampus_ReloadButton}"
+                                            Command="{Binding ReloadSelectedCampusCommand}"
+                                            MinimumHeightRequest="48"
+                                            Style="{StaticResource SecondaryButton}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Name -->
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{loc:LocalizedStrings Key=AdminCampus_NameLabel}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding NameInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_NamePlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <!-- Short Name -->
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{loc:LocalizedStrings Key=AdminCampus_ShortNameLabel}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding ShortNameInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_ShortNamePlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <!-- Address -->
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{loc:LocalizedStrings Key=AdminCampus_AddressLabel}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Border Padding="12,2"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Entry Text="{Binding AddressInput}"
+                                           Placeholder="{loc:LocalizedStrings Key=AdminCampus_AddressPlaceholder}"
+                                           MinimumHeightRequest="48" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <!-- Coordinates -->
+                            <Grid ColumnDefinitions="*, *" ColumnSpacing="10">
+                                <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                    <Label Text="{loc:LocalizedStrings Key=AdminCampus_LatitudeLabel}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Border Padding="12,2"
+                                            StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="1"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                        <Entry Text="{Binding LatitudeInput}"
+                                               Keyboard="Numeric"
+                                               MinimumHeightRequest="48" />
+                                    </Border>
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                    <Label Text="{loc:LocalizedStrings Key=AdminCampus_LongitudeLabel}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="13"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Border Padding="12,2"
+                                            StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="1"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                        <Entry Text="{Binding LongitudeInput}"
+                                               Keyboard="Numeric"
+                                               MinimumHeightRequest="48" />
+                                    </Border>
+                                </VerticalStackLayout>
+                            </Grid>
+
+                            <!-- Coordinates Verified -->
+                            <Grid ColumnDefinitions="*, Auto" MinimumHeightRequest="48">
+                                <Label Grid.Column="0"
+                                       Text="{loc:LocalizedStrings Key=AdminCampus_VerifiedCoordsLabel}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="14"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Switch Grid.Column="1"
+                                        IsToggled="{Binding IsCoordinatesVerifiedInput}"
+                                        VerticalOptions="Center" />
+                            </Grid>
+
+                            <Button Text="{loc:LocalizedStrings Key=AdminCampus_SaveButton}"
+                                    Command="{Binding SaveCampusCommand}"
+                                    IsEnabled="{Binding IsSaving, Converter={StaticResource InverseBoolConverter}}"
+                                    MinimumHeightRequest="48"
+                                    Style="{StaticResource PrimaryButton}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </ScrollView>
+        </feedback:StateView>
+    </Grid>
+</ContentPage>

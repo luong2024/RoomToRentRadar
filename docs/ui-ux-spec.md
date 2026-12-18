@@ -77,31 +77,31 @@ References: Airbnb/Rightmove (location chip at the top of results). UniHomes/Stu
 
 ## 3. Design tokens (`Resources/Styles/Colors.xaml`, `Styles.xaml`)
 
-Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The palette is the team's **"Navy Blue + Ocean Blue + Teal"** design system implemented in PR #22 (`Resources/Styles/Colors.xaml`, plan `.agents/plans/UI_DESIGN_SYSTEM_PLAN.md`). This document is the single source for *which pairs are allowed*; the XAML files are the single source for the values. If the two disagree, fix the XAML or open a docs PR — do not invent colours.
+Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The palette is **"Warm Campus Trust"** (Deep Forest Teal + Warm Terracotta on Warm Linen / Deep Pine-Charcoal surfaces) implemented in `Resources/Styles/Colors.xaml`. This document is the single source for *which pairs are allowed*; the XAML files are the single source for the values. If the two disagree, fix the XAML or open a docs PR — do not invent colours.
 
 ### 3.1 Colour (light / dark) — values from `Colors.xaml`
 | Token (XAML key) | Light | Dark | Use |
 |---|---|---|---|
-| `ActionPrimary` | `#163A5F` (Navy) | `#3572A5` | primary buttons, active tab |
-| `ActionSecondary` | `#256D85` (Ocean) | `#256D85` | secondary buttons, focus ring (`BorderFocus`) |
-| `ActionAccent` | `#4CB5AE` (Teal) | `#5CE1D6` | highlights, badges, selected chips, illustrations |
-| `ActionAccentSubtle` | `#E6F6F5` | `#15333A` | active filter chip fill (text: `TextBrand`) |
-| `ActionDisabled` | `#E2E8F0` | `#1E293B` | disabled map button fill (text/icon: `TextSecondary`) |
-| `TextBrand` | `#163A5F` | `#5CE1D6` | links, brand text |
-| `SurfaceCanvas` | `#F4F7FA` | `#0B131E` | page background |
-| `SurfaceCard` | `#FFFFFF` | `#162234` | cards |
-| `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
-| `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
-| `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
-| `OverlayScrimDark` | — | `#B80B131E` | scrim over full-screen media in both themes (SCR-ROOM-02/03 hint card; text stays `TextPrimaryDark`) |
-| `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
-| `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
-| `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |
-| `TextSecondary` | `#475569` | `#CBD5E1` | secondary text |
-| `TextMuted` | `#94A3B8` | `#64748B` | **non-essential** hints and disabled only |
-| `TextInverse` | `#FFFFFF` | `#0B131E` | text on primary/secondary |
-| `BorderSubtle` | `#E2E8F0` | `#273B55` | borders, dividers |
-| `StatusSuccess` | `#16A34A` | `#4CB5AE` | verified badge (icon + text) |
+| `ActionPrimary` | `#134E4A` (Deep Forest Teal) | `#2DD4BF` (Bright Mint-Teal) | primary buttons, active controls |
+| `ActionSecondary` | `#1D6A63` | `#246B64` | secondary buttons |
+| `ActionAccent` | `#C24A28` (Warm Terracotta) | `#F07855` (Soft Coral) | accent CTAs, highlights |
+| `ActionAccentSubtle` | `#E6F4F1` | `#153531` | active filter chip fill (text: `TextBrand`) |
+| `ActionDisabled` | `#E7E2DA` | `#242D2A` | disabled button fill (text/icon: `TextSecondary`) |
+| `TextBrand` | `#134E4A` | `#2DD4BF` | links, brand text, active tabs |
+| `SurfaceCanvas` | `#FAF8F5` (Warm Linen) | `#111614` (Deep Pine-Charcoal) | page background |
+| `SurfaceCard` | `#FFFFFF` | `#1A221F` | cards |
+| `SurfaceElevated` | `#FFFFFF` | `#232E2A` | sheets, dialogs, Dark Mode hero cards |
+| `SurfaceSubtle` | `#F1ECE4` | `#202A26` | chips, input fill |
+| `SurfaceSelected` | `#E6F4F1` | `#1B3430` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
+| `OverlayScrimDark` | — | `#B8111614` | scrim over full-screen media in both themes (SCR-ROOM-01/02/03; text stays `TextPrimaryDark`) |
+| `BorderInput` | `#CFC7BA` | `#3D504A` | outlined input and search field border |
+| `TextPlaceholder` | `#635D56` | `#9CA8A1` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
+| `TextPrimary` | `#1C1917` | `#F5F3EF` | body text, **prices** (bold) |
+| `TextSecondary` | `#57534E` | `#CBD5CE` | secondary text |
+| `TextMuted` | `#5C564F` | `#9CA8A1` | secondary metadata and hints (WCAG AA compliant) |
+| `TextInverse` | `#FFFFFF` | `#0F1715` | text on primary and accent filled surfaces |
+| `BorderSubtle` | `#E6E0D6` | `#2B3A35` | borders, dividers |
+| `StatusSuccess` | `#16A34A` | `#34D399` | verified badge (icon + text) |
 | `StatusWarning` | `#D97706` | `#F59E0B` | pending/unavailable banners |
 | `StatusDanger` | `#DC2626` | `#EF4444` | errors, destructive |
 | `StatusWarningSubtle` | `#FEF3C7` | `#3B2A0A` | offline/warning banner fill (text: `StatusWarningText`) |
@@ -109,27 +109,26 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `StatusInfo` | `#0284C7` | `#38BDF8` | info |
 | `Favourite` *(to add)* | `#DC2626` | `#EF4444` | filled heart (reuse danger red) |
 
-### 3.1.1 Allowed text/background pairs (WCAG 2.2 AA — contrast measured 2026-11-11)
+### 3.1.1 Allowed text/background pairs (WCAG 2.2 AA — verified by `ContrastTokenTests`)
 | Pair | Ratio | Rule |
 |---|---|---|
-| `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 13.6 : 1 | ✅ default body text |
-| `TextSecondary` on white | 7.6 : 1 | ✅ |
-| `TextSecondary` on `ActionDisabled` | 6.15 : 1 (light) / 9.85 : 1 (dark) | ✅ disabled map buttons |
-| `TextInverse` on `ActionPrimary` (light) | 11.6 : 1 | ✅ primary button |
-| `TextInverse` on `ActionSecondary` | 5.8 : 1 | ✅ secondary button |
-| **`ActionPrimary` (Navy) text on `ActionAccent` (Teal)** | 4.7 : 1 | ✅ **accent button/badge text must be Navy** |
-| ~~White on `ActionAccent` (light)~~ | 2.5 : 1 | ❌ **forbidden** (PR #22 `AccentButton` currently violates this) |
-| ~~`ActionAccent` Teal used as text on white/canvas~~ | 2.3–2.5 : 1 | ❌ forbidden — Teal is a fill colour, not a text colour in light mode |
-| `TextMuted` on white (light) | 2.6 : 1 | ⚠️ only for non-essential decoration; never for price, status, form errors or required info |
-| `StatusSuccess`/`StatusWarning` as **text** on white | 3.3 / 3.2 : 1 | ⚠️ large text/icons only. For small text use darker variants `#15803D` (5.0 : 1) and `#B45309` (5.0 : 1) — add as `StatusSuccessText`/`StatusWarningText` |
+| `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 16.50 : 1 / 17.49 : 1 | ✅ default body text |
+| `TextSecondary` on `SurfaceCard` | 7.63 : 1 (light) / 10.79 : 1 (dark) | ✅ |
+| `TextSecondary` on `ActionDisabled` | 5.92 : 1 (light) / 9.40 : 1 (dark) | ✅ disabled map buttons |
+| `TextMuted` on `SurfaceCard` / `SurfaceCanvas` | 7.24 : 1 / 6.83 : 1 (light) · 6.60 : 1 / 7.43 : 1 (dark) | ✅ WCAG AA compliant |
+| `TextPlaceholder` on `SurfaceCard` | 6.50 : 1 (light) / 6.60 : 1 (dark) | ✅ |
+| `TextInverseLight` on `ActionPrimaryLight` | 9.48 : 1 | ✅ primary button (light) |
+| `TextInverseDark` on `ActionPrimaryDark` | 9.78 : 1 | ✅ primary button (dark — never white on `#2DD4BF`) |
+| `TextInverseLight` on `ActionSecondary` | 6.38 : 1 (light) / 6.25 : 1 (dark) | ✅ secondary button |
+| `TextInverseLight` on `ActionAccentLight` | 4.88 : 1 | ✅ accent CTA (light) |
+| `TextInverseDark` on `ActionAccentDark` | 6.52 : 1 | ✅ accent CTA (dark) |
+| `StatusSuccessText` / `StatusWarningText` on white | 5.0 : 1 | ✅ small status text |
 | `StatusDanger` text on white | 4.8 : 1 | ✅ |
-| Dark: `TextPrimary` on `SurfaceCanvas` | 17.3 : 1 | ✅ |
-| Dark: `TextSecondary` on `SurfaceCard` | 10.8 : 1 | ✅ |
-| Dark: `TextInverse` on `ActionAccent` | 11.7 : 1 | ✅ |
-| Dark: `TextMuted` on `SurfaceCard` | 3.4 : 1 | ⚠️ non-essential only |
-| Dark: `StatusDanger` on `SurfaceCard` | 4.3 : 1 | ⚠️ use for icons/large text, or lighten to ≥ `#F87171` for small text |
+| Dark: `TextPrimaryDark` on `SurfaceCanvasDark` / `SurfaceCardDark` | 16.50 : 1 / 14.66 : 1 | ✅ |
+| Dark: `TextBrandDark` on `SurfaceCardDark` | 8.73 : 1 | ✅ |
+| Dark: `StatusDangerTextDark` on `SurfaceCardDark` | 5.87 : 1 | ✅ |
 
-Icons and large text (≥ 18 pt or 14 pt bold) need ≥ 3 : 1. No gradients, no neon.
+Icons and large text (≥ 18 pt or 14 pt bold) need ≥ 3 : 1. No neon.
 
 ### 3.2 Typography (bundled Open Sans — full Vietnamese diacritics)
 | Token | Size / weight | Use |

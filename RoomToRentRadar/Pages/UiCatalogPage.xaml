@@ -263,7 +263,7 @@
                                                FontSize="16"
                                                VerticalTextAlignment="Center"
                                                IsVisible="{Binding IsVietnamesePreview}"
-                                               TextColor="{StaticResource White}" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         <Label Grid.Column="1"
                                                Text="{Binding [Vietnamese]}"
                                                FontFamily="{StaticResource FontFamilySemibold}"
@@ -274,7 +274,7 @@
                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                             <Label.Triggers>
                                                 <DataTrigger TargetType="Label" Binding="{Binding IsVietnamesePreview}" Value="True">
-                                                    <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 </DataTrigger>
                                             </Label.Triggers>
                                         </Label>
@@ -309,7 +309,7 @@
                                                FontSize="16"
                                                VerticalTextAlignment="Center"
                                                IsVisible="{Binding IsEnglishPreview}"
-                                               TextColor="{StaticResource White}" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         <Label Grid.Column="1"
                                                Text="{Binding [English]}"
                                                FontFamily="{StaticResource FontFamilySemibold}"
@@ -320,7 +320,7 @@
                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
                                             <Label.Triggers>
                                                 <DataTrigger TargetType="Label" Binding="{Binding IsEnglishPreview}" Value="True">
-                                                    <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 </DataTrigger>
                                             </Label.Triggers>
                                         </Label>

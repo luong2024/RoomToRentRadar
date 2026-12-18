@@ -86,10 +86,9 @@
                         </Grid>
                     </Border>
 
-                    <!-- Google Sign-In Button (All Student/Landlord users, SCR-AUTH-01, T13.6) -->
                     <common:RadaButton Text="{Binding ContinueWithGoogleText}"
                                        Variant="Outline"
-                                       LeadingGlyph="{x:Static fonts:FluentUI.globe_24_regular}"
+                                       LeadingIcon="google_logo.png"
                                        IsLoading="{Binding IsBusy}"
                                        Command="{Binding LoginWithGoogleCommand}"
                                        ButtonHeight="48"

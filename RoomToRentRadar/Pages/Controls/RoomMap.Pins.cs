@@ -178,7 +178,7 @@ public sealed partial class RoomMap
             _group = new(() => new PinLook(
                 Font(14), GroupRadius * 2, 0, Paint("Navy700", "#163A5F"), Line("White", "#FFFFFF", 3), Paint("White", "#FFFFFF")));
             _dropped = new(() => new PinLook(
-                Font(13), 32, 11, Paint("Teal500", "#4CB5AE"), Line("Navy700", "#163A5F", 2), Paint("Navy700", "#163A5F")));
+                Font(13), 32, 11, Paint("ActionAccentLight", "#C24A28"), Line("ActionPrimaryLight", "#134E4A", 2), Paint("TextInverseLight", "#FFFFFF")));
         }
 
         private PinLook GetRoomLook(RatingTier tier) => _roomLooks.GetOrAdd(tier, t =>

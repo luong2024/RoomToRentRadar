@@ -197,6 +197,25 @@ var aiAssistantSettings = builder.Configuration.GetSection(AiAssistantSettings.S
     ?? new AiAssistantSettings();
 aiAssistantSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
 
+if (!aiAssistantSettings.IsMockProvider)
+{
+    var aiTimeout = TimeSpan.FromSeconds(aiAssistantSettings.TimeoutSeconds);
+    if (string.Equals(aiAssistantSettings.Provider?.Trim(), AiAssistantSettings.GeminiProvider, StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Services.AddHttpClient<IAiAssistantProviderPort, GeminiAiAssistantProviderAdapter>(client =>
+        {
+            client.Timeout = aiTimeout;
+        });
+    }
+    else if (string.Equals(aiAssistantSettings.Provider?.Trim(), AiAssistantSettings.OpenAiCompatibleProvider, StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Services.AddHttpClient<IAiAssistantProviderPort, OpenAiCompatibleAiAssistantProviderAdapter>(client =>
+        {
+            client.Timeout = aiTimeout;
+        });
+    }
+}
+
 builder.Services.AddInfrastructure(
     jwtSettings,
     mediaSettings: mediaSettings,

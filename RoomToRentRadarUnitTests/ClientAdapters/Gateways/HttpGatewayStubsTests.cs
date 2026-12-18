@@ -8,6 +8,7 @@ using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Chat;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
@@ -18,6 +19,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
+using RoomToRentRadar.Ports.Contracts.Responses.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
@@ -67,7 +69,8 @@ public class HttpGatewayStubsTests
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead",
         "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser",
         "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview",
-        "listAddressProvinces", "listAddressWards", "listAddressHamlets", "getAddressCatalogVersion"
+        "listAddressProvinces", "listAddressWards", "listAddressHamlets", "getAddressCatalogVersion",
+        "getAdminDashboardSummary", "listAdminCampuses", "getAdminCampus", "updateAdminCampus", "getAuditLogs"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -105,7 +108,7 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(68));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(73));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
@@ -198,6 +201,15 @@ public class HttpGatewayStubsTests
             "/api/admin/users/u-1" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/lock" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/unlock" => Json(SampleAdminUserDetail()),
+            "/api/admin/dashboard/summary" => Json(new AdminDashboardSummaryDto(
+                new AdminUsersByRoleCountDto(10, 2, 1, 13), 1,
+                new AdminListingsSummaryCountDto(5, 0, 0), 2,
+                new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc))),
+            "/api/admin/campuses" => Json(Array.Empty<AdminCampusDto>()),
+            "/api/admin/campuses/ictu" => Json(new AdminCampusDto(
+                "ictu", "ICTU", "ICTU", "Z115", 21.5851, 105.8066, true, true, 1,
+                new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc), 1)),
+            "/api/admin/audit-logs" => Json(new PagedResult<AuditLogDto>([], 0, 1, 20)),
             "/api/addresses/provinces" => Json(Array.Empty<AddressProvinceDto>()),
             "/api/addresses/wards" => Json(Array.Empty<AddressWardDto>()),
             "/api/addresses/hamlets" => Json(Array.Empty<AddressHamletDto>()),
@@ -287,6 +299,19 @@ public class HttpGatewayStubsTests
         var wards = await addressGateway.ListWardsAsync("19");
         var hamlets = await addressGateway.ListHamletsAsync("00019", null);
         var catalogVersion = await addressGateway.GetCatalogVersionAsync();
+        var us21AdminGateway = new HttpAdminGateway(client);
+        var dashSummary = await us21AdminGateway.GetAdminDashboardSummaryAsync();
+        var adminCampuses = await us21AdminGateway.ListAdminCampusesAsync();
+        var adminCampus = await us21AdminGateway.GetAdminCampusAsync("ictu");
+        var updatedCampus = await us21AdminGateway.UpdateAdminCampusAsync("ictu",
+            new UpdateAdminCampusRequest("ICTU", "ICTU", "Z115", 21.5851, 105.8066, true), 1);
+        var auditLogs = await us21AdminGateway.GetAuditLogsAsync(new AuditLogQueryRequest());
+
+        Assert.That(dashSummary.UsersByRole.TotalUsers, Is.EqualTo(13));
+        Assert.That(adminCampuses, Is.Empty);
+        Assert.That(adminCampus.Id, Is.EqualTo("ictu"));
+        Assert.That(updatedCampus.Id, Is.EqualTo("ictu"));
+        Assert.That(auditLogs.TotalCount, Is.EqualTo(0));
 
         Assert.That(reviewsPage.Summary.TotalReviews, Is.EqualTo(0));
         Assert.That(createdReview.Id, Is.EqualTo("rev-1"));

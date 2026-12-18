@@ -184,6 +184,8 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public bool CanRepublish => MyListingStateRules.CanApply(Status, MyListingTransitionAction.Republish);
 
+    public bool CanEditHouseRules => Status != ListingStatus.Suspended;
+
     /// <summary>True when the status allows at least one self-service transition; hides the empty action row.</summary>
     public bool HasAnyAction => CanMarkRented || CanMarkAvailable || CanUnpublish || CanRepublish;
 
@@ -197,6 +199,8 @@ public sealed partial class MyListingCardItem : ObservableObject
     public bool IsUnpublishEnabled => CanUnpublish && !IsActionBusy;
 
     public bool IsRepublishEnabled => CanRepublish && !IsActionBusy && IsLandlordVerified;
+
+    public bool IsEditHouseRulesEnabled => CanEditHouseRules && !IsActionBusy;
 
     /// <summary>Shows the verification hint when a visible action is locked (BR-AUTH-03).</summary>
     public bool ShowRequiresVerifiedHint =>
@@ -214,6 +218,7 @@ public sealed partial class MyListingCardItem : ObservableObject
                 OnPropertyChanged(nameof(IsMarkAvailableEnabled));
                 OnPropertyChanged(nameof(IsUnpublishEnabled));
                 OnPropertyChanged(nameof(IsRepublishEnabled));
+                OnPropertyChanged(nameof(IsEditHouseRulesEnabled));
             }
         }
     }

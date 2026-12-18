@@ -29,7 +29,7 @@ public partial class ValidatedEntry : ContentView
         BindableProperty.Create(nameof(IsPasswordMasked), typeof(bool), typeof(ValidatedEntry), false);
 
     public static readonly BindableProperty PasswordToggleGlyphProperty =
-        BindableProperty.Create(nameof(PasswordToggleGlyph), typeof(string), typeof(ValidatedEntry), FluentUI.eye_20_regular);
+        BindableProperty.Create(nameof(PasswordToggleGlyph), typeof(string), typeof(ValidatedEntry), FluentUI.eye_24_regular);
 
     public static readonly BindableProperty PasswordToggleAccessibilityLabelProperty =
         BindableProperty.Create(nameof(PasswordToggleAccessibilityLabel), typeof(string), typeof(ValidatedEntry), string.Empty);
@@ -159,7 +159,7 @@ public partial class ValidatedEntry : ContentView
     private void UpdatePasswordMaskingState()
     {
         IsPasswordMasked = IsPassword && !IsPasswordVisible;
-        PasswordToggleGlyph = IsPasswordVisible ? FluentUI.eye_off_20_regular : FluentUI.eye_20_regular;
+        PasswordToggleGlyph = IsPasswordVisible ? FluentUI.eye_off_24_regular : FluentUI.eye_24_regular;
         PasswordToggleAccessibilityLabel = AppResources.GetString(IsPasswordVisible ? "Auth_HidePassword" : "Auth_ShowPassword");
     }
 

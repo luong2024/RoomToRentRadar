@@ -324,12 +324,12 @@
                                                FontSize="16"
                                                VerticalTextAlignment="Center"
                                                AutomationProperties.IsInAccessibleTree="False"
-                                               TextColor="{StaticResource White}" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                         <Label Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
                                                FontFamily="{StaticResource FontFamilySemibold}"
                                                FontSize="14"
                                                VerticalTextAlignment="Center"
-                                               TextColor="{StaticResource White}" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     </HorizontalStackLayout>
                                 </Border>
                                 <Border Grid.Column="1"

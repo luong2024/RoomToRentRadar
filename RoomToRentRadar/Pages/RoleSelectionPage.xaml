@@ -82,7 +82,7 @@
                                 <common:RadaBadge Grid.Column="1"
                                                   Type="Custom"
                                                   BadgeColor="{StaticResource ActionAccentLight}"
-                                                  BadgeTextColor="{StaticResource ActionPrimaryLight}"
+                                                  BadgeTextColor="{StaticResource TextInverseLight}"
                                                   Text="{Binding StudentBadgeText}" />
                             </Grid>
 
