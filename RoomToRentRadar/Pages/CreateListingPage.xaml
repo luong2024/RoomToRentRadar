@@ -234,6 +234,10 @@
                     <VerticalStackLayout Spacing="10">
                         <Label Text="2. Hình ảnh phòng trọ (Tối thiểu 3 ảnh)" FontSize="15.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
 
+                        <Border BackgroundColor="#EFF6FF" Stroke="#BFDBFE" StrokeShape="RoundRectangle 4" Padding="8,4" HorizontalOptions="Start">
+                            <Label AutomationId="PhotoCounterBadge" Text="{Binding PhotoCounterText}" FontSize="12" FontAttributes="Bold" TextColor="#1D4ED8" />
+                        </Border>
+
                         <Label AutomationId="PhotoCountSummaryLabel"
                                Text="{Binding PhotoCountSummaryText}"
                                FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
@@ -249,23 +253,27 @@
                                     BackgroundColor="#EFF6FF" BorderColor="#BFDBFE" BorderWidth="1" TextColor="#1D4ED8" FontSize="12.5" FontAttributes="Bold" CornerRadius="5" Padding="12,10" />
                         </Grid>
 
+                        <Button AutomationId="PickPanoramaButton" Text="Chọn ảnh toàn cảnh 360° (tùy chọn)"
+                                Command="{Binding PickPanoramaCommand}" BackgroundColor="#EFF6FF"
+                                BorderColor="#BFDBFE" BorderWidth="1" TextColor="#1D4ED8"
+                                FontSize="12.5" FontAttributes="Bold" CornerRadius="5" Padding="12,10" />
+
                         <Label AutomationId="PhotosErrorLabel" Text="{Binding PhotosError}" IsVisible="{Binding HasPhotosError}" FontSize="12" TextColor="#DC2626" />
 
-                        <VerticalStackLayout AutomationId="PhotosCollectionView" IsVisible="{Binding HasPhotos}" BindableLayout.ItemsSource="{Binding Photos}" Spacing="8">
+                        <FlexLayout AutomationId="PhotosCollectionView" IsVisible="{Binding HasPhotos}" BindableLayout.ItemsSource="{Binding Photos}" Wrap="Wrap">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="models:ListingPhotoDraftModel">
-                                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10">
-                                        <Grid ColumnDefinitions="56,*,Auto,Auto" ColumnSpacing="10">
-                                            <Border Grid.Column="0" WidthRequest="56" HeightRequest="56" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
-                                                <Image Source="{Binding LocalPathOrUrl}" Aspect="AspectFill" />
-                                            </Border>
-
-                                            <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                    <ContentView FlexLayout.Basis="50%" Padding="4">
+                                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="8">
+                                        <VerticalStackLayout Spacing="5">
+                                            <Image Source="{Binding LocalPathOrUrl}" HeightRequest="110" Aspect="AspectFill" />
+                                            <VerticalStackLayout Spacing="3">
                                                 <Label Text="{Binding DisplayTitle}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" LineBreakMode="TailTruncation" />
                                                 <Label Text="{Binding FormattedSize}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11.5" TextColor="#64748B" />
                                             </VerticalStackLayout>
-
-                                            <Button Grid.Column="2"
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <Button Grid.Column="0"
+                                                    AutomationId="{Binding Id, StringFormat='TogglePhoto360_{0}'}"
                                                     Text="{Binding Badge360Text}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:CreateListingViewModel}}, Path=TogglePhoto360Command, x:DataType=pageModels:CreateListingViewModel}"
                                                     CommandParameter="{Binding .}"
@@ -275,17 +283,20 @@
                                                     FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                                     FontSize="11" FontAttributes="Bold" Padding="8,4" HeightRequest="30" CornerRadius="4" VerticalOptions="Center" />
 
-                                            <Button Grid.Column="3"
+                                            <Button Grid.Column="1"
+                                                    AutomationId="{Binding Id, StringFormat='RemovePhoto_{0}'}"
                                                     Text="✕"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:CreateListingViewModel}}, Path=RemovePhotoCommand, x:DataType=pageModels:CreateListingViewModel}"
                                                     CommandParameter="{Binding .}"
                                                     BackgroundColor="#FEF2F2" BorderColor="#FECACA" BorderWidth="1" TextColor="#DC2626"
                                                     FontSize="12" FontAttributes="Bold" WidthRequest="30" HeightRequest="30" Padding="0" CornerRadius="4" VerticalOptions="Center" />
-                                        </Grid>
+                                            </Grid>
+                                        </VerticalStackLayout>
                                     </Border>
+                                    </ContentView>
                                 </DataTemplate>
                             </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
+                        </FlexLayout>
                     </VerticalStackLayout>
                 </Border>
 
