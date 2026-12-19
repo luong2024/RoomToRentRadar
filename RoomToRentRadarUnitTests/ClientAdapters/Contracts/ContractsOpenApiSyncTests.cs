@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -115,14 +116,47 @@ public class ContractsOpenApiSyncTests
     {
         // GUARDRAILS 1.5.1: the create/update payload must never carry server-controlled fields.
         var forbidden = new[] { "Status", "IsVerified", "LandlordId", "CreatedAt", "UpdatedAt", "Version" };
-        var offenders = typeof(UpsertListingRequest).GetProperties()
-            .Select(p => p.Name)
-            .Where(name => forbidden.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
+        var offenders = ForbiddenProperties(typeof(UpsertListingRequest), forbidden);
 
         Assert.That(offenders, Is.Empty,
             "UpsertListingRequest must not expose server-controlled fields (Status/IsVerified/LandlordId/CreatedAt/UpdatedAt/Version).");
     }
+
+    [Test]
+    public void CreatePaymentOrderRequest_HasNoServerControlledFields()
+    {
+        // GUARDRAILS 1.5.1 / BR-PAY-01: the server snapshots amount, currency, provider and payer from the room and JWT.
+        var forbidden = new[]
+        {
+            "AmountVnd", "Amount", "Currency", "Status", "PayerUserId", "PayerId", "Provider", "IsPaid",
+            "CreatedAt", "UpdatedAt", "Version", "PaymentOrderId", "ExpiresAtUtc"
+        };
+        var offenders = ForbiddenProperties(typeof(CreatePaymentOrderRequest), forbidden);
+
+        Assert.That(offenders, Is.Empty,
+            "CreatePaymentOrderRequest must not expose server-controlled fields (AmountVnd/Amount/Currency/Status/PayerUserId/PayerId/Provider/IsPaid/CreatedAt/UpdatedAt/Version/PaymentOrderId/ExpiresAtUtc).");
+    }
+
+    [Test]
+    public void ResolvePaymentReviewRequest_HasNoServerControlledFields()
+    {
+        // GUARDRAILS 1.5.1 / BR-PAY-14: review resolution input must only carry action and optional note.
+        var forbidden = new[]
+        {
+            "Status", "PaymentOrderId", "ReviewedByUserId", "ReviewedAtUtc", "ReviewResolutionNote", "Version",
+            "PayerUserId", "AmountVnd", "Provider", "CreatedAt", "UpdatedAt"
+        };
+        var offenders = ForbiddenProperties(typeof(ResolvePaymentReviewRequest), forbidden);
+
+        Assert.That(offenders, Is.Empty,
+            "ResolvePaymentReviewRequest must not expose server-controlled fields (Status/PaymentOrderId/ReviewedByUserId/ReviewedAtUtc/ReviewResolutionNote/Version/PayerUserId/AmountVnd/Provider/CreatedAt/UpdatedAt).");
+    }
+
+    private static string[] ForbiddenProperties(Type recordType, string[] forbidden) =>
+        recordType.GetProperties()
+            .Select(p => p.Name)
+            .Where(name => forbidden.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
 
     private static bool IsExcluded(string name) =>
         ExcludedRecordNames.Contains(name) || name.StartsWith("Paged", StringComparison.Ordinal);

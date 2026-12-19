@@ -134,6 +134,19 @@ public static class ExceptionProblemMap
             AiProviderUnavailableException =>
                 new(StatusCodes.Status503ServiceUnavailable, "AI Provider Unavailable", ProblemCodes.AiProviderUnavailable),
 
+            // R28..R31: US15 / ADR-016 §8 payment error mappings.
+            PaymentConflictException paymentConflict =>
+                new(StatusCodes.Status409Conflict, "Conflict", paymentConflict.ErrorCode ?? ProblemCodes.PaymentInvalidState),
+
+            PaymentNotAllowedException =>
+                new(StatusCodes.Status403Forbidden, "Payment Not Allowed", ProblemCodes.PaymentNotAllowed),
+
+            PaymentLaunchTokenInvalidException =>
+                new(StatusCodes.Status404NotFound, "Not Found", ProblemCodes.PaymentLaunchTokenInvalid),
+
+            PaymentProviderUnavailableException =>
+                new(StatusCodes.Status503ServiceUnavailable, "Payment Provider Unavailable", ProblemCodes.PaymentProviderUnavailable),
+
             _ => null
         };
     }

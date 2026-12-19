@@ -6,7 +6,7 @@ namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
 /// <summary>
 /// T00.14 Phase 5 (AC-1): every gateway method maps 1:1 to an operationId in docs/api/openapi.yaml
-/// via [ApiOperation]; 67 operations across 13 feature interfaces (PLAN §5.3 + later feature tasks).
+/// via [ApiOperation]; 77 operations across 16 feature interfaces (PLAN §5.3 + later feature tasks).
 /// </summary>
 [TestFixture]
 public class GatewayOperationMapTests
@@ -48,7 +48,11 @@ public class GatewayOperationMapTests
         "listAssistantConversations",
         "getAssistantConversationMessages",
         "confirmAssistantAction",
-        "cancelAssistantAction"
+        "cancelAssistantAction",
+        // US15 launcher/return/webhook are browser- or provider-facing endpoints (x-gateway-scope: non-client).
+        "launchPaymentCheckout",
+        "handlePaymentReturn",
+        "receiveSepayPaymentNotification"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
@@ -66,7 +70,10 @@ public class GatewayOperationMapTests
         ("IMyListingGateway", 13),
         ("IReportGateway", 3),
         ("IAdminGateway", 22),
-        ("IProfileGateway", 1)
+        ("IProfileGateway", 1),
+        ("IPaymentGateway", 5),
+        ("ILandlordPaymentGateway", 1),
+        ("IAdminPaymentGateway", 3)
     ];
 
     private static IEnumerable<TestCaseData> AttributeCases() =>
@@ -163,14 +170,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is73Methods_In13Interfaces()
+    public void GatewayCount_Is82Methods_In16Interfaces()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(13),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4), IRoomReviewGateway (T16.2) and IAddressCatalogGateway (T08.9).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(73),
-                "73 openapi operations belong to the feature gateways (including 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(16),
+                "T00.14 defines 13 feature gateways plus the 3 US15 payment gateways (IPaymentGateway, ILandlordPaymentGateway, IAdminPaymentGateway).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(82),
+                "82 openapi operations belong to the feature gateways (including 9 US15 payment operations wired in T15.2 and 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

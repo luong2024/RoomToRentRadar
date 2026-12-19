@@ -15,7 +15,9 @@ public class SqliteMigratorTests
         "AddressHamlets", "AddressProvinces", "AddressWards",
         "AssistantConversations", "AssistantMessages", "AssistantPendingActions",
         "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "Favourites",
-        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "PendingEmailRegistrations", "RoomAmenities", "RoomPhotos", "RoomReviews",
+        "HouseRuleVersions", "ListingReports", "Messages", "Notifications",
+        "PaymentAttempts", "PaymentOrders", "PaymentWebhookEvents",
+        "PendingEmailRegistrations", "RoomAmenities", "RoomPhotos", "RoomReviews",
         "RoomSafetyFeatures", "Rooms", "SavedSearchAlertLogs", "SavedSearches",
         "TravelTimeEstimates", "UserRefreshTokens", "Users"
     ];
@@ -37,6 +39,11 @@ public class SqliteMigratorTests
         "IX_ListingReports_TargetUser_Status_Reason",
         "IX_Messages_ConversationId_SentAtUtc",
         "IX_Notifications_UserId_CreatedAtUtc",
+        "IX_PaymentOrders_PayerUserId_CreatedAtUtc",
+        "IX_PaymentOrders_RoomId_Status",
+        "IX_PaymentOrders_Status_ExpiresAtUtc",
+        "IX_PaymentWebhookEvents_PaymentOrderId_ReceivedAtUtc",
+        "IX_PaymentWebhookEvents_ProcessingStatus_ReceivedAtUtc",
         "IX_PendingEmailRegistrations_ExpiresAtUtc", "IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc",
         "IX_RoomPhotos_RoomId_SortOrder", "IX_RoomPhotos_UploadedByUserId_AttachedAtUtc",
         "IX_RoomReviews_RoomId_CreatedAtUtc", "IX_RoomReviews_StudentId",
@@ -46,6 +53,14 @@ public class SqliteMigratorTests
         "IX_TravelTimeEstimates_ComputedAtUtc",
         "IX_UserRefreshTokens_UserId", "IX_Users_LandlordVerificationStatus", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId",
         "UX_ListingReports_Open_Room_Reporter", "UX_ListingReports_Open_User_Reporter",
+        "UX_PaymentAttempts_LaunchTokenHash",
+        "UX_PaymentAttempts_Order_Attempt",
+        "UX_PaymentAttempts_Provider_OrderRef",
+        "UX_PaymentAttempts_Provider_TransactionRef",
+        "UX_PaymentOrders_ActivePayerHold",
+        "UX_PaymentOrders_ActiveRoomHold",
+        "UX_PaymentOrders_Payer_IdempotencyKey",
+        "UX_PaymentWebhookEvents_Provider_EventKey",
         "IX_ListingReports_Reason_Status_CreatedAt", "IX_ListingReports_ConversationId"
     ];
 
@@ -66,6 +81,29 @@ public class SqliteMigratorTests
         "OriginalPath", "MediumPath", "ThumbPath", "SortOrder", "CreatedAtUtc", "AttachedAtUtc"
     ];
 
+    private static readonly string[] PaymentOrderColumnNames =
+    [
+        "Id", "PayerUserId", "RoomId", "PurposeType", "AmountVnd", "Currency", "Provider", "Status",
+        "IdempotencyKey", "RequestFingerprint", "AttemptCount", "ExpiresAtUtc", "SucceededAtUtc",
+        "CancelledAtUtc", "ExpiredAtUtc", "FailedAtUtc", "ReviewReasonCode", "ReviewedByUserId",
+        "ReviewedAtUtc", "ReviewResolutionNote", "CreatedAtUtc", "UpdatedAtUtc", "Version"
+    ];
+
+    private static readonly string[] PaymentAttemptColumnNames =
+    [
+        "Id", "PaymentOrderId", "AttemptNumber", "Provider", "ProviderOrderRef", "ProviderInternalOrderId",
+        "ProviderTransactionRef", "Status", "LaunchTokenHash", "LaunchTokenExpiresAtUtc", "LaunchedAtUtc",
+        "CompletedAtUtc", "FailureCode", "CreatedAtUtc"
+    ];
+
+    private static readonly string[] PaymentWebhookEventColumnNames =
+    [
+        "Id", "Provider", "ProviderEventKey", "PayloadSha256", "PaymentOrderId", "PaymentAttemptId",
+        "AuthenticationResult", "ProcessingStatus", "ProviderNotificationType", "ProviderOrderInvoiceNumber",
+        "ProviderTransactionRef", "ProviderOrderStatus", "ProviderTransactionStatus", "ReportedAmountRaw",
+        "ReportedCurrency", "NoteCode", "ReceivedAtUtc", "ProcessedAtUtc"
+    ];
+
     [OneTimeSetUp]
     public void InitializeSqliteProvider() => SQLitePCL.Batteries_V2.Init();
 
@@ -78,7 +116,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 }));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetType"));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("TargetUserId"));
             Assert.That(ReadColumns(connection, "ListingReports"), Does.Contain("EnforcementAction"));
@@ -143,6 +181,39 @@ public class SqliteMigratorTests
             {
                 "RoomId", "CampusId", "Mode", "DistanceMeters", "DurationSeconds", "Source", "ComputedAtUtc"
             }));
+        });
+    }
+
+    [Test]
+    public void Migrate_FreshDatabase_CreatesPaymentTablesAndIndexes()
+    {
+        using var connection = OpenMemoryConnection();
+
+        SqliteMigrator.Migrate(connection);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadColumns(connection, "PaymentOrders"), Is.EquivalentTo(PaymentOrderColumnNames));
+            Assert.That(ReadColumns(connection, "PaymentAttempts"), Is.EquivalentTo(PaymentAttemptColumnNames));
+            Assert.That(ReadColumns(connection, "PaymentWebhookEvents"), Is.EquivalentTo(PaymentWebhookEventColumnNames));
+            Assert.That(ReadNames(connection, "index"), Is.SupersetOf(new[]
+            {
+                "UX_PaymentOrders_ActiveRoomHold",
+                "UX_PaymentOrders_ActivePayerHold",
+                "UX_PaymentOrders_Payer_IdempotencyKey",
+                "IX_PaymentOrders_PayerUserId_CreatedAtUtc",
+                "IX_PaymentOrders_RoomId_Status",
+                "IX_PaymentOrders_Status_ExpiresAtUtc",
+                "UX_PaymentAttempts_Order_Attempt",
+                "UX_PaymentAttempts_Provider_OrderRef",
+                "UX_PaymentAttempts_Provider_TransactionRef",
+                "UX_PaymentAttempts_LaunchTokenHash",
+                "UX_PaymentWebhookEvents_Provider_EventKey",
+                "IX_PaymentWebhookEvents_PaymentOrderId_ReceivedAtUtc",
+                "IX_PaymentWebhookEvents_ProcessingStatus_ReceivedAtUtc"
+            }));
+            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM pragma_foreign_key_check;"), Is.Zero,
+                "Sau migrate mới, toàn bộ khoá ngoại của bảng thanh toán phải hợp lệ.");
         });
     }
 
@@ -300,7 +371,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -453,7 +524,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17, 18, 19, 20, 21 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));

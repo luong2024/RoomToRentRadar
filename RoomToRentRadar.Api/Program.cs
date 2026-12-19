@@ -25,6 +25,7 @@ using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Adapters.Ai;
 using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
+using RoomToRentRadar.Infrastructure.Adapters.Payments;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
@@ -197,6 +198,15 @@ var aiAssistantSettings = builder.Configuration.GetSection(AiAssistantSettings.S
     ?? new AiAssistantSettings();
 aiAssistantSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
 
+var paymentSettings = builder.Configuration.GetSection(PaymentSettings.SectionName).Get<PaymentSettings>()
+    ?? new PaymentSettings();
+paymentSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
+if (builder.Environment.IsDevelopment() && !paymentSettings.IsConfigured)
+{
+    Console.WriteLine(
+        "DEVELOPMENT WARNING: Payment provider is not configured; payment checkout/lookup will return 503 PAYMENT_PROVIDER_UNAVAILABLE until Payments:* keys are set.");
+}
+
 if (!aiAssistantSettings.IsMockProvider)
 {
     var aiTimeout = TimeSpan.FromSeconds(aiAssistantSettings.TimeoutSeconds);
@@ -226,7 +236,8 @@ builder.Services.AddInfrastructure(
     useMockGoogleAuth: useMockGoogleAuth,
     googleAuthSettings: googleAuthSettings,
     mailSettings: mailSettings,
-    aiAssistantSettings: aiAssistantSettings);
+    aiAssistantSettings: aiAssistantSettings,
+    paymentSettings: paymentSettings);
 
 // ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();
@@ -330,6 +341,28 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    // ADR-016 §8 / D7: 60 payment requests per minute per authenticated user (fallback IP) -> 429 RATE_LIMITED.
+    options.AddPolicy("payments", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetUserRateLimitKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = paymentSettings.RateLimitPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    // BR-PAY-09: 60 SePay IPN requests per minute per remote IP -> 429 RATE_LIMITED.
+    options.AddPolicy("payments-webhook", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = paymentSettings.WebhookRateLimitPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

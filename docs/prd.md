@@ -7,7 +7,7 @@ CONTEXT NOTE (2026-11-12) — scope change log, newest last:
 - 2026-11-12: course scope — Android only, no store/APK distribution, no public hosting (NFR-09, ADR-013).
 - Story points for US14/US15 are not in the plan sheet yet (business-analysis.md OQ-1).
 - AC text of US01–US13 is copied from the plan sheet; never reword it — clarifications go below each story.
-- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-016, docs/api/openapi.payment.proposed.yaml); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
+- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-016; payment API contract promoted into docs/api/openapi.yaml in T15.2); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
 -->
 
 | Field | Value |
@@ -272,7 +272,7 @@ Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CH
 - AC4: Duplicate, mismatched, late or voided payment evidence is never silently accepted: duplicate IPN is acknowledged idempotently without double effects; amount/currency mismatch, late success after `Expired`/`Cancelled`/`Failed`, `TRANSACTION_VOID` after `Succeeded`, a room no longer `Available`, or concurrent contradictory evidence for a known order moves the order to `RequiresReview`; an IPN whose reference matches no order is recorded as `UnmatchedOrder` with no order mutation; an invalid/missing `X-Secret-Key` returns `401` with no state change and is logged as `RejectedAuth` without raw JSON or PII (rejected-auth rows may store a null provider event key when no parseable event id exists). A verified terminal provider failure for one attempt marks only that attempt `Failed`; the order becomes `Failed` only on a verified order-level terminal failure or final 3rd attempt failure (hold released, other non-terminal attempts `Expired`), and timeouts never mark attempt/order `Failed`.
 - AC5: A verified landlord sees only own `Succeeded` deposit receipts (no payer PII, card/provider internals or raw payloads); an Admin can list/inspect orders and resolve `RequiresReview` with `If-Match` via `ConfirmSucceeded` (only when amount/currency match, `ReviewReasonCode != TransactionVoid`, the room is still `Available`, and no other active (`Created`/`Pending`) `PaymentOrder` exists for the same `RoomId`, checked in the same `BEGIN IMMEDIATE` transaction; else `409 PAYMENT_INVALID_STATE`; a `TransactionVoid` review is rejected even if the room later becomes `Available` through normal landlord/room moderation flow) or `ResolveOffline` (trimmed note 5–500 chars; manual refund outside the system; attempts unchanged; after `TRANSACTION_VOID` following `Succeeded` the room remains `Rented` with no automatic revert and only `ResolveOffline` resolves the review), audited via `AuditLogs`; automated online refunds, wallet/escrow and landlord payouts stay out of scope.
 
-Rules: BR-PAY-01..15; ADR-016; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-53..UC-57.
+Rules: BR-PAY-01..15; ADR-016; API contract in docs/api/openapi.yaml (promoted from the T15.1 proposed contract in T15.2); UC-53..UC-57.
 
 ### US21 — Admin Dashboard, Master-Data Management & Audit Log Viewer
 *As an admin, I want an administration dashboard, master-data management, and audit log viewer, so that I can monitor platform health and trace administrative actions.*

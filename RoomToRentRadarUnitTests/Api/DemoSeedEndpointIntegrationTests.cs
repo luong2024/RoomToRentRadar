@@ -110,5 +110,11 @@ public class DemoSeedEndpointIntegrationTests
             webHost.UseSetting("Mail:Username", "test@example.com");
             webHost.UseSetting("Mail:Password", "test-app-password");
             webHost.UseSetting("Mail:FromAddress", "test@example.com");
+            webHost.UseSetting("Payments:MerchantId", "test-merchant-id");
+            webHost.UseSetting("Payments:CheckoutSecretKey", "test-checkout-secret");
+            webHost.UseSetting("Payments:IpnSecretKey", "test-ipn-secret");
+            webHost.UseSetting("Payments:CheckoutInitUrl", "https://pay-sandbox.sepay.vn/v1/checkout/init");
+            webHost.UseSetting("Payments:OrderApiBaseUrl", "https://pgapi-sandbox.sepay.vn");
+            webHost.UseSetting("Payments:PublicBaseUrl", "https://localhost");
         });
 }

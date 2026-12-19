@@ -6,6 +6,7 @@ using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
 using RoomToRentRadar.Infrastructure.Adapters.Notifications;
+using RoomToRentRadar.Infrastructure.Adapters.Payments;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
@@ -33,7 +34,8 @@ public static class DependencyInjection
         bool useMockGoogleAuth = false,
         GoogleAuthSettings? googleAuthSettings = null,
         MailSettings? mailSettings = null,
-        AiAssistantSettings? aiAssistantSettings = null)
+        AiAssistantSettings? aiAssistantSettings = null,
+        PaymentSettings? paymentSettings = null)
     {
         if (jwtSettings != null)
         {
@@ -133,6 +135,11 @@ public static class DependencyInjection
             services.TryAddSingleton<IAiAssistantProviderPort>(
                 new UnconfiguredAiAssistantProviderAdapter(effectiveAiSettings.Provider ?? "Unknown"));
         }
+
+        // ADR-016 / T15.2: fail-closed payment provider until the SePay/Mock adapters arrive in T15.3.
+        var effectivePaymentSettings = paymentSettings ?? new PaymentSettings();
+        services.AddSingleton(effectivePaymentSettings);
+        services.TryAddSingleton<IPaymentProviderPort, UnconfiguredPaymentProviderAdapter>();
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
         // InMemoryRoomRepository still lives in this (production) assembly but is deliberately NOT
