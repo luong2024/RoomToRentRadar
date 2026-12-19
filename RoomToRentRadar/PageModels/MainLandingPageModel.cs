@@ -782,9 +782,7 @@ public partial class MainLandingPageModel : BasePageModel
         foreach (var chip in ActiveFilterChipBuilder.Build(criteria))
             ActiveFilterChips.Add(chip);
 
-        QuickFilters.Clear();
-        foreach (var quickFilter in ExploreQuickFilterBuilder.Build(criteria))
-            QuickFilters.Add(quickFilter);
+        ExploreQuickFilterBuilder.Sync(QuickFilters, criteria);
 
         OnPropertyChanged(nameof(CurrentSortLabel));
     }
