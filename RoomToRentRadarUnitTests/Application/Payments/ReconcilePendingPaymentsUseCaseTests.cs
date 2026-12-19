@@ -1011,6 +1011,106 @@ public class ReconcilePendingPaymentsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_ProviderLookupTimeoutWithinGracePastExpiry_LeavesOrderActiveWithoutWebhookEvent()
+    {
+        var order = await SeedActiveSetupAsync();
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var roomBefore = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookupTimeout(attempt.ProviderOrderRef);
+        _clock.UtcNow = orderBefore.ExpiresAtUtc.AddMinutes(5).AddSeconds(-1);
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(order.RoomId))!;
+        var eventsAfter = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Created));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.Null);
+            Assert.That(orderAfter.FailedAtUtc, Is.Null);
+            Assert.That(orderAfter.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+            Assert.That(eventsAfter, Is.Empty);
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(_pushPort.Sent, Is.Empty);
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(roomAfter.Version, Is.EqualTo(roomBefore.Version));
+            Assert.That(_provider.LookupCalls, Is.EqualTo(new[] { attempt.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ProviderLookupTimeoutAtGraceEnd_ExpiresOrderWithoutWebhookEvent()
+    {
+        var order = await SeedActiveSetupAsync();
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookupTimeout(attempt.ProviderOrderRef);
+        var sweepNow = orderBefore.ExpiresAtUtc.AddMinutes(5);
+        _clock.UtcNow = sweepNow;
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var eventsAfter = await _webhooks.ListByOrderIdAsync(order.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Expired));
+            Assert.That(orderAfter.ExpiredAtUtc, Is.EqualTo(sweepNow));
+            Assert.That(orderAfter.FailedAtUtc, Is.Null);
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(orderAfter.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(orderAfter.Attempts.Single().CompletedAtUtc, Is.EqualTo(sweepNow));
+            Assert.That(eventsAfter, Is.Empty);
+            Assert.That(CountRows("Notifications"), Is.Zero);
+            Assert.That(_pushPort.Sent, Is.Empty);
+            Assert.That(_provider.LookupCalls, Is.EqualTo(new[] { attempt.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ProviderLookupTimeoutOnOneAttemptAndCapturedOnAnother_StillAppliesCapture()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var order = await SeedOrderAsync(PayerId, room.Id, attemptCount: 2);
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt1 = orderBefore.Attempts.Single(a => a.AttemptNumber == 1);
+        var attempt2 = orderBefore.Attempts.Single(a => a.AttemptNumber == 2);
+        _provider.SetLookupTimeout(attempt1.ProviderOrderRef);
+        _provider.SetLookup(attempt2.ProviderOrderRef, Lookup(
+            attempt2.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-TIMEOUT-MIX",
+            internalOrderId: "SEPAY-TIMEOUT-MIX"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
+        var roomAfter = (await _rooms.GetByIdAsync(room.Id))!;
+        var webhookEvent = (await _webhooks.ListByOrderIdAsync(order.Id)).Single();
+        var persistedAttempt1 = orderAfter.Attempts.Single(a => a.AttemptNumber == 1);
+        var persistedAttempt2 = orderAfter.Attempts.Single(a => a.AttemptNumber == 2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
+            Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
+            Assert.That(persistedAttempt1.Status, Is.EqualTo(PaymentAttemptStatus.Expired));
+            Assert.That(persistedAttempt2.Status, Is.EqualTo(PaymentAttemptStatus.Succeeded));
+            Assert.That(persistedAttempt2.ProviderTransactionRef, Is.EqualTo("TX-TIMEOUT-MIX"));
+            Assert.That(roomAfter.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(webhookEvent.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
+            Assert.That(webhookEvent.PaymentAttemptId, Is.EqualTo(attempt2.Id));
+            Assert.That(
+                _provider.LookupCalls,
+                Is.EqualTo(new[] { attempt1.ProviderOrderRef, attempt2.ProviderOrderRef }));
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_ProviderUnavailableForPastExpiryOrder_SkipsItAndStillRecoversOtherOrder()
     {
         await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
@@ -1316,6 +1416,9 @@ public class ReconcilePendingPaymentsUseCaseTests
 
         public void SetLookupUnavailable(string providerOrderRef) =>
             _lookups[providerOrderRef] = () => throw new PaymentProviderUnavailableException();
+
+        public void SetLookupTimeout(string providerOrderRef) =>
+            _lookups[providerOrderRef] = () => throw new TaskCanceledException("Simulated provider HTTP timeout.");
 
         public PaymentSignedCheckoutForm BuildSignedCheckoutForm(PaymentCheckoutFormBuildRequest request) =>
             throw new NotSupportedException("Checkout form building is not used by reconciliation tests.");
