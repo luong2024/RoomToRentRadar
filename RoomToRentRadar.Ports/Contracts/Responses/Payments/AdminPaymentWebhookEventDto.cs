@@ -3,7 +3,7 @@ using RoomToRentRadar.Domain.Enums;
 namespace RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 /// <summary>
-/// Matches <c>AdminPaymentWebhookEventDto</c> in <c>docs/api/openapi.payment.proposed.yaml</c> 1:1.
+/// Matches <c>AdminPaymentWebhookEventDto</c> in <c>docs/api/openapi.yaml</c> 1:1.
 /// Append-only zero-PII projection; never exposes raw JSON, headers, secrets or card fields.
 /// </summary>
 public sealed record AdminPaymentWebhookEventDto(

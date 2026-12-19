@@ -4,7 +4,7 @@ using RoomToRentRadar.Domain.Enums;
 namespace RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 /// <summary>
-/// Matches <c>AdminPaymentOrderDetailDto</c> in <c>docs/api/openapi.payment.proposed.yaml</c> 1:1
+/// Matches <c>AdminPaymentOrderDetailDto</c> in <c>docs/api/openapi.yaml</c> 1:1
 /// (UC-57, BR-PAY-14/15). Admin-only projection with attempts and zero-PII webhook evidence.
 /// </summary>
 public sealed record AdminPaymentOrderDetailDto(
