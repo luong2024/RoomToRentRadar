@@ -172,7 +172,7 @@ public static class DependencyInjection
         services.AddScoped<IGetAssistantConversationMessagesUseCase, GetAssistantConversationMessagesUseCase>();
 
         // US15 / T15.2 — payment orders (UC-53, UC-54, BR-PAY-01..06/15).
-        services.AddScoped<PaymentEvidenceApplier>();
+        services.AddScoped<PaymentEvidenceNotifier>();
         services.AddScoped<ICreatePaymentOrderUseCase, CreatePaymentOrderUseCase>();
         services.AddScoped<IListMyPaymentOrdersUseCase, ListMyPaymentOrdersUseCase>();
         services.AddScoped<IGetMyPaymentOrderUseCase, GetMyPaymentOrderUseCase>();

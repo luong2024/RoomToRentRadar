@@ -78,19 +78,20 @@ public class ReconcilePendingPaymentsUseCaseTests
             });
         _provider = new FakePaymentProvider();
         var unitOfWork = new SqliteUnitOfWork(_db.DbContext);
-        var applier = new PaymentEvidenceApplier(
+        var notifier = new PaymentEvidenceNotifier(
+            _notifications,
+            _users,
+            _adminRecipients,
+            _deviceRepo,
+            _pushPort);
+        _useCase = new ReconcilePendingPaymentsUseCase(
             _provider,
             _webhooks,
             _orders,
             _rooms,
-            _users,
-            _adminRecipients,
-            _notifications,
-            _deviceRepo,
-            _pushPort,
             unitOfWork,
-            _clock);
-        _useCase = new ReconcilePendingPaymentsUseCase(applier);
+            _clock,
+            notifier);
     }
 
     [TearDown]
