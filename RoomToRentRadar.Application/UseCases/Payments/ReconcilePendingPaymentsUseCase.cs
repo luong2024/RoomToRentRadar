@@ -96,7 +96,9 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                return;
+                // BR-PAY-08/12/13: a provider HTTP timeout surfaces as TaskCanceledException before
+                // the adapter wraps it, and still counts as an outage for expiry grace.
+                providerUnavailable = true;
             }
         }
 
