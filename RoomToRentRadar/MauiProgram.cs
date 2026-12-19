@@ -63,8 +63,10 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton(sp => new RoomListViewModel(
                 sp.GetRequiredService<IListingsService>(),
                 sp.GetService<IFavouritesService>(),
-                sp.GetService<INavigationService>()));
+                sp.GetService<INavigationService>(),
+                sp.GetRequiredService<ISearchFilterService>()));
             builder.Services.AddSingleton<RoomListPage>();
+            builder.Services.AddRadarRefitClient<IListingNotificationsApiService>();
 
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page
             builder.Services.AddRadarRefitClient<ISpatialSearchApiService>();
@@ -101,6 +103,8 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouritesService, FavouritesService>();
             builder.Services.AddSingleton(sp => new FavouritesViewModel(sp.GetRequiredService<IFavouritesService>()));
             builder.Services.AddTransient<FavouritesPage>();
+            builder.Services.AddRadarRefitClient<IFavouriteRecommendationsApiService>();
+            builder.Services.AddTransient<SavedRecommendationsViewModel>();
 
             // US08 / T08.1: Landlord Listing Creation API + Mock Fallback + CreateListingViewModel/Page
             builder.Services.AddRadarRefitClient<ILandlordListingApiService>();
@@ -113,8 +117,9 @@ namespace RoomToRentRadar
             builder.Services.AddRadarRefitClient<ICompareAiApiService>();
             builder.Services.AddSingleton<MockCompareAiService>();
             builder.Services.AddSingleton<ICompareAiService, CompareAiService>();
-            builder.Services.AddTransient<CompareRoomsViewModel>();
+            builder.Services.AddSingleton<CompareRoomsViewModel>();
             builder.Services.AddTransient<CompareRoomsPage>();
+            builder.Services.AddTransient<AppShell>();
 
             // US15 / T15.3: Support Center Overlay + Mock Fallback
             builder.Services.AddRadarRefitClient<ISupportCenterApiService>();
@@ -138,6 +143,9 @@ namespace RoomToRentRadar
             builder.Services.AddRadarRefitClient<IListingReportsApiService>();
             builder.Services.AddTransient<ReportListingViewModel>();
 
+#if ANDROID
+            builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<AppShell, Platforms.Android.CountedTabShellRenderer>());
+#endif
             return builder.Build();
         }
     }

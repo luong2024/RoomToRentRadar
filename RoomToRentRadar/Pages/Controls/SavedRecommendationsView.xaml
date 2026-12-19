@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:dto="clr-namespace:RoomToRentRadar.Shared.Dtos;assembly=RoomToRentRadar.Shared"
+             x:Class="RoomToRentRadar.Pages.Controls.SavedRecommendationsView"
+             x:DataType="vm:SavedRecommendationsViewModel">
+    <VerticalStackLayout Padding="0,12" Spacing="8">
+        <Label Text="Một số phòng trọ có thể bạn sẽ quan tâm"
+               FontAttributes="Bold" FontSize="16" />
+        <Label Text="{Binding Message}" FontSize="12"
+               TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
+        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" />
+        <Button Text="Thử lại" AutomationId="RetrySavedRecommendationsButton"
+                HorizontalOptions="Start" IsVisible="{Binding HasError}"
+                Command="{Binding LoadCommand}" CornerRadius="5" />
+        <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Items}">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="dto:RecommendedListingDto">
+                    <ContentView FlexLayout.Basis="50%" Padding="3">
+                        <Border Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                                StrokeShape="RoundRectangle 5"
+                                BackgroundColor="{AppThemeBinding Light=White, Dark=#1E293B}">
+                            <VerticalStackLayout Spacing="6">
+                                <Image Source="{Binding Listing.ThumbnailUrl}" HeightRequest="100" Aspect="AspectFill" />
+                                <VerticalStackLayout Padding="8,0,8,8" Spacing="4">
+                                    <Label Text="{Binding Listing.Title}" FontSize="13" FontAttributes="Bold"
+                                           MaxLines="2" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding Listing.Rent, StringFormat='{0:N0} đ/tháng'}" FontSize="12" />
+                                    <Label Text="{Binding MatchScore, StringFormat='Phù hợp {0:0}%'}" FontSize="11"
+                                           TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
+                                           IsVisible="{Binding MatchesProfile}" />
+                                    <Button Text="Chi tiết" FontSize="12" Padding="5" CornerRadius="5"
+                                            AutomationId="{Binding Listing.Id, StringFormat='RecommendedRoom_{0}'}"
+                                            Command="{Binding OpenRoomCommand, Source={RelativeSource AncestorType={x:Type vm:SavedRecommendationsViewModel}}, x:DataType=vm:SavedRecommendationsViewModel}"
+                                            CommandParameter="{Binding Listing.Id}" />
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </ContentView>
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </FlexLayout>
+    </VerticalStackLayout>
+</ContentView>
