@@ -68,6 +68,8 @@ namespace RoomToRentRadar
 
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page
             builder.Services.AddRadarRefitClient<ISpatialSearchApiService>();
+            builder.Services.AddRadarRefitClient<ISafetyZonesApiService>();
+            builder.Services.AddTransient<SafetyZonesViewModel>();
             builder.Services.AddSingleton<MockSpatialSearchService>();
             builder.Services.AddSingleton<ISpatialSearchService, SpatialSearchService>();
             builder.Services.AddSingleton<MapSearchViewModel>();
