@@ -94,15 +94,7 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
         var expectedVersion = StrongIfMatchParser.ParseRequiredVersion(command.IfMatch);
 
         var now = _clock.UtcNow;
-        VersionedPaymentResult<AdminPaymentOrderDetailDto>? result = null;
-        string resolvedOrderId = paymentOrderId;
-        PaymentOrderStatus resolvedStatus = default;
-        PaymentReviewReasonCode? resolvedReason = null;
-        string payerLanguage = "en";
-        string? landlordUserId = null;
-        string? landlordLanguage = null;
-        (string Title, string Body)? payerSuccessText = null;
-        (string Title, string Body)? landlordSuccessText = null;
+        ReviewResolutionOutcome? outcome = null;
 
         await _unitOfWork.ExecuteAsync(
             async innerCt =>
@@ -129,67 +121,105 @@ public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderRevie
                     .ListByOrderIdAsync(order.Id, innerCt)
                     .ConfigureAwait(false);
 
-                if (request.Action == PaymentReviewResolutionAction.ConfirmSucceeded)
-                {
-                    var confirmation = await ConfirmSucceededAsync(
-                        order, request, adminUserId, webhookEvents, now, innerCt).ConfigureAwait(false);
-                    payerLanguage = confirmation.PayerLanguage;
-                    landlordUserId = confirmation.LandlordUserId;
-                    landlordLanguage = confirmation.LandlordLanguage;
-                    payerSuccessText = confirmation.PayerSuccessText;
-                    landlordSuccessText = confirmation.LandlordSuccessText;
-                }
-                else
-                {
-                    var offline = await ResolveOfflineAsync(
-                        order, request, adminUserId, now, innerCt).ConfigureAwait(false);
-                    payerLanguage = offline.PayerLanguage;
-                    landlordUserId = offline.LandlordUserId;
-                    landlordLanguage = offline.LandlordLanguage;
-                }
-
-                resolvedOrderId = order.Id;
-                resolvedStatus = order.Status;
-                resolvedReason = order.ReviewReasonCode;
-                result = new VersionedPaymentResult<AdminPaymentOrderDetailDto>(
-                    PaymentMapper.ToAdminDetail(order, webhookEvents),
-                    order.Version);
+                outcome = request.Action == PaymentReviewResolutionAction.ConfirmSucceeded
+                    ? await ConfirmResolutionAsync(order, request, adminUserId, webhookEvents, now, innerCt)
+                        .ConfigureAwait(false)
+                    : await ResolveOfflineResolutionAsync(order, request, adminUserId, webhookEvents, now, innerCt)
+                        .ConfigureAwait(false);
             },
             ct).ConfigureAwait(false);
 
-        if (result is null)
-        {
-            throw new InvalidOperationException("Payment review resolution finished without a result.");
-        }
-
+        var resolution = outcome
+            ?? throw new InvalidOperationException("Payment review resolution finished without a result.");
         var actionName = request.Action.ToString();
         await WriteAuditAsync(
-            resolvedOrderId, actionName, resolvedStatus, resolvedReason, adminUserId, now, ct).ConfigureAwait(false);
+            resolution.OrderId,
+            actionName,
+            resolution.Status,
+            resolution.ReviewReason,
+            adminUserId,
+            now,
+            ct).ConfigureAwait(false);
         await DispatchReviewResolvedAsync(
-            resolvedOrderId, actionName, result.Data.PayerUserId, payerLanguage, now, ct).ConfigureAwait(false);
+            resolution.OrderId,
+            actionName,
+            resolution.PayerUserId,
+            resolution.PayerLanguage,
+            now,
+            ct).ConfigureAwait(false);
 
         if (request.Action == PaymentReviewResolutionAction.ConfirmSucceeded)
         {
             await PushSuccessNotificationsAsync(
-                resolvedOrderId,
-                result.Data.PayerUserId,
-                landlordUserId,
-                payerSuccessText,
-                landlordSuccessText,
+                resolution.OrderId,
+                resolution.PayerUserId,
+                resolution.LandlordUserId,
+                resolution.PayerSuccessText,
+                resolution.LandlordSuccessText,
                 ct).ConfigureAwait(false);
         }
-        else if (resolvedReason == PaymentReviewReasonCode.TransactionVoid && landlordUserId is not null)
+        else if (resolution.ReviewReason == PaymentReviewReasonCode.TransactionVoid &&
+            resolution.LandlordUserId is not null)
         {
             await DispatchReviewResolvedAsync(
-                resolvedOrderId,
+                resolution.OrderId,
                 actionName,
-                landlordUserId,
-                landlordLanguage ?? "en",
+                resolution.LandlordUserId,
+                resolution.LandlordLanguage ?? "en",
                 now,
                 ct).ConfigureAwait(false);
         }
 
-        return result;
+        return resolution.Result;
+    }
+
+    private async Task<ReviewResolutionOutcome> ConfirmResolutionAsync(
+        PaymentOrder order,
+        ResolvePaymentReviewRequest request,
+        string adminUserId,
+        IReadOnlyList<PaymentWebhookEvent> webhookEvents,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var confirmation = await ConfirmSucceededAsync(
+            order, request, adminUserId, webhookEvents, now, ct).ConfigureAwait(false);
+        return new ReviewResolutionOutcome(
+            Result: new VersionedPaymentResult<AdminPaymentOrderDetailDto>(
+                PaymentMapper.ToAdminDetail(order, webhookEvents),
+                order.Version),
+            OrderId: order.Id,
+            PayerUserId: order.PayerUserId,
+            Status: order.Status,
+            ReviewReason: order.ReviewReasonCode,
+            PayerLanguage: confirmation.PayerLanguage,
+            LandlordUserId: confirmation.LandlordUserId,
+            LandlordLanguage: confirmation.LandlordLanguage,
+            PayerSuccessText: confirmation.PayerSuccessText,
+            LandlordSuccessText: confirmation.LandlordSuccessText);
+    }
+
+    private async Task<ReviewResolutionOutcome> ResolveOfflineResolutionAsync(
+        PaymentOrder order,
+        ResolvePaymentReviewRequest request,
+        string adminUserId,
+        IReadOnlyList<PaymentWebhookEvent> webhookEvents,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var offline = await ResolveOfflineAsync(order, request, adminUserId, now, ct).ConfigureAwait(false);
+        return new ReviewResolutionOutcome(
+            Result: new VersionedPaymentResult<AdminPaymentOrderDetailDto>(
+                PaymentMapper.ToAdminDetail(order, webhookEvents),
+                order.Version),
+            OrderId: order.Id,
+            PayerUserId: order.PayerUserId,
+            Status: order.Status,
+            ReviewReason: order.ReviewReasonCode,
+            PayerLanguage: offline.PayerLanguage,
+            LandlordUserId: offline.LandlordUserId,
+            LandlordLanguage: offline.LandlordLanguage,
+            PayerSuccessText: null,
+            LandlordSuccessText: null);
     }
 
     private async Task<(
