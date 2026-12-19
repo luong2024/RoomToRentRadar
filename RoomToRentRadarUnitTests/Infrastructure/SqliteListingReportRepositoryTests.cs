@@ -677,6 +677,235 @@ public class SqliteListingReportRepositoryTests
         });
     }
 
+    [Test]
+    public async Task UnitOfWork_ListingReportResolveAndRoomSuspend_CommitsAndRollsBackAtomically()
+    {
+        var roomRepo = new SqliteRoomRepository(_dbContext);
+        var uow = new SqliteUnitOfWork(_dbContext);
+
+        var report = ListingReport.CreateForListing("rpt-room-uow", "room-1", "student-1", ReportReason.Scam, "Scam deposit", BaseTime);
+        await _repository.AddAsync(report);
+
+        var roomBefore = (await roomRepo.GetByIdAsync("room-1"))!;
+        var reportCopy = (await _repository.GetByIdAsync("rpt-room-uow"))!;
+        roomBefore.Suspend("Confirmed scam listing.", BaseTime.AddMinutes(5));
+        reportCopy.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing.", BaseTime.AddMinutes(5));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await uow.ExecuteAsync(async innerCt =>
+            {
+                await _repository.UpdateAsync(reportCopy, innerCt);
+                await roomRepo.UpdateAsync(roomBefore, innerCt);
+                throw new InvalidOperationException("Simulated failure before commit");
+            }));
+
+        var afterRollbackRoom = (await roomRepo.GetByIdAsync("room-1"))!;
+        var afterRollbackReport = (await _repository.GetByIdAsync("rpt-room-uow"))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterRollbackRoom.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(afterRollbackRoom.Version, Is.EqualTo(1));
+            Assert.That(afterRollbackReport.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(afterRollbackReport.Version, Is.EqualTo(1));
+        });
+
+        afterRollbackRoom.Suspend("Confirmed scam listing.", BaseTime.AddMinutes(10));
+        afterRollbackReport.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing.", BaseTime.AddMinutes(10));
+
+        await uow.ExecuteAsync(async innerCt =>
+        {
+            await _repository.UpdateAsync(afterRollbackReport, innerCt);
+            await roomRepo.UpdateAsync(afterRollbackRoom, innerCt);
+        });
+
+        var committedRoom = (await roomRepo.GetByIdAsync("room-1"))!;
+        var committedReport = (await _repository.GetByIdAsync("rpt-room-uow"))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(committedRoom.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(committedRoom.StatusReason, Is.EqualTo("Confirmed scam listing."));
+            Assert.That(committedRoom.Version, Is.EqualTo(2));
+            Assert.That(committedReport.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(committedReport.EnforcementAction, Is.EqualTo(ReportEnforcementAction.SuspendListing));
+            Assert.That(committedReport.Version, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task UnitOfWork_SuspendListingWithStaleRoomVersion_RollsBackListingReportAtomically()
+    {
+        var roomRepo = new SqliteRoomRepository(_dbContext);
+        var uow = new SqliteUnitOfWork(_dbContext);
+
+        var report = ListingReport.CreateForListing("rpt-room-stale", "room-1", "student-1", ReportReason.Scam, "Scam", BaseTime);
+        await _repository.AddAsync(report);
+
+        var freshRoom = (await roomRepo.GetByIdAsync("room-1"))!;
+        var staleRoom = (await roomRepo.GetByIdAsync("room-1"))!;
+        var openReport = (await _repository.GetByIdAsync("rpt-room-stale"))!;
+
+        freshRoom.MarkRented();
+        await roomRepo.UpdateAsync(freshRoom);
+
+        staleRoom.Suspend("Confirmed scam listing.", BaseTime.AddMinutes(5));
+        openReport.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Confirmed scam listing.", BaseTime.AddMinutes(5));
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
+            await uow.ExecuteAsync(async innerCt =>
+            {
+                await _repository.UpdateAsync(openReport, innerCt);
+                await roomRepo.UpdateAsync(staleRoom, innerCt);
+            }));
+
+        var reloadedReport = (await _repository.GetByIdAsync("rpt-room-stale"))!;
+        var reloadedRoom = (await roomRepo.GetByIdAsync("room-1"))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloadedReport.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(reloadedReport.Version, Is.EqualTo(1));
+            Assert.That(reloadedRoom.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(reloadedRoom.Version, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task GetFullDetailByIdAsync_UserReportAgainstLandlord_CountsAccountWideViolationsAndExcludesSelfAfterActionTaken()
+    {
+        SeedUser("landlord-2", "Chủ Trọ B", "Landlord");
+        SeedRoom("room-other", "landlord-2", "Phòng trọ khác", ListingStatus.Available);
+
+        var priorRoom1 = ListingReport.CreateForListing("rpt-v-room1", "room-1", "student-1", ReportReason.Scam, "Scam 1", BaseTime.AddDays(-5));
+        await _repository.AddAsync(priorRoom1);
+        priorRoom1.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warned 1", BaseTime.AddDays(-4));
+        await _repository.UpdateAsync(priorRoom1);
+
+        var priorRoom2 = ListingReport.CreateForListing("rpt-v-room2", "room-2", "student-2", ReportReason.Duplicate, "Dup 2", BaseTime.AddDays(-4));
+        await _repository.AddAsync(priorRoom2);
+        priorRoom2.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspended room 2", BaseTime.AddDays(-3));
+        await _repository.UpdateAsync(priorRoom2);
+
+        var priorUser = ListingReport.CreateForUser("rpt-v-user", "landlord-1", "student-2", ReportReason.Harassment, "Abuse", BaseTime.AddDays(-3));
+        await _repository.AddAsync(priorUser);
+        priorUser.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Warned user", BaseTime.AddDays(-2));
+        await _repository.UpdateAsync(priorUser);
+
+        var dismissedUser = ListingReport.CreateForUser("rpt-v-dismissed", "landlord-1", "student-3", ReportReason.Spam, null, BaseTime.AddDays(-2));
+        await _repository.AddAsync(dismissedUser);
+        dismissedUser.Resolve("admin-1", ReportResolution.Dismissed, null, null, BaseTime.AddDays(-1));
+        await _repository.UpdateAsync(dismissedUser);
+
+        var openRoom = ListingReport.CreateForListing("rpt-v-open-room", "room-1", "student-3", ReportReason.IncorrectInformation, null, BaseTime.AddHours(-5));
+        await _repository.AddAsync(openRoom);
+
+        var otherLandlordUser = ListingReport.CreateForUser("rpt-v-other-u", "landlord-2", "student-1", ReportReason.Scam, null, BaseTime.AddDays(-2));
+        await _repository.AddAsync(otherLandlordUser);
+        otherLandlordUser.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Other landlord", BaseTime.AddDays(-1));
+        await _repository.UpdateAsync(otherLandlordUser);
+
+        var otherLandlordRoom = ListingReport.CreateForListing("rpt-v-other-r", "room-other", "student-1", ReportReason.Scam, null, BaseTime.AddDays(-2));
+        await _repository.AddAsync(otherLandlordRoom);
+        otherLandlordRoom.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Other room", BaseTime.AddDays(-1));
+        await _repository.UpdateAsync(otherLandlordRoom);
+
+        var current = ListingReport.CreateForUser("rpt-v-current", "landlord-1", "student-1", ReportReason.Harassment, "Current report", BaseTime);
+        await _repository.AddAsync(current);
+
+        var openDetail = await _repository.GetFullDetailByIdAsync("rpt-v-current");
+        Assert.That(openDetail, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(openDetail!.ViolationHistoryCount, Is.EqualTo(3));
+            Assert.That(openDetail.OpenReportsCount, Is.EqualTo(1));
+        });
+
+        current.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Current upheld", BaseTime.AddMinutes(5));
+        await _repository.UpdateAsync(current);
+
+        var resolvedDetail = await _repository.GetFullDetailByIdAsync("rpt-v-current");
+        Assert.That(resolvedDetail, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolvedDetail!.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(resolvedDetail.ViolationHistoryCount, Is.EqualTo(3));
+            Assert.That(resolvedDetail.OpenReportsCount, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task GetFullDetailByIdAsync_ChatSnippetBoundaries_HandlesEmptyMessagesExactTimestampAndIdTieBreak()
+    {
+        SeedConversation("conv-empty", "room-1", "student-1", "landlord-1");
+        SeedMessage("m-only-after", "conv-empty", "landlord-1", "Sent after report", BaseTime.AddMinutes(1));
+
+        var emptyChatReport = ListingReport.CreateForUser("rpt-chat-empty", "landlord-1", "student-1", ReportReason.Harassment, "Empty prior chat", BaseTime, "conv-empty");
+        await _repository.AddAsync(emptyChatReport);
+
+        var emptyDetail = await _repository.GetFullDetailByIdAsync("rpt-chat-empty", maxChatMessages: 10);
+        Assert.That(emptyDetail, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(emptyDetail!.ChatSnippet, Is.Not.Null);
+            Assert.That(emptyDetail.ChatSnippet!.ConversationId, Is.EqualTo("conv-empty"));
+            Assert.That(emptyDetail.ChatSnippet.Messages, Is.Empty);
+        });
+
+        SeedConversation("conv-edge", "room-2", "student-2", "landlord-1");
+        var tieTime = BaseTime.AddMinutes(-1);
+        SeedMessage("m-tie-b", "conv-edge", "landlord-1", "Tie B", tieTime);
+        SeedMessage("m-tie-a", "conv-edge", "student-2", "Tie A", tieTime);
+        SeedMessage("m-exact", "conv-edge", "landlord-1", "Exact boundary", BaseTime);
+        SeedMessage("m-after-1ms", "conv-edge", "landlord-1", "After 1ms", BaseTime.AddMilliseconds(1));
+
+        var edgeReport = ListingReport.CreateForUser("rpt-chat-edge", "landlord-1", "student-2", ReportReason.Harassment, "Boundary check", BaseTime, "conv-edge");
+        await _repository.AddAsync(edgeReport);
+
+        var edgeDetail = await _repository.GetFullDetailByIdAsync("rpt-chat-edge", maxChatMessages: 10);
+        Assert.That(edgeDetail, Is.Not.Null);
+        Assert.That(edgeDetail!.ChatSnippet, Is.Not.Null);
+        Assert.That(
+            edgeDetail.ChatSnippet!.Messages.Select(m => m.Id).ToArray(),
+            Is.EqualTo(new[] { "m-tie-a", "m-tie-b", "m-exact" }));
+    }
+
+    [Test]
+    public async Task ListQueueAsync_MultiPageMixedTargetsAndAllStatus_MaintainsDeterministicOrdering()
+    {
+        var sharedTime = BaseTime.AddMinutes(5);
+
+        await _repository.AddAsync(ListingReport.CreateForListing("rpt-norm-b", "room-2", "student-2", ReportReason.Duplicate, null, sharedTime));
+        await _repository.AddAsync(ListingReport.CreateForListing("rpt-norm-a", "room-2", "student-1", ReportReason.Duplicate, null, sharedTime));
+
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-hp-u1", "landlord-1", "student-1", ReportReason.Scam, null, BaseTime.AddMinutes(10)));
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-hp-u2", "landlord-1", "student-2", ReportReason.Scam, null, BaseTime.AddMinutes(11)));
+        await _repository.AddAsync(ListingReport.CreateForUser("rpt-hp-u3", "landlord-1", "student-3", ReportReason.Scam, null, BaseTime.AddMinutes(12)));
+
+        var resolvedEarly = ListingReport.CreateForListing("rpt-res-1", "room-1", "student-1", ReportReason.AlreadyRented, null, BaseTime);
+        var resolvedLate = ListingReport.CreateForListing("rpt-res-2", "room-1", "student-2", ReportReason.AlreadyRented, null, BaseTime.AddMinutes(1));
+        await _repository.AddAsync(resolvedEarly);
+        await _repository.AddAsync(resolvedLate);
+
+        resolvedEarly.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Earlier action", BaseTime.AddHours(1));
+        await _repository.UpdateAsync(resolvedEarly);
+        resolvedLate.Resolve("admin-1", ReportResolution.ActionTaken, ReportEnforcementAction.WarnUser, "Later action", BaseTime.AddHours(2));
+        await _repository.UpdateAsync(resolvedLate);
+
+        var openPage1 = await _repository.ListQueueAsync(ReportStatus.Open, targetType: null, reason: null, pageNumber: 1, pageSize: 2);
+        var openPage2 = await _repository.ListQueueAsync(ReportStatus.Open, targetType: null, reason: null, pageNumber: 2, pageSize: 2);
+        var openPage3 = await _repository.ListQueueAsync(ReportStatus.Open, targetType: null, reason: null, pageNumber: 3, pageSize: 2);
+        var combinedOpenIds = openPage1.Items.Concat(openPage2.Items).Concat(openPage3.Items).Select(x => x.Id).ToArray();
+
+        var resolvedPage = await _repository.ListQueueAsync(ReportStatus.ActionTaken, targetType: null, reason: null, pageNumber: 1, pageSize: 10);
+        var allStatusesPage = await _repository.ListQueueAsync(status: null, targetType: null, reason: null, pageNumber: 1, pageSize: 20);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(openPage1.TotalCount, Is.EqualTo(5));
+            Assert.That(combinedOpenIds, Is.EqualTo(new[] { "rpt-hp-u1", "rpt-hp-u2", "rpt-hp-u3", "rpt-norm-a", "rpt-norm-b" }));
+            Assert.That(resolvedPage.Items.Select(x => x.Id).ToArray(), Is.EqualTo(new[] { "rpt-res-2", "rpt-res-1" }));
+            Assert.That(allStatusesPage.TotalCount, Is.EqualTo(7));
+        });
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private void SeedUser(string id, string fullName, string role)
