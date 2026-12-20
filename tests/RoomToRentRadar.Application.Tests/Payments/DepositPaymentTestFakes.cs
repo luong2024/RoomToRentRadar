@@ -286,6 +286,7 @@ internal sealed class FakeDepositTransactionRepository(
                 .OrderByDescending(transaction => transaction.CreatedAtUtc)
                 .ThenBy(transaction => transaction.Id)
                 .Take(limit)
+                .Select(Clone)
                 .ToArray();
             return Task.FromResult(history);
         }
@@ -296,8 +297,9 @@ internal sealed class FakeDepositTransactionRepository(
     {
         lock (_sync)
         {
-            return Task.FromResult(_transactions.Values.SingleOrDefault(transaction =>
-                transaction.StudentId == studentId && transaction.RoomId == roomId && transaction.IsActiveInFlight));
+            var transaction = _transactions.Values.SingleOrDefault(transaction =>
+                transaction.StudentId == studentId && transaction.RoomId == roomId && transaction.IsActiveInFlight);
+            return Task.FromResult(transaction is null ? null : Clone(transaction));
         }
     }
 
@@ -442,6 +444,7 @@ internal sealed class FakeDepositTransactionRepository(
             tx.ReconciliationAttempts,
             tx.ConcurrencyToken,
             tx.NextReconcileAtUtc,
+            paymentQrPayload: tx.PaymentQrPayload,
             cancellationReconcileUntilUtc: tx.CancellationReconcileUntilUtc);
 }
 
@@ -475,7 +478,8 @@ internal sealed class StubDepositPaymentGateway : IDepositPaymentGateway
             "VND",
             null,
             "1000",
-            "Pending."));
+            "Pending.",
+            IsAwaitingUserConfirmation: true));
 
     public Func<GatewayWebhookPayload, GatewayWebhookVerificationResult> OnVerifyWebhook { get; set; } =
         _ => GatewayWebhookVerificationResult.InvalidSignature("No webhook handler configured.");
