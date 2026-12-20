@@ -89,4 +89,84 @@ public class CampusTests
             Assert.That(campus.ConcurrencyToken, Is.EqualTo("2"));
         });
     }
+
+    // BR-ADM-06: Campus invariant guards for blank identifiers, names, and lengths.
+    [TestCase("", "ICTU Full", "ICTU")]
+    [TestCase("   ", "ICTU Full", "ICTU")]
+    [TestCase("ICTU", "", "ICTU")]
+    [TestCase("ICTU", "   ", "ICTU")]
+    [TestCase("ICTU", "ICTU Full", "")]
+    [TestCase("ICTU", "ICTU Full", "   ")]
+    public void Constructor_WithBlankRequiredFields_ThrowsDomainValidationException(
+        string id,
+        string name,
+        string shortName)
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new Campus(id, name, shortName, 21.5851, 105.8066, isDefault: false, sortOrder: 1));
+    }
+
+    [Test]
+    public void Constructor_WithNonPositiveVersion_ThrowsDomainValidationException()
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new Campus("ICTU", "ICTU Full", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1, version: 0));
+    }
+
+    // BR-ADM-06: UpdateDetails guards blank name/shortName and keeps existing state untouched.
+    [TestCase("", "ICTU")]
+    [TestCase("   ", "ICTU")]
+    [TestCase("ICTU Updated", "")]
+    [TestCase("ICTU Updated", "   ")]
+    public void UpdateDetails_WithBlankNameOrShortName_ThrowsDomainValidationExceptionAndLeavesStateUnchanged(
+        string name,
+        string shortName)
+    {
+        var campus = new Campus("ICTU", "ICTU Full", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1);
+
+        Assert.Throws<DomainValidationException>(() =>
+            campus.UpdateDetails(name, shortName, "Z115", 21.5852, 105.8067, isCoordinatesVerified: true, FixedNow));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(campus.Name, Is.EqualTo("ICTU Full"));
+            Assert.That(campus.ShortName, Is.EqualTo("ICTU"));
+            Assert.That(campus.Version, Is.EqualTo(1));
+        });
+    }
+
+    // BR-ADM-06: Exact boundary coordinates (-90/90, -180/180) are valid.
+    [TestCase(-90.0, -180.0)]
+    [TestCase(90.0, 180.0)]
+    [TestCase(0.0, 0.0)]
+    public void UpdateDetails_WithExactCoordinateBoundaries_Succeeds(double latitude, double longitude)
+    {
+        var campus = new Campus("ICTU", "ICTU Full", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1);
+
+        campus.UpdateDetails("ICTU Boundary", "ICTU", "Boundary Address", latitude, longitude, isCoordinatesVerified: true, FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(campus.Latitude, Is.EqualTo(latitude));
+            Assert.That(campus.Longitude, Is.EqualTo(longitude));
+            Assert.That(campus.Version, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_WithOversizedFields_ThrowsDomainValidationException()
+    {
+        var campus = new Campus("ICTU", "ICTU Full", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<DomainValidationException>(() =>
+                campus.UpdateDetails(new string('a', Campus.MaxNameLength + 1), "ICTU", null, 21.5, 105.8, true, FixedNow));
+            Assert.Throws<DomainValidationException>(() =>
+                campus.UpdateDetails("ICTU", new string('s', Campus.MaxShortNameLength + 1), null, 21.5, 105.8, true, FixedNow));
+            Assert.Throws<DomainValidationException>(() =>
+                campus.UpdateDetails("ICTU", "ICTU", new string('d', Campus.MaxAddressLength + 1), 21.5, 105.8, true, FixedNow));
+            Assert.That(campus.Version, Is.EqualTo(1));
+        });
+    }
 }
