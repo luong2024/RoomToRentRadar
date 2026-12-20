@@ -16,6 +16,10 @@ public sealed record GetDepositTransactionQuery(
     Guid ActorUserId,
     UserRole ActorRole);
 
+public sealed record SandboxBankDetailsDto(string BankName, string AccountNumber, string AccountHolder);
+
+public sealed record DepositPaymentDetailsDto(DepositTransactionDto Transaction, SandboxBankDetailsDto? BankDetails);
+
 public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
 
 public sealed record DepositHistoryPage(

@@ -3,11 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
-using RoomToRentRadar.Adapters.Outbound.Payments;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -31,8 +29,7 @@ public sealed class DepositsController : ControllerBase
 
     private readonly IDepositLookupUseCase _lookupUseCase;
     private readonly ICancelDepositTransactionUseCase _cancelUseCase;
-    private readonly DepositPaymentOptions _paymentOptions;
-    private readonly TimeProvider _timeProvider;
+    private readonly IGetDepositPaymentDetailsUseCase _paymentDetailsUseCase;
 
     public DepositsController(
         ICreateDepositTransactionUseCase createUseCase,
@@ -40,16 +37,14 @@ public sealed class DepositsController : ControllerBase
         IReconcileDepositTransactionUseCase reconcileUseCase,
         IDepositLookupUseCase lookupUseCase,
         ICancelDepositTransactionUseCase cancelUseCase,
-        IOptions<DepositPaymentOptions> paymentOptions,
-        TimeProvider timeProvider)
+        IGetDepositPaymentDetailsUseCase paymentDetailsUseCase)
     {
         _createUseCase = createUseCase ?? throw new ArgumentNullException(nameof(createUseCase));
         _getUseCase = getUseCase ?? throw new ArgumentNullException(nameof(getUseCase));
         _reconcileUseCase = reconcileUseCase ?? throw new ArgumentNullException(nameof(reconcileUseCase));
         _lookupUseCase = lookupUseCase;
         _cancelUseCase = cancelUseCase;
-        _paymentOptions = paymentOptions.Value;
-        _timeProvider = timeProvider;
+        _paymentDetailsUseCase = paymentDetailsUseCase;
     }
 
     [HttpPost]
@@ -188,24 +183,10 @@ public sealed class DepositsController : ControllerBase
             return authError!;
         }
 
-        var transaction = await _getUseCase.ExecuteAsync(
-            new GetDepositTransactionQuery(transactionId, studentId, UserRole.Student),
-            cancellationToken);
-
-        if (!_paymentOptions.Enabled || transaction.Status != nameof(DepositTransactionStatus.Pending) ||
-            transaction.ExpiresAtUtc <= _timeProvider.GetUtcNow())
-        {
-            throw new DepositConflictException("deposit_payment_details_unavailable",
-                "Payment details are only available for an unexpired pending sandbox deposit while payments are enabled.");
-        }
-
-        var bankName = _paymentOptions.SandboxBankName;
-        var accountNumber = _paymentOptions.SandboxBankAccountNumber;
-        var accountHolder = _paymentOptions.SandboxBankAccountHolder;
-        var bankDetails = !string.IsNullOrWhiteSpace(bankName) &&
-                          !string.IsNullOrWhiteSpace(accountNumber) &&
-                          !string.IsNullOrWhiteSpace(accountHolder)
-            ? new SandboxBankDetailsResponse(bankName.Trim(), accountNumber.Trim(), accountHolder.Trim())
+        var details = await _paymentDetailsUseCase.ExecuteAsync(transactionId, studentId, cancellationToken);
+        var transaction = details.Transaction;
+        var bankDetails = details.BankDetails is { } bank
+            ? new SandboxBankDetailsResponse(bank.BankName, bank.AccountNumber, bank.AccountHolder)
             : null;
 
         return Ok(new DepositPaymentDetailsResponse(

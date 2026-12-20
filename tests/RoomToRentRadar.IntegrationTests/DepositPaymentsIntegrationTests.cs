@@ -297,6 +297,48 @@ public sealed class DepositPaymentsIntegrationTests
         });
     }
 
+    [TestCase(false, HttpStatusCode.Conflict)]
+    [TestCase(true, HttpStatusCode.OK)]
+    public async Task PaymentDetails_AfterUnknownBecomesPendingRequiresAUsableMethod(bool simulateBank, HttpStatusCode expected)
+    {
+        InitFactory(simulateBank: simulateBank);
+        _momoHandler.OnCreateAsync = (_, _, _) => Task.FromResult(
+            FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-payment-details-recovered", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "payment-details-recovered");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.That(transaction.Status, Is.EqualTo("Unknown"));
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        using var reconcile = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/reconcile", student.AccessToken);
+        Assert.That(reconcile.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var pending = (await reconcile.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.That(pending.Status, Is.EqualTo("Pending"));
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, $"{route}/payment-details", student.AccessToken);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (simulateBank)
+        {
+            var details = (await response.Content.ReadFromJsonAsync<DepositPaymentDetailsResponse>())!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(details.BankDetails?.IsSimulated, Is.True);
+                Assert.That(details.PaymentUrl, Is.Null);
+                Assert.That(details.PaymentQrPayload, Is.Null);
+            });
+        }
+        else
+        {
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("deposit_payment_method_unavailable"));
+        }
+
+        using var persisted = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That((await persisted.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.Status, Is.EqualTo("Pending"));
+    }
+
     [Test]
     public async Task DepositHistory_PaginatesTimestampTiesAndExcludesOtherStudents()
     {

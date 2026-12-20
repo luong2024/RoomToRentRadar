@@ -16,6 +16,12 @@ public interface IGetDepositTransactionUseCase
         CancellationToken cancellationToken = default);
 }
 
+public interface IGetDepositPaymentDetailsUseCase
+{
+    Task<DepositPaymentDetailsDto> ExecuteAsync(
+        Guid transactionId, Guid studentId, CancellationToken cancellationToken = default);
+}
+
 public interface IDepositLookupUseCase
 {
     Task<DepositHistoryPage> GetHistoryAsync(

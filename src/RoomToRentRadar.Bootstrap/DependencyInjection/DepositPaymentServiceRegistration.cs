@@ -59,6 +59,13 @@ public static class DepositPaymentServiceRegistration
 
         services.TryAddScoped<ICreateDepositTransactionUseCase, CreateDepositTransactionUseCase>();
         services.TryAddScoped<IGetDepositTransactionUseCase, GetDepositTransactionUseCase>();
+        services.TryAddSingleton(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<DepositPaymentOptions>>().Value;
+            return new DepositPaymentDetailsSettings(options.Enabled, options.SandboxBankName,
+                options.SandboxBankAccountNumber, options.SandboxBankAccountHolder);
+        });
+        services.TryAddScoped<IGetDepositPaymentDetailsUseCase, GetDepositPaymentDetailsUseCase>();
         services.TryAddScoped<IDepositLookupUseCase, DepositLookupUseCase>();
         services.TryAddScoped<IProcessDepositWebhookUseCase, ProcessDepositWebhookUseCase>();
         services.TryAddScoped<ReconcileDepositTransactionUseCase>();
