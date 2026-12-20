@@ -319,6 +319,40 @@ public sealed class DepositCheckoutViewModelTests
         ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Test]
+    public async Task Retry_WhenReplayedAmountMatchesStoredAttemptButDiffersFromDisplayedAmount_RequiresReconfirmation()
+    {
+        var ctx = CreateContext(BuildEligibleRoom(deposit: 1_500_000m));
+        const string originalKey = "existing-retry-key";
+        var now = ctx.Clock.GetUtcNow();
+        await ctx.AttemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            StudentId, "room-101", originalKey, null, null, null, null, 2_000_000m, now, null, now));
+        var replay = BuildTx(status: "Pending", amountVnd: 2_000_000m);
+        ctx.PaymentService
+            .Setup(s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CreateDepositResponse(replay, IsIdempotentReplay: true, IsUncertainAccepted: false));
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        Assert.That(ctx.ViewModel.Summary?.DepositAmountVnd, Is.EqualTo(1_500_000m));
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.RequiresAmountReconfirmation, Is.True);
+            Assert.That(ctx.ViewModel.PreviousDisplayedAmountVnd, Is.EqualTo(1_500_000m));
+            Assert.That(ctx.ViewModel.Summary?.DepositAmountVnd, Is.EqualTo(2_000_000m));
+        });
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(n => n.GoToAsync(It.IsAny<string>(), It.IsAny<IDictionary<string, object>>()), Times.Never);
+
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        ctx.PaymentService.Verify(s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()), Times.Once);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [TestCase("Pending", 1, true)]
     [TestCase("Pending", 0, false)]
     [TestCase("Pending", -1, false)]

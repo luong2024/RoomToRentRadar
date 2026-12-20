@@ -513,7 +513,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 return;
             }
 
-            var displayedAmountBeforeSubmit = attempt.DisplayedDepositAmountVnd;
             var createResponse = await _depositPaymentService.CreateDepositTransactionAsync(
                 currentSummary.RoomId,
                 attempt.IdempotencyKey,
@@ -537,8 +536,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 return;
             }
 
-            var amountChanged = displayedAmountBeforeSubmit.HasValue &&
-                transaction.AmountVnd != displayedAmountBeforeSubmit.Value;
+            // A retry must respect both the amount on screen and the amount from the original attempt.
+            var previousAmount = transaction.AmountVnd != currentSummary.DepositAmountVnd
+                ? currentSummary.DepositAmountVnd
+                : attempt.DisplayedDepositAmountVnd;
+            var amountChanged = transaction.AmountVnd != previousAmount;
 
             var updatedSummary = currentSummary.WithAuthoritativeTransaction(transaction);
             var updatedAttempt = attempt.WithTransaction(transaction, TimeProvider.GetUtcNow()) with
@@ -546,7 +548,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 AwaitingAmountReconfirmation = amountChanged
             };
 
-            PreviousDisplayedAmountVnd = amountChanged ? displayedAmountBeforeSubmit : null;
+            PreviousDisplayedAmountVnd = amountChanged ? previousAmount : null;
             RequiresAmountReconfirmation = amountChanged;
             Summary = updatedSummary;
             CreatedTransaction = transaction;
