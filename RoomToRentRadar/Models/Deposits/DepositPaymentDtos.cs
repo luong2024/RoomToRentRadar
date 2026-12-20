@@ -37,17 +37,18 @@ public sealed record DepositTransactionDto(
     int ReconciliationAttempts)
 {
     public const string MoMoUserCancelledFailureCode = "momo_1006";
+    public const string StudentCancelledFailureCode = "deposit_cancelled_by_student";
     public const string SandboxEnvironmentValue = "Sandbox";
 
     public DepositTransactionStatus ParsedStatus =>
         DepositTransactionStatusExtensions.ParseStatus(Status);
 
-    /// <summary>
-    /// True only when Backend explicitly confirmed a Failed transaction caused by MoMo user cancellation (resultCode 1006).
-    /// </summary>
-    public bool IsConfirmedCancelled =>
-        ParsedStatus == DepositTransactionStatus.Failed &&
-        string.Equals(FailureCode, MoMoUserCancelledFailureCode, StringComparison.OrdinalIgnoreCase);
+    public bool IsConfirmedCancelled => IsCancelled(ParsedStatus, FailureCode);
+
+    internal static bool IsCancelled(DepositTransactionStatus status, string? failureCode) =>
+        status == DepositTransactionStatus.Failed &&
+        (string.Equals(failureCode, MoMoUserCancelledFailureCode, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(failureCode, StudentCancelledFailureCode, StringComparison.OrdinalIgnoreCase));
 
     public bool IsSandboxEnvironment =>
         string.Equals(Environment, SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase);
@@ -67,6 +68,8 @@ public sealed record DepositSummaryDto(
     DateTimeOffset? PaidAtUtc)
 {
     public DepositTransactionStatus ParsedStatus => DepositTransactionStatusExtensions.ParseStatus(Status);
+
+    public bool IsConfirmedCancelled => DepositTransactionDto.IsCancelled(ParsedStatus, FailureCode);
 }
 
 public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);

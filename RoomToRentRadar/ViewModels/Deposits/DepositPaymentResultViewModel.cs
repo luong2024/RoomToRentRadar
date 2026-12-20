@@ -77,7 +77,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         nameof(SafeFailureReason),
         nameof(HasSafeFailureReason),
         nameof(ShowRentalNotConfirmedNotice),
-        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(CanCancelDeposit),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton),
@@ -88,7 +88,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     [NotifyPropertyChangedFor(
         nameof(IsBusy),
         nameof(CanRefresh),
-        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(CanCancelDeposit),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
@@ -98,7 +98,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     [NotifyPropertyChangedFor(
         nameof(IsBusy),
         nameof(CanRefresh),
-        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(CanCancelDeposit),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
@@ -117,12 +117,12 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     public partial string? PollingNotice { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(ShowConfirmUpdatedAmountButton))]
+    [NotifyPropertyChangedFor(nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(CanCancelDeposit), nameof(ShowConfirmUpdatedAmountButton))]
     private partial bool RequiresAmountReconfirmation { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
-        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(CanCancelDeposit),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRetryNewDepositButton))]
     private partial bool IsAttemptStateAvailable { get; set; }
@@ -154,7 +154,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
 
     public bool HasTransaction => Transaction is not null;
 
-    public bool IsBusy => IsLoading || IsReconciling;
+    public bool IsBusy => IsLoading || IsReconciling || IsCancelling;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
@@ -285,6 +285,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         Transaction is not null && ParsedStatus == DepositTransactionStatus.Succeeded;
 
     public bool ShowPaymentOptions =>
+        !IsCancelling &&
         IsAttemptStateAvailable &&
         !RequiresAmountReconfirmation &&
         Transaction is { IsSandboxEnvironment: true } tx &&
@@ -982,6 +983,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         CancelFetch();
         StopPolling();
         LoadPaymentDetailsCommand.Cancel();
+        CancelPendingDepositCommand.Cancel();
         ClearPaymentDetails();
     }
 

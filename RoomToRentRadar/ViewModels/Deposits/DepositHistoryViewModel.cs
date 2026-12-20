@@ -126,8 +126,7 @@ public sealed partial class DepositHistoryViewModel(
         var statusKey = transaction.ParsedStatus switch
         {
             DepositTransactionStatus.Initiating or DepositTransactionStatus.Pending => "Pending",
-            DepositTransactionStatus.Failed when transaction.FailureCode is
-                "deposit_cancelled_by_student" or DepositTransactionDto.MoMoUserCancelledFailureCode => "Cancelled",
+            DepositTransactionStatus.Failed when transaction.IsConfirmedCancelled => "Cancelled",
             DepositTransactionStatus.RequiresManualReview => "ManualReview",
             _ => transaction.ParsedStatus.ToString()
         };

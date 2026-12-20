@@ -498,6 +498,14 @@
                     Text="{loc:Translate Deposit_Result_RefreshAction}" />
 
                 <Button
+                    Clicked="OnCancelDepositClicked"
+                    CornerRadius="14"
+                    IsVisible="{Binding CanCancelDeposit}"
+                    MinimumHeightRequest="46"
+                    Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_CancelAction}" />
+
+                <Button
                     Command="{Binding BackToRoomDetailsCommand}"
                     CornerRadius="14"
                     MinimumHeightRequest="46"

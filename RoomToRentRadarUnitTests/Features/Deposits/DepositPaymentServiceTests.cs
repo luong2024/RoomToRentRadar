@@ -15,6 +15,27 @@ public sealed class DepositPaymentServiceTests
     private static readonly Guid SampleLandlordId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     [Test]
+    public async Task CancelDeposit_PostsWithoutBodyAndReadsAuthoritativeCancellation()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cancelled = new DepositSummaryDto(SampleTxId, "DEP123", "room-101", "Room 101", 1_500_000, "VND",
+            "Failed", DepositTransactionDto.StudentCancelledFailureCode, now, now.AddMinutes(15), null);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo($"/api/v1/deposits/{SampleTxId:D}/cancel"));
+            Assert.That(request.Content, Is.Null);
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, JsonSerializer.Serialize(cancelled)));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        var result = await service.CancelDepositAsync(SampleTxId);
+
+        Assert.That(result.IsConfirmedCancelled, Is.True);
+    }
+
+    [Test]
     public async Task GetActiveDeposit_WhenNoContent_ReturnsNoExistingTransaction()
     {
         var handler = new StubHttpMessageHandler((request, _) =>

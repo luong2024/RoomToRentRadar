@@ -79,6 +79,7 @@ public sealed partial class DepositPaymentResultViewModel
             ClearPaymentDetails();
             OnPropertyChanged(nameof(ShowPaymentOptions));
             OnPropertyChanged(nameof(ShowContinuePaymentButton));
+            OnPropertyChanged(nameof(CanCancelDeposit));
         }
     }
 

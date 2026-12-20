@@ -868,4 +868,19 @@
   <data name="Deposit_HistoryDeadline" xml:space="preserve">
     <value>Thanh toán trước {0}</value>
   </data>
+  <data name="Deposit_CancelAction" xml:space="preserve">
+    <value>Hủy giao dịch đặt cọc</value>
+  </data>
+  <data name="Deposit_CancelConfirmation" xml:space="preserve">
+    <value>Hủy giao dịch đang chờ thanh toán này? Nhà cung cấp cần xác nhận giao dịch vẫn đang chờ bạn thanh toán.</value>
+  </data>
+  <data name="Deposit_CancelKeep" xml:space="preserve">
+    <value>Giữ giao dịch</value>
+  </data>
+  <data name="Deposit_CancelUnavailable" xml:space="preserve">
+    <value>Chưa xác nhận được việc hủy. Hãy kiểm tra trạng thái giao dịch trước khi thử lại.</value>
+  </data>
+  <data name="Deposit_CancelledByStudent" xml:space="preserve">
+    <value>Bạn đã hủy giao dịch đặt cọc trước khi hoàn tất thanh toán.</value>
+  </data>
 </root>

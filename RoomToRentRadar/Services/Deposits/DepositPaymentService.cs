@@ -150,6 +150,17 @@ public sealed class DepositPaymentService : IDepositPaymentService
             : throw new JsonException("Payment details did not match the requested deposit.");
     }
 
+    public async Task<DepositSummaryDto> CancelDepositAsync(
+        Guid transactionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(transactionId, Guid.Empty);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{DepositsEndpoint}/{transactionId:D}/cancel");
+        var deposit = await SendDepositRequestAsync<DepositSummaryDto>(request, cancellationToken);
+        return deposit is not null && deposit.TransactionId == transactionId
+            ? deposit
+            : throw new JsonException("Cancelled deposit did not match the requested transaction.");
+    }
+
     private async Task<T?> SendDepositRequestAsync<T>(
         HttpRequestMessage request, CancellationToken cancellationToken, bool allowNoContent = false) where T : class
     {
