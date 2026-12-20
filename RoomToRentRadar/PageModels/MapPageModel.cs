@@ -17,15 +17,12 @@ using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Which area the map is showing rooms for.</summary>
 public enum MapMode
 {
-    /// <summary>Whatever was on screen at the last search.</summary>
     Browse,
     Drawing,
     Radius,
     Area,
-    /// <summary>A searched drawn area whose points are being dragged.</summary>
     Editing
 }
 
@@ -39,7 +36,6 @@ public sealed partial class RadiusChip : ObservableObject
 
     public int Meters { get; }
 
-    /// <summary>"300 m" or "2 km"; the units read the same in both languages.</summary>
     public string Label { get; }
 
     [ObservableProperty]
@@ -53,22 +49,10 @@ public sealed partial class RadiusChip : ObservableObject
         : string.Create(CultureInfo.CurrentCulture, $"{meters / 1000} km");
 }
 
-/// <summary>
-/// SCR-MAP-01 / UC-06 (US05): the map shows rooms for the visible area, a quick radius around the
-/// campus (BR-SRCH-09) or a drawn polygon (BR-SRCH-07), always with the shared search filters.
-/// </summary>
 public partial class MapPageModel : BasePageModel
 {
-    // BR-CMP-01: used until the campus list is available.
-    private static readonly GeoPoint DefaultCampusPosition = new(21.5851, 105.8066);
-
     private const double CampusViewWidthMeters = 1500;
-    // Leaves room around a radius circle on a narrow screen.
     private const double RadiusViewFactor = 2.6;
-
-    // BR-LOC-01: whether the explanation was shown and whether the system was ever asked.
-    private const string LocationExplainedKey = "map.locationExplained";
-    private const string LocationAskedKey = "map.locationAsked";
 
     private readonly IRoomGateway _rooms;
     private readonly ICampusSelectionService _campusSelection;
@@ -84,21 +68,16 @@ public partial class MapPageModel : BasePageModel
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
-    // The first view is a room the user asked to see, so it is not replaced by where they are.
     private bool _showingRequestedRoom;
     private readonly IMapFocusStore? _mapFocus;
-    // Set from whichever thread reports a session change; acted on when the page appears.
     private volatile bool _visitorChanged;
     private bool _searchScreenWhenReady;
-    // An area was cleared on a view too large to search: the first view that fits is searched.
     private bool _searchWhenZoomedIn;
-    // The pending first search is around the user, so finding nothing gets its own message.
     private bool _aroundUser;
     private double _distanceToCampusKm;
-    // Changes whenever watching stops, so a slow read cannot start it again behind the user's back.
     private int _watchEpoch;
     private string _campusId = ICampusSelectionService.DefaultCampusId;
-    private GeoPoint _campusPosition = DefaultCampusPosition;
+    private GeoPoint _campusPosition = CampusDefaults.IctuPosition;
     private IReadOnlyList<CampusDto>? _campuses;
     private long _cameraVersion;
     private MapViewport? _screen;
@@ -108,7 +87,6 @@ public partial class MapPageModel : BasePageModel
     private int _radiusMeters;
     private int? _resultCount;
     private int? _drawingCount;
-    // The rooms inside could not be counted, so no number is claimed.
     private bool _countFailed;
     private PolygonIssue? _drawingIssue;
     private Exception? _searchError;
@@ -150,7 +128,6 @@ public partial class MapPageModel : BasePageModel
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
         }
-        // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
 
         Directions = new DirectionsPageModel(
@@ -162,7 +139,6 @@ public partial class MapPageModel : BasePageModel
         ActiveFilterCount = _criteria.Current.ActiveFilterCount;
         UpdateTexts();
         _ = new WeakCriteriaSubscription(this, _criteria);
-        // Both live as long as the app, so there is nothing to unsubscribe.
         _session.RoleChanged += (_, _) => _visitorChanged = true;
     }
 
@@ -189,7 +165,6 @@ public partial class MapPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool IsGuest { get; set; }
 
-    /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowMapLegend), nameof(ShowLocateButton))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
@@ -291,13 +266,11 @@ public partial class MapPageModel : BasePageModel
 
     public bool IsDrawing => Mode == MapMode.Drawing;
 
-    /// <summary>The campus chip, filters and quick radius row; shaping an area replaces them with its own bar.</summary>
     public bool ShowControls => !IsDirecting && !IsGuest && !ShowLocationPrompt && !IsShapingArea;
 
     [ObservableProperty]
     public partial bool IsLegendExpanded { get; set; }
 
-    /// <summary>Rating tier map legend (US16 AC3): shown over the map when browsing without open sheets.</summary>
     public bool ShowMapLegend => ShowControls && IsNoPanel && !ShowNoRoomsNearby;
 
     [RelayCommand]
@@ -305,22 +278,18 @@ public partial class MapPageModel : BasePageModel
 
     public bool IsEditing => Mode == MapMode.Editing;
 
-    /// <summary>The user is placing or dragging points: the banner and the room count are shown.</summary>
     public bool IsShapingArea => Mode is MapMode.Drawing or MapMode.Editing;
 
     public bool ShowDrawStatus => IsShapingArea && DrawStatusText.Length > 0;
 
-    // What the shown search reports waits while its area is being reshaped.
     public bool ShowErrorCard => HasError && !IsEditing;
 
     public bool ShowTruncated => IsTruncated && !IsEditing;
 
     public bool ShowSearching => IsSearching && !IsEditing;
 
-    /// <summary>An empty drawn area can be made bigger by dragging it.</summary>
     public bool ShowDragHint => ShowEmptyResult && Mode == MapMode.Area;
 
-    // An empty result has its own card, so the chip and the area card give way to it.
     public bool ShowResultChip => !IsDirecting && IsBrowsing && HasResult && !IsEmptyResult;
 
     public bool ShowAreaCard =>
@@ -330,12 +299,10 @@ public partial class MapPageModel : BasePageModel
 
     public bool ShowLocationOff => !IsDirecting && IsBrowsing && IsLocationOff && !ShowLocationPrompt;
 
-    /// <summary>The ordinary "no rooms here" state; the "nothing near you" card replaces it.</summary>
     public bool ShowEmptyResult => !IsDirecting && !IsEditing && IsEmptyResult && !ShowNoRoomsNearby;
 
     public bool ShowClearInEmptyState => ShowEmptyResult && !IsBrowsing;
 
-    /// <summary>A failed search keeps a drawn area, and says so.</summary>
     public bool ShowAreaKept => !IsDirecting && HasError && Mode == MapMode.Area;
 
     public string CampusChipText => Text("Map_Near", CampusName);
@@ -355,10 +322,6 @@ public partial class MapPageModel : BasePageModel
     public string FiltersDescription => string.Format(
         CultureInfo.CurrentCulture, AppResources.GetString("Map_FiltersDescription"), ActiveFilterCount);
 
-    /// <summary>
-    /// Called each time the page appears or the app returns to it, so that signing in or out and
-    /// changes made in the system settings take effect.
-    /// </summary>
     public async Task InitializeAsync()
     {
         if (_visitorChanged)
@@ -367,7 +330,6 @@ public partial class MapPageModel : BasePageModel
             Reset();
         }
 
-        // Taken even for a guest, so it cannot surprise whoever signs in next.
         var requested = _mapFocus?.Consume();
         if (_session.CurrentRole is null)
         {
@@ -395,7 +357,6 @@ public partial class MapPageModel : BasePageModel
 
             if (IsDirecting)
             {
-                // Guidance watches the position itself (BR-DIR-04).
                 await Directions.ResumeAsync();
             }
             else if (!ShowLocationPrompt)
@@ -419,7 +380,7 @@ public partial class MapPageModel : BasePageModel
             return;
         }
 
-        if (!await _location.IsGrantedAsync() && _preferences.GetString(LocationExplainedKey) is null)
+        if (!await _location.IsGrantedAsync() && _preferences.GetString(LocationPermissionFlow.LocationExplainedKey) is null)
         {
             ShowLocationPrompt = true;
             return;
@@ -428,7 +389,6 @@ public partial class MapPageModel : BasePageModel
         await StartMapAsync();
     }
 
-    /// <summary>A room preview asked for this place: drop whatever is on the map and search around it.</summary>
     private void ShowRequestedRoom(GeoPoint position)
     {
         Directions.Close();
@@ -443,7 +403,6 @@ public partial class MapPageModel : BasePageModel
         MoveCamera(position, IMapFocusStore.RoomViewWidthMeters);
     }
 
-    /// <summary>Called when the page is left: the position is only used on screen (BR-LOC-02).</summary>
     public void StopLocationUpdates()
     {
         _watchEpoch++;
@@ -452,13 +411,8 @@ public partial class MapPageModel : BasePageModel
         Directions.Pause();
     }
 
-    /// <summary>
-    /// Called when the page is left. Each visit to the tab builds a new page, which then opens on the
-    /// view the user left.
-    /// </summary>
     public void RememberView()
     {
-        // A pending camera move wins: the map has not arrived there yet.
         if (!_initialized || _searchScreenWhenReady || _screen is not { } screen)
         {
             return;
@@ -471,8 +425,8 @@ public partial class MapPageModel : BasePageModel
     private async Task AllowLocationAsync()
     {
         ShowLocationPrompt = false;
-        _preferences.SetString(LocationExplainedKey, "1");
-        _preferences.SetString(LocationAskedKey, "1");
+        LocationPermissionFlow.MarkExplained(_preferences);
+        LocationPermissionFlow.MarkAsked(_preferences);
         IsLocationOff = !await _location.RequestAsync();
         await StartMapAsync();
     }
@@ -481,21 +435,18 @@ public partial class MapPageModel : BasePageModel
     private Task SkipLocationAsync()
     {
         ShowLocationPrompt = false;
-        _preferences.SetString(LocationExplainedKey, "1");
+        LocationPermissionFlow.MarkExplained(_preferences);
         return StartMapAsync();
     }
 
-    /// <summary>The "my location" button.</summary>
     [RelayCommand]
     private Task LocateAsync() => GoToUserAsync();
 
-    /// <summary>The button of the "location is off" banner.</summary>
     [RelayCommand]
     private async Task TurnOnLocationAsync()
     {
         if (IsLocationOff && await _location.IsGrantedAsync())
         {
-            // The app may read the position, so it is the device setting that is off.
             _location.OpenSettings(deviceLocation: true);
             return;
         }
@@ -529,7 +480,6 @@ public partial class MapPageModel : BasePageModel
             return Task.CompletedTask;
         }
 
-        // The user chose this view over wherever the camera was still heading.
         _searchScreenWhenReady = false;
         return SearchScreenAsync(_screen);
     }
@@ -559,7 +509,6 @@ public partial class MapPageModel : BasePageModel
             return Task.CompletedTask;
         }
 
-        // An answer still on its way belongs to the cleared area, and so would a retry.
         CancelSearches();
         ResetDrawnAreaState();
         HideResult();
@@ -576,7 +525,6 @@ public partial class MapPageModel : BasePageModel
             return SearchScreenAsync(_screen);
         }
 
-        // BR-SRCH-10: say that this view cannot be searched, until one can.
         _searchScreenWhenReady = false;
         _searchWhenZoomedIn = true;
         CanSearchThisArea = false;
@@ -611,7 +559,7 @@ public partial class MapPageModel : BasePageModel
             var campus = FindCampus(pending.CampusId);
             _campusId = pending.CampusId;
             _campusPosition = campus is null
-                ? DefaultCampusPosition
+                ? CampusDefaults.IctuPosition
                 : new GeoPoint(campus.Latitude, campus.Longitude);
 
             CampusName = !string.IsNullOrWhiteSpace(campus?.ShortName)
@@ -682,7 +630,6 @@ public partial class MapPageModel : BasePageModel
 
         if (Mode != MapMode.Drawing)
         {
-            // A tap beside the pins puts the open card away.
             if (Panel is MapPanel.Preview or MapPanel.Details)
             {
                 CloseRoom();
@@ -771,8 +718,6 @@ public partial class MapPageModel : BasePageModel
         Directions.RefreshLanguage();
     }
 
-    // ------------------------------------------------------------------ campus and screen
-
     private void EnterGuest()
     {
         Reset();
@@ -780,10 +725,8 @@ public partial class MapPageModel : BasePageModel
         ApplyCampus(moveCamera: true);
     }
 
-    /// <summary>Forgets what the previous visitor searched, drew and where they were.</summary>
     private void Reset()
     {
-        // First: closing directions must not resume anything for the visitor who is leaving.
         _initialized = false;
         _criteriaChangedDuringDirections = false;
         Directions.Close();
@@ -825,13 +768,9 @@ public partial class MapPageModel : BasePageModel
         }
         catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
         {
-            // The map still opens at the default campus; the next appearance tries again.
         }
     }
 
-    // ------------------------------------------------------------------ location
-
-    /// <summary>The first view: around the user when the position is known, otherwise the campus.</summary>
     private async Task StartMapAsync()
     {
         var epoch = _watchEpoch;
@@ -846,7 +785,6 @@ public partial class MapPageModel : BasePageModel
             await WatchPositionAsync(epoch);
         }
 
-        // Reading the position can take seconds: never undo what the user started meanwhile.
         if (_showingRequestedRoom || Mode != MapMode.Browse || _searchedArea is not null || _searchWhenZoomedIn)
         {
             return;
@@ -862,7 +800,6 @@ public partial class MapPageModel : BasePageModel
         var epoch = _watchEpoch;
         if (!await _location.IsGrantedAsync())
         {
-            // "Only this time" ran out, or the permission was removed in the settings.
             StopLocationUpdates();
             _browseUserPosition = null;
             Scene = Scene with { UserPosition = null };
@@ -899,16 +836,14 @@ public partial class MapPageModel : BasePageModel
 
     private async Task<bool> AskAgainAsync()
     {
-        var askedBefore = _preferences.GetString(LocationAskedKey) is not null;
-        var rationaleBefore = _location.ShouldShowRationale();
-        _preferences.SetString(LocationAskedKey, "1");
-        if (await _location.RequestAsync())
+        var result = await LocationPermissionFlow.RequestAsync(_location, _preferences);
+        if (result.IsGranted)
         {
             return true;
         }
 
         IsLocationOff = true;
-        if (LocationPermissionFlow.NeedsSettings(askedBefore, rationaleBefore, _location.ShouldShowRationale()))
+        if (result.ShouldOpenSettings)
         {
             _location.OpenSettings(deviceLocation: false);
         }
@@ -957,16 +892,12 @@ public partial class MapPageModel : BasePageModel
     private void ShowUserPosition(GeoPoint position)
     {
         _browseUserPosition = position;
-        // Directions draw the position they guide from.
         if (!IsDirecting)
         {
             Scene = Scene with { UserPosition = position };
         }
     }
 
-    // ------------------------------------------------------------------ campus view
-
-    // BR-CMP-04: the map follows the active search's campus, falling back to the selected campus.
     private string ResolveCampusId() =>
         !string.IsNullOrWhiteSpace(_criteria.Current.CampusId)
             ? _criteria.Current.CampusId!
@@ -989,14 +920,13 @@ public partial class MapPageModel : BasePageModel
         _campusId = ResolveCampusId();
         var campus = FindCampus(_campusId);
         _campusPosition = campus is null
-            ? DefaultCampusPosition
+            ? CampusDefaults.IctuPosition
             : new GeoPoint(campus.Latitude, campus.Longitude);
         CampusName = campus?.ShortName
             ?? (!string.IsNullOrWhiteSpace(_criteria.Current.CampusDisplayName) &&
                 string.Equals(_criteria.Current.CampusId, _campusId, StringComparison.Ordinal)
                     ? _criteria.Current.CampusDisplayName
                     : _campusId);
-        // D5: do not plot a campus pin with mismatched fallback coordinates when coordinates are unknown.
         Scene = Scene with { Campus = campus is null ? null : new MapMarker(_campusPosition, CampusName) };
         UpdateTexts();
 
@@ -1011,7 +941,6 @@ public partial class MapPageModel : BasePageModel
 
     private Task OnScreenChangedAsync(MapViewport screen)
     {
-        // The camera follows the route now; nothing on screen asks for a search.
         if (IsDirecting)
         {
             return Task.CompletedTask;
@@ -1020,7 +949,6 @@ public partial class MapPageModel : BasePageModel
         if (_searchScreenWhenReady)
         {
             var searchable = MapGeometry.ViewportArea(screen) is not null;
-            // The map may still report where it was before the camera moved.
             if (Camera is { } camera && Contains(screen, camera.Center) && searchable)
             {
                 _searchScreenWhenReady = false;
@@ -1029,7 +957,6 @@ public partial class MapPageModel : BasePageModel
                 return aroundUser ? SearchAroundUserAsync(screen, camera.Center) : SearchScreenAsync(screen);
             }
 
-            // Or the user moved the map first and it never arrives: offer to search what is shown.
             ShowSearchThisArea = IsBrowsing;
             CanSearchThisArea = searchable;
             return Task.CompletedTask;
@@ -1072,18 +999,14 @@ public partial class MapPageModel : BasePageModel
 
         if (ShowLocationPrompt)
         {
-            // Nothing is searched until the user answered; only the marker follows the campus.
             ApplyCampus(moveCamera: false);
             return;
         }
 
-        // A new campus reaches this page through the criteria too (CampusSearchBridge), so one search
-        // covers both kinds of change.
         var campusChanged = !string.Equals(
             ResolveCampusId(), _campusId, StringComparison.Ordinal);
         if (campusChanged)
         {
-            // Its distance and travel times belong to the previous campus.
             DropSelection();
             ApplyCampus(moveCamera: false);
         }
@@ -1094,7 +1017,6 @@ public partial class MapPageModel : BasePageModel
                 _ = RefreshDrawingAsync();
                 break;
             case MapMode.Editing when !campusChanged:
-                // The shown results wait; leaving the edit without a new area searches them again.
                 _staleAfterEdit = true;
                 _ = RefreshDrawingAsync();
                 break;
@@ -1102,7 +1024,6 @@ public partial class MapPageModel : BasePageModel
                 _ = SearchRadiusAsync(_radiusMeters);
                 break;
             case MapMode.Area or MapMode.Editing when campusChanged:
-                // D8: changing campus after closing an area clears it and searches the new campus.
                 ResetDrawnAreaState();
                 SearchAroundCampus();
                 break;
@@ -1131,8 +1052,6 @@ public partial class MapPageModel : BasePageModel
         Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
     }
 
-    // ------------------------------------------------------------------ searching
-
     private Task SearchScreenAsync(MapViewport screen)
     {
         _searchedScreen = screen;
@@ -1140,7 +1059,6 @@ public partial class MapPageModel : BasePageModel
         return SearchAsync(MapGeometry.ViewportArea(screen)!);
     }
 
-    /// <summary>Moves to the campus and searches what is on screen once the map is there.</summary>
     private void SearchAroundCampus()
     {
         CancelSearches();
@@ -1156,7 +1074,6 @@ public partial class MapPageModel : BasePageModel
     {
         await SearchScreenAsync(screen);
 
-        // Only when that search is still the one shown, found nothing, and the campus is elsewhere.
         if (IsBrowsing && _searchedScreen == screen && IsEmptyResult && !Contains(screen, _campusPosition))
         {
             _distanceToCampusKm = HaversineDistanceCalculator.CalculateDistanceKm(
@@ -1208,7 +1125,6 @@ public partial class MapPageModel : BasePageModel
             var request = AreaSearchRequestFactory.Create(_criteria.Current, _campusId, area);
             var result = await _rooms.SearchRoomsInAreaAsync(request, search.Token);
 
-            // A newer search replaced this one: its answer is the only one that counts.
             if (search == _search)
             {
                 _resultSort = request.Sort;
@@ -1223,7 +1139,6 @@ public partial class MapPageModel : BasePageModel
             _searchError = exception;
             IsOffline = exception is ApiException { IsNetworkError: true };
             ErrorText = ErrorMessageMapper.Map(exception, null);
-            // The error card must not hide behind a room that may no longer match.
             DropSelection();
         }
         finally
@@ -1273,8 +1188,6 @@ public partial class MapPageModel : BasePageModel
         _liveCount = null;
     }
 
-    // ------------------------------------------------------------------ drawing
-
     private async Task RefreshDrawingAsync()
     {
         CancelLiveCount();
@@ -1313,7 +1226,6 @@ public partial class MapPageModel : BasePageModel
         }
         catch (Exception)
         {
-            // The count is a preview only; "Show rooms" or "Done" reports any real failure.
             if (count == _liveCount)
             {
                 _countFailed = true;
@@ -1342,8 +1254,6 @@ public partial class MapPageModel : BasePageModel
             chip.IsSelected = chip.Meters == meters;
         }
     }
-
-    // ------------------------------------------------------------------ texts
 
     private void UpdateTexts()
     {
@@ -1393,7 +1303,6 @@ public partial class MapPageModel : BasePageModel
         return _drawingCount is { } inside ? $"{points} · {Counted("Map_Draw_Inside", inside)}" : points;
     }
 
-    // No point can be added while editing, so only the rooms inside matter.
     private string EditStatus()
     {
         if (_drawingIssue is not null || _countFailed)
@@ -1404,14 +1313,12 @@ public partial class MapPageModel : BasePageModel
         return _drawingCount is { } inside ? Counted("Map_Draw_Inside", inside) : Text("Map_Edit_Counting");
     }
 
-    // English needs its own singular; Vietnamese uses the same words for both keys.
     private static string Counted(string key, int count, params object[] rest) =>
         Text(key + (count == 1 ? "One" : "Many"), [count, .. rest]);
 
     private static string Text(string key, params object[] arguments) => string.Format(
         CultureInfo.CurrentCulture, AppResources.GetString(key), arguments);
 
-    /// <summary>Keeps the singleton store from rooting the PageModel (US04 memory-leak guard).</summary>
     private sealed class WeakCriteriaSubscription
     {
         private readonly WeakReference<MapPageModel> _target;

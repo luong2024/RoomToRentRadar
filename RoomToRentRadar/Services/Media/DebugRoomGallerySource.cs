@@ -2,13 +2,11 @@
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 
 namespace RoomToRentRadar.Services.Media;
 
-/// <summary>
-/// Debug-only room source used by the UiCatalog harness; registered by MauiProgram only in DEBUG.
-/// </summary>
 internal sealed class DebugRoomGallerySource : IDebugGalleryRoomSource
 {
     private readonly Dictionary<string, RoomDetailDto> _rooms = new(StringComparer.Ordinal);
@@ -76,7 +74,7 @@ internal sealed class DebugRoomGallerySource : IDebugGalleryRoomSource
             Furnishing: Furnishing.Full,
             AvailableFrom: DateOnly.FromDateTime(DateTime.UtcNow),
             Address: new AddressDto("18 Z115", "Quyết Thắng"),
-            Location: new GeoPointDto(21.5851, 105.8066),
+            Location: new GeoPointDto(CampusDefaults.IctuLatitude, CampusDefaults.IctuLongitude),
             DistanceKm: 0.35,
             Utilities: new UtilitiesView(3_500, 25_000, WaterPriceUnit.PerCubicMeter, 100_000, 50_000, null, 2_675_000),
             Amenities: [Amenity.Wifi, Amenity.AirConditioner, Amenity.WaterHeater, Amenity.PrivateBathroom, Amenity.Window],

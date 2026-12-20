@@ -8,14 +8,11 @@ using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Services.Listings.Core;
+using RoomToRentRadar.Services.Maps.Core;
 using SkiaSharp;
 
 namespace RoomToRentRadar.Services.Listings;
 
-/// <summary>
-/// DEBUG-only in-memory gateway for the listing editor (T08.1 plan §1.6): lets the full wizard run on
-/// the emulator before the HTTP gateway (T08.7) exists. Never registered in DI or compiled in Release.
-/// </summary>
 internal sealed class DebugListingGatewaySandbox : IMyListingGateway
 {
     private readonly bool _failFirstUpload;
@@ -95,11 +92,10 @@ internal sealed class DebugListingGatewaySandbox : IMyListingGateway
     private static UpsertListingRequest DummyRequest() => new(
         "Debug listing", null, RoomType.BoardingRoom, 1_000_000, 0, 20, null, Furnishing.Unfurnished, null,
         new AddressDto("1 Debug street", "Tân Thịnh", "TP. Thái Nguyên"),
-        new GeoPointDto(21.5851, 105.8066),
+        new GeoPointDto(CampusDefaults.IctuLatitude, CampusDefaults.IctuLongitude),
         null, null, null, [], null);
 }
 
-/// <summary>DEBUG-only picker that answers with generated JPEG/PNG samples, replacing the device dialog.</summary>
 internal sealed class DebugListingPhotoPickerService : IListingPhotoPickerService
 {
     private readonly bool _includePanorama;
@@ -111,7 +107,6 @@ internal sealed class DebugListingPhotoPickerService : IListingPhotoPickerServic
         Task.FromResult(DebugListingSampleGenerator.CreateSamples(_folder, _includePanorama));
 }
 
-/// <summary>DEBUG-only real PNG samples: three standard photos and an optional 2:1 panorama.</summary>
 internal static class DebugListingSampleGenerator
 {
     public static IReadOnlyList<PickedPhotoFile> CreateSamples(string folder, bool includePanorama)

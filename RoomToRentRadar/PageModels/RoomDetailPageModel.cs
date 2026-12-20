@@ -32,10 +32,6 @@ using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// Presentation PageModel for SCR-ROOM-01 (Room Detail) and SCR-ROOM-01-UNAVAILABLE (Unavailable Listing Handling).
-/// Implements AC1-AC4 of US02, BR-LST-03, BR-LST-04a, BR-LST-08, BR-LST-10, BR-AUTH-07, BR-HR-01, BR-CNT-01.
-/// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(RoomId), "roomId")]
 [QueryProperty(nameof(CampusId), "campusId")]
@@ -150,7 +146,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
     public partial bool CanReportLandlord { get; set; } = false;
 
-    /// <summary>US18 AC1: shows the fallback Report Landlord action beside Report Listing when LandlordBlockControl is hidden.</summary>
     public bool ShowUnavailableReportLandlord => IsUnavailable && CanReportLandlord;
 
     [ObservableProperty]
@@ -336,21 +331,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool HasTravelTimes { get; set; } = false;
 
     [ObservableProperty]
-    public partial double Latitude { get; set; } = 21.5851;
+    public partial double Latitude { get; set; } = CampusDefaults.IctuLatitude;
 
     [ObservableProperty]
-    public partial double Longitude { get; set; } = 105.8066;
+    public partial double Longitude { get; set; } = CampusDefaults.IctuLongitude;
 
     public ObservableCollection<CommuteModeItem> CommuteTimes { get; } = [];
 
-    /// <summary>The read-only map of the location card: the room's pin and nothing else (T05.6).</summary>
     [ObservableProperty]
     public partial MapScene LocationPreviewScene { get; set; } = MapScene.Empty;
 
     [ObservableProperty]
     public partial MapCamera? LocationPreviewCamera { get; set; }
 
-    /// <summary>Set by the map when this room is shown over it, so a tap on the preview stays there.</summary>
     public Func<GeoPoint, Task>? ShowOnMap { get; set; }
 
     [RelayCommand]
@@ -597,7 +590,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             _lastRefreshException = null;
             _lastTravelTimes = null;
 
-            // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
             _cachedUserProfile = IsSignedIn ? await _sessionStore.GetCachedUserProfileAsync() : null;
             UpdateCanStartChat(Room);
@@ -610,7 +602,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 if (cached is not null)
                 {
                     Room = cached;
-                    // Cache must never overwrite live favourite state held by FavouriteCoordinator (AC-10).
                     PopulateRoomDetails(cached, trackFavourite: false);
                     IsLoading = false;
                     IsBusy = false;
@@ -627,7 +618,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 showingSpinner = true;
             }
 
-            // Load full room details via IRoomDetailGateway
             var detail = await _roomDetailGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
             var previousRoom = Room;
             var hadDisplayedRoom = previousRoom is not null;
@@ -658,7 +648,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 }
             }
 
-            // Load similar rooms (if unavailable), travel times (US09), and reviews (US16) concurrently
             if (IsUnavailable)
             {
                 await Task.WhenAll(
@@ -765,7 +754,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         Latitude = detail.Location.Latitude;
         Longitude = detail.Location.Longitude;
 
-        // Availability state mapping (BR-LST-04a)
         IsAvailable = detail.Status == ListingStatus.Available;
         IsUnavailable = detail.Status is ListingStatus.Rented or ListingStatus.Unpublished;
         if (!IsUnavailable)
@@ -774,7 +762,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             HasSimilarRooms = false;
         }
 
-        // Pricing formatting: the header matches the room card; the cost table below keeps full amounts (ui-ux-spec §6)
         var culture = CultureInfo.CurrentCulture;
         PriceFormatted = CultureFormatting.FormatCompactMoney(detail.MonthlyRentVnd, culture);
         PeriodFormatted = AppResources.GetString("RoomDetail_PerMonth");
@@ -791,7 +778,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         DepositFormatted = string.Format(culture, AppResources.GetString("RoomDetail_Deposit"), deposit, depositPeriod);
         DepositShortFormatted = string.Format(culture, AppResources.GetString("RoomDetail_DepositShort"), deposit);
 
-        // Status badge & relative updated text
         StatusBadgeText = detail.Status switch
         {
             ListingStatus.Available when detail.IsVerified => AppResources.GetString("RoomDetail_VerifiedAvailable"),
@@ -803,7 +789,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         int daysAgo = Math.Max(0, today.DayNumber - DateOnly.FromDateTime(detail.LastUpdatedAtUtc).DayNumber);
-        // ui-ux-spec §6: relative for up to seven days, a date after that.
         var updatedOn = daysAgo > RelativeDateLimitDays
             ? CultureFormatting.FormatDate(detail.LastUpdatedAtUtc, culture, today)
             : null;
@@ -815,7 +800,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             _ => string.Format(culture, AppResources.GetString("RoomDetail_UpdatedDaysAgo"), daysAgo)
         };
 
-        // Unavailable banner text (SCR-ROOM-01-UNAVAILABLE)
         string relativeTime = daysAgo switch
         {
             0 => AppResources.GetString("RoomDetail_RelativeToday"),
@@ -828,7 +812,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             : string.Format(AppResources.GetString("RoomDetail_UnavailableBanner"), relativeTime);
         ContactDisabledText = AppResources.GetString("RoomDetail_ContactDisabled");
 
-        // Photos gallery setup (sorted by SortOrder so carousel starts on cover)
         Photos.Clear();
         var orderedPhotos = detail.Photos.OrderBy(p => p.SortOrder).ToList();
         foreach (var photo in orderedPhotos)
@@ -843,29 +826,21 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             ?? orderedPhotos.FirstOrDefault()?.MediumUrl;
         Is360Available = orderedPhotos.Any(p => p.Kind == PhotoKind.Panorama);
 
-        // Resolve campus label before building Key Facts and Commute sections (BR-CMP-02)
         CampusName = NormalizeCampusName(_effectiveCampusId);
 
-        // Key Facts Grid (2x3)
         PopulateKeyFacts(detail);
 
-        // Monthly Costs Card (BR-LST-03)
         PopulateMonthlyCosts(detail);
 
-        // Amenities Section
         PopulateAmenities(detail.Amenities);
 
-        // Safety Checklist Section (BR-LST-08)
         PopulateSafety(detail.Safety);
 
-        // House Rules Section (BR-HR-01)
         PopulateHouseRules(detail.HouseRules);
 
-        // Address & Commute
         AddressFormatted = $"{detail.Address.AddressLine}, {detail.Address.Ward}, {detail.Address.District}";
         UpdateCommuteNotices(detail.DistanceKm);
 
-        // Landlord contact block
         PopulateLandlord(detail.Landlord);
     }
 
@@ -898,7 +873,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             CostBreakdownRows.Add(row);
         }
 
-        // Total & Other Fees Note (BR-LST-03)
         var utils = detail.Utilities;
         EstimatedTotalFormatted = string.Format(culture, AppResources.GetString("RoomDetail_EstimatedMonthlyFormat"), CultureFormatting.FormatCompactMoney(utils.EstimatedMonthlyTotalVnd, culture));
         EstimateNoteFormatted = AppResources.GetString("RoomDetail_EstimateNote");
@@ -1010,7 +984,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             var similar = await _roomDetailGateway.GetSimilarRoomsAsync(RoomId, campusId);
             foreach (var card in similar)
             {
-                // US02 AC3 / BR-LST-10: card.DistanceKm is distance to campus; compute straight-line distance from the viewed room.
                 double distanceFromRoomKm = HaversineDistanceCalculator.CalculateDistanceKm(
                     viewedRoom.Location.Latitude,
                     viewedRoom.Location.Longitude,
@@ -1073,7 +1046,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        // US09 AC3 / BR-TRV-04: hide commute mode grid and display straight-line distance fallback.
         HasTravelTimes = false;
         IsCommuteFallback = true;
     }
@@ -1099,7 +1071,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public Task ShareListingAsync()
     {
         if (Room == null) return Task.CompletedTask;
-        // Shared text leaves the app, so it carries the full amount.
         var text = $"{Room.Title} - {FullMoney(Room.MonthlyRentVnd)} ({AddressFormatted})";
         return _deviceActions.ShareTextAsync(Room.Title, text);
     }
@@ -1153,7 +1124,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             }
             catch (Exception ex)
             {
-                // Silently rollback on gateway failure
                 _logger?.LogWarning(ex, "Failed to toggle favourite for room {RoomId}", Room.Id);
                 IsFavourite = !IsFavourite;
             }
@@ -1199,9 +1169,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             : string.Format(AppResources.GetString("RoomDetail_SeeAllAmenities"), _allAmenities.Count);
     }
 
-    /// <summary>
-    /// Opens the pre-contact house rules summary sheet on the first contact attempt per room on this device (BR-HR-03).
-    /// </summary>
     public bool TryOpenHouseRulesSheet()
     {
         if (Room is not { } room || !IsSignedIn || !IsAvailable || room.HouseRules == null)
@@ -1361,7 +1328,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        // UC-17: the conversation screen starts (or reopens) the conversation for this listing (BR-CHT-01).
         var route = $"{AppRoutes.ChatConversation}?roomId={Uri.EscapeDataString(Room.Id)}";
         await _navigation.GoToAsync(route);
     }
@@ -1586,7 +1552,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        // BR-RPT-06 / US18 AC2: hide Report Landlord for the listing's own landlord; guests still see it (BR-AUTH-07).
         var isOwnListing = IsSignedIn
             && _cachedUserProfile is not null
             && string.Equals(_cachedUserProfile.Id, landlordId, StringComparison.Ordinal);

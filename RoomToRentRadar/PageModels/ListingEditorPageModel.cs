@@ -22,14 +22,9 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// SCR-LL-02 listing editor (US08 / T08.1, UC-30, BR-LST-01..03, BR-MED-01..05, BR-AUTH-03):
-/// four wizard steps, review, photo uploads, local draft and the createListing submit. All rules live
-/// in <see cref="ListingFormValidator"/> / <see cref="ListingRequestMapper"/>; this class only wires state.
-/// </summary>
 public sealed partial class ListingEditorPageModel : ObservableObject, IDisposable
 {
-    public static readonly GeoPoint DefaultCampusPosition = new(21.5851, 105.8066);
+    public static readonly GeoPoint DefaultCampusPosition = CampusDefaults.IctuPosition;
     public static readonly TimeSpan DraftSaveDelay = TimeSpan.FromSeconds(1);
 
     private const double CampusViewWidthMeters = 1500;
@@ -57,7 +52,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         (ListingFormFields.OtherFeesNote, nameof(OtherFeesError))
     ];
 
-    /// <summary>Client field names, used to map a server 400 validation key onto our form (M2).</summary>
     private static readonly string[] ServerFieldNames =
     [
         ListingFormFields.Title,
@@ -180,7 +174,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     public ListingEditorFormState Form { get; private set; } = new();
 
-    /// <summary>Province → Ward → optional Hamlet cascade state of the Location step (BR-ADDR-01..04).</summary>
     public AddressSelectionController AddressSelection { get; }
 
     public ObservableCollection<ListingPhotoItem> Photos { get; } = [];
@@ -203,8 +196,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         ListingEditorStep.Review or ListingEditorStep.Submitted => 1.0,
         _ => 0.0
     };
-
-    // ----- Steps and access (UC-30 pre, BR-AUTH-03) -------------------------------------------------
 
     public bool IsPhotosStep => CurrentStep == ListingEditorStep.Photos;
     public bool IsDetailsStep => CurrentStep == ListingEditorStep.Details;
@@ -260,8 +251,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string DraftRestoreMessage => GetString("ListingEditor_Draft_RestoreMessage");
     public string DraftRestoreText => GetString("ListingEditor_Draft_Restore");
     public string DraftDiscardText => GetString("ListingEditor_Draft_Discard");
-
-    // ----- Details fields ---------------------------------------------------------------------------
 
     [ObservableProperty]
     public partial string TitleText { get; set; } = string.Empty;
@@ -326,8 +315,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string DescriptionLabelText => GetString("ListingEditor_Details_Description");
     public string DescriptionPlaceholderText => GetString("ListingEditor_Details_DescriptionPlaceholder");
 
-    // ----- Location fields --------------------------------------------------------------------------
-
     [ObservableProperty]
     public partial string AddressLine { get; set; } = string.Empty;
 
@@ -390,7 +377,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public bool CanOpenWardPicker => AddressSelection.SelectedProvince is not null;
     public bool CanOpenHamletPicker => AddressSelection.SelectedWard is not null;
 
-    /// <summary>ADD-12: a draft with an address but no ward id asks the landlord to pick the area again.</summary>
     public bool ShowAreaReselectHint => _legacyAddressReselect && string.IsNullOrWhiteSpace(Form.WardId);
 
     public bool HasPendingPin => PinLatitude.HasValue && PinLongitude.HasValue;
@@ -432,8 +418,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             return string.Format(Culture, GetString("ListingEditor_Location_DistanceToCampus"), distance, _campusName);
         }
     }
-
-    // ----- Amenities, costs and safety --------------------------------------------------------------
 
     [ObservableProperty]
     public partial string ElectricityText { get; set; } = string.Empty;
@@ -480,8 +464,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
     }
 
-    // ----- Photos -----------------------------------------------------------------------------------
-
     public int StandardPhotoCount => Photos.Count(photo => photo.Kind == PhotoKind.Standard);
     public int PanoramaPhotoCount => Photos.Count(photo => photo.Kind == PhotoKind.Panorama);
     public bool HasPhotosError => !string.IsNullOrWhiteSpace(PhotosErrorMessage);
@@ -509,8 +491,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public bool CanAddMorePhotos => CanUpload &&
         StandardPhotoCount < PhotoFileRules.MaxStandardPhotos &&
         Photos.Count < PhotoFileRules.MaxStandardPhotos + PhotoFileRules.MaxPanoramaPhotos;
-
-    // ----- Review -----------------------------------------------------------------------------------
 
     public string ReviewTitleText => GetString("ListingEditor_Review_Title");
     public string ReviewPhotosLabel => GetString("ListingEditor_Review_Photos");
@@ -541,7 +521,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         Furnishing.Full => GetString("Furnishing_Full"),
         _ => GetString("Furnishing_None")
     };
-    /// <summary>BR-ADDR-04: AddressLine, Hamlet, Ward, Province; legacy Ward/District only as fallbacks.</summary>
     public string ReviewAddressValue => string.Join(", ",
         new[]
         {
@@ -571,7 +550,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     }.Where(part => !string.IsNullOrWhiteSpace(part)));
     public string ReviewEstimatedTotalValue => EstimatedMonthlyTotalText;
 
-    /// <summary>L1 / Guide §3.5: the review repeats every detail, with explicit "Not set"/"Unlimited" states.</summary>
     public string ReviewDescriptionValue => string.IsNullOrWhiteSpace(DescriptionText)
         ? GetString("ListingEditor_Details_AvailableFromNone")
         : DescriptionText.Trim();
@@ -580,8 +558,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string? ReviewCoverPhotoPath =>
         (Photos.FirstOrDefault(photo => photo.IsCover) ?? Photos.FirstOrDefault())?.LocalFilePath;
     public bool HasReviewCoverPhoto => !string.IsNullOrWhiteSpace(ReviewCoverPhotoPath);
-
-    // ----- Live money formatting (ui-ux-spec §6) ----------------------------------------------------
 
     public string RentDisplay => Form.MonthlyRentVnd is long rent
         ? CultureFormatting.FormatCurrency(rent, Culture) : string.Empty;
@@ -596,9 +572,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string ParkingDisplay => Form.ParkingFeeVnd is long parking
         ? CultureFormatting.FormatCurrency(parking, Culture) : string.Empty;
 
-    // ----- Field errors -----------------------------------------------------------------------------
-
-    /// <summary>M1: photo errors live in the photos banner; every other field lives in <see cref="_errors"/>.</summary>
     public bool HasErrors => _errors.Count > 0 || HasPhotosError;
 
     public string TitleError => GetErrorText(ListingFormFields.Title);
@@ -627,10 +600,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public bool HasPinError => !string.IsNullOrWhiteSpace(PinError);
     public bool HasWaterUnitError => !string.IsNullOrWhiteSpace(WaterUnitError);
 
-    /// <summary>True when the review step may send: access, every rule and every upload are settled.</summary>
     public bool CanSubmit => IsReviewStep && CanUpload && !IsSubmitting && !IsSubmitted && ValidateAll().IsValid;
-
-    // ----- Initialization, access and draft ---------------------------------------------------------
 
     [RelayCommand]
     public async Task InitializeAsync()
@@ -650,7 +620,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-AUTH-03: only a landlord may post, and only a verified one may upload and submit.
         if (!string.Equals(profile.Role, nameof(UserRole.Landlord), StringComparison.OrdinalIgnoreCase))
         {
             AccessState = ListingEditorAccessState.ForbiddenRole;
@@ -687,7 +656,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (Exception)
         {
-            // Offline: the map still opens at the default ICTU position.
         }
 
         Scene = Scene with { Campus = new MapMarker(_campusPosition, _campusName) };
@@ -733,7 +701,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
     }
 
-    /// <summary>L3a: the first edit wins; a stale restore prompt must never overwrite newer values.</summary>
     private void DismissDraftPrompt()
     {
         if (_pendingDraft is null && !HasDraftToRestore)
@@ -754,7 +721,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             _legacyAddressReselect = string.IsNullOrEmpty(Form.ProvinceId) && HasLegacyAddress(Form);
             PushFormToBindings(Form);
 
-            // MAP-09: restore the settled camera with a fresh version so the map applies it once.
             if (draft.Camera is { } camera)
             {
                 Camera = camera with { Version = ++_cameraVersion };
@@ -790,7 +756,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             EnsureCover();
             GoToStep(draft.Step is ListingEditorStep.Submitted ? ListingEditorStep.Review : draft.Step);
 
-            // BR-MED-03: an upload older than 23.5 h is replaced from the local copy.
             foreach (var item in Photos.Where(item => item.UploadStatus is PhotoUploadStatus.Queued or PhotoUploadStatus.Expired))
             {
                 QueueUpload(item);
@@ -820,7 +785,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressLine = form.AddressLine;
             Ward = form.Ward;
             District = form.District;
-            // Read both first: the latitude setter syncs Form and would clobber a not-yet-restored longitude.
             var latitude = form.Latitude;
             var longitude = form.Longitude;
             PinLatitude = latitude;
@@ -851,8 +815,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         NotifyAddressProperties();
     }
 
-    // ----- Draft persistence ------------------------------------------------------------------------
-
     public async Task SaveDraftAsync()
     {
         if (_suppressDraftSave || _userId is null || IsSubmitting || IsSubmitted ||
@@ -869,7 +831,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A failed autosave never interrupts the form.
         }
     }
 
@@ -896,7 +857,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (OperationCanceledException)
         {
-            // Superseded by a newer edit.
         }
     }
 
@@ -922,13 +882,10 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         Camera = BuildDraftCamera()
     };
 
-    /// <summary>MAP-09: the settled viewport is the truthful camera; otherwise keep the current request.</summary>
     private MapCamera? BuildDraftCamera() =>
         _viewport is { } viewport
             ? new MapCamera(viewport.Center, MapGeometry.WidthMeters(viewport), _cameraVersion)
             : Camera;
-
-    // ----- Wizard navigation ------------------------------------------------------------------------
 
     [RelayCommand]
     private async Task ContinueAsync()
@@ -1091,8 +1048,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     [RelayCommand]
     private Task DoneAsync() => _navigation.GoToTabAsync(AppRoutes.MyListings);
 
-    // ----- Details field handlers -------------------------------------------------------------------
-
     partial void OnTitleTextChanged(string value)
     {
         Form.TitleText = value ?? string.Empty;
@@ -1142,7 +1097,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         Form.RentText = value ?? string.Empty;
         Form.MonthlyRentVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var rent) ? rent : null;
         ClearFieldError(ListingFormFields.MonthlyRentVnd);
-        // The deposit limit is 3 × rent, so its error is re-evaluated as well.
         ClearFieldError(ListingFormFields.DepositVnd);
         OnPropertyChanged(nameof(RentDisplay));
         EstimateChanged();
@@ -1195,8 +1149,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     [RelayCommand]
     private void ClearAvailableFrom() => AvailableFrom = null;
-
-    // ----- Location field handlers ------------------------------------------------------------------
 
     partial void OnAddressLineChanged(string value)
     {
@@ -1297,7 +1249,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     private void SetPin(GeoPoint position)
     {
-        // A moved pin is a new location: the landlord confirms it again.
         HasConfirmedPin = false;
         PinLatitude = position.Latitude;
         PinLongitude = position.Longitude;
@@ -1306,9 +1257,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     private void MoveCamera(GeoPoint center, double widthMeters) =>
         Camera = new MapCamera(center, widthMeters, ++_cameraVersion);
 
-    // ----- Address catalog selection (BR-ADDR-01..04, ADD-01..12) ----------------------------------
-
-    /// <summary>Loads the catalog when the Location step opens and restores/auto-selects the province.</summary>
     private async Task EnsureAddressCatalogAsync()
     {
         var preserveLegacyText = ShouldPreserveLegacyText();
@@ -1322,11 +1270,9 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             await AddressSelection.EnsureInitializedAsync();
         }
 
-        // ADD-11 / H1: a failed or in-flight level load must not erase ids that the draft already restored.
         SyncFormWithController(preserveLegacyText, preserveOnLoadFailure: MustPreserveAddressSelection());
     }
 
-    /// <summary>Restores the form's stored catalog ids without guessing a missing level (ADD-11, ADD-12).</summary>
     private Task RestoreFormAddressAsync() =>
         AddressSelection.RestoreAsync(new AddressRestoreSelection(
             Form.ProvinceId,
@@ -1337,10 +1283,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             Form.HamletName,
             Form.HamletKind));
 
-    /// <summary>
-    /// H1: an Error level is authoritative (genuine not-found may still clear) but an in-flight Loading level
-    /// is not, so a superseded restore must never erase ids the draft already restored.
-    /// </summary>
     private bool MustPreserveAddressSelection() =>
         AddressSelection.ProvinceState is AddressLoadState.Error or AddressLoadState.Loading ||
         AddressSelection.WardState is AddressLoadState.Error or AddressLoadState.Loading ||
@@ -1369,7 +1311,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressPickerOptions = [];
             if (HasCatalogSelection(Form))
             {
-                // ADD-11: reopening the picker after a failed load retries and reconnects the preserved ids.
                 await RestoreFormAddressAsync();
             }
             else
@@ -1377,7 +1318,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 await AddressSelection.EnsureInitializedAsync();
             }
 
-            // Same H1 rule as EnsureAddressCatalogAsync: a failed or in-flight province load keeps restored children.
             SyncFormWithController(ShouldPreserveLegacyText(), preserveOnLoadFailure: MustPreserveAddressSelection());
         }
         else if (level == AddressLevel.Ward && CanOpenWardPicker &&
@@ -1417,7 +1357,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                     return;
                 }
 
-                // M1: a changed parent always drops its children, even when the new child list fails to load.
                 var previousProvinceId = AddressSelection.SelectedProvince?.ProvinceId ?? Form.ProvinceId;
                 await AddressSelection.SelectProvinceAsync(province);
                 if (!string.Equals(
@@ -1464,10 +1403,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         IsAddressPickerOpen = false;
     }
 
-    /// <summary>
-    /// Reconnects a preserved form child after its parent list finally loaded (only ids that exist in the
-    /// freshly loaded list); a genuine parent change already cleared the form, so this is a no-op there.
-    /// </summary>
     private async Task ReconcileFormSelectionAsync()
     {
         if (AddressSelection.SelectedProvince is not null &&
@@ -1492,7 +1427,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     [RelayCommand]
     private async Task RetryAddressPickerAsync()
     {
-        // Show the sheet loading immediately instead of leaving the stale error visible (ADD-10).
         AddressPickerState = ViewState.Loading;
         AddressPickerErrorMessage = string.Empty;
         await AddressSelection.RetryAsync(AddressPickerLevel);
@@ -1501,10 +1435,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         RefreshAddressPickerOptions();
     }
 
-    /// <summary>
-    /// ADD-10 / ADD-11 / H1: once a failed level finally loads, reconnect the selection the draft kept;
-    /// a province load matches the preserved id, or auto-selects the only supported province.
-    /// </summary>
     private async Task ReconcileSelectionAfterRetryAsync()
     {
         if (AddressPickerLevel == AddressLevel.Province &&
@@ -1537,10 +1467,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         IsAddressPickerOpen = false;
     }
 
-    /// <summary>
-    /// Mirrors the controller selection into the form; legacy text survives a draft restore and
-    /// <paramref name="preserveOnLoadFailure"/> keeps already-restored ids when a level load failed (H1).
-    /// </summary>
     private void SyncFormWithController(bool preserveLegacyText, bool preserveOnLoadFailure = false)
     {
         var mayClear = !preserveLegacyText && !preserveOnLoadFailure;
@@ -1615,7 +1541,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         FormChanged();
     }
 
-    /// <summary>Clears the form selection at <paramref name="level"/> and below without any load dependency (M1).</summary>
     private void ClearFormFrom(AddressLevel level)
     {
         _syncingFields = true;
@@ -1656,7 +1581,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             AddressLevel.Hamlet => AddressSelection.HamletState,
             _ => AddressSelection.ProvinceState
         });
-        // A loaded list filtered to nothing by the local search must show the sheet's empty state.
         if (AddressPickerState == ViewState.Content && AddressPickerOptions.Count == 0)
         {
             AddressPickerState = ViewState.Empty;
@@ -1702,8 +1626,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         string.IsNullOrEmpty(Form.WardName) &&
         !string.IsNullOrWhiteSpace(Form.Ward);
 
-    // ----- Amenities, costs and safety handlers -----------------------------------------------------
-
     partial void OnElectricityTextChanged(string value)
     {
         Form.ElectricityText = value ?? string.Empty;
@@ -1719,7 +1641,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     {
         Form.WaterText = value ?? string.Empty;
         Form.WaterPriceVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var water) ? water : null;
-        // BR-LST-03: a water price needs a real unit; the default "included" stands only for 0/empty.
         if (Form.WaterPriceVnd is > 0 && SelectedWaterUnit == WaterPriceUnit.Included)
         {
             SelectedWaterUnit = WaterPriceUnit.PerCubicMeter;
@@ -1771,7 +1692,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         FormChanged();
     }
 
-    // The chips select through these commands only; IsSelected drives the chip visuals (single mechanism).
     [RelayCommand]
     private void SelectRoomType(RoomTypeOption? option)
     {
@@ -1826,8 +1746,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(ReviewSafetyValue));
         FormChanged();
     }
-
-    // ----- Photos -----------------------------------------------------------------------------------
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task PickPhotosAsync()
@@ -2039,7 +1957,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             photo.Kind = PhotoKind.Standard;
         }
 
-        // The kind is server metadata: an uploaded copy is thrown away and uploaded again.
         if (photo.UploadedPhotoId is { } previousId)
         {
             photo.UploadedPhotoId = null;
@@ -2098,7 +2015,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (ApiException exception) when (exception.ErrorCode == ProblemCodes.LandlordNotApproved)
         {
-            // L4: the server no longer accepts uploads from this account; keep the draft local.
             photo.UploadStatus = PhotoUploadStatus.Failed;
             AccessState = ListingEditorAccessState.UnverifiedLandlord;
             SetPhotosError("Error_LANDLORD_NOT_APPROVED");
@@ -2112,7 +2028,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
     }
 
-    /// <summary>Completes when the uploads started so far have finished (used by tests and step guards).</summary>
     public async Task WaitForUploadsAsync()
     {
         Task[] pending;
@@ -2132,7 +2047,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (Exception)
         {
-            // Best effort: an unattached upload expires on its own (BR-MED-03).
         }
     }
 
@@ -2178,14 +2092,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         PhotosErrorMessage = errorKey is null ? string.Empty : GetString(errorKey);
     }
 
-    /// <summary>M4c: keeps the reason banner re-resolvable after a live language switch.</summary>
     private void SetSubmitError(string? errorKey)
     {
         _submitErrorKey = errorKey;
         SubmitErrorMessage = errorKey is null ? string.Empty : GetString(errorKey);
     }
-
-    // ----- Submit -----------------------------------------------------------------------------------
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SubmitAsync()
@@ -2215,7 +2126,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
         try
         {
-            // UC-30 / plan §1.5: a previous attempt died without an answer; never create the same listing twice.
             if (_ambiguousSubmitStartedAtUtc is { } previousAttempt)
             {
                 var existing = await FindCheckedInListingAsync(previousAttempt);
@@ -2234,23 +2144,20 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (ApiException exception) when (exception.IsNetworkError)
         {
-            // Keep the draft: the request may have reached the server.
             _ambiguousSubmitStartedAtUtc ??= attemptStartedAtUtc;
             _lastSubmitException = exception;
             SubmitErrorMessage = GetString("ListingEditor_Err_Network");
         }
         catch (ApiException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
         {
-            // M3 / BR-AUTH-07: the session died mid-submit; save first, then ask for sign-in once.
             _lastSubmitException = null;
-            IsSubmitting = false; // SaveDraftAsync skips while a submit is running.
+            IsSubmitting = false;
             await SaveDraftAsync();
             SetSubmitError("ListingEditor_Err_SessionExpired");
             await _navigation.RequireSignInAsync(AppRoutes.ListingEditor);
         }
         catch (ApiException exception) when (exception.ErrorCode == ProblemCodes.InvalidAddressSelection)
         {
-            // BR-ADDR-03: the catalog rejected the ward; keep the province/address/pin and ask again.
             AddressSelection.ClearCache();
             AddressSelection.ClearFrom(AddressLevel.Ward);
             Form.WardId = null;
@@ -2270,10 +2177,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (ApiException exception) when (exception.ErrorCode == ProblemCodes.UnsupportedListingProvince)
         {
-            // BR-ADDR-02: only a supported province may be listed; reset the whole address selection.
             AddressSelection.ClearCache();
             AddressSelection.ClearFrom(AddressLevel.Province);
-            // M1: revalidate the province list so the rejected option disappears from the picker.
             await AddressSelection.RetryAsync(AddressLevel.Province);
             Form.ProvinceId = null;
             Form.ProvinceName = null;
@@ -2297,7 +2202,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         catch (ApiException exception) when (
             exception.StatusCode == HttpStatusCode.BadRequest && exception.ValidationErrors is not null)
         {
-            // M2: server field details land on our fields; the raw server text is never shown.
             _lastSubmitException = null;
             SetSubmitError("Error_VALIDATION_FAILED");
             ShowServerValidationErrors(exception.ValidationErrors);
@@ -2306,7 +2210,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             exception.StatusCode == HttpStatusCode.Forbidden &&
             exception.ErrorCode == ProblemCodes.LandlordNotApproved)
         {
-            // L4 / BR-AUTH-03: the account lost its verification; keep the draft, explain why.
             _lastSubmitException = null;
             AccessState = ListingEditorAccessState.UnverifiedLandlord;
             SetSubmitError("Error_LANDLORD_NOT_APPROVED");
@@ -2333,7 +2236,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }
         catch (Exception)
         {
-            // Without a list answer the retry goes through the normal create path.
             return null;
         }
     }
@@ -2354,7 +2256,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // The confirmation screen must not fail on a locked draft file.
             }
         }
 
@@ -2380,8 +2281,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
 
-    // ----- Errors -----------------------------------------------------------------------------------
-
     private void ApplyErrors(ListingValidationResult result)
     {
         _errors.Clear();
@@ -2390,7 +2289,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         {
             if (field == ListingFormFields.PhotoIds)
             {
-                // M1: photoIds errors have a single UI source, the photos banner of step 1.
                 photosErrorKey ??= errorKey;
                 continue;
             }
@@ -2402,10 +2300,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         NotifyErrorsChanged();
     }
 
-    /// <summary>
-    /// M2: stores a localized field error for every server 400 key we recognise and jumps to the
-    /// step of the first affected field; an unmapped message becomes <c>Error_VALIDATION_FAILED</c>.
-    /// </summary>
     private void ShowServerValidationErrors(IReadOnlyDictionary<string, string[]> validationErrors)
     {
         var mapped = new List<(string Field, string ErrorKey)>();
@@ -2509,8 +2403,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(HasPinError));
         OnPropertyChanged(nameof(HasWaterUnitError));
     }
-
-    // ----- Shared plumbing --------------------------------------------------------------------------
 
     private void FormChanged()
     {
@@ -2636,7 +2528,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     private static string GetString(string key) => AppResources.GetString(key);
 
-    /// <summary>Subscribes to live language changes while the page is visible.</summary>
     public void ResumeCultureUpdates()
     {
         if (_disposed || _cultureSubscribed)
@@ -2648,7 +2539,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         _cultureSubscribed = true;
     }
 
-    /// <summary>Detaches from language change notifications while the page is hidden.</summary>
     public void PauseCultureUpdates()
     {
         if (!_cultureSubscribed)
@@ -2667,13 +2557,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         RefreshAddressPickerOptions();
         UpdateLocationScene();
 
-        // M4b: photo tiles re-resolve their status and error labels.
         foreach (var photo in Photos)
         {
             photo.NotifyLocalizedTextChanged();
         }
 
-        // M4c: a locally chosen submit message is re-resolved from its key.
         if (_submitErrorKey is not null)
         {
             SubmitErrorMessage = GetString(_submitErrorKey);
@@ -2688,7 +2576,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>M4: refreshes every option collection actually bound by the step views (chips and safety rows).</summary>
     private void RefreshOptionLabels()
     {
         foreach (var option in RoomTypes)
