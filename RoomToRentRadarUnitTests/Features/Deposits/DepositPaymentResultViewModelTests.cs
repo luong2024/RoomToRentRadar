@@ -402,6 +402,33 @@ public sealed class DepositPaymentResultViewModelTests
             Times.Once);
     }
 
+    [TestCase("Pending", 1, true)]
+    [TestCase("Pending", 0, false)]
+    [TestCase("Pending", -1, false)]
+    [TestCase("Unknown", 1, false)]
+    public async Task ContinuePayment_UsesBackendStatusAndStrictExpirationBoundary(string status, int secondsUntilExpiration, bool shouldOpen)
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var snapshot = BuildTx(status) with
+        {
+            PaymentUrl = ValidPayUrl,
+            ExpiresAtUtc = ctx.Clock.GetUtcNow().AddSeconds(secondsUntilExpiration)
+        };
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId.ToString("D") });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+
+        Assert.That(ctx.ViewModel.HasTransaction, Is.True);
+        Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.EqualTo(shouldOpen));
+        await ctx.ViewModel.ContinueSandboxPaymentAsync();
+        ctx.BrowserLauncher.Verify(
+            b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()),
+            shouldOpen ? Times.Once() : Times.Never());
+    }
+
     [Test]
     public async Task DirectResult_WhenAmountRequiresReconfirmation_RefreshPreservesFlagAndPaymentStaysBlocked()
     {

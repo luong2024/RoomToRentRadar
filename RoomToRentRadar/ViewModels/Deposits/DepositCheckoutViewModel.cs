@@ -294,7 +294,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 return ResolveExistingTransactionId().HasValue;
             }
 
-            return IsRoomEligible;
+            return HasPendingUnconfirmedAttempt || IsRoomEligible;
         }
     }
 
@@ -633,7 +633,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         var transactionCode = CreatedTransaction?.TransactionCode ?? ActiveAttempt?.TransactionCode;
         var roomId = CreatedTransaction?.RoomId ?? ActiveAttempt?.RoomId ?? Summary?.RoomId ?? string.Empty;
 
-        _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, transactionCode, roomId);
         if (ActiveAttempt is { } existing)
         {
             var marked = existing with { BrowserLaunched = true, UpdatedAtUtc = TimeProvider.GetUtcNow() };
@@ -649,6 +648,12 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             }
         }
 
+        if (!IsCurrentSession(stamp) || !CanContinueExistingPayment())
+        {
+            return;
+        }
+
+        _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, transactionCode, roomId);
         var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri);
         if (!IsCurrentSession(stamp))
         {
@@ -757,7 +762,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         if (validatedUri is not null)
         {
             var txCode = ActiveAttempt?.TransactionCode;
-            _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, txCode, currentSummary.RoomId);
             if (ActiveAttempt is { } existing)
             {
                 var marked = existing with { BrowserLaunched = true, UpdatedAtUtc = TimeProvider.GetUtcNow() };
@@ -765,6 +769,18 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 await _attemptStore.SaveAttemptAsync(marked, cancellationToken);
             }
 
+            if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
+            {
+                return;
+            }
+
+            if (!CanContinueExistingPayment())
+            {
+                await NavigateToPaymentResultAsync(transactionId.Value, null, triggerReconcile: true);
+                return;
+            }
+
+            _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, txCode, currentSummary.RoomId);
             var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
             if (!IsCurrentSession(stamp))
             {
@@ -789,12 +805,9 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         bool isUncertainAccepted,
         CancellationToken cancellationToken)
     {
-        var parsedStatus = transaction.ParsedStatus;
-
-        // If Backend returned 202 Accepted (Unknown), terminal state, or no PaymentUrl,
-        // navigate directly to the Payment Result screen for status display / reconciliation.
+        // A transaction without a payable session can still be inspected in Payment Result.
         if (isUncertainAccepted ||
-            parsedStatus != DepositTransactionStatus.Pending ||
+            !transaction.ParsedStatus.CanContinuePayment(transaction.ExpiresAtUtc, TimeProvider.GetUtcNow()) ||
             string.IsNullOrWhiteSpace(transaction.PaymentUrl))
         {
             await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
@@ -808,11 +821,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             return;
         }
 
-        _callbackCoordinator.MarkBrowserPaymentLaunched(
-            transaction.TransactionId,
-            transaction.TransactionCode,
-            transaction.RoomId);
-
         if (attempt is not null)
         {
             var launchedAttempt = attempt with
@@ -824,6 +832,18 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             await _attemptStore.SaveAttemptAsync(launchedAttempt, cancellationToken);
         }
 
+        if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
+        {
+            return;
+        }
+
+        if (!CanContinueExistingPayment())
+        {
+            await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
+            return;
+        }
+
+        _callbackCoordinator.MarkBrowserPaymentLaunched(transaction.TransactionId, transaction.TransactionCode, transaction.RoomId);
         var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
         if (!IsCurrentSession(stamp))
         {
@@ -948,9 +968,22 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         return null;
     }
 
+    private bool CanContinueExistingPayment()
+    {
+        var now = TimeProvider.GetUtcNow();
+        return CreatedTransaction is { } transaction
+            ? transaction.ParsedStatus.CanContinuePayment(transaction.ExpiresAtUtc, now)
+            : (ActiveAttempt?.ParsedStatus ?? DepositTransactionStatus.Unrecognized).CanContinuePayment(ActiveAttempt?.ExpiresAtUtc, now);
+    }
+
     private Uri? ResolveValidatedPaymentUri()
     {
-        var rawUrl = CreatedTransaction?.PaymentUrl ?? ActiveAttempt?.PaymentUrl;
+        if (!CanContinueExistingPayment())
+        {
+            return null;
+        }
+
+        var rawUrl = CreatedTransaction is { } transaction ? transaction.PaymentUrl : ActiveAttempt?.PaymentUrl;
         return _urlValidator.TryValidate(rawUrl, out var validatedUri, out _) ? validatedUri : null;
     }
 

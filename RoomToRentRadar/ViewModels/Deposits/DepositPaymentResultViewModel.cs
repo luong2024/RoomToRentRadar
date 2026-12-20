@@ -286,8 +286,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         IsAttemptStateAvailable &&
         !RequiresAmountReconfirmation &&
         Transaction is { } tx &&
-        tx.ParsedStatus == DepositTransactionStatus.Pending &&
-        TimeProvider.GetUtcNow() < tx.ExpiresAtUtc &&
+        tx.ParsedStatus.CanContinuePayment(tx.ExpiresAtUtc, TimeProvider.GetUtcNow()) &&
         _urlValidator.TryValidate(tx.PaymentUrl, out _, out _);
 
     public bool ShowConfirmUpdatedAmountButton =>

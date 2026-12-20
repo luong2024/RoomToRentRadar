@@ -284,6 +284,88 @@ public sealed class DepositCheckoutViewModelTests
     }
 
     [Test]
+    public async Task ConfirmAndPay_WhenRoomBecomesIneligible_ReplaysOnlyTheExistingKeyAndChecksOriginalAmount()
+    {
+        var room = BuildEligibleRoom(deposit: 2_000_000m);
+        room.AvailableRoomCount = 0;
+        var ctx = CreateContext(room);
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+        Assert.That(ctx.ViewModel.CanConfirmPayment, Is.False);
+        await ctx.ViewModel.ConfirmAndPayAsync();
+        ctx.PaymentService.Verify(
+            s => s.CreateDepositTransactionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        const string originalKey = "preexisting-key";
+        var now = ctx.Clock.GetUtcNow();
+        await ctx.AttemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            StudentId, "room-101", originalKey, null, null, null, null, 1_500_000m, now, null, now));
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        ctx.PaymentService
+            .Setup(s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CreateDepositResponse(BuildTx(status: "Pending", amountVnd: 2_000_000m), true, false));
+
+        Assert.That(ctx.ViewModel.IsRoomEligible, Is.False);
+        Assert.That(ctx.ViewModel.CanConfirmPayment, Is.True);
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        ctx.PaymentService.Verify(
+            s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()), Times.Once);
+        ctx.PaymentService.VerifyNoOtherCalls();
+        Assert.That(ctx.ViewModel.RequiresAmountReconfirmation, Is.True);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestCase("Pending", 1, true)]
+    [TestCase("Pending", 0, false)]
+    [TestCase("Pending", -1, false)]
+    [TestCase("Pending", null, false)]
+    [TestCase("Unknown", 1, false)]
+    public async Task ReopenPayment_UsesPersistedStatusAndStrictExpirationBoundary(
+        string status, int? secondsUntilExpiration, bool shouldOpen)
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        var now = ctx.Clock.GetUtcNow();
+        var expiry = secondsUntilExpiration.HasValue ? now.AddSeconds(secondsUntilExpiration.Value) : (DateTimeOffset?)null;
+        await ctx.AttemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            StudentId, "room-101", "idem-1", TxId, "DEP123", ValidPayUrl, status, 1_500_000m, now, expiry, now));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        Assert.That(ctx.ViewModel.CanOpenExistingResult, Is.True);
+        Assert.That(ctx.ViewModel.CanReopenSandboxPayment, Is.EqualTo(shouldOpen));
+        await ctx.ViewModel.ReopenSandboxPaymentAsync();
+        ctx.BrowserLauncher.Verify(
+            b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()),
+            shouldOpen ? Times.Once() : Times.Never());
+    }
+
+    [Test]
+    public async Task ConfirmAndPay_WhenPendingSessionIsAlreadyExpired_OnlyOpensResult()
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        var expired = BuildTx(status: "Pending") with { ExpiresAtUtc = ctx.Clock.GetUtcNow() };
+        ctx.PaymentService
+            .Setup(s => s.CreateDepositTransactionAsync("room-101", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CreateDepositResponse(expired, true, false));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        Assert.That(ctx.ViewModel.CanReopenSandboxPayment, Is.False);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(s => s.GoToAsync(
+            $"../{AppRoutes.DepositPaymentResult}?transactionId={TxId:D}", It.IsAny<IDictionary<string, object>>()), Times.Once);
+    }
+
+    [Test]
     public async Task ConfirmAndPay_WhenCreateTimesOut_RetryPreservesExactIdempotencyKey()
     {
         var sentKeys = new List<string>();

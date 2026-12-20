@@ -70,6 +70,10 @@ public static class DepositTransactionStatusExtensions
     public static bool CanCreateReplacementTransaction(this DepositTransactionStatus status) =>
         status is DepositTransactionStatus.Failed or DepositTransactionStatus.Expired;
 
+    public static bool CanContinuePayment(
+        this DepositTransactionStatus status, DateTimeOffset? expiresAtUtc, DateTimeOffset nowUtc) =>
+        status == DepositTransactionStatus.Pending && expiresAtUtc > nowUtc;
+
     /// <summary>
     /// Returns true when the transaction has not yet settled and should be reconciled/polled with Backend.
     /// </summary>
