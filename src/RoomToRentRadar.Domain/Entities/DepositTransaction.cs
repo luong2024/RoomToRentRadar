@@ -33,6 +33,7 @@ public sealed class DepositTransaction
 {
     public const string SandboxEnvironment = "Sandbox";
     public const string DefaultCurrency = "VND";
+    public const string StudentCancelledFailureCode = "deposit_cancelled_by_student";
     public const int MaxRoomIdLength = 128;
     public const int MaxRoomTitleLength = 200;
     public const int MaxTransactionCodeLength = 64;
@@ -54,6 +55,7 @@ public sealed class DepositTransaction
     public string ProviderOrderId { get; private set; }
     public string? ProviderTransactionId { get; private set; }
     public string? ProviderPayUrl { get; private set; }
+    public string? PaymentQrPayload { get; private set; }
     public string? ProviderResponseCode { get; private set; }
     public string? ProviderResponseMessage { get; private set; }
     public DepositTransactionStatus Status { get; private set; }
@@ -67,6 +69,7 @@ public sealed class DepositTransaction
     public DateTimeOffset? PaidAtUtc { get; private set; }
     public DateTimeOffset? LastReconciledAtUtc { get; private set; }
     public DateTimeOffset? NextReconcileAtUtc { get; private set; }
+    public DateTimeOffset? CancellationReconcileUntilUtc { get; private set; }
     public int ReconciliationAttempts { get; private set; }
     public string? ConcurrencyToken { get; private set; }
 
@@ -77,6 +80,9 @@ public sealed class DepositTransaction
 
     public bool IsHoldingRoomCapacity =>
         IsActiveInFlight || Status == DepositTransactionStatus.Succeeded;
+
+    public bool IsCancelledByStudent =>
+        Status == DepositTransactionStatus.Failed && FailureCode == StudentCancelledFailureCode;
 
     public bool IsTerminal =>
         Status is DepositTransactionStatus.Succeeded
@@ -249,7 +255,9 @@ public sealed class DepositTransaction
         DateTimeOffset? lastReconciledAtUtc,
         int reconciliationAttempts,
         string? concurrencyToken,
-        DateTimeOffset? nextReconcileAtUtc = null)
+        DateTimeOffset? nextReconcileAtUtc = null,
+        string? paymentQrPayload = null,
+        DateTimeOffset? cancellationReconcileUntilUtc = null)
     {
         if (id == Guid.Empty)
         {
@@ -292,7 +300,11 @@ public sealed class DepositTransaction
             lastReconciledAtUtc: lastReconciledAtUtc?.ToUniversalTime(),
             nextReconcileAtUtc: nextReconcileAtUtc?.ToUniversalTime(),
             reconciliationAttempts: Math.Max(0, reconciliationAttempts),
-            concurrencyToken: concurrencyToken);
+            concurrencyToken: concurrencyToken)
+        {
+            PaymentQrPayload = NormalizeQrPayload(paymentQrPayload),
+            CancellationReconcileUntilUtc = cancellationReconcileUntilUtc?.ToUniversalTime()
+        };
     }
 
     public static string GenerateTransactionCode(Guid transactionId, DateTimeOffset utcNow)
@@ -353,7 +365,8 @@ public sealed class DepositTransaction
         string paymentUrl,
         string? providerResponseCode,
         string? providerResponseMessage,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        string? paymentQrPayload = null)
     {
         if (string.IsNullOrWhiteSpace(providerOrderId))
         {
@@ -371,14 +384,16 @@ public sealed class DepositTransaction
             return false;
         }
 
+        var qrPayload = NormalizeQrPayload(paymentQrPayload);
         if (Status == DepositTransactionStatus.Pending)
         {
-            if (!string.IsNullOrWhiteSpace(ProviderPayUrl))
+            if (!string.IsNullOrWhiteSpace(ProviderPayUrl) && (PaymentQrPayload is not null || qrPayload is null))
             {
                 return false;
             }
 
-            ProviderPayUrl = paymentUrl.Trim();
+            ProviderPayUrl ??= paymentUrl.Trim();
+            PaymentQrPayload ??= qrPayload;
             if (string.IsNullOrWhiteSpace(ProviderOrderId))
             {
                 ProviderOrderId = providerOrderId.Trim();
@@ -393,6 +408,7 @@ public sealed class DepositTransaction
         // Initiating or Unknown -> Pending with verified payment URL.
         ProviderOrderId = providerOrderId.Trim();
         ProviderPayUrl = paymentUrl.Trim();
+        PaymentQrPayload = qrPayload;
         ProviderResponseCode = NormalizeOptional(providerResponseCode, 64) ?? ProviderResponseCode;
         ProviderResponseMessage = NormalizeOptional(providerResponseMessage, MaxFailureReasonLength) ?? ProviderResponseMessage;
         Status = DepositTransactionStatus.Pending;
@@ -521,6 +537,49 @@ public sealed class DepositTransaction
         return DepositSuccessTransitionOutcome.TransitionedToSucceeded;
     }
 
+    public void CancelPending(DateTimeOffset utcNow, DateTimeOffset? reconcileUntilUtc = null)
+    {
+        if (Status != DepositTransactionStatus.Pending)
+        {
+            throw new InvalidDepositStateTransitionException(
+                $"Cannot cancel deposit transaction '{TransactionCode}' from '{Status}'.");
+        }
+
+        ApplyVerifiedFailure(StudentCancelledFailureCode, "The student cancelled the sandbox deposit.",
+            ProviderResponseCode, ProviderResponseMessage, utcNow);
+        ProviderPayUrl = null;
+        PaymentQrPayload = null;
+        CancellationReconcileUntilUtc = reconcileUntilUtc?.ToUniversalTime();
+    }
+
+    public DateTimeOffset GetCancellationReconcileDeadline(TimeSpan window) =>
+        CancellationReconcileUntilUtc ?? (ExpiresAtUtc > UpdatedAtUtc ? ExpiresAtUtc : UpdatedAtUtc).Add(window);
+
+    public DateTimeOffset DeferCancellationReconciliation(DateTimeOffset utcNow, DateTimeOffset nextAttemptUtc, TimeSpan window)
+    {
+        if (!IsCancelledByStudent)
+        {
+            throw new InvalidDepositStateTransitionException("Only a student-cancelled deposit has cancellation reconciliation.");
+        }
+
+        // Freeze the inferred deadline before recording a new update on legacy records.
+        var deadline = CancellationReconcileUntilUtc ??= GetCancellationReconcileDeadline(window);
+        var next = nextAttemptUtc < deadline ? nextAttemptUtc : deadline;
+        RecordReconciliationDeferred(utcNow, next);
+        return next;
+    }
+
+    public void CompleteCancellationReconciliation(DateTimeOffset utcNow)
+    {
+        if (!IsCancelledByStudent)
+        {
+            throw new InvalidDepositStateTransitionException("Only a student-cancelled deposit has cancellation reconciliation.");
+        }
+
+        CancellationReconcileUntilUtc = utcNow.ToUniversalTime();
+        RecordReconciliationAttempt(utcNow);
+    }
+
     public DepositFailureTransitionOutcome ApplyVerifiedFailure(
         string failureCode,
         string failureReason,
@@ -638,7 +697,7 @@ public sealed class DepositTransaction
         return trimmed;
     }
 
-    private static string ValidateRoomId(string? roomId)
+    public static string ValidateRoomId(string? roomId)
     {
         if (string.IsNullOrWhiteSpace(roomId))
         {
@@ -726,6 +785,14 @@ public sealed class DepositTransaction
         }
 
         return SandboxEnvironment;
+    }
+
+    private static string? NormalizeQrPayload(string? value)
+    {
+        var payload = value?.Trim();
+        return !string.IsNullOrEmpty(payload) && payload.Length <= 4096 && !payload.Any(char.IsControl)
+            ? payload
+            : null;
     }
 
     private static string? NormalizeOptional(string? value, int maxLength)

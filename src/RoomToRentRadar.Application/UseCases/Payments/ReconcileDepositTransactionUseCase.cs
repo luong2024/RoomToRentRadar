@@ -20,15 +20,18 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
     private readonly IDepositTransactionRepository _repository;
     private readonly IDepositPaymentGateway _paymentGateway;
     private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _cancellationWindow;
 
     public ReconcileDepositTransactionUseCase(
         IDepositTransactionRepository repository,
         IDepositPaymentGateway paymentGateway,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        DepositCancellationReconciliationPolicy? cancellationPolicy = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _paymentGateway = paymentGateway ?? throw new ArgumentNullException(nameof(paymentGateway));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _cancellationWindow = (cancellationPolicy ?? DepositCancellationReconciliationPolicy.Default).Window;
     }
 
     public async Task<DepositTransactionDto> ExecuteAsync(
@@ -73,10 +76,21 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         DepositTransaction initial,
         CancellationToken cancellationToken)
     {
+        var result = await ReconcileWithGatewayAsync(initial, forCancellation: false, cancellationToken);
+        return result.Transaction;
+    }
+
+    internal Task<(DepositTransaction Transaction, bool CanCancel)> ReconcileForCancellationAsync(
+        DepositTransaction initial, CancellationToken cancellationToken) =>
+        ReconcileWithGatewayAsync(initial, forCancellation: true, cancellationToken);
+
+    private async Task<(DepositTransaction Transaction, bool CanCancel)> ReconcileWithGatewayAsync(
+        DepositTransaction initial, bool forCancellation, CancellationToken cancellationToken)
+    {
         // Succeeded and RequiresManualReview are finalized and never move backward.
         if (initial.Status is DepositTransactionStatus.Succeeded or DepositTransactionStatus.RequiresManualReview)
         {
-            return initial;
+            return (initial, false);
         }
 
         if (!_paymentGateway.IsEnabled)
@@ -145,6 +159,12 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
                 transactionCode: initial.TransactionCode);
         }
 
+        if (forCancellation && queryResult is { State: GatewayTransactionState.Pending, IsAwaitingUserConfirmation: true })
+        {
+            // Use the version read before the gateway call so a concurrent payment result fences the cancellation.
+            return (initial, true);
+        }
+
         var current = initial;
         for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
         {
@@ -156,16 +176,15 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
 
             if (current.Status is DepositTransactionStatus.Succeeded or DepositTransactionStatus.RequiresManualReview)
             {
-                return current;
+                return (current, false);
             }
 
             var now = _timeProvider.GetUtcNow();
-            ApplyQueryResult(current, queryResult, now);
-            current.RecordReconciliationAttempt(now);
+            ApplyReconciliationResult(current, queryResult, now);
 
             if (await _repository.TryUpdateTransactionAsync(current, cancellationToken))
             {
-                return current;
+                return (current, false);
             }
         }
 
@@ -184,15 +203,13 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
             // Always reload a clean persisted snapshot so a failed reconciliation attempt
             // can never accidentally persist partial in-memory mutations.
             var current = await _repository.GetByIdAsync(initial.Id, cancellationToken);
-            if (current is null || current.IsTerminal)
+            var now = _timeProvider.GetUtcNow();
+            if (current is null || !CanDefer(current, now))
             {
                 return null;
             }
 
-            var now = _timeProvider.GetUtcNow();
-            var backoff = DepositTransaction.ComputeReconciliationBackoff(current.ReconciliationAttempts + 1);
-            var nextReconcileAt = now.Add(backoff);
-            current.RecordReconciliationDeferred(now, nextReconcileAt);
+            var nextReconcileAt = Defer(current, now);
 
             if (await _repository.TryUpdateTransactionAsync(current, cancellationToken))
             {
@@ -223,15 +240,13 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
                 current = reloaded;
             }
 
-            if (current.IsTerminal)
+            var now = _timeProvider.GetUtcNow();
+            if (!CanDefer(current, now))
             {
                 return;
             }
 
-            var now = _timeProvider.GetUtcNow();
-            var backoff = DepositTransaction.ComputeReconciliationBackoff(current.ReconciliationAttempts + 1);
-            var nextReconcileAt = now.Add(backoff);
-            current.RecordReconciliationDeferred(now, nextReconcileAt);
+            Defer(current, now);
             if (current.Status == DepositTransactionStatus.Initiating)
             {
                 current.MarkUnknown(reasonCode, reason, null, null, now);
@@ -242,6 +257,44 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
                 return;
             }
         }
+    }
+
+    private bool CanDefer(DepositTransaction transaction, DateTimeOffset now) =>
+        transaction.IsActiveInFlight ||
+        (transaction.IsCancelledByStudent && transaction.GetCancellationReconcileDeadline(_cancellationWindow) > now);
+
+    private DateTimeOffset Defer(DepositTransaction transaction, DateTimeOffset now)
+    {
+        var next = now.Add(DepositTransaction.ComputeReconciliationBackoff(transaction.ReconciliationAttempts + 1));
+        if (transaction.IsCancelledByStudent)
+        {
+            return transaction.DeferCancellationReconciliation(now, next, _cancellationWindow);
+        }
+
+        transaction.RecordReconciliationDeferred(now, next);
+        return next;
+    }
+
+    private void ApplyReconciliationResult(
+        DepositTransaction transaction, GatewayQueryTransactionResult result, DateTimeOffset now)
+    {
+        if (transaction.IsCancelledByStudent && result.State != GatewayTransactionState.Succeeded)
+        {
+            if (result.State is GatewayTransactionState.Failed or GatewayTransactionState.Expired ||
+                !CanDefer(transaction, now))
+            {
+                transaction.CompleteCancellationReconciliation(now);
+            }
+            else
+            {
+                Defer(transaction, now);
+            }
+
+            return;
+        }
+
+        ApplyQueryResult(transaction, result, now);
+        transaction.RecordReconciliationAttempt(now);
     }
 
     private static void ApplyQueryResult(

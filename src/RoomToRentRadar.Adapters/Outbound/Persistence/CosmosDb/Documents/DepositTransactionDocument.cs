@@ -70,6 +70,9 @@ public sealed class DepositTransactionDocument
     [JsonProperty("providerPayUrl", NullValueHandling = NullValueHandling.Ignore)]
     public string? ProviderPayUrl { get; set; }
 
+    [JsonProperty("paymentQrPayload", NullValueHandling = NullValueHandling.Ignore)]
+    public string? PaymentQrPayload { get; set; }
+
     [JsonProperty("providerResponseCode", NullValueHandling = NullValueHandling.Ignore)]
     public string? ProviderResponseCode { get; set; }
 
@@ -108,6 +111,9 @@ public sealed class DepositTransactionDocument
 
     [JsonProperty("nextReconcileAtUtc", NullValueHandling = NullValueHandling.Ignore)]
     public DateTimeOffset? NextReconcileAtUtc { get; set; }
+
+    [JsonProperty("cancellationReconcileUntilUtc", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTimeOffset? CancellationReconcileUntilUtc { get; set; }
 
     [JsonProperty("reconciliationAttempts", NullValueHandling = NullValueHandling.Ignore)]
     public int? ReconciliationAttempts { get; set; }
@@ -180,6 +186,7 @@ public sealed class DepositTransactionDocument
             ProviderOrderId = transaction.ProviderOrderId,
             ProviderTransactionId = transaction.ProviderTransactionId,
             ProviderPayUrl = transaction.ProviderPayUrl,
+            PaymentQrPayload = transaction.PaymentQrPayload,
             ProviderResponseCode = transaction.ProviderResponseCode,
             ProviderResponseMessage = transaction.ProviderResponseMessage,
             Status = (int)transaction.Status,
@@ -193,6 +200,7 @@ public sealed class DepositTransactionDocument
             PaidAtUtc = transaction.PaidAtUtc,
             LastReconciledAtUtc = transaction.LastReconciledAtUtc,
             NextReconcileAtUtc = transaction.NextReconcileAtUtc,
+            CancellationReconcileUntilUtc = transaction.CancellationReconcileUntilUtc,
             ReconciliationAttempts = transaction.ReconciliationAttempts
         };
     }
@@ -233,6 +241,8 @@ public sealed class DepositTransactionDocument
             lastReconciledAtUtc: LastReconciledAtUtc,
             reconciliationAttempts: ReconciliationAttempts ?? 0,
             concurrencyToken: ETag,
-            nextReconcileAtUtc: NextReconcileAtUtc);
+            nextReconcileAtUtc: NextReconcileAtUtc,
+            paymentQrPayload: PaymentQrPayload,
+            cancellationReconcileUntilUtc: CancellationReconcileUntilUtc);
     }
 }
