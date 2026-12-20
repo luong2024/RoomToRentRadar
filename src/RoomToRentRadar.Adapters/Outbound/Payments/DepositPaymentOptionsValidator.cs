@@ -66,6 +66,11 @@ public sealed class DepositPaymentOptionsValidator : IValidateOptions<DepositPay
             errors.Add("DepositPayment:ReconciliationBatchSize must be between 1 and 200.");
         }
 
+        if (options.CancelledReconciliationWindowHours is < 1 or > 168)
+        {
+            errors.Add("DepositPayment:CancelledReconciliationWindowHours must be between 1 and 168.");
+        }
+
         if (options.Enabled)
         {
             if (string.IsNullOrWhiteSpace(options.PartnerCode))

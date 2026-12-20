@@ -69,6 +69,7 @@ public sealed class DepositTransaction
     public DateTimeOffset? PaidAtUtc { get; private set; }
     public DateTimeOffset? LastReconciledAtUtc { get; private set; }
     public DateTimeOffset? NextReconcileAtUtc { get; private set; }
+    public DateTimeOffset? CancellationReconcileUntilUtc { get; private set; }
     public int ReconciliationAttempts { get; private set; }
     public string? ConcurrencyToken { get; private set; }
 
@@ -255,7 +256,8 @@ public sealed class DepositTransaction
         int reconciliationAttempts,
         string? concurrencyToken,
         DateTimeOffset? nextReconcileAtUtc = null,
-        string? paymentQrPayload = null)
+        string? paymentQrPayload = null,
+        DateTimeOffset? cancellationReconcileUntilUtc = null)
     {
         if (id == Guid.Empty)
         {
@@ -300,7 +302,8 @@ public sealed class DepositTransaction
             reconciliationAttempts: Math.Max(0, reconciliationAttempts),
             concurrencyToken: concurrencyToken)
         {
-            PaymentQrPayload = NormalizeQrPayload(paymentQrPayload)
+            PaymentQrPayload = NormalizeQrPayload(paymentQrPayload),
+            CancellationReconcileUntilUtc = cancellationReconcileUntilUtc?.ToUniversalTime()
         };
     }
 
@@ -534,7 +537,7 @@ public sealed class DepositTransaction
         return DepositSuccessTransitionOutcome.TransitionedToSucceeded;
     }
 
-    public void CancelPending(DateTimeOffset utcNow)
+    public void CancelPending(DateTimeOffset utcNow, DateTimeOffset? reconcileUntilUtc = null)
     {
         if (Status != DepositTransactionStatus.Pending)
         {
@@ -546,6 +549,21 @@ public sealed class DepositTransaction
             ProviderResponseCode, ProviderResponseMessage, utcNow);
         ProviderPayUrl = null;
         PaymentQrPayload = null;
+        CancellationReconcileUntilUtc = reconcileUntilUtc?.ToUniversalTime();
+    }
+
+    public DateTimeOffset GetCancellationReconcileDeadline(TimeSpan window) =>
+        CancellationReconcileUntilUtc ?? ExpiresAtUtc.Add(window);
+
+    public void CompleteCancellationReconciliation(DateTimeOffset utcNow)
+    {
+        if (!IsCancelledByStudent)
+        {
+            throw new InvalidDepositStateTransitionException("Only a student-cancelled deposit has cancellation reconciliation.");
+        }
+
+        CancellationReconcileUntilUtc = utcNow.ToUniversalTime();
+        RecordReconciliationAttempt(utcNow);
     }
 
     public DepositFailureTransitionOutcome ApplyVerifiedFailure(

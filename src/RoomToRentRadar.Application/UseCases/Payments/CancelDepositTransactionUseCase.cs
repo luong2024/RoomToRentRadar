@@ -10,9 +10,11 @@ namespace RoomToRentRadar.Application.UseCases.Payments;
 public sealed class CancelDepositTransactionUseCase(
     IDepositTransactionRepository repository,
     ReconcileDepositTransactionUseCase reconciler,
-    TimeProvider timeProvider) : ICancelDepositTransactionUseCase
+    TimeProvider timeProvider,
+    DepositCancellationReconciliationPolicy? cancellationPolicy = null) : ICancelDepositTransactionUseCase
 {
     private const int MaxConcurrencyAttempts = 4;
+    private readonly TimeSpan _cancellationWindow = (cancellationPolicy ?? DepositCancellationReconciliationPolicy.Default).Window;
 
     public async Task<DepositTransactionDto> ExecuteAsync(
         Guid transactionId, Guid studentId, CancellationToken cancellationToken = default)
@@ -59,7 +61,8 @@ public sealed class CancelDepositTransactionUseCase(
             }
 
             var now = timeProvider.GetUtcNow();
-            transaction.CancelPending(now);
+            var followUpStart = transaction.ExpiresAtUtc > now ? transaction.ExpiresAtUtc : now;
+            transaction.CancelPending(now, followUpStart.Add(_cancellationWindow));
             transaction.RecordReconciliationAttempt(now);
             if (await repository.TryUpdateTransactionAsync(transaction, cancellationToken))
             {

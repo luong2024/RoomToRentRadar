@@ -27,7 +27,8 @@ internal sealed class FakeRoomReader : IRoomReader
     }
 }
 
-internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDepositTransactionRepository
+internal sealed class FakeDepositTransactionRepository(
+    TimeProvider clock, DepositCancellationReconciliationPolicy? cancellationPolicy = null) : IDepositTransactionRepository
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, DepositIdempotencyRecord> _idempotency = new(StringComparer.Ordinal);
@@ -374,7 +375,8 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             var nowUtc = clock.GetUtcNow().ToUniversalTime();
             var matches = _transactions.Values
                 .Where(t =>
-                    t.IsActiveInFlight &&
+                    (t.IsActiveInFlight || (t.IsCancelledByStudent &&
+                     t.GetCancellationReconcileDeadline((cancellationPolicy ?? DepositCancellationReconciliationPolicy.Default).Window) > nowUtc)) &&
                     t.UpdatedAtUtc <= staleBeforeUtc.ToUniversalTime() &&
                     (!t.NextReconcileAtUtc.HasValue || t.NextReconcileAtUtc.Value <= nowUtc))
                 .OrderBy(t => t.UpdatedAtUtc)
@@ -439,7 +441,8 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             tx.LastReconciledAtUtc,
             tx.ReconciliationAttempts,
             tx.ConcurrencyToken,
-            tx.NextReconcileAtUtc);
+            tx.NextReconcileAtUtc,
+            cancellationReconcileUntilUtc: tx.CancellationReconcileUntilUtc);
 }
 
 internal sealed class StubDepositPaymentGateway : IDepositPaymentGateway

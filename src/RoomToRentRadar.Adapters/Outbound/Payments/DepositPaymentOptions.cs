@@ -1,3 +1,5 @@
+using RoomToRentRadar.Application.DTOs;
+
 namespace RoomToRentRadar.Adapters.Outbound.Payments;
 
 /// <summary>
@@ -58,6 +60,8 @@ public sealed class DepositPaymentOptions
     public int ReconciliationMinAgeSeconds { get; set; } = 30;
 
     public int ReconciliationBatchSize { get; set; } = 25;
+
+    public int CancelledReconciliationWindowHours { get; set; } = DepositCancellationReconciliationPolicy.DefaultWindowHours;
 
     public int CreatePermitLimit { get; set; } = 10;
 

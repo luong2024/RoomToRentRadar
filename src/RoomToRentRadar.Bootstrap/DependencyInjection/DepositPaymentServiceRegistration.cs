@@ -12,6 +12,7 @@ using RoomToRentRadar.Adapters.Outbound.Payments;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.Payments;
@@ -49,6 +50,8 @@ public static class DepositPaymentServiceRegistration
             return new CosmosDepositTransactionsContainerProvider(cosmosOptions, sp, depositOptions.ContainerName);
         });
 
+        services.TryAddSingleton(sp => new DepositCancellationReconciliationPolicy(TimeSpan.FromHours(
+            sp.GetRequiredService<IOptions<DepositPaymentOptions>>().Value.CancelledReconciliationWindowHours)));
         services.TryAddScoped<IDepositTransactionRepository, CosmosDepositTransactionRepository>();
 
         // Never disable TLS certificate validation on outbound payment gateway calls.

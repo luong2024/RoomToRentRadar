@@ -20,6 +20,12 @@ public sealed record SandboxBankDetailsDto(string BankName, string AccountNumber
 
 public sealed record DepositPaymentDetailsDto(DepositTransactionDto Transaction, SandboxBankDetailsDto? BankDetails);
 
+public sealed record DepositCancellationReconciliationPolicy(TimeSpan Window)
+{
+    public const int DefaultWindowHours = 24;
+    public static DepositCancellationReconciliationPolicy Default { get; } = new(TimeSpan.FromHours(DefaultWindowHours));
+}
+
 public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
 
 public sealed record DepositHistoryPage(

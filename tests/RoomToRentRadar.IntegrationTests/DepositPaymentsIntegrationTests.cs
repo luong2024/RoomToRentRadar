@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Payments;
+using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -508,6 +509,89 @@ public sealed class DepositPaymentsIntegrationTests
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             Assert.That(fetched.Status, Is.EqualTo(expectedStatus));
             Assert.That(fetched.FailureCode, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task CancelledDeposit_BackgroundFindsLatePaymentWithoutWebhookAfterRetry()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-follow-up", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-follow-up");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        using var cancelled = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/cancel", student.AccessToken);
+        Assert.That(cancelled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var scope = _factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IDepositTransactionRepository>();
+        var reconciler = scope.ServiceProvider.GetRequiredService<IReconcilePendingDepositsUseCase>();
+        var marked = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        Assert.That(marked.CancellationReconcileUntilUtc, Is.EqualTo(transaction.ExpiresAtUtc.AddHours(24)));
+        _clock.CurrentUtc = _clock.CurrentUtc.AddMinutes(1);
+        _momoHandler.OnQueryAsync = (_, _, _) => Task.FromResult(
+            FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+
+        var deferred = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var backedOff = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var beforeRetry = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(deferred.DeferredCount, Is.EqualTo(1));
+            Assert.That(backedOff.Status, Is.EqualTo(DepositTransactionStatus.Failed));
+            Assert.That(backedOff.NextReconcileAtUtc, Is.GreaterThan(_clock.CurrentUtc));
+            Assert.That(beforeRetry.InspectedCount, Is.Zero);
+        });
+
+        _clock.CurrentUtc = backedOff.NextReconcileAtUtc!.Value;
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, resultCode: 0));
+
+        var recovered = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var reviewed = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var afterReview = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(recovered.UpdatedCount, Is.EqualTo(1));
+            Assert.That(reviewed.Status, Is.EqualTo(DepositTransactionStatus.RequiresManualReview));
+            Assert.That(reviewed.ProviderTransactionId, Is.EqualTo("791011"));
+            Assert.That(reviewed.IsHoldingRoomCapacity, Is.False);
+            Assert.That(afterReview.InspectedCount, Is.Zero);
+        });
+    }
+
+    [TestCase(1006)]
+    [TestCase(1005)]
+    public async Task CancelledDeposit_BackgroundStopsOnFinalUnpaidProviderResult(int providerCode)
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-final", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-final");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        using var cancelled = await SendAuthorizedAsync(HttpMethod.Post,
+            $"/api/v1/deposits/{transaction.TransactionId}/cancel", student.AccessToken);
+        Assert.That(cancelled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        _clock.CurrentUtc = _clock.CurrentUtc.AddMinutes(1);
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, providerCode));
+        using var scope = _factory.Services.CreateScope();
+        var reconciler = scope.ServiceProvider.GetRequiredService<IReconcilePendingDepositsUseCase>();
+        var repository = scope.ServiceProvider.GetRequiredService<IDepositTransactionRepository>();
+
+        var completed = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var final = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var repeated = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed.InspectedCount, Is.EqualTo(1));
+            Assert.That(final.IsCancelledByStudent, Is.True);
+            Assert.That(final.CancellationReconcileUntilUtc, Is.EqualTo(_clock.CurrentUtc));
+            Assert.That(repeated.InspectedCount, Is.Zero);
+            Assert.That(_momoHandler.QueryRequestCount, Is.EqualTo(2));
         });
     }
 

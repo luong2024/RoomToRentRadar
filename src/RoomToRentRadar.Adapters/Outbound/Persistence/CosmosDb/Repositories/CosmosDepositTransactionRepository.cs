@@ -23,15 +23,18 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
     private readonly IDepositTransactionsContainerProvider _containerProvider;
     private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _cancellationWindow;
 
     private ICosmosContainer<DepositTransactionDocument> Container => _containerProvider.DepositTransactions;
 
     public CosmosDepositTransactionRepository(
         IDepositTransactionsContainerProvider containerProvider,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        DepositCancellationReconciliationPolicy? cancellationPolicy = null)
     {
         _containerProvider = containerProvider ?? throw new ArgumentNullException(nameof(containerProvider));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _cancellationWindow = (cancellationPolicy ?? DepositCancellationReconciliationPolicy.Default).Window;
     }
 
     public async Task<DepositIdempotencyReserveResult> ReserveIdempotencyAsync(
@@ -720,13 +723,28 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
         var nowUtc = _timeProvider.GetUtcNow().ToUniversalTime();
         var cutoff = staleBeforeUtc.ToUniversalTime();
+        var legacyCancellationCutoff = nowUtc.Subtract(_cancellationWindow);
         var definition = new QueryDefinition(
-            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND (c.status = @initiating OR c.status = @pending OR c.status = @unknown) AND c.updatedAtUtc <= @cutoff AND (NOT IS_DEFINED(c.nextReconcileAtUtc) OR IS_NULL(c.nextReconcileAtUtc) OR c.nextReconcileAtUtc <= @nowUtc) ORDER BY c.updatedAtUtc ASC")
+            """
+            SELECT TOP @limit * FROM c
+            WHERE c.kind = @kind
+              AND (c.status IN (@initiating, @pending, @unknown)
+                OR (c.status = @failed AND c.failureCode = @studentCancelled
+                  AND (c.cancellationReconcileUntilUtc > @nowUtc
+                    OR ((NOT IS_DEFINED(c.cancellationReconcileUntilUtc) OR IS_NULL(c.cancellationReconcileUntilUtc))
+                      AND c.expiresAtUtc > @legacyCancellationCutoff))))
+              AND c.updatedAtUtc <= @cutoff
+              AND (NOT IS_DEFINED(c.nextReconcileAtUtc) OR IS_NULL(c.nextReconcileAtUtc) OR c.nextReconcileAtUtc <= @nowUtc)
+            ORDER BY c.updatedAtUtc ASC
+            """)
             .WithParameter("@limit", maxCount)
             .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
             .WithParameter("@initiating", (int)DepositTransactionStatus.Initiating)
             .WithParameter("@pending", (int)DepositTransactionStatus.Pending)
             .WithParameter("@unknown", (int)DepositTransactionStatus.Unknown)
+            .WithParameter("@failed", (int)DepositTransactionStatus.Failed)
+            .WithParameter("@studentCancelled", DepositTransaction.StudentCancelledFailureCode)
+            .WithParameter("@legacyCancellationCutoff", legacyCancellationCutoff)
             .WithParameter("@cutoff", cutoff)
             .WithParameter("@nowUtc", nowUtc);
 
@@ -741,9 +759,15 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                     }
 
                     var status = (int?)d["status"];
-                    if (status is not ((int)DepositTransactionStatus.Initiating
-                        or (int)DepositTransactionStatus.Pending
-                        or (int)DepositTransactionStatus.Unknown))
+                    var inFlight = status is (int)DepositTransactionStatus.Initiating
+                        or (int)DepositTransactionStatus.Pending or (int)DepositTransactionStatus.Unknown;
+                    var followUpDeadline = d["cancellationReconcileUntilUtc"]?.ToObject<DateTimeOffset?>();
+                    var cancellationInWindow = status == (int)DepositTransactionStatus.Failed &&
+                        (string?)d["failureCode"] == DepositTransaction.StudentCancelledFailureCode &&
+                        (followUpDeadline.HasValue
+                            ? followUpDeadline > nowUtc
+                            : d["expiresAtUtc"]?.ToObject<DateTimeOffset?>() > legacyCancellationCutoff);
+                    if (!inFlight && !cancellationInWindow)
                     {
                         return false;
                     }
