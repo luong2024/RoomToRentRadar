@@ -117,10 +117,12 @@ namespace RoomToRentRadar
         {
             base.OnNavigating(args);
 
+            var targetUri = args.Target?.Location?.OriginalString;
             if (ShouldCancelNavigationForActiveSubmission(
                 CurrentPage,
                 _isRedirecting,
-                _sessionService?.IsAuthenticated ?? true))
+                _sessionService?.IsAuthenticated ?? true,
+                targetUri))
             {
                 args.Cancel();
                 return;
@@ -132,7 +134,6 @@ namespace RoomToRentRadar
                 return;
             }
 
-            var targetUri = args.Target?.Location?.OriginalString;
             if (string.IsNullOrWhiteSpace(targetUri) || targetUri == "..")
             {
                 return;
@@ -345,23 +346,25 @@ namespace RoomToRentRadar
         internal static bool ShouldCancelNavigationForActiveSubmission(
             Page? currentPage,
             bool isRedirecting,
-            bool isAuthenticated)
+            bool isAuthenticated,
+            string? targetRoute = null)
         {
             var guard = currentPage?.BindingContext as ISubmissionNavigationGuard;
-            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated);
+            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated, targetRoute);
         }
 
         internal static bool ShouldCancelNavigationForActiveSubmission(
             ISubmissionNavigationGuard? guard,
             bool isRedirecting,
-            bool isAuthenticated)
+            bool isAuthenticated,
+            string? targetRoute = null)
         {
             if (isRedirecting || !isAuthenticated || guard is null)
             {
                 return false;
             }
 
-            return guard.ShouldBlockNavigation();
+            return guard.ShouldBlockNavigation(targetRoute);
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)

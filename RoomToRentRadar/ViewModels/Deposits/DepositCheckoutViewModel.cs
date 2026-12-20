@@ -37,6 +37,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _submitCts;
     private DateTimeOffset? _retryCooldownUntilUtc;
+    private string? _paymentResultHandoffRoute;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
@@ -334,6 +335,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
     public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false) =>
         !isForcedSessionRedirect && IsSubmitting && IsCurrentSession(ActiveSession);
+
+    bool ISubmissionNavigationGuard.ShouldBlockNavigation(string? targetRoute) =>
+        ShouldBlockNavigation() &&
+        (_paymentResultHandoffRoute is null ||
+         !string.Equals(_paymentResultHandoffRoute, targetRoute, StringComparison.Ordinal));
 
     [RelayCommand]
     public async Task LoadCheckoutAsync()
@@ -830,6 +836,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             parameters[InitialTransactionParameter] = initialTransaction;
         }
 
+        _paymentResultHandoffRoute = route;
         try
         {
             await _navigationService.GoToAsync(route, parameters);
@@ -841,6 +848,10 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             // without ever spawning a duplicate transaction.
             PendingNavigationTransactionId = transactionId;
             SubmissionError = Text("Deposit_Error_NavigationFailed");
+        }
+        finally
+        {
+            _paymentResultHandoffRoute = null;
         }
     }
 

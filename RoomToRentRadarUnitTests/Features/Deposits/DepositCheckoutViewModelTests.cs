@@ -151,6 +151,49 @@ public sealed class DepositCheckoutViewModelTests
     }
 
     [Test]
+    public async Task ConfirmAndPay_AppShellGuard_AllowsOnlyTheInternalResultHandoffDuringSubmit()
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        var response = new TaskCompletionSource<CreateDepositResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resultRoute = $"../{AppRoutes.DepositPaymentResult}?transactionId={TxId:D}";
+        var page = new Microsoft.Maui.Controls.ContentPage { BindingContext = ctx.ViewModel };
+
+        bool IsCancelled(string route)
+        {
+            var target = new Microsoft.Maui.Controls.ShellNavigationState(route);
+            return global::RoomToRentRadar.AppShell.ShouldCancelNavigationForActiveSubmission(
+                page, isRedirecting: false, isAuthenticated: true, target.Location.OriginalString);
+        }
+
+        ctx.PaymentService
+            .Setup(s => s.CreateDepositTransactionAsync("room-101", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(response.Task);
+        ctx.NavigationService
+            .Setup(s => s.GoToAsync(resultRoute, It.IsAny<IDictionary<string, object>>()))
+            .Returns(() =>
+            {
+                Assert.That(ctx.ViewModel.IsSubmitting, Is.True);
+                Assert.That(IsCancelled(".."), Is.True);
+                Assert.That(IsCancelled($"//{AppRoutes.Profile}"), Is.True);
+                Assert.That(IsCancelled($"../{AppRoutes.DepositPaymentResult}?transactionId={Guid.Empty:D}"), Is.True);
+                Assert.That(IsCancelled(resultRoute), Is.False);
+                return Task.CompletedTask;
+            });
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        var submit = ctx.ViewModel.ConfirmAndPayAsync();
+        Assert.That(IsCancelled(resultRoute), Is.True);
+        response.SetResult(new CreateDepositResponse(BuildTx(status: "Pending"), false, false));
+        await submit;
+
+        ctx.NavigationService.Verify(s => s.GoToAsync(resultRoute, It.IsAny<IDictionary<string, object>>()), Times.Once);
+        Assert.That(IsCancelled(".."), Is.False);
+    }
+
+    [Test]
     public async Task ConfirmAndPay_WhenBackendAmountDiffers_RequiresExplicitReconfirmationWithoutCreatingDuplicate()
     {
         var ctx = CreateContext(BuildEligibleRoom(deposit: 1_500_000m));
