@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
@@ -15,11 +17,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// <c>SCR-CHAT-02</c> Conversation (US14 AC1–AC4, UC-17, BR-CHT-02..07, ADR-009): pinned listing, bubbles,
-/// Sending / Sent / Read / Not sent · Retry, day separators, load older on scroll, composer.
-/// Opened with <c>?id=</c> (existing conversation) or <c>?roomId=</c> (start one from a listing).
-/// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(ConversationId), "id")]
 [QueryProperty(nameof(RoomId), "roomId")]
@@ -33,6 +30,7 @@ public partial class ChatConversationPageModel : BasePageModel
     private readonly IChatRealtimeCoordinator _realtime;
     private readonly IChatUnreadState _unread;
     private readonly INavigationService _navigation;
+    private readonly ILogger<ChatConversationPageModel> _logger;
     private readonly ChatTimeline _timeline = new();
 
     private string? _nextBefore;
@@ -47,18 +45,18 @@ public partial class ChatConversationPageModel : BasePageModel
         IChatGateway gateway,
         IChatRealtimeCoordinator realtime,
         IChatUnreadState unread,
-        INavigationService navigation)
+        INavigationService navigation,
+        ILogger<ChatConversationPageModel>? logger = null)
     {
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _realtime = realtime ?? throw new ArgumentNullException(nameof(realtime));
         _unread = unread ?? throw new ArgumentNullException(nameof(unread));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _logger = logger ?? NullLogger<ChatConversationPageModel>.Instance;
     }
 
-    /// <summary>Raised on the UI thread; the page keeps the viewport stable after older rows are inserted.</summary>
     public event Action<int>? OlderRowsInserted;
 
-    /// <summary>Raised on the UI thread. <c>true</c> = always scroll to the newest row (my own send, first load); <c>false</c> = only when the reader is already at the bottom.</summary>
     public event Action<bool>? ScrollToEndRequested;
 
     public ObservableCollection<ChatTimelineItem> Items => _timeline.Items;
@@ -147,7 +145,6 @@ public partial class ChatConversationPageModel : BasePageModel
         }
     }
 
-    /// <summary>BR-CHT-07: false once the listing has been unavailable for more than 30 days.</summary>
     public bool CanSend => Conversation?.CanSend ?? false;
 
     public bool ShowComposer => Conversation is not null && Conversation.CanSend;
@@ -156,14 +153,12 @@ public partial class ChatConversationPageModel : BasePageModel
 
     public bool CanSendDraft => ShowComposer && !string.IsNullOrWhiteSpace(DraftText);
 
-    /// <summary>US18 AC1–AC2, BR-RPT-06: allows reporting Student/Landlord participants, never self or Admin.</summary>
     public bool CanReportUser =>
         Conversation is not null
         && !string.IsNullOrWhiteSpace(Conversation.OtherParty.Id)
         && !string.Equals(Conversation.OtherParty.Id, _myUserId, StringComparison.Ordinal)
         && Conversation.OtherParty.Role != UserRole.Admin;
 
-    /// <summary>Hint shown in the empty thread so a new conversation does not look broken.</summary>
     public bool ShowEmptyHint => Conversation is not null && Items.Count == 0;
 
     public string BackDescription => AppResources.GetString("Chat_Back");
@@ -177,7 +172,6 @@ public partial class ChatConversationPageModel : BasePageModel
     public string EmptyTitleText => AppResources.GetString("Chat_Empty_Title");
     public string EmptyMessageText => AppResources.GetString("Chat_Empty_Message");
 
-    /// <summary>Called by the page every time it appears.</summary>
     public async Task AppearAsync()
     {
         _isNavigatingToRoom = false;
@@ -262,8 +256,9 @@ public partial class ChatConversationPageModel : BasePageModel
                 OlderRowsInserted?.Invoke(inserted);
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to load older messages for conversation {ConversationId}.", ConversationId);
             IsLoadOlderFailed = true;
         }
         finally
@@ -313,7 +308,6 @@ public partial class ChatConversationPageModel : BasePageModel
 
         route += $"&targetRole={Uri.EscapeDataString(other.Role.ToString())}";
 
-        // US20 AC2, BR-RPT-06, BR-CHT-02: attach conversationId so admins can inspect the relevant chat snippet.
         var conversationId = !string.IsNullOrWhiteSpace(Conversation.Id)
             ? Conversation.Id.Trim()
             : ConversationId?.Trim();
@@ -367,7 +361,6 @@ public partial class ChatConversationPageModel : BasePageModel
         ConversationDto conversation;
         if (string.IsNullOrEmpty(ConversationId) && !string.IsNullOrWhiteSpace(RoomId))
         {
-            // UC-17 start: returns the existing conversation for this listing or creates one (BR-CHT-01).
             conversation = await _gateway.StartConversationAsync(RoomId);
             ConversationId = conversation.Id;
         }
@@ -391,7 +384,6 @@ public partial class ChatConversationPageModel : BasePageModel
         return true;
     }
 
-    /// <summary>Fetches the newest page and appends what this screen missed (re-appear, reconnect).</summary>
     private async Task RefreshNewestAsync()
     {
         if (string.IsNullOrEmpty(ConversationId))
@@ -415,9 +407,9 @@ public partial class ChatConversationPageModel : BasePageModel
                 _ = MarkReadAsync();
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
-            // Quiet: the thread on screen is still valid; the next trigger retries.
+            _logger.LogWarning(ex, "Failed to refresh newest messages for conversation {ConversationId}.", ConversationId);
         }
     }
 
@@ -429,12 +421,12 @@ public partial class ChatConversationPageModel : BasePageModel
                 ConversationId, new SendMessageRequest(item.ClientMessageId, item.Body));
             _timeline.MarkSent(item.ClientMessageId, sent);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to send message {ClientMessageId} in conversation {ConversationId}.", item.ClientMessageId, ConversationId);
             _timeline.MarkNotSent(item.ClientMessageId);
             if (ex is ApiException { IsNetworkError: false } api)
             {
-                // Offline needs no banner (the bubble says "Not sent · Retry"); other failures explain themselves.
                 _lastBannerException = api;
                 BannerMessage = ErrorMessageMapper.Map(api, null);
                 if (api.ErrorCode == ProblemCodes.ListingNotAvailable && Conversation is not null)
@@ -445,7 +437,7 @@ public partial class ChatConversationPageModel : BasePageModel
         }
     }
 
-    private async Task MarkReadAsync()
+    internal async Task MarkReadAsync()
     {
         if (string.IsNullOrEmpty(ConversationId))
         {
@@ -457,9 +449,9 @@ public partial class ChatConversationPageModel : BasePageModel
             await _gateway.MarkConversationReadAsync(ConversationId);
             _unread.MarkRead(ConversationId);
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
-            // Best effort: the badge is corrected by the next list refresh.
+            _logger.LogWarning(ex, "Failed to mark conversation {ConversationId} as read.", ConversationId);
         }
     }
 
@@ -520,4 +512,7 @@ public partial class ChatConversationPageModel : BasePageModel
     }
 
     private void OnReconnected(object? sender, EventArgs e) => _ = RefreshNewestAsync();
+
+    private static bool IsExpectedGatewayError(Exception ex) =>
+        ex is ApiException or HttpRequestException or OperationCanceledException;
 }

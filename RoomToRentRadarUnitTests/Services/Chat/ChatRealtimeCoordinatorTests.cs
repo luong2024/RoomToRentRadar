@@ -20,6 +20,7 @@ public class ChatRealtimeCoordinatorTests
     private IChatGateway _gateway = null!;
     private ChatUnreadState _unread = null!;
     private IDelayProvider _delay = null!;
+    private RecordingLogger<ChatRealtimeCoordinator> _logger = null!;
     private ChatRealtimeCoordinator _sut = null!;
     private ChatConnectionState _state;
 
@@ -54,8 +55,9 @@ public class ChatRealtimeCoordinatorTests
         _unread = new ChatUnreadState();
         _delay = Substitute.For<IDelayProvider>();
         _delay.DelayAsync(Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _logger = new RecordingLogger<ChatRealtimeCoordinator>();
 
-        _sut = new ChatRealtimeCoordinator(_connection, _session, _store, _gateway, _unread, new InlineDispatcher(), _delay);
+        _sut = new ChatRealtimeCoordinator(_connection, _session, _store, _gateway, _unread, new InlineDispatcher(), _delay, _logger);
     }
 
     [TearDown]
@@ -209,6 +211,122 @@ public class ChatRealtimeCoordinatorTests
 
         _session.CurrentRole.Returns((string?)null);
         Assert.That(await _sut.GetCurrentUserIdAsync(), Is.Null);
+    }
+
+    [Test]
+    public async Task RefreshUnread_WhenGatewayFailsWithHttpError_LogsWarningAndKeepsBadge()
+    {
+        _unread.Set("a", 2);
+        _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>())
+            .Throws(new HttpRequestException("offline"));
+
+        await _sut.RefreshUnreadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_unread.TotalUnread, Is.EqualTo(2));
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<HttpRequestException>());
+        });
+    }
+
+    [Test]
+    public async Task RefreshUnread_WhenCallerCancels_RethrowsWithoutLogging()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>())
+            .Throws(new OperationCanceledException(cts.Token));
+
+        await Assert.ThatAsync(
+            async () => await _sut.RefreshUnreadAsync(cts.Token),
+            Throws.TypeOf<OperationCanceledException>());
+        Assert.That(_logger.Entries, Is.Empty);
+    }
+
+    [Test]
+    public async Task RefreshUnread_WhenUnexpectedBugOccurs_PropagatesException()
+    {
+        _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>())
+            .Throws(new NullReferenceException("bug"));
+
+        await Assert.ThatAsync(
+            async () => await _sut.RefreshUnreadAsync(),
+            Throws.TypeOf<NullReferenceException>());
+    }
+
+    [Test]
+    public async Task Reconcile_WhenStartFailsTwiceWithExpectedErrors_LogsEachWarningAndRetriesUntilConnected()
+    {
+        var attempts = 0;
+        _connection.StartAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                return Task.FromException(new HttpRequestException("negotiate failed"));
+            }
+
+            if (attempts == 2)
+            {
+                return Task.FromException(new IOException("transport dropped"));
+            }
+
+            _state = ChatConnectionState.Connected;
+            return Task.CompletedTask;
+        });
+
+        await _sut.ReconcileAsync();
+        await WaitUntilAsync(() => attempts >= 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempts, Is.EqualTo(3));
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(2));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<HttpRequestException>());
+            Assert.That(_logger.Warnings[1].Exception, Is.InstanceOf<IOException>());
+        });
+    }
+
+    [Test]
+    public async Task Reconcile_WhenUnexpectedBugOccurs_PropagatesExceptionAndReleasesLock()
+    {
+        var failFirst = true;
+        _connection.StartAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            if (failFirst)
+            {
+                failFirst = false;
+                return Task.FromException(new NullReferenceException("bug"));
+            }
+
+            _state = ChatConnectionState.Connected;
+            return Task.CompletedTask;
+        });
+
+        await Assert.ThatAsync(
+            async () => await _sut.ReconcileAsync(),
+            Throws.TypeOf<NullReferenceException>());
+
+        await _sut.ReconcileAsync();
+        Assert.That(_state, Is.EqualTo(ChatConnectionState.Connected));
+    }
+
+    [Test]
+    public async Task Reconcile_WhenStopFailsWithExpectedConnectionError_LogsWarningWithoutThrowing()
+    {
+        await _sut.ReconcileAsync();
+        _connection.StopAsync(Arg.Any<CancellationToken>())
+            .Throws(new IOException("socket closed"));
+
+        _session.CurrentRole.Returns((string?)null);
+        await _sut.ReconcileAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<IOException>());
+        });
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

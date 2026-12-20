@@ -1,3 +1,6 @@
+using System.Net.WebSockets;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Services.Favourites.Core;
@@ -19,6 +22,7 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
     private readonly IChatUnreadState _unread;
     private readonly IUiDispatcher _dispatcher;
     private readonly IDelayProvider _delay;
+    private readonly ILogger<ChatRealtimeCoordinator> _logger;
     private readonly SemaphoreSlim _reconcileLock = new(1, 1);
 
     private volatile string? _myUserId;
@@ -34,7 +38,8 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         IChatGateway gateway,
         IChatUnreadState unread,
         IUiDispatcher dispatcher,
-        IDelayProvider delay)
+        IDelayProvider delay,
+        ILogger<ChatRealtimeCoordinator>? logger = null)
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -43,6 +48,7 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         _unread = unread ?? throw new ArgumentNullException(nameof(unread));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _delay = delay ?? throw new ArgumentNullException(nameof(delay));
+        _logger = logger ?? NullLogger<ChatRealtimeCoordinator>.Instance;
 
         _connection.MessageReceived += OnHubMessage;
         _connection.ConversationRead += OnHubRead;
@@ -102,9 +108,9 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         {
             throw;
         }
-        catch
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
-            // Keep the last known badge when offline or on a transient failure.
+            _logger.LogWarning(ex, "Failed to refresh unread chat conversation counts.");
         }
     }
 
@@ -124,7 +130,6 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         _reconcileLock.Dispose();
     }
 
-    /// <summary>Test seam: runs one reconcile pass and waits for it.</summary>
     internal async Task ReconcileAsync()
     {
         if (Volatile.Read(ref _disposed) != 0)
@@ -173,9 +178,9 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
                 }
             }
         }
-        catch
+        catch (Exception ex) when (IsExpectedConnectionError(ex))
         {
-            // A reconcile failure must never crash the app; the next trigger retries.
+            _logger.LogWarning(ex, "Failed to reconcile chat realtime connection.");
         }
         finally
         {
@@ -190,8 +195,9 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
             await _connection.StartAsync();
             CancelRetry();
         }
-        catch
+        catch (Exception ex) when (IsExpectedConnectionError(ex))
         {
+            _logger.LogWarning(ex, "Failed to start chat realtime connection; scheduling retry.");
             ScheduleRetry();
         }
     }
@@ -228,13 +234,13 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
                 await _connection.StartAsync(ct);
                 return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch
+            catch (Exception ex) when (IsExpectedConnectionError(ex))
             {
-                // Keep trying with back-off while the user is signed in and the app is in the foreground.
+                _logger.LogWarning(ex, "Chat realtime reconnect attempt {Attempt} failed.", attempt + 1);
             }
         }
     }
@@ -289,4 +295,16 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
             _dispatcher.Post(() => Reconnected?.Invoke(this, EventArgs.Empty));
         }
     }
+
+    private static bool IsExpectedGatewayError(Exception ex) =>
+        ex is ApiException or HttpRequestException or OperationCanceledException;
+
+    private static bool IsExpectedConnectionError(Exception ex) =>
+        ex is ApiException
+            or HttpRequestException
+            or OperationCanceledException
+            or IOException
+            or TimeoutException
+            or WebSocketException
+            or InvalidOperationException;
 }
