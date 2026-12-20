@@ -48,7 +48,8 @@ public sealed record GatewayQueryTransactionResult(
     DateTimeOffset? PaidAtUtc,
     string? ProviderResponseCode,
     string? ProviderResponseMessage,
-    string? FailureCode = null);
+    string? FailureCode = null,
+    bool IsAwaitingUserConfirmation = false);
 
 public sealed record GatewayWebhookPayload(
     string RawBody,

@@ -513,7 +513,8 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                     ProviderResponseMessage: responseMessage,
                     FailureCode: mappedState is GatewayTransactionState.Failed or GatewayTransactionState.Expired or GatewayTransactionState.UncertainOrTimeout
                         ? $"momo_{codeText}"
-                        : null);
+                        : null,
+                    IsAwaitingUserConfirmation: resultCode == 1000);
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

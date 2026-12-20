@@ -65,6 +65,7 @@ public static class DepositPaymentServiceRegistration
         services.TryAddScoped<IReconcileDepositTransactionUseCase>(sp =>
             sp.GetRequiredService<ReconcileDepositTransactionUseCase>());
         services.TryAddScoped<IReconcilePendingDepositsUseCase, ReconcilePendingDepositsUseCase>();
+        services.TryAddScoped<ICancelDepositTransactionUseCase, CancelDepositTransactionUseCase>();
 
         services.AddHostedService<DepositReconciliationBackgroundService>();
 

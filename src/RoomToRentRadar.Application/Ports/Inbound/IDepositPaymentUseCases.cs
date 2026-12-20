@@ -33,6 +33,12 @@ public interface IProcessDepositWebhookUseCase
         CancellationToken cancellationToken = default);
 }
 
+public interface ICancelDepositTransactionUseCase
+{
+    Task<DepositTransactionDto> ExecuteAsync(
+        Guid transactionId, Guid studentId, CancellationToken cancellationToken = default);
+}
+
 public interface IReconcileDepositTransactionUseCase
 {
     Task<DepositTransactionDto> ExecuteAsync(

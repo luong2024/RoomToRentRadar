@@ -73,10 +73,21 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         DepositTransaction initial,
         CancellationToken cancellationToken)
     {
+        var result = await ReconcileWithGatewayAsync(initial, forCancellation: false, cancellationToken);
+        return result.Transaction;
+    }
+
+    internal Task<(DepositTransaction Transaction, bool CanCancel)> ReconcileForCancellationAsync(
+        DepositTransaction initial, CancellationToken cancellationToken) =>
+        ReconcileWithGatewayAsync(initial, forCancellation: true, cancellationToken);
+
+    private async Task<(DepositTransaction Transaction, bool CanCancel)> ReconcileWithGatewayAsync(
+        DepositTransaction initial, bool forCancellation, CancellationToken cancellationToken)
+    {
         // Succeeded and RequiresManualReview are finalized and never move backward.
         if (initial.Status is DepositTransactionStatus.Succeeded or DepositTransactionStatus.RequiresManualReview)
         {
-            return initial;
+            return (initial, false);
         }
 
         if (!_paymentGateway.IsEnabled)
@@ -145,6 +156,12 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
                 transactionCode: initial.TransactionCode);
         }
 
+        if (forCancellation && queryResult is { State: GatewayTransactionState.Pending, IsAwaitingUserConfirmation: true })
+        {
+            // Use the version read before the gateway call so a concurrent payment result fences the cancellation.
+            return (initial, true);
+        }
+
         var current = initial;
         for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
         {
@@ -156,7 +173,7 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
 
             if (current.Status is DepositTransactionStatus.Succeeded or DepositTransactionStatus.RequiresManualReview)
             {
-                return current;
+                return (current, false);
             }
 
             var now = _timeProvider.GetUtcNow();
@@ -165,7 +182,7 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
 
             if (await _repository.TryUpdateTransactionAsync(current, cancellationToken))
             {
-                return current;
+                return (current, false);
             }
         }
 

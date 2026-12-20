@@ -33,6 +33,7 @@ public sealed class DepositTransaction
 {
     public const string SandboxEnvironment = "Sandbox";
     public const string DefaultCurrency = "VND";
+    public const string StudentCancelledFailureCode = "deposit_cancelled_by_student";
     public const int MaxRoomIdLength = 128;
     public const int MaxRoomTitleLength = 200;
     public const int MaxTransactionCodeLength = 64;
@@ -78,6 +79,9 @@ public sealed class DepositTransaction
 
     public bool IsHoldingRoomCapacity =>
         IsActiveInFlight || Status == DepositTransactionStatus.Succeeded;
+
+    public bool IsCancelledByStudent =>
+        Status == DepositTransactionStatus.Failed && FailureCode == StudentCancelledFailureCode;
 
     public bool IsTerminal =>
         Status is DepositTransactionStatus.Succeeded
@@ -528,6 +532,20 @@ public sealed class DepositTransaction
         FailureReason = null;
         UpdatedAtUtc = normalizedNow;
         return DepositSuccessTransitionOutcome.TransitionedToSucceeded;
+    }
+
+    public void CancelPending(DateTimeOffset utcNow)
+    {
+        if (Status != DepositTransactionStatus.Pending)
+        {
+            throw new InvalidDepositStateTransitionException(
+                $"Cannot cancel deposit transaction '{TransactionCode}' from '{Status}'.");
+        }
+
+        ApplyVerifiedFailure(StudentCancelledFailureCode, "The student cancelled the sandbox deposit.",
+            ProviderResponseCode, ProviderResponseMessage, utcNow);
+        ProviderPayUrl = null;
+        PaymentQrPayload = null;
     }
 
     public DepositFailureTransitionOutcome ApplyVerifiedFailure(

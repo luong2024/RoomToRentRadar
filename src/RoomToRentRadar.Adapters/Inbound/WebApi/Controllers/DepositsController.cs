@@ -30,6 +30,7 @@ public sealed class DepositsController : ControllerBase
     private readonly IReconcileDepositTransactionUseCase _reconcileUseCase;
 
     private readonly IDepositLookupUseCase _lookupUseCase;
+    private readonly ICancelDepositTransactionUseCase _cancelUseCase;
     private readonly DepositPaymentOptions _paymentOptions;
     private readonly TimeProvider _timeProvider;
 
@@ -38,6 +39,7 @@ public sealed class DepositsController : ControllerBase
         IGetDepositTransactionUseCase getUseCase,
         IReconcileDepositTransactionUseCase reconcileUseCase,
         IDepositLookupUseCase lookupUseCase,
+        ICancelDepositTransactionUseCase cancelUseCase,
         IOptions<DepositPaymentOptions> paymentOptions,
         TimeProvider timeProvider)
     {
@@ -45,6 +47,7 @@ public sealed class DepositsController : ControllerBase
         _getUseCase = getUseCase ?? throw new ArgumentNullException(nameof(getUseCase));
         _reconcileUseCase = reconcileUseCase ?? throw new ArgumentNullException(nameof(reconcileUseCase));
         _lookupUseCase = lookupUseCase;
+        _cancelUseCase = cancelUseCase;
         _paymentOptions = paymentOptions.Value;
         _timeProvider = timeProvider;
     }
@@ -209,6 +212,29 @@ public sealed class DepositsController : ControllerBase
             transaction.TransactionId, transaction.TransactionCode, transaction.AmountVnd,
             transaction.Currency, transaction.Environment, transaction.ExpiresAtUtc,
             transaction.PaymentUrl, transaction.PaymentQrPayload, bankDetails));
+    }
+
+    [HttpPost("{transactionId:guid}/cancel")]
+    [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
+    [EnableRateLimiting(DepositRateLimitingPolicies.ReconcileDeposit)]
+    [ProducesResponseType(typeof(DepositSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status504GatewayTimeout)]
+    public async Task<IActionResult> Cancel(Guid transactionId, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var studentId, out var authError))
+        {
+            return authError!;
+        }
+
+        var transaction = await _cancelUseCase.ExecuteAsync(transactionId, studentId, cancellationToken);
+        return Ok(DepositSummaryResponse.FromDto(transaction));
     }
 
     [HttpPost("{transactionId:guid}/reconcile")]
