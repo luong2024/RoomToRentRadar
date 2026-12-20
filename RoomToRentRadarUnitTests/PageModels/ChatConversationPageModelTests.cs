@@ -17,7 +17,6 @@ using static RoomToRentRadarUnitTests.Services.Chat.ChatTestData;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
-/// <summary>SCR-CHAT-02 — US14 AC1–AC4, UC-17 (E1 409, E2 404, A1 offline retry), BR-CHT-02..07.</summary>
 [TestFixture]
 public class ChatConversationPageModelTests
 {
@@ -97,7 +96,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_RoomNotAvailable409_ShowsErrorWithoutCrash()
     {
-        // UC-17 E1
         _gateway.StartConversationAsync("room-9", Arg.Any<CancellationToken>())
             .Throws(new ApiException("gone", HttpStatusCode.Conflict, "LISTING_NOT_AVAILABLE"));
         var vm = NewVm(id: null, roomId: "room-9");
@@ -114,7 +112,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_ConversationNotMine404_ShowsError()
     {
-        // UC-17 E2 / anti-IDOR: the server answers 404.
         _gateway.GetConversationAsync("conv-x", Arg.Any<CancellationToken>())
             .Throws(new ApiException("nope", HttpStatusCode.NotFound, "NOT_FOUND"));
         var vm = NewVm(id: "conv-x");
@@ -192,7 +189,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task Send_Offline_MarksNotSentAndRetryReusesTheSameClientMessageId()
     {
-        // UC-17 A1 / BR-CHT-04
         var ids = new List<string>();
         var offline = true;
         _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
@@ -249,7 +245,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task Send_RateLimited429_ShowsBannerAndKeepsMessageForRetry()
     {
-        // UC-17 E3
         _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
             .Throws(new ApiException("slow down", HttpStatusCode.TooManyRequests, "RATE_LIMITED"));
         var vm = NewVm();
@@ -269,7 +264,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_CannotSendConversation_HidesComposerButKeepsHistory()
     {
-        // BR-CHT-07
         _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(Conversation(canSend: false));
         var vm = NewVm();
 
