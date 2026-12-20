@@ -553,7 +553,21 @@ public sealed class DepositTransaction
     }
 
     public DateTimeOffset GetCancellationReconcileDeadline(TimeSpan window) =>
-        CancellationReconcileUntilUtc ?? ExpiresAtUtc.Add(window);
+        CancellationReconcileUntilUtc ?? (ExpiresAtUtc > UpdatedAtUtc ? ExpiresAtUtc : UpdatedAtUtc).Add(window);
+
+    public DateTimeOffset DeferCancellationReconciliation(DateTimeOffset utcNow, DateTimeOffset nextAttemptUtc, TimeSpan window)
+    {
+        if (!IsCancelledByStudent)
+        {
+            throw new InvalidDepositStateTransitionException("Only a student-cancelled deposit has cancellation reconciliation.");
+        }
+
+        // Freeze the inferred deadline before recording a new update on legacy records.
+        var deadline = CancellationReconcileUntilUtc ??= GetCancellationReconcileDeadline(window);
+        var next = nextAttemptUtc < deadline ? nextAttemptUtc : deadline;
+        RecordReconciliationDeferred(utcNow, next);
+        return next;
+    }
 
     public void CompleteCancellationReconciliation(DateTimeOffset utcNow)
     {

@@ -385,9 +385,10 @@ public sealed class CosmosDepositTransactionRepositoryTests
         var landlord = Guid.NewGuid();
         var cancelledAt = now.AddHours(-2);
 
-        async Task<DepositTransaction> AddCancellation(string room, DateTimeOffset cancelled, DateTimeOffset? deadline)
+        async Task<DepositTransaction> AddCancellation(
+            string room, DateTimeOffset cancelled, DateTimeOffset? deadline, DateTimeOffset? createdAt = null)
         {
-            var transaction = CreateTx(student, landlord, room, cancelled);
+            var transaction = CreateTx(student, landlord, room, createdAt ?? cancelled);
             transaction.MarkPending(transaction.TransactionCode, "https://test-payment.momo.vn/checkout", "0", null, cancelled);
             transaction.CancelPending(cancelled, deadline);
             await provider.DepositTransactions.CreateItemAsync(
@@ -399,9 +400,11 @@ public sealed class CosmosDepositTransactionRepositoryTests
         await AddCancellation("cancel-boundary", cancelledAt, now);
         var legacy = await AddCancellation("cancel-legacy", cancelledAt, null);
         await AddCancellation("cancel-legacy-old", now.AddHours(-25), null);
+        var legacyCancelledAfterExpiry = await AddCancellation("cancel-legacy-late", cancelledAt, null, now.AddHours(-27));
 
         var candidates = await repository.ListPendingForReconciliationAsync(now, 10);
-        Assert.That(candidates.Select(transaction => transaction.Id), Is.EquivalentTo(new[] { scheduled.Id, legacy.Id }));
+        Assert.That(candidates.Select(transaction => transaction.Id),
+            Is.EquivalentTo(new[] { scheduled.Id, legacy.Id, legacyCancelledAfterExpiry.Id }));
         Assert.That(candidates.Single(transaction => transaction.Id == scheduled.Id).CancellationReconcileUntilUtc,
             Is.EqualTo(now.AddMinutes(1)));
         clock.CurrentUtc = now.AddHours(24);

@@ -268,11 +268,7 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         var next = now.Add(DepositTransaction.ComputeReconciliationBackoff(transaction.ReconciliationAttempts + 1));
         if (transaction.IsCancelledByStudent)
         {
-            var deadline = transaction.GetCancellationReconcileDeadline(_cancellationWindow);
-            if (next > deadline)
-            {
-                next = deadline;
-            }
+            return transaction.DeferCancellationReconciliation(now, next, _cancellationWindow);
         }
 
         transaction.RecordReconciliationDeferred(now, next);
@@ -284,17 +280,14 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
     {
         if (transaction.IsCancelledByStudent && result.State != GatewayTransactionState.Succeeded)
         {
-            if (result.State is GatewayTransactionState.Failed or GatewayTransactionState.Expired)
+            if (result.State is GatewayTransactionState.Failed or GatewayTransactionState.Expired ||
+                !CanDefer(transaction, now))
             {
                 transaction.CompleteCancellationReconciliation(now);
             }
-            else if (CanDefer(transaction, now))
-            {
-                Defer(transaction, now);
-            }
             else
             {
-                transaction.RecordReconciliationAttempt(now);
+                Defer(transaction, now);
             }
 
             return;

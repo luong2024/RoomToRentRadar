@@ -51,6 +51,35 @@ public sealed class DepositReconciliationUseCaseTests
     }
 
     [Test]
+    public async Task BatchReconciliation_LegacyCancellationAfterExpiryFreezesDeadlineOnFirstRetry()
+    {
+        var (create, _, _, batch, rooms, repository, gateway, clock) = BuildSut();
+        rooms.Rooms["room-1"] = CreateEligibleRoom("room-1", Guid.NewGuid());
+        var created = await create.ExecuteAsync(new CreateDepositTransactionCommand(Guid.NewGuid(), "room-1", "legacy-cancel"));
+        var transaction = (await repository.GetByIdAsync(created.Transaction.TransactionId))!;
+        clock.CurrentUtc = transaction.ExpiresAtUtc.AddHours(25);
+        var cancelledAt = clock.CurrentUtc;
+        transaction.CancelPending(cancelledAt);
+        Assert.That(await repository.TryUpdateTransactionAsync(transaction), Is.True);
+
+        clock.CurrentUtc = cancelledAt.AddMinutes(1);
+        var first = await batch.ExecuteAsync(10, TimeSpan.Zero);
+        var scheduled = (await repository.GetByIdAsync(transaction.Id))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.InspectedCount, Is.EqualTo(1));
+            Assert.That(scheduled.CancellationReconcileUntilUtc, Is.EqualTo(cancelledAt.AddHours(24)));
+            Assert.That(scheduled.NextReconcileAtUtc, Is.GreaterThan(clock.CurrentUtc));
+            Assert.That(scheduled.Status, Is.EqualTo(DepositTransactionStatus.Failed));
+        });
+
+        clock.CurrentUtc = cancelledAt.AddHours(24);
+        var expired = await batch.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.That(expired.InspectedCount, Is.Zero);
+        Assert.That(gateway.QueryCalls, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task Webhook_ValidSuccess_UpdatesToSucceededAndDuplicateIsIdempotent()
     {
         var (create, webhook, _, _, rooms, repo, gateway, clock) = BuildSut();

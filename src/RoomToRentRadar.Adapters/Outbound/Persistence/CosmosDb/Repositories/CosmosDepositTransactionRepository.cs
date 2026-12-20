@@ -732,7 +732,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                 OR (c.status = @failed AND c.failureCode = @studentCancelled
                   AND (c.cancellationReconcileUntilUtc > @nowUtc
                     OR ((NOT IS_DEFINED(c.cancellationReconcileUntilUtc) OR IS_NULL(c.cancellationReconcileUntilUtc))
-                      AND c.expiresAtUtc > @legacyCancellationCutoff))))
+                      AND (c.expiresAtUtc > @legacyCancellationCutoff OR c.updatedAtUtc > @legacyCancellationCutoff)))))
               AND c.updatedAtUtc <= @cutoff
               AND (NOT IS_DEFINED(c.nextReconcileAtUtc) OR IS_NULL(c.nextReconcileAtUtc) OR c.nextReconcileAtUtc <= @nowUtc)
             ORDER BY c.updatedAtUtc ASC
@@ -766,7 +766,8 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
                         (string?)d["failureCode"] == DepositTransaction.StudentCancelledFailureCode &&
                         (followUpDeadline.HasValue
                             ? followUpDeadline > nowUtc
-                            : d["expiresAtUtc"]?.ToObject<DateTimeOffset?>() > legacyCancellationCutoff);
+                            : d["expiresAtUtc"]?.ToObject<DateTimeOffset?>() > legacyCancellationCutoff ||
+                              d["updatedAtUtc"]?.ToObject<DateTimeOffset?>() > legacyCancellationCutoff);
                     if (!inFlight && !cancellationInWindow)
                     {
                         return false;
