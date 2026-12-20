@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage
+    xmlns:depositViews="clr-namespace:RoomToRentRadar.Views.Deposits"
     x:Class="RoomToRentRadar.Views.Deposits.DepositPaymentResultPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -422,6 +423,26 @@
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
+                <VerticalStackLayout IsVisible="{Binding ShowPaymentOptions}" Spacing="8">
+                    <Label FontAttributes="Bold" Text="{loc:Translate Deposit_PaymentOptionsTitle}" />
+                    <depositViews:DepositQrView
+                        HeightRequest="240"
+                        HorizontalOptions="Center"
+                        Payload="{Binding PaymentQrPayload}"
+                        SemanticProperties.Description="{loc:Translate Deposit_PaymentQrDescription}"
+                        WidthRequest="240" />
+                    <VerticalStackLayout IsVisible="{Binding ShowSimulatedBankDetails}" Spacing="4">
+                        <Label FontAttributes="Bold" Text="{loc:Translate Deposit_SimulatedBankTitle}" />
+                        <Label Text="{Binding SimulatedBankDetails.BankName}" />
+                        <Label Text="{Binding SimulatedBankDetails.AccountNumber}" />
+                        <Label Text="{Binding SimulatedBankDetails.AccountHolder}" />
+                    </VerticalStackLayout>
+                    <Label Text="{Binding PaymentDetailsError}" />
+                    <Button
+                        Command="{Binding LoadPaymentDetailsCommand}"
+                        Style="{StaticResource SecondaryButton}"
+                        Text="{loc:Translate Deposit_ReloadPaymentOptions}" />
+                </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
 

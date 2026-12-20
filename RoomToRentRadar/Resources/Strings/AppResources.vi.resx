@@ -841,4 +841,19 @@
   <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
     <value>Không thể tự động chuyển sang màn hình kết quả. Giao dịch đã được lưu; hãy bấm nút bên dưới để xem trạng thái.</value>
   </data>
+  <data name="Deposit_PaymentOptionsTitle" xml:space="preserve">
+    <value>Phương thức thanh toán thử nghiệm</value>
+  </data>
+  <data name="Deposit_PaymentQrDescription" xml:space="preserve">
+    <value>Mã QR MoMo thử nghiệm</value>
+  </data>
+  <data name="Deposit_SimulatedBankTitle" xml:space="preserve">
+    <value>Thông tin ngân hàng mô phỏng</value>
+  </data>
+  <data name="Deposit_ReloadPaymentOptions" xml:space="preserve">
+    <value>Tải lại phương thức thanh toán</value>
+  </data>
+  <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
+    <value>Chưa có thông tin thanh toán. Hãy kiểm tra trạng thái giao dịch rồi thử lại.</value>
+  </data>
 </root>

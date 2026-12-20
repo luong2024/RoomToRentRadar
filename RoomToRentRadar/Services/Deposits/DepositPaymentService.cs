@@ -107,6 +107,40 @@ public sealed class DepositPaymentService : IDepositPaymentService
         return await SendTransactionRequestAsync(request, cancellationToken);
     }
 
+    public async Task<DepositPaymentDetailsDto> GetPaymentDetailsAsync(
+        Guid transactionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(transactionId, Guid.Empty);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{DepositsEndpoint}/{transactionId:D}/payment-details");
+        var details = await SendDepositRequestAsync<DepositPaymentDetailsDto>(request, cancellationToken);
+        return details is not null && details.TransactionId == transactionId
+            ? details
+            : throw new JsonException("Payment details did not match the requested deposit.");
+    }
+
+    private async Task<T?> SendDepositRequestAsync<T>(
+        HttpRequestMessage request, CancellationToken cancellationToken) where T : class
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_requestTimeout);
+
+        try
+        {
+            using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            if (response.StatusCode == HttpStatusCode.OK)
+            {
+                return await response.Content.ReadFromJsonAsync<T>(SerializerOptions, timeoutCts.Token)
+                    ?? throw new JsonException("Deposit response was empty.");
+            }
+
+            throw await CreateApiExceptionAsync(response, timeoutCts.Token);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && timeoutCts.IsCancellationRequested)
+        {
+            throw new TimeoutException("Deposit request timed out.", ex);
+        }
+    }
+
     private async Task<DepositTransactionDto> SendTransactionRequestAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)

@@ -77,7 +77,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         nameof(SafeFailureReason),
         nameof(HasSafeFailureReason),
         nameof(ShowRentalNotConfirmedNotice),
-        nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton),
@@ -88,7 +88,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     [NotifyPropertyChangedFor(
         nameof(IsBusy),
         nameof(CanRefresh),
-        nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
@@ -98,7 +98,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     [NotifyPropertyChangedFor(
         nameof(IsBusy),
         nameof(CanRefresh),
-        nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
@@ -117,12 +117,12 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     public partial string? PollingNotice { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowContinuePaymentButton), nameof(ShowConfirmUpdatedAmountButton))]
+    [NotifyPropertyChangedFor(nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton), nameof(ShowConfirmUpdatedAmountButton))]
     private partial bool RequiresAmountReconfirmation { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
-        nameof(ShowContinuePaymentButton),
+        nameof(ShowPaymentOptions), nameof(ShowContinuePaymentButton),
         nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRetryNewDepositButton))]
     private partial bool IsAttemptStateAvailable { get; set; }
@@ -283,6 +283,12 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
 
     public bool ShowRentalNotConfirmedNotice =>
         Transaction is not null && ParsedStatus == DepositTransactionStatus.Succeeded;
+
+    public bool ShowPaymentOptions =>
+        IsAttemptStateAvailable &&
+        !RequiresAmountReconfirmation &&
+        Transaction is { IsSandboxEnvironment: true } tx &&
+        tx.ParsedStatus.CanContinuePayment(tx.ExpiresAtUtc, TimeProvider.GetUtcNow());
 
     public bool ShowContinuePaymentButton =>
         !IsBusy &&
@@ -873,6 +879,10 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         _latestAppliedSequence = appliedSequence;
         IsAttemptStateAvailable = false;
         Transaction = incoming;
+        if (incoming.ParsedStatus != DepositTransactionStatus.Pending)
+        {
+            ClearPaymentDetails();
+        }
 
         if (!preserveExistingError)
         {
@@ -971,6 +981,8 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     {
         CancelFetch();
         StopPolling();
+        LoadPaymentDetailsCommand.Cancel();
+        ClearPaymentDetails();
     }
 
     private void CancelFetch()

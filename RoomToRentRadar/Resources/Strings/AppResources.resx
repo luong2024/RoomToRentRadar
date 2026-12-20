@@ -841,4 +841,19 @@
   <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
     <value>Unable to open the next screen automatically. Your transaction is saved; use the button below to view its status.</value>
   </data>
+  <data name="Deposit_PaymentOptionsTitle" xml:space="preserve">
+    <value>Sandbox payment options</value>
+  </data>
+  <data name="Deposit_PaymentQrDescription" xml:space="preserve">
+    <value>MoMo Sandbox QR code</value>
+  </data>
+  <data name="Deposit_SimulatedBankTitle" xml:space="preserve">
+    <value>Simulated bank details</value>
+  </data>
+  <data name="Deposit_ReloadPaymentOptions" xml:space="preserve">
+    <value>Refresh payment options</value>
+  </data>
+  <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
+    <value>Payment details are unavailable. Check the transaction status and try again.</value>
+  </data>
 </root>

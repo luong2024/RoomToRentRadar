@@ -79,6 +79,36 @@ public sealed class DepositPaymentResultViewModelTests
         });
     }
 
+    [TestCase("https://test-payment.momo.vn/gw_payment/s/sandbox-order", true, true)]
+    [TestCase("https://payment.momo.vn/gw_payment/s/production-order", false, false)]
+    public async Task LoadPaymentDetails_OnlyDisplaysSandboxQrAndSimulatedBank(
+        string qrPayload, bool isSimulated, bool expectedVisible)
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var tx = BuildTx("Pending");
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>())).ReturnsAsync(tx);
+        ctx.PaymentService.Setup(s => s.GetPaymentDetailsAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DepositPaymentDetailsDto(TxId, tx.TransactionCode, tx.AmountVnd, tx.Currency,
+                tx.Environment, tx.ExpiresAtUtc, tx.PaymentUrl, qrPayload,
+                new SandboxBankDetailsDto("Test bank", "1234", "Sandbox", isSimulated)));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+        await ctx.ViewModel.LoadPaymentDetailsAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.PaymentQrPayload, Is.EqualTo(expectedVisible ? qrPayload : null));
+            Assert.That(ctx.ViewModel.ShowSimulatedBankDetails, Is.EqualTo(expectedVisible));
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.True);
+        });
+
+        ctx.ViewModel.Deactivate();
+        Assert.That(ctx.ViewModel.PaymentQrPayload, Is.Null);
+        Assert.That(ctx.ViewModel.SimulatedBankDetails, Is.Null);
+    }
+
     [Test]
     public async Task BoundedPolling_PendingTransitionsToSucceededAndStopsLoop()
     {

@@ -18,6 +18,10 @@ public interface IDepositPaymentService
         Guid transactionId,
         CancellationToken cancellationToken = default);
 
+    Task<DepositPaymentDetailsDto> GetPaymentDetailsAsync(
+        Guid transactionId,
+        CancellationToken cancellationToken = default);
+
     Task<DepositTransactionDto> ReconcilePaymentAsync(
         Guid transactionId,
         CancellationToken cancellationToken = default);

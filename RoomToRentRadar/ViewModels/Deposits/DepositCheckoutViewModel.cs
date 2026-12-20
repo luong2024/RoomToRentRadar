@@ -484,7 +484,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             // and the student has now explicitly confirmed the updated amount.
             if (RequiresAmountReconfirmation)
             {
-                await CompleteReconfirmedTransactionHandoffAsync(stamp, currentSummary, submitCts.Token);
+                await CompleteReconfirmedTransactionHandoffAsync(stamp, submitCts.Token);
                 return;
             }
 
@@ -562,7 +562,9 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 return;
             }
 
-            await HandOffCreatedTransactionAsync(stamp, transaction, updatedAttempt, createResponse.IsUncertainAccepted, submitCts.Token);
+            await NavigateToPaymentResultAsync(
+                transaction.TransactionId, transaction,
+                triggerReconcile: createResponse.IsUncertainAccepted);
         }
         catch (OperationCanceledException) when (submitCts is not null && submitCts.IsCancellationRequested)
         {
@@ -725,7 +727,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
     private async Task CompleteReconfirmedTransactionHandoffAsync(
         (Guid? UserId, long Epoch) stamp,
-        DepositCheckoutSummary currentSummary,
         CancellationToken cancellationToken)
     {
         var transactionId = ResolveExistingTransactionId();
@@ -748,118 +749,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         ActiveAttempt = cleared;
         RequiresAmountReconfirmation = false;
         PreviousDisplayedAmountVnd = null;
-
-        if (CreatedTransaction is { } tx)
-        {
-            await HandOffCreatedTransactionAsync(
-                stamp,
-                tx,
-                ActiveAttempt,
-                isUncertainAccepted: tx.ParsedStatus == DepositTransactionStatus.Unknown,
-                cancellationToken);
-            return;
-        }
-
-        var validatedUri = ResolveValidatedPaymentUri();
-        if (validatedUri is not null)
-        {
-            var txCode = ActiveAttempt?.TransactionCode;
-            if (ActiveAttempt is { } existing)
-            {
-                var marked = existing with { BrowserLaunched = true, UpdatedAtUtc = TimeProvider.GetUtcNow() };
-                ActiveAttempt = marked;
-                await _attemptStore.SaveAttemptAsync(marked, cancellationToken);
-            }
-
-            if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
-            {
-                return;
-            }
-
-            if (!CanContinueExistingPayment())
-            {
-                await NavigateToPaymentResultAsync(transactionId.Value, null, triggerReconcile: true);
-                return;
-            }
-
-            _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, txCode, currentSummary.RoomId);
-            var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
-            if (!IsCurrentSession(stamp))
-            {
-                return;
-            }
-
-            if (!opened)
-            {
-                PendingNavigationTransactionId = transactionId.Value;
-                SubmissionError = Text("Deposit_Error_BrowserLaunchFailed");
-                return;
-            }
-        }
-
-        await NavigateToPaymentResultAsync(transactionId.Value, null, triggerReconcile: true);
-    }
-
-    private async Task HandOffCreatedTransactionAsync(
-        (Guid? UserId, long Epoch) stamp,
-        DepositTransactionDto transaction,
-        DepositAttemptRecord? attempt,
-        bool isUncertainAccepted,
-        CancellationToken cancellationToken)
-    {
-        // A transaction without a payable session can still be inspected in Payment Result.
-        if (isUncertainAccepted ||
-            !transaction.ParsedStatus.CanContinuePayment(transaction.ExpiresAtUtc, TimeProvider.GetUtcNow()) ||
-            string.IsNullOrWhiteSpace(transaction.PaymentUrl))
-        {
-            await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
-            return;
-        }
-
-        if (!_urlValidator.TryValidate(transaction.PaymentUrl, out var validatedUri, out _) || validatedUri is null)
-        {
-            PendingNavigationTransactionId = transaction.TransactionId;
-            SubmissionError = Text("Deposit_Error_InvalidPaymentUrl");
-            return;
-        }
-
-        if (attempt is not null)
-        {
-            var launchedAttempt = attempt with
-            {
-                BrowserLaunched = true,
-                UpdatedAtUtc = TimeProvider.GetUtcNow()
-            };
-            ActiveAttempt = launchedAttempt;
-            await _attemptStore.SaveAttemptAsync(launchedAttempt, cancellationToken);
-        }
-
-        if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
-        {
-            return;
-        }
-
-        if (!CanContinueExistingPayment())
-        {
-            await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
-            return;
-        }
-
-        _callbackCoordinator.MarkBrowserPaymentLaunched(transaction.TransactionId, transaction.TransactionCode, transaction.RoomId);
-        var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
-        if (!IsCurrentSession(stamp))
-        {
-            return;
-        }
-
-        if (!opened)
-        {
-            PendingNavigationTransactionId = transaction.TransactionId;
-            SubmissionError = Text("Deposit_Error_BrowserLaunchFailed");
-            return;
-        }
-
-        await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
+        await NavigateToPaymentResultAsync(transactionId.Value, CreatedTransaction, triggerReconcile: true);
     }
 
     private async Task NavigateToPaymentResultAsync(

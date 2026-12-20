@@ -1,0 +1,91 @@
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Models.Deposits;
+
+namespace RoomToRentRadar.ViewModels.Deposits;
+
+public sealed partial class DepositPaymentResultViewModel
+{
+    [ObservableProperty]
+    public partial string? PaymentQrPayload { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSimulatedBankDetails))]
+    public partial SandboxBankDetailsDto? SimulatedBankDetails { get; private set; }
+
+    [ObservableProperty]
+    public partial string? PaymentDetailsError { get; private set; }
+
+    public bool ShowSimulatedBankDetails => SimulatedBankDetails is not null;
+
+    [RelayCommand]
+    public async Task LoadPaymentDetailsAsync(CancellationToken cancellationToken)
+    {
+        if (!IsActive || !ShowPaymentOptions || Transaction is not { } transaction)
+        {
+            return;
+        }
+
+        var stamp = ActiveSession;
+        PaymentDetailsError = null;
+        try
+        {
+            var details = await _depositPaymentService.GetPaymentDetailsAsync(transaction.TransactionId, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp) ||
+                !IsActive || !ShowPaymentOptions || TransactionId != transaction.TransactionId)
+            {
+                return;
+            }
+
+            if (details.TransactionId != transaction.TransactionId ||
+                details.AmountVnd != transaction.AmountVnd ||
+                !string.Equals(details.Currency, transaction.Currency, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(details.Environment, DepositTransactionDto.SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase) ||
+                details.ExpiresAtUtc <= TimeProvider.GetUtcNow())
+            {
+                ClearPaymentDetails();
+                PaymentDetailsError = Text("Deposit_PaymentOptionsUnavailable");
+                return;
+            }
+
+            PaymentQrPayload = _urlValidator.TryValidate(details.PaymentQrPayload, out var qrUri, out _)
+                ? qrUri!.OriginalString
+                : null;
+            SimulatedBankDetails = details.BankDetails is { IsSimulated: true } bank ? bank : null;
+            if (PaymentQrPayload is null && SimulatedBankDetails is null && !ShowContinuePaymentButton)
+            {
+                PaymentDetailsError = Text("Deposit_PaymentOptionsUnavailable");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or JsonException)
+        {
+            if (!cancellationToken.IsCancellationRequested && IsActive &&
+                IsCurrentSession(stamp) && TransactionId == transaction.TransactionId)
+            {
+                ClearPaymentDetails();
+                PaymentDetailsError = Text("Deposit_PaymentOptionsUnavailable");
+            }
+        }
+    }
+
+    public void UpdatePaymentDeadline()
+    {
+        if (Transaction is { } transaction && transaction.ExpiresAtUtc <= TimeProvider.GetUtcNow())
+        {
+            ClearPaymentDetails();
+            OnPropertyChanged(nameof(ShowPaymentOptions));
+            OnPropertyChanged(nameof(ShowContinuePaymentButton));
+        }
+    }
+
+    private void ClearPaymentDetails()
+    {
+        PaymentQrPayload = null;
+        SimulatedBankDetails = null;
+        PaymentDetailsError = null;
+    }
+}

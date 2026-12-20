@@ -53,6 +53,20 @@ public sealed record DepositTransactionDto(
         string.Equals(Environment, SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase);
 }
 
+public sealed record SandboxBankDetailsDto(
+    string BankName, string AccountNumber, string AccountHolder, bool IsSimulated);
+
+public sealed record DepositPaymentDetailsDto(
+    Guid TransactionId,
+    string TransactionCode,
+    decimal AmountVnd,
+    string Currency,
+    string Environment,
+    DateTimeOffset ExpiresAtUtc,
+    string? PaymentUrl,
+    string? PaymentQrPayload,
+    SandboxBankDetailsDto? BankDetails);
+
 /// <summary>
 /// Result wrapper for <c>POST /api/v1/deposits</c>, preserving HTTP 201 Created, 200 OK replay,
 /// and 202 Accepted uncertain creation semantics.

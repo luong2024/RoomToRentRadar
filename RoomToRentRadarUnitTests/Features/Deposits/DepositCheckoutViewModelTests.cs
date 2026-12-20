@@ -140,8 +140,8 @@ public sealed class DepositCheckoutViewModelTests
             s => s.CreateDepositTransactionAsync("room-101", It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
         ctx.BrowserLauncher.Verify(
-            b => b.OpenSandboxPaymentAsync(It.Is<Uri>(u => u.AbsoluteUri == ValidPayUrl), It.IsAny<CancellationToken>()),
-            Times.Once);
+            b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         ctx.NavigationService.Verify(
             n => n.GoToAsync(
                 It.Is<string>(r => r.StartsWith($"../{AppRoutes.DepositPaymentResult}?transactionId={TxId:D}", StringComparison.Ordinal)),
@@ -243,8 +243,8 @@ public sealed class DepositCheckoutViewModelTests
             s => s.CreateDepositTransactionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
         ctx.BrowserLauncher.Verify(
-            b => b.OpenSandboxPaymentAsync(It.Is<Uri>(u => u.AbsoluteUri == ValidPayUrl), It.IsAny<CancellationToken>()),
-            Times.Once);
+            b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Test]
@@ -350,7 +350,9 @@ public sealed class DepositCheckoutViewModelTests
         await ctx.ViewModel.ConfirmAndPayAsync();
 
         ctx.PaymentService.Verify(s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()), Times.Once);
-        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Once);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(n => n.GoToAsync(
+            $"../{AppRoutes.DepositPaymentResult}?transactionId={TxId:D}", It.IsAny<IDictionary<string, object>>()), Times.Once);
     }
 
     [TestCase("Pending", 1, true)]
@@ -459,7 +461,7 @@ public sealed class DepositCheckoutViewModelTests
         ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.Multiple(() =>
         {
-            Assert.That(ctx.ViewModel.HasSubmissionError, Is.True);
+            Assert.That(ctx.ViewModel.CanReopenSandboxPayment, Is.False);
             Assert.That(ctx.ViewModel.CanConfirmPayment, Is.False);
             Assert.That(ctx.ViewModel.CanOpenExistingResult, Is.True);
         });
@@ -468,7 +470,7 @@ public sealed class DepositCheckoutViewModelTests
     [Test]
     public async Task ConfirmAndPay_WhenBrowserLaunchOrNavigationFails_PreservesTransactionAndDisablesDuplicateCreate()
     {
-        // Browser launch failure
+        // Browser launch fails after the user explicitly requests it.
         var browserFailCtx = CreateContext(BuildEligibleRoom(), browserOpenResult: false);
         browserFailCtx.PaymentService
             .Setup(s => s.CreateDepositTransactionAsync("room-101", It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -478,6 +480,7 @@ public sealed class DepositCheckoutViewModelTests
         await browserFailCtx.ViewModel.LoadCheckoutCommand.ExecuteAsync(null);
 
         await browserFailCtx.ViewModel.ConfirmAndPayCommand.ExecuteAsync(null);
+        await browserFailCtx.ViewModel.ReopenSandboxPaymentAsync();
 
         Assert.Multiple(() =>
         {
@@ -487,7 +490,7 @@ public sealed class DepositCheckoutViewModelTests
             Assert.That(browserFailCtx.ViewModel.CanOpenExistingResult, Is.True);
         });
 
-        // Navigation failure after create + browser open succeeded
+        // Navigation fails after successful creation.
         var navFailCtx = CreateContext(BuildEligibleRoom());
         navFailCtx.PaymentService
             .Setup(s => s.CreateDepositTransactionAsync("room-101", It.IsAny<string>(), It.IsAny<CancellationToken>()))
