@@ -461,6 +461,61 @@ public sealed class DepositPaymentResultViewModelTests
         Assert.That(stored?.AwaitingAmountReconfirmation, Is.True);
     }
 
+    [TestCase("Pending", false)]
+    [TestCase("Pending", true)]
+    [TestCase("Succeeded", false)]
+    [TestCase("Failed", false)]
+    public async Task Refresh_WhenAttemptStorageFails_ShowsBackendSnapshotAndBlocksPaymentActions(
+        string backendStatus, bool awaitingReconfirmation)
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var pending = BuildTx("Pending");
+        var now = ctx.Clock.GetUtcNow();
+        await ctx.AttemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            StudentId, pending.RoomId, "idem-1", TxId, pending.TransactionCode, pending.PaymentUrl,
+            pending.Status, pending.AmountVnd, now, pending.ExpiresAtUtc, now,
+            AwaitingAmountReconfirmation: awaitingReconfirmation));
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId.ToString("D") });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+
+        Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.EqualTo(!awaitingReconfirmation));
+        Assert.That(ctx.ViewModel.ShowConfirmUpdatedAmountButton, Is.EqualTo(awaitingReconfirmation));
+        ctx.Storage.FailWrites = true;
+        var updatedAt = pending.UpdatedAtUtc.AddMinutes(1);
+        var snapshot = BuildTx(backendStatus, updatedAtUtc: updatedAt,
+            paidAtUtc: backendStatus == "Succeeded" ? updatedAt : null);
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
+        await ctx.ViewModel.RefreshStatusAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.Transaction, Is.EqualTo(snapshot));
+            Assert.That(ctx.ViewModel.StatusSemanticKey, Is.EqualTo(backendStatus));
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.False);
+            Assert.That(ctx.ViewModel.ShowConfirmUpdatedAmountButton, Is.False);
+            Assert.That(ctx.ViewModel.ShowRetryNewDepositButton, Is.False);
+            Assert.That(ctx.ViewModel.ErrorMessage, Does.Contain("saved deposit attempt"));
+        });
+        await ctx.ViewModel.ContinueSandboxPaymentAsync();
+        await ctx.ViewModel.ConfirmUpdatedAmountCommand.ExecuteAsync(null);
+        await ctx.ViewModel.RetryNewDepositAsync();
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+
+        if (backendStatus == "Pending")
+        {
+            ctx.Storage.FailWrites = false;
+            await ctx.ViewModel.RefreshStatusAsync();
+            Assert.That(ctx.ViewModel.ErrorMessage, Is.Null);
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.EqualTo(!awaitingReconfirmation));
+            Assert.That(ctx.ViewModel.ShowConfirmUpdatedAmountButton, Is.EqualTo(awaitingReconfirmation));
+        }
+    }
+
     private static DepositTransactionDto BuildTx(
         string status,
         string? failureCode = null,
@@ -523,7 +578,7 @@ public sealed class DepositPaymentResultViewModelTests
             pollingIntervals,
             delayAsync);
 
-        return new ResultTestContext(vm, paymentService, browserLauncher, navigationService, attemptStore, callbackCoordinator, session, clock);
+        return new ResultTestContext(vm, paymentService, browserLauncher, navigationService, attemptStore, callbackCoordinator, session, clock, storage);
     }
 
     private sealed record ResultTestContext(
@@ -534,5 +589,6 @@ public sealed class DepositPaymentResultViewModelTests
         SecureDepositAttemptStore AttemptStore,
         DepositPaymentCallbackCoordinator CallbackCoordinator,
         FakeSessionState Session,
-        AdjustableTimeProvider Clock);
+        AdjustableTimeProvider Clock,
+        InMemorySecureStorage Storage);
 }

@@ -201,7 +201,15 @@ public sealed class DepositAttemptStoreAndCallbackTests
             return Task.CompletedTask;
         }
 
-        public bool Remove(string key) => _data.Remove(key);
+        public bool Remove(string key)
+        {
+            if (FailWrites)
+            {
+                throw new InvalidOperationException("Secure storage is unavailable.");
+            }
+
+            return _data.Remove(key);
+        }
 
         public void RemoveAll() => _data.Clear();
     }

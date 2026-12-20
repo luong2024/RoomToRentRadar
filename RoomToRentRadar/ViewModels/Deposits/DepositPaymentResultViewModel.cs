@@ -121,7 +121,10 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     private partial bool RequiresAmountReconfirmation { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowContinuePaymentButton))]
+    [NotifyPropertyChangedFor(
+        nameof(ShowContinuePaymentButton),
+        nameof(ShowConfirmUpdatedAmountButton),
+        nameof(ShowRetryNewDepositButton))]
     private partial bool IsAttemptStateAvailable { get; set; }
 
     public DepositPaymentResultViewModel(
@@ -290,7 +293,8 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         _urlValidator.TryValidate(tx.PaymentUrl, out _, out _);
 
     public bool ShowConfirmUpdatedAmountButton =>
-        !IsBusy && RequiresAmountReconfirmation && Transaction is not null && !ParsedStatus.IsTerminal();
+        !IsBusy && IsAttemptStateAvailable && RequiresAmountReconfirmation &&
+        Transaction is not null && !ParsedStatus.IsTerminal();
 
     public bool ShowRefreshButton =>
         !IsBusy &&
@@ -305,6 +309,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     /// </summary>
     public bool ShowRetryNewDepositButton =>
         !IsBusy &&
+        IsAttemptStateAvailable &&
         Transaction is not null &&
         ParsedStatus.CanCreateReplacementTransaction() &&
         !string.IsNullOrWhiteSpace(Transaction.RoomId);
@@ -864,31 +869,9 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
             return;
         }
 
-        DepositAttemptRecord? refreshed;
-        try
-        {
-            refreshed = await _attemptStore.RefreshTransactionAsync(stamp.UserId!.Value, incoming);
-        }
-        catch (DepositAttemptStorageException ex)
-        {
-            if (IsCurrentSession(stamp) && incoming.TransactionId == _transactionId)
-            {
-                IsAttemptStateAvailable = false;
-                ErrorMessage = DepositErrorMapper.MapException(ex);
-            }
-
-            return;
-        }
-
-        if (!IsCurrentSession(stamp) || incoming.TransactionId != _transactionId ||
-            !ShouldAcceptIncomingTransaction(Transaction, incoming, requestSequence, _latestAppliedSequence))
-        {
-            return;
-        }
-
-        _latestAppliedSequence = Math.Max(_latestAppliedSequence, requestSequence);
-        RequiresAmountReconfirmation = refreshed?.AwaitingAmountReconfirmation == true;
-        IsAttemptStateAvailable = true;
+        var appliedSequence = Math.Max(_latestAppliedSequence, requestSequence);
+        _latestAppliedSequence = appliedSequence;
+        IsAttemptStateAvailable = false;
         Transaction = incoming;
 
         if (!preserveExistingError)
@@ -896,12 +879,37 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
             ErrorMessage = null;
         }
 
-        var status = incoming.ParsedStatus;
-        if (status.IsTerminal())
+        if (incoming.ParsedStatus.IsTerminal())
         {
             PollingNotice = null;
             _callbackCoordinator.ClearPendingBrowserHandoff(incoming.TransactionId);
         }
+
+        DepositAttemptRecord? refreshed = null;
+        string? storageError = null;
+        try
+        {
+            refreshed = await _attemptStore.RefreshTransactionAsync(stamp.UserId!.Value, incoming);
+        }
+        catch (DepositAttemptStorageException ex)
+        {
+            storageError = DepositErrorMapper.MapException(ex);
+        }
+
+        if (!IsActive || !IsCurrentSession(stamp) || appliedSequence != _latestAppliedSequence ||
+            !ReferenceEquals(Transaction, incoming))
+        {
+            return;
+        }
+
+        if (storageError is not null)
+        {
+            ErrorMessage = storageError;
+            return;
+        }
+
+        RequiresAmountReconfirmation = refreshed?.AwaitingAmountReconfirmation == true;
+        IsAttemptStateAvailable = true;
     }
 
     internal static bool ShouldAcceptIncomingTransaction(
