@@ -70,6 +70,9 @@ public sealed class DepositTransactionDocument
     [JsonProperty("providerPayUrl", NullValueHandling = NullValueHandling.Ignore)]
     public string? ProviderPayUrl { get; set; }
 
+    [JsonProperty("paymentQrPayload", NullValueHandling = NullValueHandling.Ignore)]
+    public string? PaymentQrPayload { get; set; }
+
     [JsonProperty("providerResponseCode", NullValueHandling = NullValueHandling.Ignore)]
     public string? ProviderResponseCode { get; set; }
 
@@ -180,6 +183,7 @@ public sealed class DepositTransactionDocument
             ProviderOrderId = transaction.ProviderOrderId,
             ProviderTransactionId = transaction.ProviderTransactionId,
             ProviderPayUrl = transaction.ProviderPayUrl,
+            PaymentQrPayload = transaction.PaymentQrPayload,
             ProviderResponseCode = transaction.ProviderResponseCode,
             ProviderResponseMessage = transaction.ProviderResponseMessage,
             Status = (int)transaction.Status,
@@ -233,6 +237,7 @@ public sealed class DepositTransactionDocument
             lastReconciledAtUtc: LastReconciledAtUtc,
             reconciliationAttempts: ReconciliationAttempts ?? 0,
             concurrencyToken: ETag,
-            nextReconcileAtUtc: NextReconcileAtUtc);
+            nextReconcileAtUtc: NextReconcileAtUtc,
+            paymentQrPayload: PaymentQrPayload);
     }
 }

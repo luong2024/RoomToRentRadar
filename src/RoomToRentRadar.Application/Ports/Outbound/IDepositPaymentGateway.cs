@@ -31,7 +31,8 @@ public sealed record GatewayCreatePaymentResult(
     string? PaymentUrl,
     string? ProviderResponseCode,
     string? ProviderResponseMessage,
-    string? FailureCode = null);
+    string? FailureCode = null,
+    string? PaymentQrPayload = null);
 
 public sealed record GatewayQueryTransactionRequest(
     string TransactionCode,

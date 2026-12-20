@@ -72,4 +72,5 @@ public sealed record DepositTransactionDto(
     DateTimeOffset ExpiresAtUtc,
     DateTimeOffset? PaidAtUtc,
     DateTimeOffset? LastReconciledAtUtc,
-    int ReconciliationAttempts);
+    int ReconciliationAttempts,
+    string? PaymentQrPayload = null);

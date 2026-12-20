@@ -23,6 +23,7 @@ namespace RoomToRentRadar.IntegrationTests;
 [TestFixture]
 public sealed class DepositPaymentsIntegrationTests
 {
+    private const string SandboxQrPayload = "sandbox-qr-payload";
     private const string SandboxPartnerCode = "MOMO_INT_PARTNER";
     private const string SandboxAccessKey = "MOMO_INT_ACCESS_KEY";
     private const string SandboxSecretKey = "MOMO_INT_SECRET_KEY_TEST_ONLY_999";
@@ -35,6 +36,7 @@ public sealed class DepositPaymentsIntegrationTests
 
     private sealed class FakeMoMoSandboxHandler : HttpMessageHandler
     {
+        public string? PaymentQrPayload { get; set; }
         public int CreateRequestCount => _createRequestCount;
         public int QueryRequestCount => _queryRequestCount;
         private int _createRequestCount;
@@ -70,7 +72,8 @@ public sealed class DepositPaymentsIntegrationTests
                     responseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     message = "Successful.",
                     resultCode = 0,
-                    payUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={orderId}"
+                    payUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={orderId}",
+                    qrCodeUrl = PaymentQrPayload
                 });
             }
 
@@ -114,7 +117,7 @@ public sealed class DepositPaymentsIntegrationTests
     private FakeMoMoSandboxHandler _momoHandler = null!;
     private MutableIntegrationClock _clock = null!;
 
-    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true)
+    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true, bool simulateBank = false)
     {
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
@@ -142,6 +145,9 @@ public sealed class DepositPaymentsIntegrationTests
                     ["DepositPayment:EnableBackgroundReconciliation"] = "false",
                     ["DepositPayment:CreatePermitLimit"] = createPermitLimit.ToString(),
                     ["DepositPayment:ReconcilePermitLimit"] = reconcilePermitLimit.ToString(),
+                    ["DepositPayment:SandboxBankName"] = simulateBank ? "Sandbox Bank" : null,
+                    ["DepositPayment:SandboxBankAccountNumber"] = simulateBank ? "DEMO-ACCOUNT" : null,
+                    ["DepositPayment:SandboxBankAccountHolder"] = simulateBank ? "Demo Landlord" : null,
                     ["DepositPayment:WebhookPermitLimit"] = "200"
                 });
             });
@@ -248,6 +254,47 @@ public sealed class DepositPaymentsIntegrationTests
         Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var fetched = (await getRes.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
         Assert.That(fetched.AmountVnd, Is.EqualTo(2_200_000m));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task PaymentDetails_ReturnsOptionalQrAndSimulatedBankForOwnerUntilExpiry(bool simulateBank)
+    {
+        InitFactory(simulateBank: simulateBank);
+        _momoHandler.PaymentQrPayload = simulateBank ? SandboxQrPayload : null;
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-payment-details", landlord.UserId, deposit: 2_200_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, "room-payment-details", "payment-details");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}/payment-details";
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var details = (await response.Content.ReadFromJsonAsync<DepositPaymentDetailsResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(details.TransactionCode, Is.EqualTo(transaction.TransactionCode));
+            Assert.That(details.AmountVnd, Is.EqualTo(2_200_000m));
+            Assert.That(details.PaymentUrl, Is.EqualTo(transaction.PaymentUrl));
+            Assert.That(details.PaymentQrPayload, Is.EqualTo(_momoHandler.PaymentQrPayload));
+            Assert.That(details.BankDetails, Is.EqualTo(simulateBank
+                ? new SandboxBankDetailsResponse("Sandbox Bank", "DEMO-ACCOUNT", "Demo Landlord")
+                : null));
+        });
+
+        using var stranger = await SendAuthorizedAsync(HttpMethod.Get, route, otherStudent.AccessToken);
+        using var landlordResponse = await SendAuthorizedAsync(HttpMethod.Get, route, landlord.AccessToken);
+        _clock.CurrentUtc = details.ExpiresAtUtc;
+        using var expired = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stranger.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(landlordResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(expired.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
     }
 
     [Test]

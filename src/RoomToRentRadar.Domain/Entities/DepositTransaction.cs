@@ -54,6 +54,7 @@ public sealed class DepositTransaction
     public string ProviderOrderId { get; private set; }
     public string? ProviderTransactionId { get; private set; }
     public string? ProviderPayUrl { get; private set; }
+    public string? PaymentQrPayload { get; private set; }
     public string? ProviderResponseCode { get; private set; }
     public string? ProviderResponseMessage { get; private set; }
     public DepositTransactionStatus Status { get; private set; }
@@ -249,7 +250,8 @@ public sealed class DepositTransaction
         DateTimeOffset? lastReconciledAtUtc,
         int reconciliationAttempts,
         string? concurrencyToken,
-        DateTimeOffset? nextReconcileAtUtc = null)
+        DateTimeOffset? nextReconcileAtUtc = null,
+        string? paymentQrPayload = null)
     {
         if (id == Guid.Empty)
         {
@@ -292,7 +294,10 @@ public sealed class DepositTransaction
             lastReconciledAtUtc: lastReconciledAtUtc?.ToUniversalTime(),
             nextReconcileAtUtc: nextReconcileAtUtc?.ToUniversalTime(),
             reconciliationAttempts: Math.Max(0, reconciliationAttempts),
-            concurrencyToken: concurrencyToken);
+            concurrencyToken: concurrencyToken)
+        {
+            PaymentQrPayload = NormalizeQrPayload(paymentQrPayload)
+        };
     }
 
     public static string GenerateTransactionCode(Guid transactionId, DateTimeOffset utcNow)
@@ -353,7 +358,8 @@ public sealed class DepositTransaction
         string paymentUrl,
         string? providerResponseCode,
         string? providerResponseMessage,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        string? paymentQrPayload = null)
     {
         if (string.IsNullOrWhiteSpace(providerOrderId))
         {
@@ -371,14 +377,16 @@ public sealed class DepositTransaction
             return false;
         }
 
+        var qrPayload = NormalizeQrPayload(paymentQrPayload);
         if (Status == DepositTransactionStatus.Pending)
         {
-            if (!string.IsNullOrWhiteSpace(ProviderPayUrl))
+            if (!string.IsNullOrWhiteSpace(ProviderPayUrl) && (PaymentQrPayload is not null || qrPayload is null))
             {
                 return false;
             }
 
-            ProviderPayUrl = paymentUrl.Trim();
+            ProviderPayUrl ??= paymentUrl.Trim();
+            PaymentQrPayload ??= qrPayload;
             if (string.IsNullOrWhiteSpace(ProviderOrderId))
             {
                 ProviderOrderId = providerOrderId.Trim();
@@ -393,6 +401,7 @@ public sealed class DepositTransaction
         // Initiating or Unknown -> Pending with verified payment URL.
         ProviderOrderId = providerOrderId.Trim();
         ProviderPayUrl = paymentUrl.Trim();
+        PaymentQrPayload = qrPayload;
         ProviderResponseCode = NormalizeOptional(providerResponseCode, 64) ?? ProviderResponseCode;
         ProviderResponseMessage = NormalizeOptional(providerResponseMessage, MaxFailureReasonLength) ?? ProviderResponseMessage;
         Status = DepositTransactionStatus.Pending;
@@ -726,6 +735,14 @@ public sealed class DepositTransaction
         }
 
         return SandboxEnvironment;
+    }
+
+    private static string? NormalizeQrPayload(string? value)
+    {
+        var payload = value?.Trim();
+        return !string.IsNullOrEmpty(payload) && payload.Length <= 4096 && !payload.Any(char.IsControl)
+            ? payload
+            : null;
     }
 
     private static string? NormalizeOptional(string? value, int maxLength)

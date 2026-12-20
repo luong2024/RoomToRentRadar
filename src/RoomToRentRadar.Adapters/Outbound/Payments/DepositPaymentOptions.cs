@@ -35,6 +35,12 @@ public sealed class DepositPaymentOptions
 
     public string IpnUrl { get; set; } = "https://localhost/api/v1/payments/momo/webhook";
 
+    public string? SandboxBankName { get; set; }
+
+    public string? SandboxBankAccountNumber { get; set; }
+
+    public string? SandboxBankAccountHolder { get; set; }
+
     public string Language { get; set; } = "en";
 
     public decimal MinAmountVnd { get; set; } = 1_000m;

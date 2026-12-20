@@ -264,7 +264,8 @@ public sealed class MoMoSandboxPaymentGateway : IDepositPaymentGateway
                         orderId,
                         responsePayUrl!.Trim(),
                         codeText,
-                        responseMessage);
+                        responseMessage,
+                        PaymentQrPayload: GetOptionalString(root, "qrCodeUrl"));
                 }
 
                 if (IsDefiniteCreateRejectionCode(resultCode))

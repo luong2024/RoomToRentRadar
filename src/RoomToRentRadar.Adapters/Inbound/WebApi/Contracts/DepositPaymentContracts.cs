@@ -15,6 +15,23 @@ public static class DepositRateLimitingPolicies
 /// </summary>
 public sealed record CreateDepositTransactionRequest(string RoomId);
 
+public sealed record SandboxBankDetailsResponse(
+    string BankName,
+    string AccountNumber,
+    string AccountHolder,
+    bool IsSimulated = true);
+
+public sealed record DepositPaymentDetailsResponse(
+    Guid TransactionId,
+    string TransactionCode,
+    decimal AmountVnd,
+    string Currency,
+    string Environment,
+    DateTimeOffset ExpiresAtUtc,
+    string? PaymentUrl,
+    string? PaymentQrPayload,
+    SandboxBankDetailsResponse? BankDetails);
+
 public sealed record DepositTransactionResponse(
     Guid TransactionId,
     string TransactionCode,

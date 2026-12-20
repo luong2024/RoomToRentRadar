@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
+using RoomToRentRadar.Adapters.Outbound.Payments;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -27,14 +29,21 @@ public sealed class DepositsController : ControllerBase
     private readonly IGetDepositTransactionUseCase _getUseCase;
     private readonly IReconcileDepositTransactionUseCase _reconcileUseCase;
 
+    private readonly DepositPaymentOptions _paymentOptions;
+    private readonly TimeProvider _timeProvider;
+
     public DepositsController(
         ICreateDepositTransactionUseCase createUseCase,
         IGetDepositTransactionUseCase getUseCase,
-        IReconcileDepositTransactionUseCase reconcileUseCase)
+        IReconcileDepositTransactionUseCase reconcileUseCase,
+        IOptions<DepositPaymentOptions> paymentOptions,
+        TimeProvider timeProvider)
     {
         _createUseCase = createUseCase ?? throw new ArgumentNullException(nameof(createUseCase));
         _getUseCase = getUseCase ?? throw new ArgumentNullException(nameof(getUseCase));
         _reconcileUseCase = reconcileUseCase ?? throw new ArgumentNullException(nameof(reconcileUseCase));
+        _paymentOptions = paymentOptions.Value;
+        _timeProvider = timeProvider;
     }
 
     [HttpPost]
@@ -115,6 +124,47 @@ public sealed class DepositsController : ControllerBase
             cancellationToken);
 
         return Ok(DepositTransactionResponse.FromDto(dto));
+    }
+
+    [HttpGet("{transactionId:guid}/payment-details")]
+    [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
+    [ProducesResponseType(typeof(DepositPaymentDetailsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetPaymentDetails(Guid transactionId, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var studentId, out var authError))
+        {
+            return authError!;
+        }
+
+        var transaction = await _getUseCase.ExecuteAsync(
+            new GetDepositTransactionQuery(transactionId, studentId, UserRole.Student),
+            cancellationToken);
+
+        if (!_paymentOptions.Enabled || transaction.Status != nameof(DepositTransactionStatus.Pending) ||
+            transaction.ExpiresAtUtc <= _timeProvider.GetUtcNow())
+        {
+            throw new DepositConflictException("deposit_payment_details_unavailable",
+                "Payment details are only available for an unexpired pending sandbox deposit while payments are enabled.");
+        }
+
+        var bankName = _paymentOptions.SandboxBankName;
+        var accountNumber = _paymentOptions.SandboxBankAccountNumber;
+        var accountHolder = _paymentOptions.SandboxBankAccountHolder;
+        var bankDetails = !string.IsNullOrWhiteSpace(bankName) &&
+                          !string.IsNullOrWhiteSpace(accountNumber) &&
+                          !string.IsNullOrWhiteSpace(accountHolder)
+            ? new SandboxBankDetailsResponse(bankName.Trim(), accountNumber.Trim(), accountHolder.Trim())
+            : null;
+
+        return Ok(new DepositPaymentDetailsResponse(
+            transaction.TransactionId, transaction.TransactionCode, transaction.AmountVnd,
+            transaction.Currency, transaction.Environment, transaction.ExpiresAtUtc,
+            transaction.PaymentUrl, transaction.PaymentQrPayload, bankDetails));
     }
 
     [HttpPost("{transactionId:guid}/reconcile")]
