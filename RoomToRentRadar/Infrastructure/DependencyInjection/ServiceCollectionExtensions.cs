@@ -115,6 +115,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IExploreRefreshNotifier, ExploreRefreshNotifier>();
         services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
         services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
+        services.AddDepositPaymentInfrastructure();
         return services;
     }
 
@@ -185,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
         services.AddAdminModerationFeature();
+        services.AddDepositPaymentFeature();
         return services;
     }
 
