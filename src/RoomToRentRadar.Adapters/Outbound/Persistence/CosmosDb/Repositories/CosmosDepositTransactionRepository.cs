@@ -2,8 +2,10 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Azure.Cosmos;
+using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -479,6 +481,113 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
         var matches = await Container.QueryAsync(query, cancellationToken);
         return matches.Count > 0 ? matches[0].ToDomain() : null;
+    }
+
+    public async Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
+        Guid studentId,
+        int limit,
+        DepositHistoryCursor? before,
+        CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var documents = before is null
+            ? new List<DepositTransactionDocument>()
+            : (await ReadHistoryAtTimeAsync(studentId, before.CreatedAtUtc, limit,
+                DepositTransactionDocument.TransactionDocumentId(before.TransactionId), cancellationToken)).ToList();
+        var remaining = limit - documents.Count;
+        if (remaining == 0)
+        {
+            return documents.Select(document => document.ToDomain()).ToArray();
+        }
+
+        const string studentFilter = "c.kind = @kind AND c.studentId = @studentId";
+        var olderFilter = before is null ? string.Empty : " AND c.createdAtUtc < @before";
+        var query = new QueryDefinition(
+            $"SELECT TOP @take * FROM c WHERE {studentFilter}{olderFilter} ORDER BY c.createdAtUtc DESC")
+            .WithParameter("@take", remaining + 1)
+            .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
+            .WithParameter("@studentId", studentId);
+        if (before is not null)
+        {
+            query.WithParameter("@before", before.CreatedAtUtc);
+        }
+
+        var older = await Container.QueryAsync(new CosmosReadQuery<DepositTransactionDocument>(
+            query,
+            docs => StudentTransactions(docs, studentId)
+                .Where(doc => before is null || doc["createdAtUtc"]!.ToObject<DateTimeOffset>() < before.CreatedAtUtc)
+                .OrderByDescending(doc => doc["createdAtUtc"]!.ToObject<DateTimeOffset>())
+                .Take(remaining + 1)
+                .ToArray()), cancellationToken);
+
+        var sorted = older.OrderByDescending(doc => doc.CreatedAtUtc).ThenBy(doc => doc.Id, StringComparer.Ordinal);
+        if (older.Count > remaining && older[remaining - 1].CreatedAtUtc == older[remaining].CreatedAtUtc)
+        {
+            // Resolve a timestamp shared across the page boundary using the ID range index.
+            // This keeps pages stable without requiring a composite index on existing containers.
+            var boundary = older[remaining].CreatedAtUtc!.Value;
+            var earlierInPage = sorted.Where(doc => doc.CreatedAtUtc > boundary).ToArray();
+            documents.AddRange(earlierInPage);
+            documents.AddRange(await ReadHistoryAtTimeAsync(
+                studentId, boundary, remaining - earlierInPage.Length, afterId: null, cancellationToken));
+        }
+        else
+        {
+            documents.AddRange(sorted.Take(remaining));
+        }
+
+        return documents.Select(document => document.ToDomain()).ToArray();
+    }
+
+    private Task<IReadOnlyList<DepositTransactionDocument>> ReadHistoryAtTimeAsync(
+        Guid studentId, DateTimeOffset createdAtUtc, int limit, string? afterId, CancellationToken cancellationToken)
+    {
+        var idFilter = afterId is null ? string.Empty : " AND c.id > @afterId";
+        var query = new QueryDefinition(
+            $"SELECT TOP @take * FROM c WHERE c.kind = @kind AND c.studentId = @studentId AND c.createdAtUtc = @at{idFilter} ORDER BY c.id ASC")
+            .WithParameter("@take", limit)
+            .WithParameter("@kind", DepositTransactionDocument.TransactionKind)
+            .WithParameter("@studentId", studentId)
+            .WithParameter("@at", createdAtUtc);
+        if (afterId is not null)
+        {
+            query.WithParameter("@afterId", afterId);
+        }
+
+        return Container.QueryAsync(new CosmosReadQuery<DepositTransactionDocument>(
+            query,
+            docs => StudentTransactions(docs, studentId)
+                .Where(doc => doc["createdAtUtc"]!.ToObject<DateTimeOffset>() == createdAtUtc &&
+                    (afterId is null || string.CompareOrdinal((string?)doc["id"], afterId) > 0))
+                .OrderBy(doc => (string?)doc["id"], StringComparer.Ordinal)
+                .Take(limit)
+                .ToArray()), cancellationToken);
+    }
+
+    private static IEnumerable<JObject> StudentTransactions(IReadOnlyList<JObject> docs, Guid studentId) =>
+        docs.Where(doc => (string?)doc["kind"] == DepositTransactionDocument.TransactionKind &&
+            Guid.TryParse((string?)doc["studentId"], out var owner) && owner == studentId);
+
+    public async Task<DepositTransaction?> GetActiveForStudentAndRoomAsync(
+        Guid studentId, string roomId, CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+
+        var partition = DepositTransactionDocument.RoomPartitionKey(roomId);
+        var capacity = await Container.ReadItemAsync(
+            DepositTransactionDocument.RoomCapacityDocumentId(roomId), partition, cancellationToken);
+        var studentKey = studentId.ToString("N");
+        var slot = capacity?.ActiveSlots?.FirstOrDefault(entry => entry.Value == studentKey);
+        if (slot is null || !Guid.TryParseExact(slot.Value.Key, "N", out var transactionId))
+        {
+            return null;
+        }
+
+        var document = await Container.ReadItemAsync(
+            DepositTransactionDocument.TransactionDocumentId(transactionId), partition, cancellationToken);
+        var transaction = document?.ToDomain();
+        return transaction is { IsActiveInFlight: true } && transaction.StudentId == studentId ? transaction : null;
     }
 
     public async Task<bool> TryUpdateTransactionAsync(

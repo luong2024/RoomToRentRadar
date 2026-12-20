@@ -16,6 +16,16 @@ public interface IGetDepositTransactionUseCase
         CancellationToken cancellationToken = default);
 }
 
+public interface IDepositLookupUseCase
+{
+    Task<DepositHistoryPage> GetHistoryAsync(
+        Guid studentId, int pageSize, DateTimeOffset? beforeCreatedAtUtc,
+        Guid? beforeTransactionId, CancellationToken cancellationToken = default);
+
+    Task<DepositTransactionDto?> GetActiveAsync(
+        Guid studentId, string? roomId, CancellationToken cancellationToken = default);
+}
+
 public interface IProcessDepositWebhookUseCase
 {
     Task<ProcessDepositWebhookResult> ExecuteAsync(

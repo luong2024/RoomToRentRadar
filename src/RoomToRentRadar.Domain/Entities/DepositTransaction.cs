@@ -647,7 +647,7 @@ public sealed class DepositTransaction
         return trimmed;
     }
 
-    private static string ValidateRoomId(string? roomId)
+    public static string ValidateRoomId(string? roomId)
     {
         if (string.IsNullOrWhiteSpace(roomId))
         {

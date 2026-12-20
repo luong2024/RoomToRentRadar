@@ -16,6 +16,12 @@ public sealed record GetDepositTransactionQuery(
     Guid ActorUserId,
     UserRole ActorRole);
 
+public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
+
+public sealed record DepositHistoryPage(
+    IReadOnlyList<DepositTransactionDto> Items,
+    DepositHistoryCursor? NextCursor);
+
 public sealed record ReconcileDepositTransactionCommand(
     Guid TransactionId,
     Guid ActorUserId,

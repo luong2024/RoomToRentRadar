@@ -29,6 +29,7 @@ public sealed class DepositsController : ControllerBase
     private readonly IGetDepositTransactionUseCase _getUseCase;
     private readonly IReconcileDepositTransactionUseCase _reconcileUseCase;
 
+    private readonly IDepositLookupUseCase _lookupUseCase;
     private readonly DepositPaymentOptions _paymentOptions;
     private readonly TimeProvider _timeProvider;
 
@@ -36,12 +37,14 @@ public sealed class DepositsController : ControllerBase
         ICreateDepositTransactionUseCase createUseCase,
         IGetDepositTransactionUseCase getUseCase,
         IReconcileDepositTransactionUseCase reconcileUseCase,
+        IDepositLookupUseCase lookupUseCase,
         IOptions<DepositPaymentOptions> paymentOptions,
         TimeProvider timeProvider)
     {
         _createUseCase = createUseCase ?? throw new ArgumentNullException(nameof(createUseCase));
         _getUseCase = getUseCase ?? throw new ArgumentNullException(nameof(getUseCase));
         _reconcileUseCase = reconcileUseCase ?? throw new ArgumentNullException(nameof(reconcileUseCase));
+        _lookupUseCase = lookupUseCase;
         _paymentOptions = paymentOptions.Value;
         _timeProvider = timeProvider;
     }
@@ -124,6 +127,47 @@ public sealed class DepositsController : ControllerBase
             cancellationToken);
 
         return Ok(DepositTransactionResponse.FromDto(dto));
+    }
+
+    [HttpGet("history")]
+    [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
+    [ProducesResponseType(typeof(DepositHistoryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetHistory(
+        CancellationToken cancellationToken,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] DateTimeOffset? beforeCreatedAtUtc = null,
+        [FromQuery] Guid? beforeTransactionId = null)
+    {
+        if (!TryGetCurrentUserId(out var studentId, out var authError))
+        {
+            return authError!;
+        }
+
+        var page = await _lookupUseCase.GetHistoryAsync(
+            studentId, pageSize, beforeCreatedAtUtc, beforeTransactionId, cancellationToken);
+        return Ok(new DepositHistoryResponse(
+            page.Items.Select(DepositSummaryResponse.FromDto).ToArray(), page.NextCursor));
+    }
+
+    [HttpGet("active")]
+    [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
+    [ProducesResponseType(typeof(DepositSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetActive([FromQuery] string? roomId, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var studentId, out var authError))
+        {
+            return authError!;
+        }
+
+        var transaction = await _lookupUseCase.GetActiveAsync(studentId, roomId, cancellationToken);
+        return transaction is null ? NoContent() : Ok(DepositSummaryResponse.FromDto(transaction));
     }
 
     [HttpGet("{transactionId:guid}/payment-details")]

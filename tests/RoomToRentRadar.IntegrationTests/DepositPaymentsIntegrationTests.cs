@@ -298,6 +298,99 @@ public sealed class DepositPaymentsIntegrationTests
     }
 
     [Test]
+    public async Task DepositHistory_PaginatesTimestampTiesAndExcludesOtherStudents()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var tied = new List<Guid>();
+        for (var index = 0; index < 4; index++)
+        {
+            var room = SeedRoom($"room-history-{index}", landlord.UserId, deposit: 1_500_000m);
+            using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, $"history-{index}");
+            Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            tied.Add((await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.TransactionId);
+        }
+
+        _clock.CurrentUtc = _clock.CurrentUtc.AddSeconds(1);
+        var latestRoom = SeedRoom("room-history-latest", landlord.UserId, deposit: 1_500_000m);
+        using var latest = await SendCreateDepositAsync(student.AccessToken, latestRoom.Id, "history-newest");
+        Assert.That(latest.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var latestId = (await latest.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.TransactionId;
+
+        var otherRoom = SeedRoom("room-history-stranger", landlord.UserId, deposit: 1_500_000m);
+        using var other = await SendCreateDepositAsync(otherStudent.AccessToken, otherRoom.Id, "history-other");
+        Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var seen = new List<Guid>();
+        var route = "/api/v1/deposits/history?pageSize=1";
+        for (var pageNumber = 1; pageNumber <= 5; pageNumber++)
+        {
+            using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var page = (await response.Content.ReadFromJsonAsync<DepositHistoryResponse>())!;
+            seen.Add(page.Items.Single().TransactionId);
+            if (pageNumber == 5)
+            {
+                Assert.That(page.NextCursor, Is.Null);
+                break;
+            }
+
+            Assert.That(page.NextCursor, Is.Not.Null);
+            var cursor = page.NextCursor!;
+            route = $"/api/v1/deposits/history?pageSize=1&beforeCreatedAtUtc={Uri.EscapeDataString(cursor.CreatedAtUtc.ToString("O"))}&beforeTransactionId={cursor.TransactionId}";
+        }
+
+        using var invalidPage = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/deposits/history?pageSize=101", student.AccessToken);
+        using var partialCursor = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/history?beforeTransactionId={latestId}", student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen, Is.EqualTo(tied.Order().Prepend(latestId)));
+            Assert.That(invalidPage.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(partialCursor.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [TestCase(false, "Pending")]
+    [TestCase(true, "Unknown")]
+    public async Task ActiveDeposit_ReturnsOnlyInFlightDepositOfSignedInStudent(bool uncertain, string expectedStatus)
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-active-deposit", landlord.UserId, deposit: 1_500_000m);
+        var route = $"/api/v1/deposits/active?roomId={room.Id}";
+
+        using var missing = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        if (uncertain)
+        {
+            _momoHandler.OnCreateAsync = (_, _, _) => Task.FromResult(
+                FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+        }
+
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "active");
+        Assert.That(created.StatusCode, Is.EqualTo(uncertain ? HttpStatusCode.Accepted : HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var active = (await response.Content.ReadFromJsonAsync<DepositSummaryResponse>())!;
+        using var other = await SendAuthorizedAsync(HttpMethod.Get, route, otherStudent.AccessToken);
+        using var nonStudent = await SendAuthorizedAsync(HttpMethod.Get, route, landlord.AccessToken);
+        using var invalidRoom = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/deposits/active?roomId=%23", student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(active.TransactionId, Is.EqualTo(transaction.TransactionId));
+            Assert.That(active.Status, Is.EqualTo(expectedStatus));
+            Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(nonStudent.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(invalidRoom.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Test]
     public async Task CreateDeposit_InvalidRoomsAndIdempotencyAndConcurrency_EnforcedEndToEnd()
     {
         InitFactory();

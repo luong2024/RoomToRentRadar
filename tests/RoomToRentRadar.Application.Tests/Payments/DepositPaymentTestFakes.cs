@@ -1,3 +1,4 @@
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -269,6 +270,33 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
         {
             var tx = _transactions.Values.FirstOrDefault(t => string.Equals(t.TransactionCode, transactionCode, StringComparison.Ordinal));
             return Task.FromResult(tx is null ? null : Clone(tx));
+        }
+    }
+
+    public Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
+        Guid studentId, int limit, DepositHistoryCursor? before, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            IReadOnlyList<DepositTransaction> history = _transactions.Values
+                .Where(transaction => transaction.StudentId == studentId &&
+                    (before is null || transaction.CreatedAtUtc < before.CreatedAtUtc ||
+                     (transaction.CreatedAtUtc == before.CreatedAtUtc && transaction.Id.CompareTo(before.TransactionId) > 0)))
+                .OrderByDescending(transaction => transaction.CreatedAtUtc)
+                .ThenBy(transaction => transaction.Id)
+                .Take(limit)
+                .ToArray();
+            return Task.FromResult(history);
+        }
+    }
+
+    public Task<DepositTransaction?> GetActiveForStudentAndRoomAsync(
+        Guid studentId, string roomId, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            return Task.FromResult(_transactions.Values.SingleOrDefault(transaction =>
+                transaction.StudentId == studentId && transaction.RoomId == roomId && transaction.IsActiveInFlight));
         }
     }
 

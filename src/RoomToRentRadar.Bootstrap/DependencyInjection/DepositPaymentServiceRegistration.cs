@@ -59,6 +59,7 @@ public static class DepositPaymentServiceRegistration
 
         services.TryAddScoped<ICreateDepositTransactionUseCase, CreateDepositTransactionUseCase>();
         services.TryAddScoped<IGetDepositTransactionUseCase, GetDepositTransactionUseCase>();
+        services.TryAddScoped<IDepositLookupUseCase, DepositLookupUseCase>();
         services.TryAddScoped<IProcessDepositWebhookUseCase, ProcessDepositWebhookUseCase>();
         services.TryAddScoped<ReconcileDepositTransactionUseCase>();
         services.TryAddScoped<IReconcileDepositTransactionUseCase>(sp =>
