@@ -33,6 +33,8 @@
     <Compile Include="..\RoomToRentRadar\Services\IListingsService.cs" Link="Linked\IListingsService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockListingsService.cs" Link="Linked\MockListingsService.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomListViewModel.cs" Link="Linked\RoomListViewModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\IAuthSessionService.cs" Link="Linked\Services\IAuthSessionService.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\AuthHeaderHandler.cs" Link="Linked\Services\AuthHeaderHandler.cs" />
     <Compile Include="..\RoomToRentRadar\Models\Contracts\SpatialSearchContracts.cs" Link="Linked\Models\Contracts\SpatialSearchContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Utilities\GeoPolygonHelper.cs" Link="Linked\Utilities\GeoPolygonHelper.cs" />
     <Compile Include="..\RoomToRentRadar\Models\MapSearchModels.cs" Link="Linked\Models\MapSearchModels.cs" />

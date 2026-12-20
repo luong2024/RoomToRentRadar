@@ -25,6 +25,7 @@ namespace RoomToRentRadar.PageModels
         private readonly IFavouritesService? _favouritesService;
         private readonly INavigationService? _navigationService;
         private readonly ISearchFilterService? _searchFilters;
+        private readonly IAuthSessionService? _session;
         private readonly HashSet<string> _loadedIds = new(StringComparer.Ordinal);
         private int _currentPage = 1;
         private int _loadVersion;
@@ -132,12 +133,13 @@ namespace RoomToRentRadar.PageModels
             IListingsService listingsService,
             IFavouritesService? favouritesService = null,
             INavigationService? navigationService = null,
-            ISearchFilterService? searchFilters = null)
+            ISearchFilterService? searchFilters = null, IAuthSessionService? session = null)
         {
             _listingsService = listingsService;
             _favouritesService = favouritesService;
             _navigationService = navigationService;
             _searchFilters = searchFilters;
+            _session = session;
             _selectedSortOption = SortOptions[0]; // Mặc định sortBy = "distance" (US01 AC1)
         }
 
@@ -347,7 +349,15 @@ namespace RoomToRentRadar.PageModels
             if (room is null || _favouritesService is null)
                 return;
 
-            await _favouritesService.ToggleFavouriteAsync(room);
+            if (_session is not null && _session.UserRole != "Student")
+            {
+                if (!_session.IsAuthenticated && _navigationService is not null)
+                    await _navigationService.GoToAsync("login");
+                return;
+            }
+
+            try { await _favouritesService.ToggleFavouriteAsync(room); }
+            catch (Exception) { HasError = true; ErrorMessage = "Không thể cập nhật phòng đã lưu. Vui lòng thử lại."; }
         }
 
         public async Task SyncFavouriteStatesAsync()

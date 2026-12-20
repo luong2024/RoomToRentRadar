@@ -12,13 +12,19 @@ namespace RoomToRentRadar
         private readonly FavouritesViewModel _saved;
         private readonly IFavouritesService _favourites;
         private int _savedBadgeVersion;
+        private readonly IAuthSessionService _session;
+        private bool _accountPromptOpen;
 
-        public AppShell(CompareRoomsViewModel compare, FavouritesViewModel saved, IFavouritesService favourites)
+        public AppShell(CompareRoomsViewModel compare, FavouritesViewModel saved, IFavouritesService favourites, IAuthSessionService session)
         {
             InitializeComponent();
             _compare = compare;
             _saved = saved;
             _favourites = favourites;
+            _session = session;
+            Routing.RegisterRoute("login", typeof(LoginPage));
+            Routing.RegisterRoute("register", typeof(RegisterPage));
+            Navigating += OnRoleNavigating;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
             Routing.RegisterRoute("photo-gallery", typeof(PhotoGalleryModal));
@@ -34,6 +40,8 @@ namespace RoomToRentRadar
             _favourites.FavouritesChanged += OnFavouritesChanged;
             OnComparisonChanged(null, null);
             _ = RefreshSavedBadgeAsync();
+            _session.Changed += OnAccountChanged;
+            _ = RestoreAccountAsync();
         }
 
         private void OnUnloaded(object? sender, EventArgs e)
@@ -42,6 +50,56 @@ namespace RoomToRentRadar
             _saved.PropertyChanged -= OnSavedPageChanged;
             _favourites.FavouritesChanged -= OnFavouritesChanged;
             _savedBadgeVersion++;
+            _session.Changed -= OnAccountChanged;
+        }
+
+        private async Task RestoreAccountAsync()
+        {
+            await _session.RestoreAsync();
+            OnAccountChanged(null, EventArgs.Empty);
+        }
+
+        private void OnAccountChanged(object? sender, EventArgs e)
+        {
+            AccountButton.Text = _session.IsAuthenticated ? $"Đăng xuất ({_session.UserRole})" : "Đăng nhập";
+            _saved.ClearSessionData();
+            _ = RefreshSavedBadgeAsync();
+        }
+
+        private async void OnAccountClicked(object? sender, EventArgs e)
+        {
+            try
+            {
+                FlyoutIsPresented = false;
+                if (_session.IsAuthenticated)
+                {
+                    await GoToAsync("//main/explore-tab/rooms");
+                    await _session.SignOutAsync();
+                }
+                else await GoToAsync("login");
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        }
+
+        private void OnRoleNavigating(object? sender, ShellNavigatingEventArgs e)
+        {
+            var route = e.Target.Location.OriginalString;
+            var required = route.Contains("publish-tab", StringComparison.Ordinal) ? "Landlord"
+                : route.Contains("saved-tab", StringComparison.Ordinal) ? "Student" : null;
+            if (required is null || _session.UserRole == required || !e.CanCancel) return;
+            e.Cancel();
+            if (_accountPromptOpen) return;
+            _accountPromptOpen = true;
+            Dispatcher.Dispatch(async () =>
+            {
+                try
+                {
+                    if (!_session.IsAuthenticated) await GoToAsync("login");
+                    else await DisplayAlertAsync("Quyền truy cập", "Tài khoản hiện tại không có quyền sử dụng chức năng này.", "Đóng");
+                }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+                finally { _accountPromptOpen = false; }
+            });
         }
 
         private void OnComparisonChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs? e)

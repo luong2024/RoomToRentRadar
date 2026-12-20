@@ -22,6 +22,7 @@ public partial class FavouritesViewModel : ObservableObject
     private int _pendingRemovedIndex = -1;
 
     private bool _isLoading;
+    private int _loadVersion;
     private bool _showUndoBar;
     private string _undoMessage = string.Empty;
     private string _errorMessage = string.Empty;
@@ -73,12 +74,15 @@ public partial class FavouritesViewModel : ObservableObject
         if (IsLoading)
             return;
 
+        var version = ++_loadVersion;
+
         try
         {
             IsLoading = true;
             ErrorMessage = string.Empty;
 
             var items = await _favouritesService.GetFavouritesAsync(cancellationToken);
+            if (version != _loadVersion) return;
             Favourites.Clear();
             foreach (var item in items)
             {
@@ -92,9 +96,22 @@ public partial class FavouritesViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
-            NotifyCountChanged();
+            if (version == _loadVersion)
+            {
+                IsLoading = false;
+                NotifyCountChanged();
+            }
         }
+    }
+
+    public void ClearSessionData()
+    {
+        _loadVersion++;
+        _pendingUndoCts?.Cancel();
+        ClearPendingUndoState();
+        Favourites.Clear();
+        IsLoading = false;
+        NotifyCountChanged();
     }
 
     /// <summary>
@@ -136,6 +153,11 @@ public partial class FavouritesViewModel : ObservableObject
         catch (TaskCanceledException)
         {
             // Người dùng đã bấm Hoàn tác trong thời gian 5 giây
+        }
+        catch (Exception)
+        {
+            UndoRemove();
+            ErrorMessage = "Không thể bỏ lưu phòng. Vui lòng thử lại.";
         }
     }
 
