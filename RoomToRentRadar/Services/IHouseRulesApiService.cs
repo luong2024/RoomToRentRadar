@@ -11,6 +11,6 @@ public interface IHouseRulesApiService
     Task<HouseRulesResponseContract> UpdateHouseRulesAsync(
         string id,
         [Body] UpdateHouseRulesRequestContract request,
-        [Header("X-User-Id")] string landlordId = "usr-landlord-09",
+        [Header("X-User-Id")] string? landlordId = null,
         CancellationToken cancellationToken = default);
 }
