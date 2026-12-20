@@ -1,0 +1,95 @@
+using System.Net;
+
+namespace RoomToRentRadar.Models.Deposits;
+
+/// <summary>
+/// Strictly scoped create deposit payload matching Backend T21.1 <c>POST /api/v1/deposits</c>.
+/// Never transmits client-supplied amounts, landlord IDs, student IDs, or target statuses.
+/// </summary>
+public sealed record CreateDepositTransactionRequest(string RoomId);
+
+/// <summary>
+/// Authoritative deposit transaction contract returned by Backend T21.1 deposit endpoints.
+/// </summary>
+public sealed record DepositTransactionDto(
+    Guid TransactionId,
+    string TransactionCode,
+    Guid StudentId,
+    Guid LandlordId,
+    string RoomId,
+    string RoomTitle,
+    decimal AmountVnd,
+    string Currency,
+    string Provider,
+    string Environment,
+    string ProviderOrderId,
+    string? ProviderTransactionId,
+    string? PaymentUrl,
+    string Status,
+    string? FailureCode,
+    string? FailureReason,
+    string? ManualReviewReason,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? PaidAtUtc,
+    DateTimeOffset? LastReconciledAtUtc,
+    int ReconciliationAttempts)
+{
+    public const string MoMoUserCancelledFailureCode = "momo_1006";
+    public const string SandboxEnvironmentValue = "Sandbox";
+
+    public DepositTransactionStatus ParsedStatus =>
+        DepositTransactionStatusExtensions.ParseStatus(Status);
+
+    /// <summary>
+    /// True only when Backend explicitly confirmed a Failed transaction caused by MoMo user cancellation (resultCode 1006).
+    /// </summary>
+    public bool IsConfirmedCancelled =>
+        ParsedStatus == DepositTransactionStatus.Failed &&
+        string.Equals(FailureCode, MoMoUserCancelledFailureCode, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsSandboxEnvironment =>
+        string.Equals(Environment, SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Result wrapper for <c>POST /api/v1/deposits</c>, preserving HTTP 201 Created, 200 OK replay,
+/// and 202 Accepted uncertain creation semantics.
+/// </summary>
+public sealed record CreateDepositResponse(
+    DepositTransactionDto Transaction,
+    bool IsIdempotentReplay,
+    bool IsUncertainAccepted);
+
+/// <summary>
+/// Structured HTTP error exception parsed from Backend T21.1 RFC 7807 ProblemDetails responses.
+/// </summary>
+public sealed class DepositApiException : HttpRequestException
+{
+    public string? ErrorCode { get; }
+
+    public TimeSpan? RetryAfter { get; }
+
+    public Guid? TransactionId { get; }
+
+    public string? TransactionCode { get; }
+
+    public IReadOnlyDictionary<string, string[]>? ValidationErrors { get; }
+
+    public DepositApiException(
+        HttpStatusCode statusCode,
+        string? errorCode = null,
+        TimeSpan? retryAfter = null,
+        Guid? transactionId = null,
+        string? transactionCode = null,
+        IReadOnlyDictionary<string, string[]>? validationErrors = null)
+        : base($"Deposit API request failed with HTTP {(int)statusCode}.", null, statusCode)
+    {
+        ErrorCode = errorCode;
+        RetryAfter = retryAfter;
+        TransactionId = transactionId;
+        TransactionCode = transactionCode;
+        ValidationErrors = validationErrors;
+    }
+}

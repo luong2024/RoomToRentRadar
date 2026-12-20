@@ -99,6 +99,7 @@ public partial class RoomDetailPage : ContentPage
 #endif
             viewModel.ResumeTravelInfo();
             viewModel.RefreshComparison();
+            _ = viewModel.RefreshActiveDepositStatusAsync();
             if (viewModel.Room is not null) _ = viewModel.LoadTravelInfoAsync();
         }
     }
