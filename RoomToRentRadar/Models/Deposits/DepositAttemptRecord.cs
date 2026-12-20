@@ -34,7 +34,6 @@ public sealed record DepositAttemptRecord(
 
     public DepositAttemptRecord WithTransaction(
         DepositTransactionDto transaction,
-        bool awaitingAmountReconfirmation,
         DateTimeOffset utcNow)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -47,8 +46,7 @@ public sealed record DepositAttemptRecord(
             Status = transaction.Status,
             DisplayedDepositAmountVnd = transaction.AmountVnd,
             ExpiresAtUtc = transaction.ExpiresAtUtc,
-            UpdatedAtUtc = utcNow,
-            AwaitingAmountReconfirmation = awaitingAmountReconfirmation
+            UpdatedAtUtc = utcNow
         };
     }
 }

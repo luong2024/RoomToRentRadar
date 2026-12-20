@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.Deposits;
+using RoomToRentRadar.Services.Deposits;
 
 namespace RoomToRentRadar.ViewModels.Deposits;
 
@@ -16,6 +17,11 @@ internal static class DepositErrorMapper
         if (exception is DepositApiException apiEx)
         {
             return MapApiException(apiEx, isTransactionLookup);
+        }
+
+        if (exception is DepositAttemptStorageException)
+        {
+            return Text("Deposit_Error_AttemptStorage");
         }
 
         if (exception is TimeoutException)

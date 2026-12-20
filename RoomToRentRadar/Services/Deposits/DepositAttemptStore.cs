@@ -29,6 +29,8 @@ public interface IDepositAttemptStore
         DepositAttemptRecord record,
         CancellationToken cancellationToken = default);
 
+    Task<DepositAttemptRecord?> RefreshTransactionAsync(Guid userId, DepositTransactionDto transaction);
+
     Task RemoveAttemptForRoomAsync(
         Guid userId,
         string roomId,
@@ -41,6 +43,9 @@ public interface IDepositAttemptStore
 
     void ClearInMemoryCache();
 }
+
+internal sealed class DepositAttemptStorageException(string message, Exception? innerException = null)
+    : IOException(message, innerException);
 
 public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposable
 {
@@ -169,7 +174,7 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
             string.IsNullOrWhiteSpace(record.RoomId) ||
             string.IsNullOrWhiteSpace(record.IdempotencyKey))
         {
-            return;
+            throw new ArgumentException("A deposit attempt requires a user, room, and idempotency key.", nameof(record));
         }
 
         var normalized = record with
@@ -183,12 +188,61 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
         {
             if (!IsCurrentAuthenticatedUser(normalized.UserId))
             {
-                return;
+                throw new DepositAttemptStorageException("The session changed before the deposit attempt could be saved.");
             }
 
-            var map = await LoadUserAttemptsUnsafeAsync(normalized.UserId);
-            map[normalized.RoomId] = normalized;
-            await PersistUserAttemptsUnsafeAsync(normalized.UserId, map);
+            var owner = (normalized.UserId, _sessionState.SessionEpoch);
+            var stored = await LoadUserAttemptsUnsafeAsync(normalized.UserId);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsCurrentAuthenticatedUser(owner.UserId) || owner.SessionEpoch != _sessionState.SessionEpoch)
+            {
+                throw new DepositAttemptStorageException("The session changed before the deposit attempt could be saved.");
+            }
+
+            var map = new Dictionary<string, DepositAttemptRecord>(stored, StringComparer.Ordinal)
+            {
+                [normalized.RoomId] = normalized
+            };
+            await PersistUserAttemptsUnsafeAsync(owner, map);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<DepositAttemptRecord?> RefreshTransactionAsync(Guid userId, DepositTransactionDto transaction)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await _gate.WaitAsync();
+        try
+        {
+            if (!IsCurrentAuthenticatedUser(userId))
+            {
+                return null;
+            }
+
+            var owner = (userId, _sessionState.SessionEpoch);
+            var stored = await LoadUserAttemptsUnsafeAsync(userId);
+            if (!stored.TryGetValue(transaction.RoomId, out var attempt) ||
+                attempt.TransactionId != transaction.TransactionId)
+            {
+                return null;
+            }
+
+            var map = new Dictionary<string, DepositAttemptRecord>(stored, StringComparer.Ordinal);
+            if (transaction.ParsedStatus.IsTerminal() && !attempt.AwaitingAmountReconfirmation)
+            {
+                map.Remove(attempt.RoomId);
+                await PersistUserAttemptsUnsafeAsync(owner, map);
+                return null;
+            }
+
+            // Read and update under one gate so a refresh cannot overwrite a confirmation from Checkout.
+            var refreshed = attempt.WithTransaction(transaction, _timeProvider.GetUtcNow());
+            map[attempt.RoomId] = refreshed;
+            await PersistUserAttemptsUnsafeAsync(owner, map);
+            return refreshed;
         }
         finally
         {
@@ -215,10 +269,13 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
                 return;
             }
 
-            var map = await LoadUserAttemptsUnsafeAsync(userId);
-            if (map.Remove(normalizedRoomId))
+            var owner = (userId, _sessionState.SessionEpoch);
+            var stored = await LoadUserAttemptsUnsafeAsync(userId);
+            if (stored.ContainsKey(normalizedRoomId))
             {
-                await PersistUserAttemptsUnsafeAsync(userId, map);
+                var map = new Dictionary<string, DepositAttemptRecord>(stored, StringComparer.Ordinal);
+                map.Remove(normalizedRoomId);
+                await PersistUserAttemptsUnsafeAsync(owner, map);
             }
         }
         finally
@@ -245,8 +302,9 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
                 return;
             }
 
-            var map = await LoadUserAttemptsUnsafeAsync(userId);
-            var keysToRemove = map
+            var owner = (userId, _sessionState.SessionEpoch);
+            var stored = await LoadUserAttemptsUnsafeAsync(userId);
+            var keysToRemove = stored
                 .Where(pair => pair.Value.TransactionId == transactionId)
                 .Select(pair => pair.Key)
                 .ToArray();
@@ -256,12 +314,13 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
                 return;
             }
 
+            var map = new Dictionary<string, DepositAttemptRecord>(stored, StringComparer.Ordinal);
             foreach (var key in keysToRemove)
             {
                 map.Remove(key);
             }
 
-            await PersistUserAttemptsUnsafeAsync(userId, map);
+            await PersistUserAttemptsUnsafeAsync(owner, map);
         }
         finally
         {
@@ -313,9 +372,9 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
         {
             json = await _secureStorage.GetAsync(key);
         }
-        catch
+        catch (Exception ex)
         {
-            json = null;
+            throw new DepositAttemptStorageException("Could not read deposit attempts from secure storage.", ex);
         }
 
         if (!string.IsNullOrWhiteSpace(json))
@@ -352,23 +411,37 @@ public sealed class SecureDepositAttemptStore : IDepositAttemptStore, IDisposabl
         return map;
     }
 
-    private async Task PersistUserAttemptsUnsafeAsync(Guid userId, Dictionary<string, DepositAttemptRecord> map)
+    private async Task PersistUserAttemptsUnsafeAsync(
+        (Guid UserId, long Epoch) owner,
+        Dictionary<string, DepositAttemptRecord> map)
     {
-        var key = BuildStorageKey(userId);
+        if (!IsCurrentAuthenticatedUser(owner.UserId) || _sessionState.SessionEpoch != owner.Epoch)
+        {
+            throw new DepositAttemptStorageException("The session changed before the deposit attempt could be saved.");
+        }
+
+        var key = BuildStorageKey(owner.UserId);
         try
         {
             if (map.Count == 0)
             {
                 _secureStorage.Remove(key);
-                return;
             }
-
-            var json = JsonSerializer.Serialize(map.Values.ToList(), SerializerOptions);
-            await _secureStorage.SetAsync(key, json);
+            else
+            {
+                var json = JsonSerializer.Serialize(map.Values.ToList(), SerializerOptions);
+                await _secureStorage.SetAsync(key, json);
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Keep in-memory state intact if platform secure storage temporarily fails.
+            throw new DepositAttemptStorageException("Could not save deposit attempts to secure storage.", ex);
+        }
+
+        if (IsCurrentAuthenticatedUser(owner.UserId) && _sessionState.SessionEpoch == owner.Epoch)
+        {
+            _cachedOwner = owner;
+            _cachedRecords = map;
         }
     }
 

@@ -754,6 +754,9 @@
   <data name="Deposit_Error_UnreadableResponse" xml:space="preserve">
     <value>Received an unreadable response from the server. Please check status or retry safely.</value>
   </data>
+  <data name="Deposit_Error_AttemptStorage" xml:space="preserve">
+    <value>Could not access the saved deposit attempt on this device. Please try again.</value>
+  </data>
   <data name="Deposit_Error_Unexpected" xml:space="preserve">
     <value>An unexpected error occurred. Please try again.</value>
   </data>

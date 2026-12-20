@@ -73,8 +73,9 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         });
     }
 
-    [Test]
-    public async Task RoomDetailViewModel_DepositEntryPoint_HandlesGuestStudentResumeAndLandlordVisibility()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RoomDetailViewModel_DepositEntryPoint_RoutesResumeAccordingToAmountConfirmation(bool requiresReconfirmation)
     {
         var studentId = Guid.NewGuid();
         var txId = Guid.NewGuid();
@@ -133,19 +134,23 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         await vm.OpenDepositCheckoutCommand.ExecuteAsync(null);
         Assert.That(navigatedRoutes.Last(), Is.EqualTo($"{AppRoutes.DepositCheckout}?roomId=room-101"));
 
-        // Student with an active persisted deposit navigates straight to Payment Result to resume/check status.
+        // A student resumes through Checkout when the updated amount still needs confirmation.
         currentUser = new AuthUser(studentId, "student@ictu.edu.vn", UserRoleConstants.Student, "Local", true);
         epoch++;
         var now = DateTimeOffset.UtcNow;
         await attemptStore.SaveAttemptAsync(new DepositAttemptRecord(
             studentId, "room-101", "idem-1", txId, "DEP2026", "https://test-payment.momo.vn/v2/gateway/pay?t=1",
-            "Pending", 1_500_000m, now, now.AddMinutes(15), now));
+            "Pending", 1_500_000m, now, now.AddMinutes(15), now,
+            AwaitingAmountReconfirmation: requiresReconfirmation));
 
         await vm.RefreshActiveDepositStatusAsync();
         Assert.That(vm.HasActiveDepositAttempt, Is.True);
 
         await vm.OpenDepositCheckoutCommand.ExecuteAsync(null);
-        Assert.That(navigatedRoutes.Last(), Does.StartWith($"{AppRoutes.DepositPaymentResult}?transactionId={txId:D}"));
+        var expectedRoute = requiresReconfirmation
+            ? $"{AppRoutes.DepositCheckout}?roomId=room-101"
+            : $"{AppRoutes.DepositPaymentResult}?transactionId={txId:D}&triggerReconcile=true";
+        Assert.That(navigatedRoutes.Last(), Is.EqualTo(expectedRoute));
 
         // Landlord does not see the Student deposit button.
         currentUser = new AuthUser(Guid.NewGuid(), "landlord@ictu.edu.vn", UserRoleConstants.Landlord, "Local", true);

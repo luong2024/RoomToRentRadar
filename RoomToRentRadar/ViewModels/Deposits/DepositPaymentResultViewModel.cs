@@ -78,6 +78,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         nameof(HasSafeFailureReason),
         nameof(ShowRentalNotConfirmedNotice),
         nameof(ShowContinuePaymentButton),
+        nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton),
         nameof(CanRefresh))]
@@ -88,6 +89,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         nameof(IsBusy),
         nameof(CanRefresh),
         nameof(ShowContinuePaymentButton),
+        nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
     public partial bool IsLoading { get; set; }
@@ -97,6 +99,7 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         nameof(IsBusy),
         nameof(CanRefresh),
         nameof(ShowContinuePaymentButton),
+        nameof(ShowConfirmUpdatedAmountButton),
         nameof(ShowRefreshButton),
         nameof(ShowRetryNewDepositButton))]
     public partial bool IsReconciling { get; set; }
@@ -112,6 +115,14 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPollingNotice))]
     public partial string? PollingNotice { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowContinuePaymentButton), nameof(ShowConfirmUpdatedAmountButton))]
+    private partial bool RequiresAmountReconfirmation { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowContinuePaymentButton))]
+    private partial bool IsAttemptStateAvailable { get; set; }
 
     public DepositPaymentResultViewModel(
         IDepositPaymentService depositPaymentService,
@@ -272,10 +283,15 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
 
     public bool ShowContinuePaymentButton =>
         !IsBusy &&
+        IsAttemptStateAvailable &&
+        !RequiresAmountReconfirmation &&
         Transaction is { } tx &&
         tx.ParsedStatus == DepositTransactionStatus.Pending &&
         TimeProvider.GetUtcNow() < tx.ExpiresAtUtc &&
         _urlValidator.TryValidate(tx.PaymentUrl, out _, out _);
+
+    public bool ShowConfirmUpdatedAmountButton =>
+        !IsBusy && RequiresAmountReconfirmation && Transaction is not null && !ParsedStatus.IsTerminal();
 
     public bool ShowRefreshButton =>
         !IsBusy &&
@@ -420,6 +436,25 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     }
 
     [RelayCommand]
+    private async Task ConfirmUpdatedAmountAsync()
+    {
+        if (!ShowConfirmUpdatedAmountButton || Transaction is not { } tx || !IsCurrentSession(ActiveSession))
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync(
+                $"../{AppRoutes.DepositCheckout}?{DepositNavigationKeys.RoomIdQueryKey}={Uri.EscapeDataString(tx.RoomId)}");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ErrorMessage = Text("Deposit_Error_NavigationFailed");
+        }
+    }
+
+    [RelayCommand]
     public async Task RetryNewDepositAsync()
     {
         var stamp = ActiveSession;
@@ -431,9 +466,17 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         StopAllOperations();
         _callbackCoordinator.ClearPendingBrowserHandoff(tx.TransactionId);
 
-        if (stamp.UserId.HasValue)
+        try
         {
-            await _attemptStore.RemoveAttemptForRoomAsync(stamp.UserId.Value, tx.RoomId);
+            if (stamp.UserId.HasValue)
+            {
+                await _attemptStore.RemoveAttemptForRoomAsync(stamp.UserId.Value, tx.RoomId);
+            }
+        }
+        catch (DepositAttemptStorageException ex)
+        {
+            ErrorMessage = DepositErrorMapper.MapException(ex);
+            return;
         }
 
         var route = $"../{AppRoutes.DepositCheckout}?{DepositNavigationKeys.RoomIdQueryKey}={Uri.EscapeDataString(tx.RoomId)}&{DepositNavigationKeys.FreshAttemptQueryKey}=true";
@@ -822,7 +865,31 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
             return;
         }
 
+        DepositAttemptRecord? refreshed;
+        try
+        {
+            refreshed = await _attemptStore.RefreshTransactionAsync(stamp.UserId!.Value, incoming);
+        }
+        catch (DepositAttemptStorageException ex)
+        {
+            if (IsCurrentSession(stamp) && incoming.TransactionId == _transactionId)
+            {
+                IsAttemptStateAvailable = false;
+                ErrorMessage = DepositErrorMapper.MapException(ex);
+            }
+
+            return;
+        }
+
+        if (!IsCurrentSession(stamp) || incoming.TransactionId != _transactionId ||
+            !ShouldAcceptIncomingTransaction(Transaction, incoming, requestSequence, _latestAppliedSequence))
+        {
+            return;
+        }
+
         _latestAppliedSequence = Math.Max(_latestAppliedSequence, requestSequence);
+        RequiresAmountReconfirmation = refreshed?.AwaitingAmountReconfirmation == true;
+        IsAttemptStateAvailable = true;
         Transaction = incoming;
 
         if (!preserveExistingError)
@@ -835,23 +902,6 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         {
             PollingNotice = null;
             _callbackCoordinator.ClearPendingBrowserHandoff(incoming.TransactionId);
-
-            if (stamp.UserId.HasValue)
-            {
-                await _attemptStore.RemoveAttemptByTransactionIdAsync(stamp.UserId.Value, incoming.TransactionId);
-            }
-        }
-        else if (stamp.UserId.HasValue)
-        {
-            var existingAttempt = await _attemptStore.GetAttemptByTransactionIdAsync(stamp.UserId.Value, incoming.TransactionId);
-            if (existingAttempt is not null)
-            {
-                var refreshed = existingAttempt.WithTransaction(
-                    incoming,
-                    awaitingAmountReconfirmation: false,
-                    utcNow: TimeProvider.GetUtcNow());
-                await _attemptStore.SaveAttemptAsync(refreshed);
-            }
         }
     }
 
@@ -901,6 +951,8 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
     private void ResetTransactionState()
     {
         Transaction = null;
+        IsAttemptStateAvailable = false;
+        RequiresAmountReconfirmation = false;
         _initialSnapshot = null;
         _latestAppliedSequence = 0;
         _reconcileCooldownUntilUtc = null;

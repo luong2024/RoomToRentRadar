@@ -402,6 +402,38 @@ public sealed class DepositPaymentResultViewModelTests
             Times.Once);
     }
 
+    [Test]
+    public async Task DirectResult_WhenAmountRequiresReconfirmation_RefreshPreservesFlagAndPaymentStaysBlocked()
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var pending = BuildTx("Pending");
+        var now = ctx.Clock.GetUtcNow();
+        await ctx.AttemptStore.SaveAttemptAsync(new DepositAttemptRecord(
+            StudentId, pending.RoomId, "idem-1", TxId, pending.TransactionCode, pending.PaymentUrl,
+            pending.Status, pending.AmountVnd, now, pending.ExpiresAtUtc, now, AwaitingAmountReconfirmation: true));
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId.ToString("D") });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+
+        var refreshed = pending with { UpdatedAtUtc = pending.UpdatedAtUtc.AddSeconds(1), ReconciliationAttempts = 2 };
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(refreshed);
+        await ctx.ViewModel.RefreshStatusAsync();
+
+        Assert.That(ctx.ViewModel.Transaction, Is.EqualTo(refreshed));
+        Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.False);
+        Assert.That(ctx.ViewModel.ShowConfirmUpdatedAmountButton, Is.True);
+        await ctx.ViewModel.ContinueSandboxPaymentAsync();
+        await ctx.ViewModel.ConfirmUpdatedAmountCommand.ExecuteAsync(null);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(n => n.GoToAsync($"../{AppRoutes.DepositCheckout}?roomId=room-101"), Times.Once);
+        var stored = await ctx.AttemptStore.GetAttemptByTransactionIdAsync(StudentId, TxId);
+        Assert.That(stored?.AwaitingAmountReconfirmation, Is.True);
+    }
+
     private static DepositTransactionDto BuildTx(
         string status,
         string? failureCode = null,

@@ -220,14 +220,66 @@ public sealed class DepositCheckoutViewModelTests
         });
         ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // User confirms updated amount -> launches SAME transaction's PaymentUrl without calling Create again!
+        Assert.That(ctx.ViewModel.CanOpenExistingResult, Is.False);
+        Assert.That(ctx.ViewModel.CanReopenSandboxPayment, Is.False);
+        await ctx.ViewModel.OpenExistingResultAsync();
+        await ctx.ViewModel.ReopenSandboxPaymentAsync();
+        ctx.NavigationService.Verify(n => n.GoToAsync(It.IsAny<string>(), It.IsAny<IDictionary<string, object>>()), Times.Never);
+
+        var stored = await ctx.AttemptStore.GetAttemptByTransactionIdAsync(StudentId, TxId);
+        Assert.That(stored?.AwaitingAmountReconfirmation, Is.True);
+        ctx.Storage.FailWrites = true;
+        await ctx.ViewModel.ConfirmAndPayAsync();
+        Assert.That(ctx.ViewModel.RequiresAmountReconfirmation, Is.True);
+        Assert.That(ctx.ViewModel.CanOpenExistingResult, Is.False);
+        ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        ctx.Storage.FailWrites = false;
         await ctx.ViewModel.ConfirmAndPayCommand.ExecuteAsync(null);
+        stored = await ctx.AttemptStore.GetAttemptByTransactionIdAsync(StudentId, TxId);
+        Assert.That(stored?.AwaitingAmountReconfirmation, Is.False);
 
         ctx.PaymentService.Verify(
             s => s.CreateDepositTransactionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
         ctx.BrowserLauncher.Verify(
             b => b.OpenSandboxPaymentAsync(It.Is<Uri>(u => u.AbsoluteUri == ValidPayUrl), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task ConfirmAndPay_WhenSecureStorageWriteFails_SkipsPostUntilTheSameKeyIsDurable()
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        ctx.Storage.FailWrites = true;
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        var originalKey = ctx.ViewModel.ActiveAttempt?.IdempotencyKey;
+        Assert.That(originalKey, Is.Not.Null.And.Not.Empty);
+        Assert.That(ctx.ViewModel.SubmissionError, Does.Contain("saved deposit attempt"));
+        Assert.That(await ctx.AttemptStore.GetActiveAttemptForRoomAsync(StudentId, "room-101"), Is.Null);
+        ctx.PaymentService.Verify(
+            s => s.CreateDepositTransactionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        ctx.Storage.FailWrites = false;
+        ctx.PaymentService
+            .Setup(s => s.CreateDepositTransactionAsync("room-101", originalKey!, It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var restartedStore = new SecureDepositAttemptStore(ctx.Storage, ctx.Session, ctx.Clock);
+                var persisted = await restartedStore.GetActiveAttemptForRoomAsync(StudentId, "room-101");
+                Assert.That(persisted?.IdempotencyKey, Is.EqualTo(originalKey));
+                return new CreateDepositResponse(BuildTx(status: "Pending"), false, false);
+            });
+
+        await ctx.ViewModel.ConfirmAndPayAsync();
+        ctx.PaymentService.Verify(
+            s => s.CreateDepositTransactionAsync("room-101", originalKey!, It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -603,7 +655,7 @@ public sealed class DepositCheckoutViewModelTests
             session,
             clock);
 
-        return new CheckoutTestContext(vm, paymentService, browserLauncher, navigationService, attemptStore, callbackCoordinator, session, clock);
+        return new CheckoutTestContext(vm, paymentService, browserLauncher, navigationService, attemptStore, callbackCoordinator, session, clock, storage);
     }
 
     private sealed record CheckoutTestContext(
@@ -614,5 +666,6 @@ public sealed class DepositCheckoutViewModelTests
         SecureDepositAttemptStore AttemptStore,
         DepositPaymentCallbackCoordinator CallbackCoordinator,
         FakeSessionState Session,
-        AdjustableTimeProvider Clock);
+        AdjustableTimeProvider Clock,
+        InMemorySecureStorage Storage);
 }

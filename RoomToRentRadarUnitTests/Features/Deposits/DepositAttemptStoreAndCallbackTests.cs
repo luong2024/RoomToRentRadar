@@ -158,6 +158,26 @@ public sealed class DepositAttemptStoreAndCallbackTests
         });
     }
 
+    [Test]
+    public async Task SaveAttempt_WhenSecureStorageWriteFails_ThrowsAndKeepsTheLastDurableRecord()
+    {
+        var storage = new InMemorySecureStorage();
+        var session = new FakeSessionState(BuildStudent(StudentAId, "a@ictu.edu.vn"));
+        using var store = new SecureDepositAttemptStore(storage, session);
+        var now = DateTimeOffset.UtcNow;
+        var original = new DepositAttemptRecord(
+            StudentAId, "room-101", "original-key", null, null, null, null, 1_000_000m, now, null, now);
+        await store.SaveAttemptAsync(original);
+
+        storage.FailWrites = true;
+        Assert.ThrowsAsync<DepositAttemptStorageException>(async () =>
+            await store.SaveAttemptAsync(original with { IdempotencyKey = "replacement-key" }));
+
+        Assert.That(await store.GetActiveAttemptForRoomAsync(StudentAId, "room-101"), Is.EqualTo(original));
+        using var reopenedStore = new SecureDepositAttemptStore(storage, session);
+        Assert.That(await reopenedStore.GetActiveAttemptForRoomAsync(StudentAId, "room-101"), Is.EqualTo(original));
+    }
+
     private static AuthUser BuildStudent(Guid id, string email) =>
         new(id, email, UserRoleConstants.Student, "Local", true);
 
@@ -165,11 +185,18 @@ public sealed class DepositAttemptStoreAndCallbackTests
     {
         private readonly Dictionary<string, string> _data = new(StringComparer.Ordinal);
 
+        public bool FailWrites { get; set; }
+
         public Task<string?> GetAsync(string key) =>
             Task.FromResult(_data.TryGetValue(key, out var val) ? val : null);
 
         public Task SetAsync(string key, string value)
         {
+            if (FailWrites)
+            {
+                return Task.FromException(new InvalidOperationException("Secure storage is unavailable."));
+            }
+
             _data[key] = value;
             return Task.CompletedTask;
         }

@@ -242,7 +242,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             SetActiveDepositAttemptState(
                 hasActiveAttempt: attempt is { IsActive: true },
-                transactionId: attempt is { IsActive: true, HasTransactionId: true } ? attempt.TransactionId : null);
+                transactionId: attempt is { IsActive: true, HasTransactionId: true, AwaitingAmountReconfirmation: false }
+                    ? attempt.TransactionId
+                    : null);
         }
         catch
         {

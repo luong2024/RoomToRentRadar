@@ -99,6 +99,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         nameof(ConfirmButtonText),
         nameof(CanConfirmPayment),
         nameof(CanReopenSandboxPayment),
+        nameof(CanOpenExistingResult),
         nameof(HasActiveTransactionToResume))]
     public partial bool RequiresAmountReconfirmation { get; set; }
 
@@ -298,7 +299,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     }
 
     public bool CanOpenExistingResult =>
-        !IsSubmitting && ResolveExistingTransactionId().HasValue;
+        !IsSubmitting && !RequiresAmountReconfirmation && ResolveExistingTransactionId().HasValue;
 
     public bool CanReopenSandboxPayment =>
         !IsSubmitting &&
@@ -507,8 +508,12 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             // Persist BEFORE calling POST /api/v1/deposits so crash/timeout preserves the exact Idempotency-Key.
             ActiveAttempt = attempt;
             await _attemptStore.SaveAttemptAsync(attempt, submitCts.Token);
+            if (submitCts.IsCancellationRequested || !IsCurrentSession(stamp))
+            {
+                return;
+            }
 
-            var displayedAmountBeforeSubmit = currentSummary.DepositAmountVnd;
+            var displayedAmountBeforeSubmit = attempt.DisplayedDepositAmountVnd;
             var createResponse = await _depositPaymentService.CreateDepositTransactionAsync(
                 currentSummary.RoomId,
                 attempt.IdempotencyKey,
@@ -536,11 +541,13 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 transaction.AmountVnd != displayedAmountBeforeSubmit.Value;
 
             var updatedSummary = currentSummary.WithAuthoritativeTransaction(transaction);
-            var updatedAttempt = attempt.WithTransaction(
-                transaction,
-                awaitingAmountReconfirmation: amountChanged,
-                utcNow: TimeProvider.GetUtcNow());
+            var updatedAttempt = attempt.WithTransaction(transaction, TimeProvider.GetUtcNow()) with
+            {
+                AwaitingAmountReconfirmation = amountChanged
+            };
 
+            PreviousDisplayedAmountVnd = amountChanged ? displayedAmountBeforeSubmit : null;
+            RequiresAmountReconfirmation = amountChanged;
             Summary = updatedSummary;
             CreatedTransaction = transaction;
             ActiveAttempt = updatedAttempt;
@@ -548,10 +555,8 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             _retryCooldownUntilUtc = null;
             await _attemptStore.SaveAttemptAsync(updatedAttempt, submitCts.Token);
 
-            if (amountChanged)
+            if (amountChanged || submitCts.IsCancellationRequested || !IsCurrentSession(stamp))
             {
-                PreviousDisplayedAmountVnd = displayedAmountBeforeSubmit;
-                RequiresAmountReconfirmation = true;
                 return;
             }
 
@@ -564,6 +569,13 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         catch (DepositApiException apiEx)
         {
             await HandleCreateApiExceptionAsync(apiEx);
+        }
+        catch (DepositAttemptStorageException ex)
+        {
+            if (IsCurrentSession(ActiveSession))
+            {
+                SubmissionError = DepositErrorMapper.MapException(ex);
+            }
         }
         catch (Exception ex) when (ex is TimeoutException or HttpRequestException or IOException or JsonException)
         {
@@ -591,7 +603,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public async Task OpenExistingResultAsync()
     {
         var transactionId = ResolveExistingTransactionId();
-        if (!transactionId.HasValue || IsSubmitting || !IsCurrentSession(ActiveSession))
+        if (!CanOpenExistingResult || !transactionId.HasValue || !IsCurrentSession(ActiveSession))
         {
             return;
         }
@@ -625,8 +637,16 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         if (ActiveAttempt is { } existing)
         {
             var marked = existing with { BrowserLaunched = true, UpdatedAtUtc = TimeProvider.GetUtcNow() };
-            ActiveAttempt = marked;
-            await _attemptStore.SaveAttemptAsync(marked);
+            try
+            {
+                await _attemptStore.SaveAttemptAsync(marked);
+                ActiveAttempt = marked;
+            }
+            catch (DepositAttemptStorageException ex)
+            {
+                SubmissionError = DepositErrorMapper.MapException(ex);
+                return;
+            }
         }
 
         var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri);
@@ -702,25 +722,25 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         CancellationToken cancellationToken)
     {
         var transactionId = ResolveExistingTransactionId();
-        if (!transactionId.HasValue)
+        if (!transactionId.HasValue || ActiveAttempt is not { } attempt)
         {
-            RequiresAmountReconfirmation = false;
             return;
         }
 
+        var cleared = attempt with
+        {
+            AwaitingAmountReconfirmation = false,
+            UpdatedAtUtc = TimeProvider.GetUtcNow()
+        };
+        await _attemptStore.SaveAttemptAsync(cleared, cancellationToken);
+        if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
+        {
+            return;
+        }
+
+        ActiveAttempt = cleared;
         RequiresAmountReconfirmation = false;
         PreviousDisplayedAmountVnd = null;
-
-        if (ActiveAttempt is { } attempt)
-        {
-            var cleared = attempt with
-            {
-                AwaitingAmountReconfirmation = false,
-                UpdatedAtUtc = TimeProvider.GetUtcNow()
-            };
-            ActiveAttempt = cleared;
-            await _attemptStore.SaveAttemptAsync(cleared, cancellationToken);
-        }
 
         if (CreatedTransaction is { } tx)
         {
@@ -885,8 +905,16 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             // Backend definitively rejected the request before creating a new transaction for this key.
             if (ActiveAttempt is { HasTransactionId: false } uncreated && stamp.UserId.HasValue)
             {
-                await _attemptStore.RemoveAttemptForRoomAsync(stamp.UserId.Value, uncreated.RoomId);
-                ActiveAttempt = null;
+                try
+                {
+                    await _attemptStore.RemoveAttemptForRoomAsync(stamp.UserId.Value, uncreated.RoomId);
+                    ActiveAttempt = null;
+                }
+                catch (DepositAttemptStorageException ex)
+                {
+                    SubmissionError = DepositErrorMapper.MapException(ex);
+                    return;
+                }
             }
 
             IsUncertainCreateState = false;

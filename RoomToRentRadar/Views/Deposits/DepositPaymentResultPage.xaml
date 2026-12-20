@@ -449,6 +449,15 @@
                     Text="{loc:Translate Deposit_Result_ContinuePaymentAction}" />
 
                 <Button
+                    Command="{Binding ConfirmUpdatedAmountCommand}"
+                    CornerRadius="14"
+                    IsVisible="{Binding ShowConfirmUpdatedAmountButton}"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_ConfirmUpdatedAmount}"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    Text="{loc:Translate Deposit_Checkout_ConfirmUpdatedAmount}" />
+
+                <Button
                     Command="{Binding RetryNewDepositCommand}"
                     CornerRadius="14"
                     IsVisible="{Binding ShowRetryNewDepositButton}"

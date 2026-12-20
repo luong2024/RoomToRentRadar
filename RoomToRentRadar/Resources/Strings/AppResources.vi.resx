@@ -826,6 +826,9 @@
   <data name="Deposit_Error_UnreadableResponse" xml:space="preserve">
     <value>Nhận được phản hồi không thể đọc từ máy chủ. Vui lòng kiểm tra trạng thái hoặc thử lại an toàn.</value>
   </data>
+  <data name="Deposit_Error_AttemptStorage" xml:space="preserve">
+    <value>Không thể truy cập dữ liệu đặt cọc trên thiết bị. Vui lòng thử lại.</value>
+  </data>
   <data name="Deposit_Error_Unexpected" xml:space="preserve">
     <value>Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.</value>
   </data>
