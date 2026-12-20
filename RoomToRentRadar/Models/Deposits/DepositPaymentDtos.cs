@@ -53,6 +53,26 @@ public sealed record DepositTransactionDto(
         string.Equals(Environment, SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase);
 }
 
+public sealed record DepositSummaryDto(
+    Guid TransactionId,
+    string TransactionCode,
+    string RoomId,
+    string RoomTitle,
+    decimal AmountVnd,
+    string Currency,
+    string Status,
+    string? FailureCode,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? PaidAtUtc)
+{
+    public DepositTransactionStatus ParsedStatus => DepositTransactionStatusExtensions.ParseStatus(Status);
+}
+
+public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
+
+public sealed record DepositHistoryPageDto(IReadOnlyList<DepositSummaryDto> Items, DepositHistoryCursor? NextCursor);
+
 public sealed record SandboxBankDetailsDto(
     string BankName, string AccountNumber, string AccountHolder, bool IsSimulated);
 

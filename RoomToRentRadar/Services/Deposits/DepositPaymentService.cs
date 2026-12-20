@@ -107,6 +107,38 @@ public sealed class DepositPaymentService : IDepositPaymentService
         return await SendTransactionRequestAsync(request, cancellationToken);
     }
 
+    public async Task<DepositHistoryPageDto> GetHistoryAsync(
+        DepositHistoryCursor? cursor, CancellationToken cancellationToken = default)
+    {
+        var endpoint = $"{DepositsEndpoint}/history";
+        if (cursor is not null)
+        {
+            var timestamp = Uri.EscapeDataString(cursor.CreatedAtUtc.ToString("O"));
+            endpoint += $"?beforeCreatedAtUtc={timestamp}&beforeTransactionId={cursor.TransactionId:D}";
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        var page = await SendDepositRequestAsync<DepositHistoryPageDto>(request, cancellationToken);
+        return page is { Items: not null } ? page : throw new JsonException("Deposit history did not contain items.");
+    }
+
+    public async Task<DepositSummaryDto?> GetActiveDepositAsync(
+        string roomId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get, $"{DepositsEndpoint}/active?roomId={Uri.EscapeDataString(roomId.Trim())}");
+
+        var deposit = await SendDepositRequestAsync<DepositSummaryDto>(request, cancellationToken, allowNoContent: true);
+        if (deposit is not null && (deposit.TransactionId == Guid.Empty ||
+            !string.Equals(deposit.RoomId, roomId.Trim(), StringComparison.Ordinal)))
+        {
+            throw new JsonException("Active deposit did not match the requested room.");
+        }
+
+        return deposit;
+    }
+
     public async Task<DepositPaymentDetailsDto> GetPaymentDetailsAsync(
         Guid transactionId, CancellationToken cancellationToken = default)
     {
@@ -119,7 +151,7 @@ public sealed class DepositPaymentService : IDepositPaymentService
     }
 
     private async Task<T?> SendDepositRequestAsync<T>(
-        HttpRequestMessage request, CancellationToken cancellationToken) where T : class
+        HttpRequestMessage request, CancellationToken cancellationToken, bool allowNoContent = false) where T : class
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(_requestTimeout);
@@ -127,6 +159,11 @@ public sealed class DepositPaymentService : IDepositPaymentService
         try
         {
             using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            if (allowNoContent && response.StatusCode == HttpStatusCode.NoContent)
+            {
+                return null;
+            }
+
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 return await response.Content.ReadFromJsonAsync<T>(SerializerOptions, timeoutCts.Token)

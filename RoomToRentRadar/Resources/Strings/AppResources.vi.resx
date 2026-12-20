@@ -856,4 +856,16 @@
   <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
     <value>Chưa có thông tin thanh toán. Hãy kiểm tra trạng thái giao dịch rồi thử lại.</value>
   </data>
+  <data name="Deposit_HistoryTitle" xml:space="preserve">
+    <value>Lịch sử đặt cọc</value>
+  </data>
+  <data name="Deposit_HistoryEmpty" xml:space="preserve">
+    <value>Bạn chưa có giao dịch đặt cọc.</value>
+  </data>
+  <data name="Deposit_HistoryLoadMore" xml:space="preserve">
+    <value>Xem thêm</value>
+  </data>
+  <data name="Deposit_HistoryDeadline" xml:space="preserve">
+    <value>Thanh toán trước {0}</value>
+  </data>
 </root>

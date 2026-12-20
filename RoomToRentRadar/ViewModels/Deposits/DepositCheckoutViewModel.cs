@@ -63,6 +63,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public partial DepositAttemptRecord? ActiveAttempt { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveTransactionToResume), nameof(CanOpenExistingResult),
+        nameof(CanConfirmPayment), nameof(CanReopenSandboxPayment), nameof(ActiveAttemptStatusNotice))]
+    private partial DepositSummaryDto? ServerActiveDeposit { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(CanOpenExistingResult),
         nameof(CanReopenSandboxPayment),
@@ -74,7 +79,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent))]
+    [NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(CanConfirmPayment))]
     public partial string? LoadError { get; set; }
 
     [ObservableProperty]
@@ -154,7 +159,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public bool HasActiveTransactionToResume =>
         !RequiresAmountReconfirmation &&
         !HasPendingResultNavigation &&
-        ActiveAttempt is { HasTransactionId: true, IsActive: true };
+        (ActiveAttempt is { HasTransactionId: true, IsActive: true } || ServerActiveDeposit is not null);
 
     public bool HasPendingUnconfirmedAttempt =>
         ActiveAttempt is { HasTransactionId: false, IsActive: true };
@@ -193,8 +198,9 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         {
             if (HasActiveTransactionToResume)
             {
-                return !string.IsNullOrWhiteSpace(ActiveAttempt?.TransactionCode)
-                    ? FormatText("Deposit_Checkout_ExistingTransactionWithCode", ActiveAttempt.TransactionCode)
+                var transactionCode = ServerActiveDeposit?.TransactionCode ?? ActiveAttempt?.TransactionCode;
+                return !string.IsNullOrWhiteSpace(transactionCode)
+                    ? FormatText("Deposit_Checkout_ExistingTransactionWithCode", transactionCode)
                     : Text("Deposit_Checkout_ExistingTransactionNotice");
             }
 
@@ -279,7 +285,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     {
         get
         {
-            if (IsLoading || IsSubmitting || !HasSummary || !IsStudentSession)
+            if (IsLoading || IsSubmitting || HasLoadError || !HasSummary || !IsStudentSession)
             {
                 return false;
             }
@@ -304,6 +310,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public bool CanReopenSandboxPayment =>
         !IsSubmitting &&
         !RequiresAmountReconfirmation &&
+        ServerActiveDeposit is null &&
         ResolveExistingTransactionId().HasValue &&
         ResolveValidatedPaymentUri() is not null;
 
@@ -407,8 +414,17 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 RequiresAmountReconfirmation = true;
             }
 
+            var serverActive = existingAttempt is { IsActive: true }
+                ? null
+                : await _depositPaymentService.GetActiveDepositAsync(summary.RoomId, cts.Token);
+            if (!ReferenceEquals(_loadCts, cts) || !IsCurrentSession(stamp))
+            {
+                return;
+            }
+
             Summary = summary;
             ActiveAttempt = existingAttempt;
+            ServerActiveDeposit = serverActive;
 
             if (existingAttempt is { HasTransactionId: false, IsActive: true })
             {
@@ -703,6 +719,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         CancelAllOperations();
         Summary = null;
         ActiveAttempt = null;
+        ServerActiveDeposit = null;
         CreatedTransaction = null;
         LoadError = null;
         SubmissionError = null;
@@ -842,6 +859,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
     private Guid? ResolveExistingTransactionId()
     {
+        if (ServerActiveDeposit is { } serverActive)
+        {
+            return serverActive.TransactionId;
+        }
+
         if (PendingNavigationTransactionId is { } pendingId && pendingId != Guid.Empty)
         {
             return pendingId;

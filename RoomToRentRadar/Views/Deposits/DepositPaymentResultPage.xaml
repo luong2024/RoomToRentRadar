@@ -501,9 +501,9 @@
                     Command="{Binding BackToRoomDetailsCommand}"
                     CornerRadius="14"
                     MinimumHeightRequest="46"
-                    SemanticProperties.Description="{loc:Translate Deposit_Result_BackToRoomAction}"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_Back}"
                     Style="{StaticResource SecondaryButton}"
-                    Text="{loc:Translate Deposit_Result_BackToRoomAction}" />
+                    Text="{loc:Translate Deposit_Checkout_Back}" />
             </VerticalStackLayout>
         </Border>
     </Grid>

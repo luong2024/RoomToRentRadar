@@ -784,4 +784,16 @@
   <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
     <value>Payment details are unavailable. Check the transaction status and try again.</value>
   </data>
+  <data name="Deposit_HistoryTitle" xml:space="preserve">
+    <value>Deposit history</value>
+  </data>
+  <data name="Deposit_HistoryEmpty" xml:space="preserve">
+    <value>You have no deposit transactions.</value>
+  </data>
+  <data name="Deposit_HistoryLoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="Deposit_HistoryDeadline" xml:space="preserve">
+    <value>Pay by {0}</value>
+  </data>
 </root>

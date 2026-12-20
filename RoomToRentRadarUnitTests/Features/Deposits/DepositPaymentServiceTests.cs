@@ -15,6 +15,45 @@ public sealed class DepositPaymentServiceTests
     private static readonly Guid SampleLandlordId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     [Test]
+    public async Task GetActiveDeposit_WhenNoContent_ReturnsNoExistingTransaction()
+    {
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/deposits/active?roomId=room%2F101"));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        Assert.That(await service.GetActiveDepositAsync("room/101"), Is.Null);
+    }
+
+    [Test]
+    public async Task GetHistory_SendsBothCursorFieldsAndParsesEmptyPage()
+    {
+        var cursor = new DepositHistoryCursor(new DateTimeOffset(2026, 12, 20, 8, 0, 0, TimeSpan.Zero), SampleTxId);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/api/v1/deposits/history"));
+            Assert.That(request.RequestUri.Query, Is.EqualTo(
+                $"?beforeCreatedAtUtc={Uri.EscapeDataString(cursor.CreatedAtUtc.ToString("O"))}&beforeTransactionId={SampleTxId:D}"));
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, """{"items":[],"nextCursor":null}"""));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        var page = await service.GetHistoryAsync(cursor);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Items, Is.Empty);
+            Assert.That(page.NextCursor, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task CreateDepositTransactionAsync_WhenCreated201_SendsExactContractAndReturnsCreatedResponse()
     {
         HttpRequestMessage? captured = null;

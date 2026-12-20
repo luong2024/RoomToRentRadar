@@ -65,6 +65,9 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         Assert.Multiple(() =>
         {
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, null), Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, student), Is.EqualTo(RouteAccessStatus.Allowed));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));

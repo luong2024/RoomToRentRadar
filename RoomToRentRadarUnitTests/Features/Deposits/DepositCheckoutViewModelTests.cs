@@ -115,6 +115,36 @@ public sealed class DepositCheckoutViewModelTests
     }
 
     [Test]
+    public async Task LoadCheckout_ResumesServerDepositWithoutLocalAttemptOrNewCreate()
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        var transaction = BuildTx("Pending");
+        var active = new DepositSummaryDto(transaction.TransactionId, transaction.TransactionCode,
+            transaction.RoomId, transaction.RoomTitle, transaction.AmountVnd, transaction.Currency,
+            transaction.Status, transaction.FailureCode, transaction.CreatedAtUtc, transaction.ExpiresAtUtc, null);
+        ctx.PaymentService.Setup(s => s.GetActiveDepositAsync("room-101", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(active);
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.LoadCheckoutAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.HasActiveTransactionToResume, Is.True);
+            Assert.That(ctx.ViewModel.CanConfirmPayment, Is.False);
+            Assert.That(ctx.ViewModel.CanOpenExistingResult, Is.True);
+        });
+        await ctx.ViewModel.ConfirmAndPayAsync();
+        await ctx.ViewModel.OpenExistingResultAsync();
+
+        ctx.PaymentService.Verify(s => s.CreateDepositTransactionAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        ctx.NavigationService.Verify(s => s.GoToAsync(
+            $"../{AppRoutes.DepositPaymentResult}?transactionId={TxId:D}", It.IsAny<IDictionary<string, object>>()), Times.Once);
+    }
+
+    [Test]
     public async Task ConfirmAndPay_DoubleClick_SubmitsOnlyOneCreateRequest()
     {
         var gate = new TaskCompletionSource<CreateDepositResponse>();
@@ -314,6 +344,8 @@ public sealed class DepositCheckoutViewModelTests
 
         ctx.PaymentService.Verify(
             s => s.CreateDepositTransactionAsync("room-101", originalKey, It.IsAny<CancellationToken>()), Times.Once);
+        ctx.PaymentService.Verify(
+            s => s.GetActiveDepositAsync("room-101", It.IsAny<CancellationToken>()), Times.Once);
         ctx.PaymentService.VerifyNoOtherCalls();
         Assert.That(ctx.ViewModel.RequiresAmountReconfirmation, Is.True);
         ctx.BrowserLauncher.Verify(b => b.OpenSandboxPaymentAsync(It.IsAny<Uri>(), It.IsAny<CancellationToken>()), Times.Never);
