@@ -6,10 +6,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Chat.Core;
 
-/// <summary>
-/// One row of the conversation list (SCR-CHAT-02): either a day separator or a message bubble.
-/// A single row type keeps the CollectionView on one DataTemplate (cheaper than a template selector).
-/// </summary>
 public sealed partial class ChatTimelineItem : ObservableObject
 {
     private readonly Func<DateTime, DateTime> _toLocal;
@@ -38,10 +34,8 @@ public sealed partial class ChatTimelineItem : ObservableObject
 
     public bool IsMessage => !IsSeparator;
 
-    /// <summary>Local calendar day; groups messages and drives the separator text.</summary>
     public DateTime LocalDate { get; }
 
-    /// <summary>Server message id once known, otherwise the client message id.</summary>
     public string Key { get; private set; }
 
     public string ClientMessageId { get; }
@@ -70,7 +64,6 @@ public sealed partial class ChatTimelineItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibilityText))]
     public partial bool IsRead { get; set; }
 
-    /// <summary>True for the last message of a run by the same sender (time shown once per run).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowMetaLine))]
     public partial bool ShowMeta { get; set; } = true;
@@ -79,9 +72,9 @@ public sealed partial class ChatTimelineItem : ObservableObject
 
     public bool ShowMetaLine => IsMessage && (ShowMeta || Status != ChatMessageStatus.Sent);
 
-    public string SeparatorText => IsSeparator ? CultureFormatting.FormatDate(LocalDate, Culture) : string.Empty;
+    public string SeparatorText => IsSeparator ? CultureFormatting.FormatDate(LocalDate, AppCulture.CurrentUI) : string.Empty;
 
-    public string TimeText => CultureFormatting.FormatTime(_toLocal(SentAtUtc), Culture);
+    public string TimeText => CultureFormatting.FormatTime(_toLocal(SentAtUtc), AppCulture.CurrentUI);
 
     public string StatusText => !IsMine
         ? string.Empty
@@ -92,14 +85,11 @@ public sealed partial class ChatTimelineItem : ObservableObject
             _ => AppResources.GetString(IsRead ? "Chat_Status_Read" : "Chat_Status_Sent")
         };
 
-    /// <summary>"15:42 · Read" for my messages, the bare time for theirs.</summary>
     public string MetaText => IsMine ? $"{TimeText} · {StatusText}" : TimeText;
 
     public string AccessibilityText => IsSeparator
         ? SeparatorText
-        : string.Format(Culture, AppResources.GetString(IsMine ? "Chat_A11y_Mine" : "Chat_A11y_Other"), Body, MetaText);
-
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        : string.Format(AppCulture.CurrentUI, AppResources.GetString(IsMine ? "Chat_A11y_Mine" : "Chat_A11y_Other"), Body, MetaText);
 
     public static ChatTimelineItem CreateSeparator(DateTime localDate) =>
         new(true, localDate, "sep:" + localDate.Date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
@@ -125,7 +115,6 @@ public sealed partial class ChatTimelineItem : ObservableObject
         };
     }
 
-    /// <summary>Adopts the server's copy of a message I sent (id and authoritative timestamp).</summary>
     public void ApplyServerCopy(MessageDto dto)
     {
         Key = dto.Id;

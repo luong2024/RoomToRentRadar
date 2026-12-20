@@ -19,9 +19,6 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// SCR-CMP-01 side-by-side room comparison screen (US10 AC1–AC3, UC-13, UC-14, BR-CPR-01..04).
-/// </summary>
 public partial class ComparePageModel : BasePageModel
 {
     private readonly IRoomComparisonGateway _comparisonGateway;
@@ -39,10 +36,8 @@ public partial class ComparePageModel : BasePageModel
 
     public ObservableCollection<ComparisonColumnModel> Columns { get; } = [];
 
-    /// <summary>Full unfiltered rows built from the latest comparison response.</summary>
     public ObservableCollection<ComparisonRowModel> Rows { get; } = [];
 
-    /// <summary>Rows currently visible on screen after applying Differences-only and Breakdown expansion state.</summary>
     public ObservableCollection<ComparisonRowModel> VisibleRows { get; } = [];
 
     public ObservableCollection<CompareTrayItem> TrayItems { get; } = [];
@@ -107,7 +102,7 @@ public partial class ComparePageModel : BasePageModel
     public string PageTitleText => AppResources.GetString("Compare_Title");
 
     public string PageSubtitleText => string.Format(
-        Culture,
+        AppCulture.Current,
         AppResources.GetString("Compare_SubtitleCampus"),
         CampusName);
 
@@ -118,7 +113,7 @@ public partial class ComparePageModel : BasePageModel
     public string EmptyActionText => AppResources.GetString("Compare_Empty_Action");
 
     public string SelectedSectionTitleText => string.Format(
-        Culture,
+        AppCulture.Current,
         AppResources.GetString("Compare_SelectedSectionTitle"),
         TrayItems.Count);
 
@@ -150,9 +145,7 @@ public partial class ComparePageModel : BasePageModel
     public string CriteriaHeaderText => AppResources.GetString("Compare_Header_LabelColumn");
 
     public IReadOnlyDictionary<ComparisonSectionKind, string> SectionTitles =>
-        ComparisonTableBuilder.BuildSectionTitles(Culture);
-
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
+        ComparisonTableBuilder.BuildSectionTitles(AppCulture.Current);
 
     public ComparePageModel(
         IRoomComparisonGateway comparisonGateway,
@@ -246,22 +239,20 @@ public partial class ComparePageModel : BasePageModel
         IsSharing = true;
         try
         {
-            // Always export the complete comparison table + real-value insights regardless of UI filter state (T10.4).
-            var document = ComparisonTableBuilder.BuildExportDocument(CurrentTable, _localNow(), Culture);
+            var document = ComparisonTableBuilder.BuildExportDocument(CurrentTable, _localNow(), AppCulture.Current);
             var pngBytes = await _imageRenderer.RenderPngAsync(document);
             var filePath = await _exportFileService.SavePngAsync(pngBytes);
-            var shareTitle = AppResources.GetString("Compare_ShareSheetTitle", Culture);
+            var shareTitle = AppResources.GetString("Compare_ShareSheetTitle", AppCulture.Current);
             await _shareService.ShareFileAsync(shareTitle, filePath, "image/png");
         }
         catch (OperationCanceledException)
         {
-            // User or navigation cancelled the export.
         }
         catch (Exception)
         {
             if (_deviceActions is not null)
             {
-                await _deviceActions.DisplayToastAsync(AppResources.GetString("Compare_ShareFailed", Culture));
+                await _deviceActions.DisplayToastAsync(AppResources.GetString("Compare_ShareFailed", AppCulture.Current));
             }
         }
         finally
@@ -375,7 +366,7 @@ public partial class ComparePageModel : BasePageModel
 
     private void ApplyComparison(ComparisonDto comparison)
     {
-        var table = ComparisonTableBuilder.Build(comparison, CampusName, Culture);
+        var table = ComparisonTableBuilder.Build(comparison, CampusName, AppCulture.Current);
         Columns.Clear();
         foreach (var col in table.Columns)
         {

@@ -5,7 +5,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Maps.Core;
 
-/// <summary>Localized turn instructions, route summaries, durations, distances, and arrival times (D10, BR-DIR-01).</summary>
 public static class DirectionTexts
 {
     public static string FormatDuration(int durationSeconds, CultureInfo? culture = null)
@@ -33,9 +32,7 @@ public static class DirectionTexts
     {
         var effective = EffectiveCulture(culture);
         var meters = Math.Max(0, distanceMeters);
-        // Rounded first, so that 998 m reads as 1 km and not as 1000 m.
         var rounded = meters < 100 ? meters : (int)(Math.Round(meters / 10.0) * 10);
-        // docs/ui-ux-spec.md §6, route distance: metres under 1 km, otherwise kilometres with 1 decimal.
         return rounded < 1000
             ? Format("Dir_DistanceMeters", effective, rounded)
             : Format("Dir_DistanceKilometers", effective, (meters / 1000.0).ToString("0.#", effective));
@@ -127,7 +124,7 @@ public static class DirectionTexts
         string.IsNullOrEmpty(text) ? text : char.ToLower(text[0], culture) + text[1..];
 
     private static CultureInfo EffectiveCulture(CultureInfo? culture) =>
-        culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        AppCulture.Resolve(culture);
 
     private static string Format(string key, CultureInfo culture, params object[] args) =>
         string.Format(culture, AppResources.GetString(key, culture), args);
