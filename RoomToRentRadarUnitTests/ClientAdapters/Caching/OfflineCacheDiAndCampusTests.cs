@@ -144,12 +144,10 @@ public class OfflineCacheDiAndCampusTests
         var httpCampus = new HttpCampusGateway(new HttpClient(stub) { BaseAddress = new Uri("http://localhost") });
         var cachedCampus = new CachedCampusGateway(httpCampus, store);
 
-        // Cold startup populates disk cache once
         var initial = await cachedCampus.ListCampusesAsync();
         Assert.That(initial, Has.Count.EqualTo(2));
         Assert.That(networkCalls, Is.EqualTo(1));
 
-        // Simulate app restart with new CampusSelectionService on offline network
         var offlineStub = new StubHttpMessageHandler(_ => throw new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError, innerException: new HttpRequestException("offline")));
         var offlineHttpCampus = new HttpCampusGateway(new HttpClient(offlineStub) { BaseAddress = new Uri("http://localhost") });
         var offlineCachedCampus = new CachedCampusGateway(offlineHttpCampus, store);
