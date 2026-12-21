@@ -586,6 +586,29 @@ public sealed class ListingExtendedFormStateTests
         vm.AreaText = "25";
         vm.PriceText = "2.500.000";
         vm.DepositText = "1.000.000";
+        vm.Extended.GeocodeDebounceDelay = TimeSpan.FromMinutes(10);
+        vm.Extended.AvailableRoomCountText = "2";
+        vm.Extended.MaxOccupantsText = "3";
+        vm.Extended.SelectedProvince = ThaiNguyen;
+        vm.Extended.SelectedWard = QuyetThangWard;
+        vm.Extended.StreetAddress = "123 Street";
+        vm.Extended.RegisterManualLocationSelected();
+        vm.Extended.ContactName = "Nguyen Van A";
+        vm.Extended.ContactPhone = "0912345678";
+        vm.Extended.LandlordType = "Owner";
+        vm.Extended.SelectWashingMachine("Shared");
+        vm.Extended.SelectBathroom("Private");
+        vm.Extended.SelectKitchen("Private");
+        vm.Extended.SelectParking("Shared");
+        vm.Extended.SelectAccessHours("Unrestricted");
+        vm.Extended.SelectLivesWithLandlord("false");
+        vm.Extended.SelectAllowsPets("false");
+        vm.Extended.SelectAllowsCooking("true");
+        vm.Extended.SelectVisitorPolicy("Allowed");
+        vm.Extended.SelectTenantGender("Any");
+        vm.Extended.SelectedMinimumLeaseOption = ListingExtendedFormState.MinimumLeaseOptions[3];
+        vm.Extended.SelectedPaymentCycleOption = ListingExtendedFormState.PaymentCycleOptions[1];
+        vm.Extended.SelectHasRentalContract("true");
         vm.Address = "123 Street, Thai Nguyen";
         vm.Photos.Add(new ListingPhotoItem { FileName = "1.jpg", FilePath = "1.jpg", FileSizeBytes = 100 });
         vm.Photos.Add(new ListingPhotoItem { FileName = "2.jpg", FilePath = "2.jpg", FileSizeBytes = 100 });
@@ -601,6 +624,70 @@ public sealed class ListingExtendedFormStateTests
             Assert.That(vm.Extended.CurrentStep, Is.EqualTo(2));
             Assert.That(vm.ErrorMessage, Does.Contain("Electricity fee is invalid."));
         });
+    }
+
+    [Test]
+    public void ValidateExtendedFields_StrictCreateMode_RequiresFacilitiesAndCoreRulesAndReportsStep3BeforeStep4()
+    {
+        _state.AvailableRoomCountText = "1";
+        _state.MaxOccupantsText = "2";
+        _state.SelectedProvince = ThaiNguyen;
+        _state.SelectedWard = QuyetThangWard;
+        _state.StreetAddress = "123 Z115 Street";
+        _state.RegisterManualLocationSelected();
+        _state.ContactName = "Nguyen Van A";
+        _state.ContactPhone = "0912345678";
+        _state.LandlordType = "Owner";
+
+        // Missing Step 3 facilities and Step 4 rental rules
+        var validMissingBoth = _state.ValidateExtendedFields(new GeoCoordinate(21.5855, 105.8075), requireExtendedFieldsOnCreate: true);
+        var earliestStep3 = _state.GetEarliestExtendedValidationError();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validMissingBoth, Is.False);
+            Assert.That(_state.WashingMachineError, Is.Not.Null);
+            Assert.That(_state.BathroomError, Is.Not.Null);
+            Assert.That(_state.KitchenError, Is.Not.Null);
+            Assert.That(_state.ParkingError, Is.Not.Null);
+            Assert.That(_state.AccessHoursError, Is.Not.Null);
+            Assert.That(_state.LivesWithLandlordError, Is.Not.Null);
+            Assert.That(_state.AllowsPetsError, Is.Not.Null);
+            Assert.That(_state.AllowsCookingError, Is.Not.Null);
+            Assert.That(_state.VisitorPolicyError, Is.Not.Null);
+            Assert.That(_state.TenantGenderError, Is.Not.Null);
+            Assert.That(_state.MinimumLeaseError, Is.Not.Null);
+            Assert.That(_state.PaymentCycleError, Is.Not.Null);
+            Assert.That(_state.HasRentalContractError, Is.Not.Null);
+            Assert.That(earliestStep3.Step, Is.EqualTo(3));
+        });
+
+        // Fill Step 3 -> earliest error moves to Step 4
+        _state.SelectWashingMachine("Shared");
+        _state.SelectBathroom("Private");
+        _state.SelectKitchen("Private");
+        _state.SelectParking("Shared");
+        var validMissingStep4 = _state.ValidateExtendedFields(new GeoCoordinate(21.5855, 105.8075), requireExtendedFieldsOnCreate: true);
+        var earliestStep4 = _state.GetEarliestExtendedValidationError();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validMissingStep4, Is.False);
+            Assert.That(earliestStep4.Step, Is.EqualTo(4));
+        });
+
+        // Fill all Step 4 core rules -> valid
+        _state.SelectAccessHours("Unrestricted");
+        _state.SelectLivesWithLandlord("false");
+        _state.SelectAllowsPets("false");
+        _state.SelectAllowsCooking("true");
+        _state.SelectVisitorPolicy("Allowed");
+        _state.SelectTenantGender("Any");
+        _state.SelectedMinimumLeaseOption = ListingExtendedFormState.MinimumLeaseOptions[3];
+        _state.SelectedPaymentCycleOption = ListingExtendedFormState.PaymentCycleOptions[1];
+        _state.SelectHasRentalContract("true");
+
+        Assert.That(_state.ValidateExtendedFields(new GeoCoordinate(21.5855, 105.8075), requireExtendedFieldsOnCreate: true), Is.True);
     }
 
     [Test]

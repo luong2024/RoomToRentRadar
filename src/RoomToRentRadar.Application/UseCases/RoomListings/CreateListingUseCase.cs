@@ -76,11 +76,10 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             }
         }
 
-        // PublishImmediately == false creates an unpublished listing ready for per-photo Gallery API upload + Publish API.
-        // PublishImmediately == true requires valid coordinates and >= 3 standard photos for immediate Explore/Search/Map visibility.
-        // PublishImmediately == null keeps transitional multipart compatibility: requires >= 3 standard photos and publishes directly.
+        // PublishImmediately == false creates an unpublished draft ready for per-photo Gallery API upload + Publish API.
+        // PublishImmediately == true or omitted publishes immediately and requires valid coordinates and >= 3 standard photos.
         var shouldPublish = request!.PublishImmediately != false;
-        var requireCoordinates = request.PublishImmediately == true;
+        var requireCoordinates = shouldPublish;
 
         var location = ListingRequestValidator.ValidateBaseAndPhotos(
             request,

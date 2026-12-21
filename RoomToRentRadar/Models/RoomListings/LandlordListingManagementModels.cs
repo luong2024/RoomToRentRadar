@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
@@ -24,7 +25,8 @@ public sealed record LandlordListingSummaryModel(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude)
+    double? Longitude,
+    [property: JsonPropertyName("canPublish")] bool? ServerCanPublish = null)
 {
     public string? DisplayThumbnailUrl => MediaUrlResolver.ResolveImageUrl(ThumbnailUrl);
 
@@ -49,17 +51,34 @@ public sealed record LandlordListingSummaryModel(
     {
         "Verified" when IsPubliclyVisible => "Published & Verified",
         "Published" => "Published",
+        "Unpublished" => "Hidden / Draft",
         "PendingReview" => "Pending Review / Hidden",
+        "Rejected" => "Rejected",
         "Rented" => "Rented",
         "UnderMaintenance" => "Under Maintenance",
         _ => Status
     };
 
-    public string StatusBadgeBackgroundHex => IsPubliclyVisible ? "#DCFCE7" : "#FEF3C7";
+    public string StatusBadgeBackgroundHex => IsPubliclyVisible
+        ? "#DCFCE7"
+        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+            ? "#FEE2E2"
+            : "#FEF3C7";
 
-    public string StatusBadgeTextHex => IsPubliclyVisible ? "#166534" : "#92400E";
+    public string StatusBadgeTextHex => IsPubliclyVisible
+        ? "#166534"
+        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+            ? "#B91C1C"
+            : "#92400E";
 
     public bool CanUnpublish => IsPubliclyVisible || IsVerified;
+
+    [JsonIgnore]
+    public bool CanPublish =>
+        ServerCanPublish ?? (
+            !CanUnpublish &&
+            !string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(ModerationState, "PendingReview", StringComparison.OrdinalIgnoreCase));
 
     public string LastUpdatedDisplay =>
         $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";
@@ -69,7 +88,7 @@ public sealed record ListingImageModel(
     string? Id,
     string Url,
     bool Is360 = false,
-    bool IsCover = false,
+    [property: JsonPropertyName("isCoverImage")] bool IsCover = false,
     int DisplayOrder = 0);
 
 /// <summary>

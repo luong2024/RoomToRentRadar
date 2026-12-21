@@ -368,9 +368,9 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             }
         };
 
-        ListingWriteRequest BuildCreateRequest() => new(
+        ListingWriteRequest BuildCreateRequest() => WithRequiredExtendedFields(new ListingWriteRequest(
             Title: "Concurrent Idempotent Listing",
-            Address: "123 Z115 Street",
+            Address: null,
             MonthlyRentVnd: 2_500_000m,
             DepositVnd: 2_500_000m,
             AreaM2: 24,
@@ -389,7 +389,7 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         {
             PublishImmediately = true,
             IdempotencyKey = "idem-concurrent-create-001"
-        };
+        });
 
         var taskA = createUseCase.ExecuteAsync(OwnerId, BuildCreateRequest());
         var taskB = createUseCase.ExecuteAsync(OwnerId, BuildCreateRequest());
@@ -434,9 +434,9 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
         _photoRepo.ReplaceError = new IOException("Transient RoomPhotos outage");
 
-        ListingWriteRequest BuildRequest() => new(
+        ListingWriteRequest BuildRequest() => WithRequiredExtendedFields(new ListingWriteRequest(
             Title: "Gallery Sync Failure Listing",
-            Address: "123 Z115 Street",
+            Address: null,
             MonthlyRentVnd: 2_500_000m,
             DepositVnd: 2_500_000m,
             AreaM2: 24,
@@ -451,7 +451,7 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             PublishImmediately = true,
             PanoramaPhotos = [CreateUpload("pano1.png")],
             IdempotencyKey = "idem-create-503-retry-with-pano"
-        };
+        });
 
         // 1. First attempt: Room commits with PendingGallerySync (3 standard + 1 panorama), RoomPhotos fails -> 503, no blobs deleted.
         var firstEx = Assert.ThrowsAsync<ListingPublicationSyncException>(() => createUseCase.ExecuteAsync(OwnerId, BuildRequest()));
@@ -992,9 +992,9 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             cacheInvalidator: _cacheInvalidator);
 
         const string idempotencyKey = "create-timeout-after-commit-key";
-        var request = new ListingWriteRequest(
+        var request = WithRequiredExtendedFields(new ListingWriteRequest(
             Title: "Listing Committed Before Timeout",
-            Address: "10 Z115 Street",
+            Address: null,
             MonthlyRentVnd: 2_500_000m,
             DepositVnd: 2_500_000m,
             AreaM2: 24,
@@ -1009,7 +1009,7 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             IdempotencyKey = idempotencyKey,
             PublishImmediately = false,
             PanoramaPhotos = [CreateUpload("pano-1.png")]
-        };
+        });
 
         _roomRepo.ThrowAfterCreateCommit = new TimeoutException("Cosmos response timed out after commit.");
         Assert.ThrowsAsync<TimeoutException>(() => createUseCase.ExecuteAsync(OwnerId, request));
@@ -1038,6 +1038,120 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             Assert.That(gallery.Count(p => p.Is360), Is.EqualTo(1));
             Assert.That(persisted!.PendingGallerySync, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task GetRoomGalleryForManager_LegacyRoomWithoutSeededPhotos_ResolvesLegacyImages()
+    {
+        var legacyRoom = CreateDraftRoom(withCoordinates: true);
+        legacyRoom.ImageUrls =
+        [
+            "https://listing-images.test/legacy-1.jpg",
+            "https://listing-images.test/legacy-2.jpg",
+            "https://listing-images.test/legacy-3.jpg"
+        ];
+        legacyRoom.ThumbnailUrl = legacyRoom.ImageUrls[1];
+        await _roomRepo.CreateAsync(legacyRoom);
+
+        var galleryUseCase = new GetRoomGalleryUseCase(_roomRepo, _photoRepo, _gallerySync);
+        var response = await galleryUseCase.ExecuteForManagerAsync(legacyRoom.Id, OwnerId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.TotalCount, Is.EqualTo(3));
+            Assert.That(response.Photos.Select(p => p.Url), Is.EqualTo(legacyRoom.ImageUrls));
+            Assert.That(response.Photos.Single(p => p.IsCover).Url, Is.EqualTo(legacyRoom.ImageUrls[1]));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetails_BlocksUnpublishedAndRejectedDraftsAndHidesContactWhenUnavailable()
+    {
+        var unpublished = CreateDraftRoom(withCoordinates: true);
+        unpublished.Id = "draft-hidden-1";
+        unpublished.ModerationStatus = ModerationStatus.Unpublished;
+        unpublished.ContactInformation = ContactInformation.Create("Secret Host", "0901234567", "0901234567", LandlordType.Owner);
+        await _roomRepo.CreateAsync(unpublished);
+
+        var rejected = CreateDraftRoom(withCoordinates: true);
+        rejected.Id = "rejected-hidden-1";
+        rejected.PublishDirectly(DateTimeOffset.UtcNow);
+        rejected.Reject(Guid.NewGuid(), "Policy violation", DateTimeOffset.UtcNow);
+        rejected.ContactInformation = ContactInformation.Create("Rejected Host", "0901234567", null, LandlordType.Owner);
+        await _roomRepo.CreateAsync(rejected);
+
+        var rented = CreateDraftRoom(withCoordinates: true);
+        rented.Id = "rented-room-1";
+        rented.PublishDirectly(DateTimeOffset.UtcNow);
+        rented.Status = DetailRoomStatus.Rented;
+        rented.ContactInformation = ContactInformation.Create("Rented Host", "0901234567", "0901234567", LandlordType.Owner);
+        rented.AdministrativeAddress = AdministrativeAddress.Create("01", "00004", "10 Street");
+        await _roomRepo.CreateAsync(rented);
+
+        var useCase = new RoomToRentRadar.Application.UseCases.GetRoomDetailsUseCase(
+            _roomRepo,
+            new StubHouseRulesRepository(),
+            new RoomToRentRadar.Application.UseCases.RoomDetailsMapper(_catalog),
+            new RoomToRentRadar.Application.UseCases.RoomDetailsQueryValidator(),
+            _gallerySync);
+
+        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(unpublished.Id, isUserAuthenticated: true));
+        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(rejected.Id, isUserAuthenticated: true));
+
+        var rentedDto = await useCase.ExecuteAsync(rented.Id, isUserAuthenticated: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rentedDto.IsAvailable, Is.False);
+            Assert.That(rentedDto.ContactInformation, Is.Null);
+            Assert.That(rentedDto.AdministrativeAddress, Is.Null);
+            Assert.That(rentedDto.LandlordPhone, Is.Empty);
+        });
+    }
+
+    private static ListingWriteRequest WithRequiredExtendedFields(ListingWriteRequest request) => request with
+    {
+        AvailableRoomCount = OptionalField<int?>.FromValue(2),
+        MaxOccupants = OptionalField<int?>.FromValue(2),
+        ProvinceCode = OptionalField<string?>.FromValue("01"),
+        WardCode = OptionalField<string?>.FromValue("00004"),
+        StreetAddress = OptionalField<string?>.FromValue("10 Z115 Street"),
+        ContactInformation = OptionalField<ContactInformationPatch?>.FromValue(new ContactInformationPatch
+        {
+            ContactName = OptionalField<string?>.FromValue("Landlord Test"),
+            ContactPhone = OptionalField<string?>.FromValue("0901234567"),
+            LandlordType = OptionalField<LandlordType?>.FromValue(LandlordType.Owner)
+        }),
+        Facilities = OptionalField<RoomFacilitiesPatch?>.FromValue(new RoomFacilitiesPatch
+        {
+            WashingMachineType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared),
+            BathroomType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            KitchenType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            ParkingType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared)
+        }),
+        RentalRules = OptionalField<RentalRulesPatch?>.FromValue(new RentalRulesPatch
+        {
+            AccessHoursType = OptionalField<AccessHoursType?>.FromValue(AccessHoursType.Unrestricted),
+            LivesWithLandlord = OptionalField<bool?>.FromValue(false),
+            AllowsPets = OptionalField<bool?>.FromValue(false),
+            AllowsCooking = OptionalField<bool?>.FromValue(true),
+            VisitorPolicy = OptionalField<VisitorPolicy?>.FromValue(VisitorPolicy.Allowed),
+            TenantGenderPreference = OptionalField<TenantGenderPreference?>.FromValue(TenantGenderPreference.Any),
+            MinimumLeaseMonths = OptionalField<int?>.FromValue(3),
+            PaymentCycleMonths = OptionalField<int?>.FromValue(1),
+            HasRentalContract = OptionalField<bool?>.FromValue(true)
+        })
+    };
+
+    private sealed class StubHouseRulesRepository : IHouseRulesRepository
+    {
+        public Task<RoomHouseRules?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<RoomHouseRules?>(null);
+
+        public Task<IReadOnlyList<HouseRulesRevision>> GetRevisionsByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<HouseRulesRevision>>([]);
+
+        public Task SaveAsync(RoomHouseRules houseRules, HouseRulesRevision newRevision, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     [Test]

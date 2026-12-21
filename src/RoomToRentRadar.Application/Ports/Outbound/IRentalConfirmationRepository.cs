@@ -12,6 +12,7 @@ public interface IRentalConfirmationRepository
     Task<IReadOnlyList<RentalConfirmationRequest>> ListAsync(
         Guid userId, long? beforeCreatedAt, string? beforeId, int limit, CancellationToken cancellationToken);
     Task<RentalSubmission?> FindSubmissionAsync(Guid userId, string id, CancellationToken cancellationToken);
+    Task<RentalConfirmationRequest?> CloseSubmissionAsync(Guid userId, string id, CancellationToken cancellationToken);
     Task<RentalSubmission> ReserveAsync(
         Guid userId, string id, string fingerprint, string? blobKey, DateTimeOffset expiresAt,
         CancellationToken cancellationToken);

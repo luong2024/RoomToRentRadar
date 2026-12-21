@@ -53,7 +53,7 @@ internal static class RentalRulesMerger
         }
     }
 
-    public static RentalRules? MergeRules(
+    public static (RentalRules? Rules, RentalRuleFieldMask ModifiedFields) MergeRules(
         RentalRules? existing,
         ListingWriteRequest request,
         bool requireCoreRules,
@@ -61,16 +61,29 @@ internal static class RentalRulesMerger
     {
         if (!request.RentalRules.IsSpecified)
         {
-            return existing;
+            return (existing, RentalRuleFieldMask.None);
         }
 
         if (request.RentalRules.Value is null)
         {
             errors["rentalRules"] = ["rentalRules cannot be null."];
-            return existing;
+            return (existing, RentalRuleFieldMask.None);
         }
 
         var patch = request.RentalRules.Value;
+        var modifiedFields = RentalRuleFieldMask.None;
+        if (patch.AccessHoursType.IsSpecified) modifiedFields |= RentalRuleFieldMask.AccessHoursType;
+        if (patch.CurfewTime.IsSpecified) modifiedFields |= RentalRuleFieldMask.CurfewTime;
+        if (patch.LivesWithLandlord.IsSpecified) modifiedFields |= RentalRuleFieldMask.LivesWithLandlord;
+        if (patch.AllowsPets.IsSpecified) modifiedFields |= RentalRuleFieldMask.AllowsPets;
+        if (patch.AllowsCooking.IsSpecified) modifiedFields |= RentalRuleFieldMask.AllowsCooking;
+        if (patch.VisitorPolicy.IsSpecified) modifiedFields |= RentalRuleFieldMask.VisitorPolicy;
+        if (patch.VisitorConditions.IsSpecified) modifiedFields |= RentalRuleFieldMask.VisitorConditions;
+        if (patch.TenantGenderPreference.IsSpecified) modifiedFields |= RentalRuleFieldMask.TenantGenderPreference;
+        if (patch.MinimumLeaseMonths.IsSpecified) modifiedFields |= RentalRuleFieldMask.MinimumLeaseMonths;
+        if (patch.PaymentCycleMonths.IsSpecified) modifiedFields |= RentalRuleFieldMask.PaymentCycleMonths;
+        if (patch.HasRentalContract.IsSpecified) modifiedFields |= RentalRuleFieldMask.HasRentalContract;
+
         var accessHours = MergeRequired(existing?.AccessHoursType, patch.AccessHoursType, "accessHoursType", errors);
         var curfewTime = patch.CurfewTime.IsSpecified ? patch.CurfewTime.Value : existing?.CurfewTime;
         var livesWithLandlord = MergeRequired(existing?.LivesWithLandlord, patch.LivesWithLandlord, "livesWithLandlord", errors);
@@ -82,6 +95,17 @@ internal static class RentalRulesMerger
         var minLease = MergeRequired(existing?.MinimumLeaseMonths, patch.MinimumLeaseMonths, "minimumLeaseMonths", errors);
         var paymentCycle = MergeRequired(existing?.PaymentCycleMonths, patch.PaymentCycleMonths, "paymentCycleMonths", errors);
         var hasContract = MergeRequired(existing?.HasRentalContract, patch.HasRentalContract, "hasRentalContract", errors);
+
+        if (patch.AccessHoursType.IsSpecified && accessHours == Domain.Enums.AccessHoursType.Unrestricted)
+        {
+            modifiedFields |= RentalRuleFieldMask.CurfewTime;
+        }
+
+        if (patch.VisitorPolicy.IsSpecified &&
+            visitorPolicy is Domain.Enums.VisitorPolicy.Allowed or Domain.Enums.VisitorPolicy.NotAllowed)
+        {
+            modifiedFields |= RentalRuleFieldMask.VisitorConditions;
+        }
 
         try
         {
@@ -111,12 +135,12 @@ internal static class RentalRulesMerger
                 AddMissingIfUnset(merged.HasRentalContract, "hasRentalContract", errors);
             }
 
-            return merged.HasAnyValue ? merged : null;
+            return (merged.HasAnyValue ? merged : null, modifiedFields);
         }
         catch (ListingDomainException ex)
         {
             errors[ex.FieldName] = [ex.Message];
-            return existing;
+            return (existing, RentalRuleFieldMask.None);
         }
     }
 

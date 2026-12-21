@@ -15,11 +15,17 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.RentalConfirmations;
+using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.ViewModels.Viewings;
+using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
 using RoomToRentRadar.ViewModels.Moderation;
 using RoomToRentRadar.ViewModels.Profile;
+using RoomToRentRadar.ViewModels.RentalConfirmations;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Infrastructure.Adapters;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Infrastructure.Services;
@@ -72,10 +78,21 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
 
         services.AddSingleton<IGoogleAuthAdapter, GoogleAuthAdapter>();
-        services.AddSingleton<IProfileService, ProfileService>();
+        services.AddSingleton<IProfileService>(sp => new ProfileService(
+            sp.GetRequiredService<IApiClient>(),
+            new HttpClient { Timeout = ApiClient.DefaultMultipartTimeout },
+            sp.GetRequiredService<IAuthenticationSessionService>()));
         services.AddSingleton<IProfileAvatarPicker, ProfileAvatarPicker>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IRentalContractPicker, RentalContractPicker>();
+        services.AddSingleton<PendingRentalSubmissions>();
+        services.AddSingleton<IRentalConfirmationService>(sp =>
+            new RentalConfirmationService(new HttpClient(sp.GetRequiredService<AuthenticationHeaderHandler>())
+            {
+                BaseAddress = ApiConfiguration.GetBaseAddress(),
+                Timeout = ApiClient.DefaultMultipartTimeout
+            }));
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
         services.AddSingleton<IRoomMediaFilePicker, MauiRoomMediaFilePicker>();
@@ -92,11 +109,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RoomComparisonSelection>();
         services.AddSingleton<IRoomSecurityInfoProvider, AmenityRoomSecurityInfoProvider>();
         services.AddSingleton<IListingReportService, ListingReportService>();
+        services.AddSingleton<IViewingAppointmentService, ViewingAppointmentService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         services.AddSingleton<IExploreRefreshNotifier, ExploreRefreshNotifier>();
         services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
         services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
+        services.AddDepositPaymentInfrastructure();
         return services;
     }
 
@@ -128,6 +147,12 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailsPage>();
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
+        services.AddTransient<RentalConfirmationFormViewModel>();
+        services.AddTransient<RentalConfirmationFormPage>();
+        services.AddTransient<RentalConfirmationHistoryViewModel>();
+        services.AddTransient<RentalConfirmationHistoryPage>();
+        services.AddTransient<RentalConfirmationDetailViewModel>();
+        services.AddTransient<RentalConfirmationDetailPage>();
 
         services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<RoomDetailViewModel>();
@@ -143,6 +168,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonImageShare>();
         services.AddTransient<RoomComparisonViewModel>();
         services.AddTransient<RoomComparisonPage>();
+        services.AddTransient<ViewingAppointmentsViewModel>();
+        services.AddTransient<ViewingAppointmentsPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
@@ -159,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
         services.AddAdminModerationFeature();
+        services.AddDepositPaymentFeature();
         return services;
     }
 

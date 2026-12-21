@@ -21,7 +21,8 @@ builder.Services
     .AddRoomModerationServices(builder.Configuration)
     .AddSavedSearchesFeature()
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
-    .AddViewingAppointmentsFeature();
+    .AddViewingAppointmentsFeature()
+    .AddDepositPaymentFeature(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -68,7 +69,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         if (!string.Equals(cosmosSettings.AccountEndpoint, "in-memory", StringComparison.OrdinalIgnoreCase))
         {
             var initializer = scope.ServiceProvider.GetRequiredService<CosmosDbInitializer>();
-            await initializer.InitializeAsync();
+            await initializer.InitializeAsync(app.Environment.IsDevelopment());
         }
     }
     catch (Exception ex) when (app.Environment.IsDevelopment() && IsCosmosEmulatorConnectionException(ex))

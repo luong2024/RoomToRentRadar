@@ -19,10 +19,7 @@ public sealed class ProfileController : ControllerBase
     private readonly IUpdateTenantProfileUseCase _updateTenantProfileUseCase;
     private readonly IUpdateLandlordProfileUseCase _updateLandlordProfileUseCase;
     private readonly IUpdateAdminProfileUseCase _updateAdminProfileUseCase;
-    private readonly IVerifyLandlordKycUseCase _verifyLandlordKycUseCase;
     private readonly IGetPublicProfileUseCase _getPublicProfileUseCase;
-    private readonly IGetPendingLandlordsUseCase _getPendingLandlordsUseCase;
-    private readonly IGetLandlordKycDetailUseCase _getLandlordKycDetailUseCase;
     private readonly ICreateKycUploadUrlUseCase _createKycUploadUrlUseCase;
 
     public ProfileController(
@@ -30,20 +27,14 @@ public sealed class ProfileController : ControllerBase
         IUpdateTenantProfileUseCase updateTenantProfileUseCase,
         IUpdateLandlordProfileUseCase updateLandlordProfileUseCase,
         IUpdateAdminProfileUseCase updateAdminProfileUseCase,
-        IVerifyLandlordKycUseCase verifyLandlordKycUseCase,
         IGetPublicProfileUseCase getPublicProfileUseCase,
-        IGetPendingLandlordsUseCase getPendingLandlordsUseCase,
-        IGetLandlordKycDetailUseCase getLandlordKycDetailUseCase,
         ICreateKycUploadUrlUseCase createKycUploadUrlUseCase)
     {
         _getMyProfileUseCase = getMyProfileUseCase;
         _updateTenantProfileUseCase = updateTenantProfileUseCase;
         _updateLandlordProfileUseCase = updateLandlordProfileUseCase;
         _updateAdminProfileUseCase = updateAdminProfileUseCase;
-        _verifyLandlordKycUseCase = verifyLandlordKycUseCase;
         _getPublicProfileUseCase = getPublicProfileUseCase;
-        _getPendingLandlordsUseCase = getPendingLandlordsUseCase;
-        _getLandlordKycDetailUseCase = getLandlordKycDetailUseCase;
         _createKycUploadUrlUseCase = createKycUploadUrlUseCase;
     }
 
@@ -136,7 +127,7 @@ public sealed class ProfileController : ControllerBase
             request.BusinessName, request.Address, request.CitizenIdNumber,
             request.CitizenIdIssueDate, request.IdentityFrontBlobName,
             request.IdentityBackBlobName, request.BankName, request.BankAccountNumber,
-            request.BankAccountHolder);
+            request.BankAccountHolder, request.DateOfBirth);
 
         var result = await _updateLandlordProfileUseCase.ExecuteAsync(userId, command, cancellationToken);
         return Ok(result);
@@ -166,62 +157,6 @@ public sealed class ProfileController : ControllerBase
             request.Bio);
 
         var result = await _updateAdminProfileUseCase.ExecuteAsync(userId, command, cancellationToken);
-        return Ok(result);
-    }
-
-    [HttpGet("admin/landlords/pending")]
-    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-    [ProducesResponseType(typeof(IReadOnlyList<AdminLandlordKycDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetPendingLandlords(
-        [FromQuery] int skip = 0,
-        [FromQuery] int take = 20,
-        CancellationToken cancellationToken = default)
-    {
-        if (skip < 0 || take < 1 || take > 100)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Invalid Pagination Parameters",
-                Detail = "skip must be >= 0 and take must be between 1 and 100.",
-                Instance = HttpContext.Request.Path
-            });
-        }
-
-        var result = await _getPendingLandlordsUseCase.ExecuteAsync(skip, take, cancellationToken);
-        return Ok(result);
-    }
-
-    [HttpGet("admin/landlords/{targetUserId:guid}/kyc")]
-    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-    [ProducesResponseType(typeof(AdminLandlordKycDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLandlordKycDetail(
-        [FromRoute] Guid targetUserId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _getLandlordKycDetailUseCase.ExecuteAsync(targetUserId, cancellationToken);
-        return Ok(result);
-    }
-
-    [HttpPost("admin/landlords/{targetUserId:guid}/verify")]
-    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-    [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> VerifyLandlord(
-        [FromRoute] Guid targetUserId,
-        [FromBody] VerifyLandlordKycRequest request,
-        CancellationToken cancellationToken)
-    {
-        var command = new VerifyLandlordKycCommand(targetUserId, request.IsApproved, request.Reason);
-        var result = await _verifyLandlordKycUseCase.ExecuteAsync(command, cancellationToken);
         return Ok(result);
     }
 

@@ -9,8 +9,10 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
+using RoomToRentRadar.Views.Deposits;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Shared.Services;
@@ -45,6 +47,8 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            RegisterRentalConfirmationRoutes();
+            RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -81,6 +85,8 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            RegisterRentalConfirmationRoutes();
+            RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
@@ -94,14 +100,29 @@ namespace RoomToRentRadar
             UpdateAuthVisibility();
         }
 
+        private static void RegisterRentalConfirmationRoutes()
+        {
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
+            Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
+        }
+
+        private static void RegisterDepositPaymentRoutes()
+        {
+            Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
+            Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
+        }
+
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
         {
             base.OnNavigating(args);
 
+            var targetUri = args.Target?.Location?.OriginalString;
             if (ShouldCancelNavigationForActiveSubmission(
                 CurrentPage,
                 _isRedirecting,
-                _sessionService?.IsAuthenticated ?? true))
+                _sessionService?.IsAuthenticated ?? true,
+                targetUri))
             {
                 args.Cancel();
                 return;
@@ -113,7 +134,6 @@ namespace RoomToRentRadar
                 return;
             }
 
-            var targetUri = args.Target?.Location?.OriginalString;
             if (string.IsNullOrWhiteSpace(targetUri) || targetUri == "..")
             {
                 return;
@@ -326,23 +346,25 @@ namespace RoomToRentRadar
         internal static bool ShouldCancelNavigationForActiveSubmission(
             Page? currentPage,
             bool isRedirecting,
-            bool isAuthenticated)
+            bool isAuthenticated,
+            string? targetRoute = null)
         {
             var guard = currentPage?.BindingContext as ISubmissionNavigationGuard;
-            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated);
+            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated, targetRoute);
         }
 
         internal static bool ShouldCancelNavigationForActiveSubmission(
             ISubmissionNavigationGuard? guard,
             bool isRedirecting,
-            bool isAuthenticated)
+            bool isAuthenticated,
+            string? targetRoute = null)
         {
             if (isRedirecting || !isAuthenticated || guard is null)
             {
                 return false;
             }
 
-            return guard.ShouldBlockNavigation();
+            return guard.ShouldBlockNavigation(targetRoute);
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)
@@ -398,6 +420,16 @@ namespace RoomToRentRadar
                     _routeGuardService.EvaluateRouteAccess(AppRoutes.MyListings, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
                 MyListingsShellContent.IsVisible = canAccessMyListings;
                 Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
+            }
+
+            if (ViewingAppointmentsShellContent != null)
+            {
+                var role = _sessionService?.CurrentUser?.Role;
+                var canAccessViewings = _sessionService?.IsAuthenticated == true &&
+                    (string.Equals(role, "STUDENT", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(role, "LANDLORD", StringComparison.OrdinalIgnoreCase));
+                ViewingAppointmentsShellContent.IsVisible = canAccessViewings;
+                Shell.SetFlyoutItemIsVisible(ViewingAppointmentsShellContent, canAccessViewings);
             }
 
             if (AdminModerationShellContent != null)

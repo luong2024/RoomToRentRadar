@@ -6,4 +6,6 @@ namespace RoomToRentRadar.Core.Interfaces;
 public interface ISubmissionNavigationGuard
 {
     bool ShouldBlockNavigation(bool isForcedSessionRedirect = false);
+
+    bool ShouldBlockNavigation(string? targetRoute) => ShouldBlockNavigation();
 }

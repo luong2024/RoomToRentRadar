@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus;
 using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 namespace RoomToRentRadar.Application.Tests;
@@ -311,6 +312,27 @@ public class GetRoomDetailsUseCaseTests
             Assert.That(details.Latitude, Is.EqualTo(expectCoordinates ? 21.5944 : (double?)null));
             Assert.That(details.Longitude, Is.EqualTo(expectCoordinates ? 105.8482 : (double?)null));
         });
+    }
+
+    [Test]
+    public void ExecuteAsync_WhenRoomIsRemoved_ShouldThrowNotFoundException()
+    {
+        var removedRoom = new Room
+        {
+            Id = "room-removed-01",
+            Title = "Phòng đã bị admin gỡ",
+            Price = 1500000m,
+            Area = 18,
+            Address = "Đường Z115",
+            Status = RoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Removed,
+            RemovalReason = "Tin đăng vi phạm"
+        };
+        _roomRepository.Add(removedRoom);
+
+        Assert.ThrowsAsync<NotFoundException>(async () =>
+            await _useCase.ExecuteAsync("room-removed-01", isUserAuthenticated: true));
     }
 
     private sealed class FakeRoomRepository : IRoomRepository

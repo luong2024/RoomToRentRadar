@@ -76,7 +76,9 @@ public sealed class GetRoomGalleryUseCase : IGetRoomGalleryUseCase
         RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
 
         var canonicalRoomId = room.Id;
-        var photos = await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
+        var photos = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
         return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, photos);
     }
 }

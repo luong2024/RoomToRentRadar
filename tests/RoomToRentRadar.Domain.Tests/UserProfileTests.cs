@@ -7,6 +7,14 @@ namespace RoomToRentRadar.Domain.Tests;
 
 public class UserProfileTests
 {
+    [TestCase("abc")]
+    [TestCase("00120200000A")]
+    [TestCase("1234567890123456")]
+    public void SaveIdentityDocuments_WhenCitizenIdInvalid_Rejects(string number)
+    {
+        var profile = UserProfile.CreateDefault(Guid.NewGuid(), UserRole.Landlord, DateTimeOffset.UtcNow);
+        Assert.Throws<KycOperationInvalidException>(() => profile.SaveIdentityDocuments(number, new DateOnly(2021, 1, 1), "front", "back", DateTimeOffset.UtcNow));
+    }
     [Test]
     public void CreateDefault_ForStudent_ShouldInitializeTenantDetails()
     {

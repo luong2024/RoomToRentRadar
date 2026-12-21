@@ -13,6 +13,7 @@ public partial class MyListingsPage : ContentPage
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
         _viewModel.ConfirmUnpublishHandler = ConfirmUnpublishAsync;
+        _viewModel.ConfirmPublishHandler = ConfirmPublishAsync;
         BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
@@ -28,5 +29,12 @@ public partial class MyListingsPage : ContentPage
             "Unpublish Listing",
             $"Hide \"{listing.Title}\" from student search? Your photos and details will be preserved.",
             "Unpublish",
+            "Cancel");
+
+    private Task<bool> ConfirmPublishAsync(LandlordListingSummaryModel listing) =>
+        DisplayAlertAsync(
+            "Publish Listing",
+            $"Publish \"{listing.Title}\" so students can discover it on Explore?",
+            "Publish",
             "Cancel");
 }

@@ -69,6 +69,18 @@ public class RouteGuardService : IRouteGuardService
             [],
             IsRelativeStackRoute: true),
         new(
+            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.DepositCheckout, AppRoutes.DepositPaymentResult],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student],
+            IsRelativeStackRoute: true),
+        new(
             [AppRoutes.CreateListing],
             [],
             RouteRequirement.Roles,
@@ -110,7 +122,12 @@ public class RouteGuardService : IRouteGuardService
             [AppRoutes.Booking, AppRoutes.Profile],
             ["booking/", "profile/"],
             RouteRequirement.Authenticated,
-            [])
+            []),
+        new(
+            [AppRoutes.ViewingAppointments],
+            ["viewings/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord])
     ];
 
     private readonly IAuthSessionState? _sessionState;

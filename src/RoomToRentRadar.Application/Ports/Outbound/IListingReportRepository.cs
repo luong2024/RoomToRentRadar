@@ -21,4 +21,11 @@ public interface IListingReportRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
+        string roomId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(
+        CancellationToken cancellationToken = default);
 }

@@ -22,3 +22,10 @@ public interface IRejectRoomListingUseCase
         RejectRoomModerationCommand command,
         CancellationToken cancellationToken = default);
 }
+
+public interface IRemoveReportedListingUseCase
+{
+    Task<RemoveReportedListingResultDto> ExecuteAsync(
+        RemoveReportedListingCommand command,
+        CancellationToken cancellationToken = default);
+}

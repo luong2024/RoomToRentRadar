@@ -76,6 +76,35 @@ public sealed class RentalConfirmationIntegrationTests
     }
 
     [Test]
+    public async Task ResolveSubmission_UsesExactKeyAndOwnerAndFencesClosedKeys()
+    {
+        var key = Guid.NewGuid();
+        var saved = await CreateAsync(_owner, key);
+        var other = await CreateUserAsync(UserRole.Student);
+        using var otherReceipt = await GetAsync(other, $"{Route}/submissions/{key:D}");
+        Assert.That(otherReceipt.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using var receipt = await GetAsync(_owner, $"{Route}/submissions/{key:D}");
+        Assert.That(receipt.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await receipt.Content.ReadFromJsonAsync<RentalConfirmationResponse>())?.RequestId,
+            Is.EqualTo(saved.RequestId));
+
+        using var closeSaved = Authorized(HttpMethod.Post, $"{Route}/submissions/{key:D}/close", _owner);
+        using var committed = await _client.SendAsync(closeSaved);
+        Assert.That(committed.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await committed.Content.ReadFromJsonAsync<RentalConfirmationResponse>())?.RequestId,
+            Is.EqualTo(saved.RequestId));
+        var missingKey = Guid.NewGuid();
+        using var closeMissing = Authorized(HttpMethod.Post, $"{Route}/submissions/{missingKey:D}/close", _owner);
+        using var closed = await _client.SendAsync(closeMissing);
+        Assert.That(closed.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        using var delayed = await SendAsync(_owner, missingKey);
+        Assert.That(delayed.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var problem = await delayed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(problem.GetProperty("code").GetString(), Is.EqualTo("submission_closed"));
+        Assert.That((await ListAsync(_owner)).Items, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public async Task RentalWriteRateLimit_IsSharedByPostActionsAndIsolatedByAccount()
     {
         var key = Guid.NewGuid();
