@@ -37,6 +37,7 @@ public static class RoomModerationServiceCollectionExtensions
         services.TryAddScoped<IApproveRoomListingUseCase, ApproveRoomListingUseCase>();
         services.TryAddScoped<IRejectRoomListingUseCase, RejectRoomListingUseCase>();
         services.TryAddScoped<IRemoveReportedListingUseCase, RemoveReportedListingUseCase>();
+        services.TryAddScoped<IGetAdminRoomDetailUseCase, GetAdminRoomDetailUseCase>();
 
         return services;
     }

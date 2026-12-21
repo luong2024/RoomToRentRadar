@@ -278,6 +278,67 @@ public class ListingReportsIntegrationTests
         Assert.That(authAfterLimit.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
+    [Test]
+    public async Task GetModerationQueue_StatusAllReturnsAllFourStatuses_WhileOmittedStatusDefaultsToPending()
+    {
+        var adminToken = await CreateAdminAccessTokenAsync();
+        var landlordAuth = await RegisterAndLoginAsync("landlord.allstatus@ictu.edu.vn", "LANDLORD");
+        var now = DateTimeOffset.UtcNow;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var reportRepo = scope.ServiceProvider.GetRequiredService<IListingReportRepository>();
+            var reviewerId = Guid.NewGuid();
+
+            var pending = ListingReport.Create("room-all-1", "Phòng Pending", landlordAuth.UserId, Guid.NewGuid(), ReportReason.InaccurateInfo, "Pending note", now.AddMinutes(-4));
+            var inReview = ListingReport.Create("room-all-2", "Phòng InReview", landlordAuth.UserId, Guid.NewGuid(), ReportReason.SuspectedScam, "InReview note", now.AddMinutes(-3));
+            inReview.ApplyReviewDecision(ReportStatus.InReview, reviewerId, null, now.AddMinutes(-2));
+
+            var resolved = ListingReport.Create("room-all-3", "Phòng Resolved", landlordAuth.UserId, Guid.NewGuid(), ReportReason.AlreadyRented, "Resolved note", now.AddMinutes(-2));
+            resolved.ApplyReviewDecision(ReportStatus.Resolved, reviewerId, "Đã xử lý xong", now.AddMinutes(-1));
+
+            var dismissed = ListingReport.Create("room-all-4", "Phòng Dismissed", landlordAuth.UserId, Guid.NewGuid(), ReportReason.DuplicateListing, "Dismissed note", now.AddMinutes(-1));
+            dismissed.ApplyReviewDecision(ReportStatus.Dismissed, reviewerId, "Không có vi phạm", now);
+
+            await reportRepo.AddAsync(pending);
+            await reportRepo.AddAsync(inReview);
+            await reportRepo.AddAsync(resolved);
+            await reportRepo.AddAsync(dismissed);
+        }
+
+        // 1. Omitted status -> preserves backward-compatible default (Pending only)
+        var defaultResp = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?page=1&pageSize=20", adminToken);
+        Assert.That(defaultResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var defaultQueue = await defaultResp.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultQueue, Is.Not.Null);
+            Assert.That(defaultQueue!.TotalCount, Is.EqualTo(1));
+            Assert.That(defaultQueue.Items.Single().Status, Is.EqualTo(ReportStatus.Pending));
+        });
+
+        // 2. status=all -> returns all four statuses
+        var allResp = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=all&page=1&pageSize=20", adminToken);
+        Assert.That(allResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var allQueue = await allResp.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(allQueue, Is.Not.Null);
+            Assert.That(allQueue!.TotalCount, Is.EqualTo(4));
+            Assert.That(allQueue.Items.Select(i => i.Status), Is.EquivalentTo(new[]
+            {
+                ReportStatus.Pending,
+                ReportStatus.InReview,
+                ReportStatus.Resolved,
+                ReportStatus.Dismissed
+            }));
+        });
+
+        // 3. Invalid status -> 400 BadRequest
+        var invalidResp = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=invalid", adminToken);
+        Assert.That(invalidResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)
     {
         var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role));

@@ -107,7 +107,7 @@ public sealed class AdminReportModerationServiceTests
     }
 
     [Test]
-    public async Task GetModerationReportsAsync_WhenStatusIsNull_OmitsStatusQueryParameter()
+    public async Task GetModerationReportsAsync_WhenStatusIsNull_SendsStatusAllQueryParameter()
     {
         var (service, requests, _) = CreateRealService((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -119,7 +119,7 @@ public sealed class AdminReportModerationServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(result.IsSuccess, Is.True);
-            Assert.That(requests[0].RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/moderation/reports?page=2&pageSize=10"));
+            Assert.That(requests[0].RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/moderation/reports?status=all&page=2&pageSize=10"));
         });
     }
 
@@ -228,7 +228,11 @@ public sealed class AdminReportModerationServiceTests
             Content = new StringContent(responseJson, Encoding.UTF8, "application/json")
         });
 
-        var result = await service.RemoveReportedListingAsync("room-99", "  Tin giả mạo có dấu hiệu lừa đảo  ");
+        var result = await service.RemoveReportedListingAsync(
+            "room-99",
+            "  Tin giả mạo có dấu hiệu lừa đảo  ",
+            reportId: "report:99",
+            expectedReportETag: "\"etag-99\"");
 
         using var doc = JsonDocument.Parse(bodies[0]!);
         Assert.Multiple(() =>
@@ -240,6 +244,8 @@ public sealed class AdminReportModerationServiceTests
             Assert.That(requests[0].Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/api/v1/admin/rooms/room-99/remove"));
             Assert.That(doc.RootElement.GetProperty("removalReason").GetString(), Is.EqualTo("Tin giả mạo có dấu hiệu lừa đảo"));
+            Assert.That(doc.RootElement.GetProperty("reportId").GetString(), Is.EqualTo("report:99"));
+            Assert.That(doc.RootElement.GetProperty("expectedReportETag").GetString(), Is.EqualTo("\"etag-99\""));
         });
     }
 
@@ -270,6 +276,62 @@ public sealed class AdminReportModerationServiceTests
             Assert.That(result.IsSuccess, Is.False);
             Assert.That(result.ErrorKind, Is.EqualTo(AdminModerationErrorKind.Conflict));
             Assert.That(result.RequiresQueueRefresh, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task GetAdminRoomDetailAsync_FetchesAdminEndpointAndParsesRemovedListing()
+    {
+        var responseJson = """
+        {
+          "id": "room-hidden-1",
+          "campusId": "campus-ictu",
+          "title": "Phòng đã bị gỡ",
+          "description": "Mô tả chi tiết",
+          "price": 1700000,
+          "deposit": 500000,
+          "currency": "VND",
+          "area": 20,
+          "roomType": "BoardingRoom",
+          "address": "Ngõ 89 Z115",
+          "thumbnailUrl": null,
+          "imageUrls": [],
+          "amenities": ["Wi-Fi"],
+          "houseRules": ["Không ồn"],
+          "latitude": null,
+          "longitude": null,
+          "landlordId": null,
+          "landlordName": "Chủ trọ A",
+          "landlordEmail": "chutro@test.vn",
+          "landlordPhone": "0912345678",
+          "status": "Available",
+          "moderationStatus": 4,
+          "isVerified": false,
+          "isPublished": false,
+          "requiresAdminApproval": false,
+          "rejectionReason": null,
+          "removalReason": "Vi phạm chính sách",
+          "removedAtUtc": "2026-12-15T10:00:00Z",
+          "createdAt": "2026-12-01T10:00:00Z",
+          "lastUpdatedAt": null
+        }
+        """;
+
+        var (service, requests, _) = CreateRealService((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(responseJson, Encoding.UTF8, "application/json")
+        });
+
+        var result = await service.GetAdminRoomDetailAsync("room-hidden-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.Room, Is.Not.Null);
+            Assert.That(result.Room!.ModerationStatus, Is.EqualTo(RoomModerationStatus.Removed));
+            Assert.That(result.Room.RemovalReason, Is.EqualTo("Vi phạm chính sách"));
+            Assert.That(requests[0].Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/api/v1/admin/rooms/room-hidden-1"));
         });
     }
 }

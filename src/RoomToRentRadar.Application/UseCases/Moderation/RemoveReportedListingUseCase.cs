@@ -3,6 +3,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.Validators;
+using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.UseCases.Moderation;
 
@@ -33,6 +34,26 @@ public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
         CancellationToken cancellationToken = default)
     {
         var (roomId, adminId, trimmedReason) = RoomModerationValidator.ValidateRemoveCommand(command);
+
+        if (!string.IsNullOrWhiteSpace(command.ReportId))
+        {
+            var trimmedReportId = command.ReportId.Trim();
+            var sourceReport = await _reportRepository.GetByIdAsync(trimmedReportId, roomId, cancellationToken)
+                ?? throw new NotFoundException($"Listing report '{trimmedReportId}' was not found for room '{roomId}'.");
+
+            if (!string.IsNullOrWhiteSpace(command.ExpectedReportETag) &&
+                !string.Equals(sourceReport.ETag, command.ExpectedReportETag.Trim(), StringComparison.Ordinal))
+            {
+                throw new ConcurrencyConflictException(
+                    $"Listing report '{trimmedReportId}' was modified concurrently. Please refresh and retry.");
+            }
+
+            if (sourceReport.Status is not (ReportStatus.Pending or ReportStatus.InReview))
+            {
+                throw new ConcurrencyConflictException(
+                    $"Listing report '{trimmedReportId}' is already '{sourceReport.Status}' and can no longer be used to remove this listing. Please refresh and retry.");
+            }
+        }
 
         var room = await _moderationRepository.GetByIdForModerationAsync(roomId, cancellationToken)
             ?? throw new NotFoundException($"Room '{roomId}' was not found.");

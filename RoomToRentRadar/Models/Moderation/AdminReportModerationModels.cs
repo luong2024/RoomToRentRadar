@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using RoomToRentRadar.Infrastructure.Api;
 
 namespace RoomToRentRadar.Models.Moderation;
 
@@ -230,7 +231,151 @@ public sealed record ReviewListingReportPayload(
 /// JSON request body for <c>POST /api/v1/admin/rooms/{id}/remove</c>.
 /// </summary>
 public sealed record RemoveReportedListingPayload(
-    [property: JsonPropertyName("removalReason")] string RemovalReason);
+    [property: JsonPropertyName("removalReason")] string RemovalReason,
+    [property: JsonPropertyName("reportId")] string? ReportId = null,
+    [property: JsonPropertyName("expectedReportETag")] string? ExpectedReportETag = null);
+
+/// <summary>
+/// Admin-only full room detail record returned by <c>GET /api/v1/admin/rooms/{id}</c>.
+/// Works for published, pending, unpublished, rejected, and removed listings.
+/// </summary>
+public sealed record AdminRoomDetailItem(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("campusId")] string CampusId,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("price")] decimal Price,
+    [property: JsonPropertyName("deposit")] decimal? Deposit,
+    [property: JsonPropertyName("currency")] string Currency,
+    [property: JsonPropertyName("area")] double Area,
+    [property: JsonPropertyName("roomType")] string RoomType,
+    [property: JsonPropertyName("address")] string Address,
+    [property: JsonPropertyName("thumbnailUrl")] string? ThumbnailUrl,
+    [property: JsonPropertyName("imageUrls")] IReadOnlyList<string> ImageUrls,
+    [property: JsonPropertyName("amenities")] IReadOnlyList<string> Amenities,
+    [property: JsonPropertyName("houseRules")] IReadOnlyList<string> HouseRules,
+    [property: JsonPropertyName("latitude")] double? Latitude,
+    [property: JsonPropertyName("longitude")] double? Longitude,
+    [property: JsonPropertyName("landlordId")] Guid? LandlordId,
+    [property: JsonPropertyName("landlordName")] string? LandlordName,
+    [property: JsonPropertyName("landlordEmail")] string? LandlordEmail,
+    [property: JsonPropertyName("landlordPhone")] string LandlordPhone,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("moderationStatus")] RoomModerationStatus ModerationStatus,
+    [property: JsonPropertyName("isVerified")] bool IsVerified,
+    [property: JsonPropertyName("isPublished")] bool IsPublished,
+    [property: JsonPropertyName("requiresAdminApproval")] bool RequiresAdminApproval,
+    [property: JsonPropertyName("rejectionReason")] string? RejectionReason,
+    [property: JsonPropertyName("removalReason")] string? RemovalReason,
+    [property: JsonPropertyName("removedAtUtc")] DateTimeOffset? RemovedAtUtc,
+    [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt,
+    [property: JsonPropertyName("lastUpdatedAt")] DateTimeOffset? LastUpdatedAt)
+{
+    [JsonIgnore]
+    public string? DisplayThumbnailUrl =>
+        MediaUrlResolver.ResolveImageUrl(
+            !string.IsNullOrWhiteSpace(ThumbnailUrl)
+                ? ThumbnailUrl
+                : ImageUrls?.FirstOrDefault());
+
+    [JsonIgnore]
+    public IReadOnlyList<string> ResolvedImageUrls
+    {
+        get
+        {
+            var resolved = (ImageUrls ?? [])
+                .Select(url => MediaUrlResolver.ResolveImageUrl(url))
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Select(url => url!)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (resolved.Count == 0 && !string.IsNullOrWhiteSpace(DisplayThumbnailUrl))
+            {
+                resolved.Add(DisplayThumbnailUrl);
+            }
+
+            return resolved;
+        }
+    }
+
+    [JsonIgnore]
+    public bool HasImages => ResolvedImageUrls.Count > 0;
+
+    [JsonIgnore]
+    public string FormattedPrice => $"{Price:N0} ₫/tháng";
+
+    [JsonIgnore]
+    public string FormattedDeposit => Deposit is > 0 ? $"Cọc {Deposit.Value:N0} ₫" : "Không yêu cầu cọc";
+
+    [JsonIgnore]
+    public string FormattedArea => Area > 0 ? $"{Area:0.#} m²" : "—";
+
+    [JsonIgnore]
+    public string ModerationStatusDisplayText => ModerationStatus switch
+    {
+        RoomModerationStatus.Removed => "Đã bị gỡ (Admin)",
+        RoomModerationStatus.Unpublished => "Chủ trọ đã ẩn",
+        RoomModerationStatus.Rejected => "Đã bị từ chối",
+        RoomModerationStatus.Pending => "Chờ duyệt",
+        RoomModerationStatus.Approved => IsPublished ? "Đang hiển thị công khai" : "Đã duyệt",
+        _ => ModerationStatus.ToString()
+    };
+
+    [JsonIgnore]
+    public bool IsRemovedOrHidden =>
+        ModerationStatus is RoomModerationStatus.Removed or RoomModerationStatus.Unpublished or RoomModerationStatus.Rejected;
+
+    [JsonIgnore]
+    public bool HasRemovalReason => !string.IsNullOrWhiteSpace(RemovalReason);
+
+    [JsonIgnore]
+    public bool HasRejectionReason => !string.IsNullOrWhiteSpace(RejectionReason);
+
+    [JsonIgnore]
+    public string DescriptionDisplay =>
+        string.IsNullOrWhiteSpace(Description) ? "Chủ trọ chưa nhập mô tả chi tiết cho phòng này." : Description.Trim();
+
+    [JsonIgnore]
+    public string AmenitiesSummaryText =>
+        Amenities is { Count: > 0 }
+            ? string.Join(" • ", Amenities.Where(a => !string.IsNullOrWhiteSpace(a)))
+            : "Chưa cập nhật tiện ích";
+
+    [JsonIgnore]
+    public string HouseRulesSummaryText =>
+        HouseRules is { Count: > 0 }
+            ? string.Join(" • ", HouseRules.Where(r => !string.IsNullOrWhiteSpace(r)))
+            : "Chưa cập nhật nội quy";
+
+    [JsonIgnore]
+    public string LandlordDisplayName =>
+        !string.IsNullOrWhiteSpace(LandlordName)
+            ? LandlordName.Trim()
+            : (!string.IsNullOrWhiteSpace(LandlordEmail) ? LandlordEmail.Trim() : "Chủ trọ");
+
+    [JsonIgnore]
+    public string LandlordPhoneDisplay =>
+        string.IsNullOrWhiteSpace(LandlordPhone) ? "Chưa cung cấp SĐT" : LandlordPhone.Trim();
+}
+
+/// <summary>
+/// Normalized result returned by <see cref="RoomToRentRadar.Services.Moderation.IAdminModerationService.GetAdminRoomDetailAsync"/>.
+/// </summary>
+public sealed record AdminRoomDetailResult(
+    bool IsSuccess,
+    AdminRoomDetailItem? Room = null,
+    string? ErrorMessage = null,
+    AdminModerationErrorKind ErrorKind = AdminModerationErrorKind.None)
+{
+    public static AdminRoomDetailResult Success(AdminRoomDetailItem room) =>
+        new(true, room);
+
+    public static AdminRoomDetailResult Failure(
+        string errorMessage,
+        AdminModerationErrorKind errorKind = AdminModerationErrorKind.Unknown) =>
+        new(false, null, errorMessage, errorKind);
+}
 
 /// <summary>
 /// Maps from backend <c>RemoveReportedListingResultDto</c>.

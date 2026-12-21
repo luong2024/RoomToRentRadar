@@ -20,7 +20,9 @@ public sealed record RejectRoomModerationCommand(
 public sealed record RemoveReportedListingCommand(
     string RoomId,
     Guid AdminId,
-    string? RemovalReason);
+    string? RemovalReason,
+    string? ReportId = null,
+    string? ExpectedReportETag = null);
 
 public sealed record PendingRoomModerationDto(
     string Id,
@@ -71,3 +73,35 @@ public sealed record RemoveReportedListingResultDto(
     Guid RemovedByAdminId,
     DateTimeOffset RemovedAtUtc,
     int ResolvedReportsCount);
+
+public sealed record AdminRoomDetailDto(
+    string Id,
+    string CampusId,
+    string Title,
+    string Description,
+    decimal Price,
+    decimal? Deposit,
+    string Currency,
+    double Area,
+    string RoomType,
+    string Address,
+    string? ThumbnailUrl,
+    IReadOnlyList<string> ImageUrls,
+    IReadOnlyList<string> Amenities,
+    IReadOnlyList<string> HouseRules,
+    double? Latitude,
+    double? Longitude,
+    Guid? LandlordId,
+    string? LandlordName,
+    string? LandlordEmail,
+    string LandlordPhone,
+    string Status,
+    ModerationStatus ModerationStatus,
+    bool IsVerified,
+    bool IsPublished,
+    bool RequiresAdminApproval,
+    string? RejectionReason,
+    string? RemovalReason,
+    DateTimeOffset? RemovedAtUtc,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastUpdatedAt);

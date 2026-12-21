@@ -1190,6 +1190,125 @@ public class RoomModerationIntegrationTests
         return form;
     }
 
+    [Test]
+    public async Task RemoveReportedListing_WhenTwoAdminsRaceOnSameReport_DismissedReportBlocksStaleRemoval()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.race.report@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync("student.race.report@ictu.edu.vn", "STUDENT");
+        var (_, adminAToken) = await CreateAdminSessionAsync("adminA.race@ictu.edu.vn");
+        var (_, adminBToken) = await CreateAdminSessionAsync("adminB.race@ictu.edu.vn");
+
+        var room = new Room
+        {
+            Id = "room-race-report-01",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ đang hoạt động",
+            Description = "Phòng đầy đủ nội thất gần cổng ICTU",
+            Price = 2000000m,
+            Area = 24,
+            Address = "Ngõ 89 Z115",
+            LandlordId = landlord.UserId,
+            LandlordPhone = "0901234567",
+            Status = DetailRoomStatus.Available,
+            ModerationStatus = ModerationStatus.Approved,
+            IsVerified = true,
+            IsPublished = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        // Student submits a report
+        var submitResp = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/reports",
+            student.AccessToken,
+            new SubmitListingReportRequest(ReportReason.InaccurateInfo, "Nghi ngờ sai giá"));
+        Assert.That(submitResp.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        // Admin A and Admin B both fetch the pending queue and read the same report snapshot (ETag)
+        var queueResp = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=Pending", adminAToken);
+        Assert.That(queueResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var queue = await queueResp.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>();
+        var staleReport = queue!.Items.Single(r => r.RoomId == room.Id);
+
+        // Admin B reviews and dismisses the report as valid listing
+        var dismissResp = await SendAuthorizedAsync(
+            HttpMethod.Patch,
+            $"/api/v1/moderation/reports/{Uri.EscapeDataString(staleReport.ReportId)}",
+            adminBToken,
+            new ReviewListingReportRequest(room.Id, ReportStatus.Dismissed, "Đã kiểm tra thực tế, tin hợp lệ", staleReport.ETag));
+        Assert.That(dismissResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // Admin A tries to remove the listing using stale reportId + stale ETag -> 409 Conflict
+        var staleRemoveWithETag = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{room.Id}/remove",
+            adminAToken,
+            new RemoveReportedListingRequest("Gỡ tin từ báo cáo cũ", staleReport.ReportId, staleReport.ETag));
+        Assert.That(staleRemoveWithETag.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        // Even without ETag, removing with an already-Dismissed reportId -> 409 Conflict
+        var staleRemoveWithoutETag = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{room.Id}/remove",
+            adminAToken,
+            new RemoveReportedListingRequest("Gỡ tin từ báo cáo đã bác bỏ", staleReport.ReportId));
+        Assert.That(staleRemoveWithoutETag.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        // Listing must remain published and publicly accessible
+        var publicDetailResp = await _client.GetAsync($"/api/v1/rooms/{room.Id}");
+        Assert.That(publicDetailResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task GetAdminRoomDetail_ReturnsHiddenAndRemovedListingsForAdmin_WhileBlockingNonAdmin()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.admindetail@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync("student.admindetail@ictu.edu.vn", "STUDENT");
+        var (adminId, adminToken) = await CreateAdminSessionAsync("admin.admindetail@ictu.edu.vn");
+
+        var removedRoom = new Room
+        {
+            Id = "room-admin-detail-removed",
+            CampusId = "campus-ictu",
+            Title = "Phòng đã bị Admin gỡ",
+            Description = "Mô tả phòng đã bị gỡ",
+            Price = 1800000m,
+            Area = 20,
+            Address = "Đường Z115",
+            LandlordId = landlord.UserId,
+            LandlordPhone = "0912345678",
+            Status = DetailRoomStatus.Available,
+            ModerationStatus = ModerationStatus.Removed,
+            IsVerified = false,
+            IsPublished = false,
+            RemovalReason = "Vi phạm chính sách lừa đảo",
+            RemovedByAdminId = adminId,
+            RemovedAtUtc = DateTimeOffset.UtcNow
+        };
+        _factory.RoomRepository.Upsert(removedRoom);
+
+        // Public detail API must still return 404 (do not loosen public access)
+        var publicResp = await _client.GetAsync($"/api/v1/rooms/{removedRoom.Id}");
+        Assert.That(publicResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        // Non-admin (student) calling Admin detail API -> 403 Forbidden
+        var studentResp = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/admin/rooms/{removedRoom.Id}", student.AccessToken);
+        Assert.That(studentResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        // Admin calling Admin detail API -> 200 OK with full details & removal reason
+        var adminResp = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/admin/rooms/{removedRoom.Id}", adminToken);
+        Assert.That(adminResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var detail = await adminResp.Content.ReadFromJsonAsync<AdminRoomDetailDto>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail, Is.Not.Null);
+            Assert.That(detail!.Id, Is.EqualTo(removedRoom.Id));
+            Assert.That(detail.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(detail.RemovalReason, Is.EqualTo("Vi phạm chính sách lừa đảo"));
+            Assert.That(detail.Title, Is.EqualTo("Phòng đã bị Admin gỡ"));
+        });
+    }
+
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)
     {
         var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role));

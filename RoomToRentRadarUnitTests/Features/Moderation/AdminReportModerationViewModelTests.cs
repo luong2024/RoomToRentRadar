@@ -179,7 +179,7 @@ public sealed class AdminReportModerationViewModelTests
             .ReturnsAsync(AdminReportQueueResult.Success([], 1, 20, 0));
 
         _mockService
-            .Setup(s => s.RemoveReportedListingAsync("room-99", "Xác nhận lừa đảo tiền cọc", It.IsAny<CancellationToken>()))
+            .Setup(s => s.RemoveReportedListingAsync("room-99", "Xác nhận lừa đảo tiền cọc", "report:10", "\"etag-default\"", It.IsAny<CancellationToken>()))
             .ReturnsAsync(AdminRemoveListingActionResult.Success(removedResult));
 
         await _viewModel.LoadReportsAsync();
@@ -224,8 +224,8 @@ public sealed class AdminReportModerationViewModelTests
             .Setup(s => s.GetModerationReportsAsync(ModerationReportStatus.Pending, 1, 20, It.IsAny<CancellationToken>()))
             .ReturnsAsync(AdminReportQueueResult.Success([report], 1, 20, 1));
         _mockService
-            .Setup(s => s.RemoveReportedListingAsync("room-50", "Tin vi phạm chính sách", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(AdminRemoveListingActionResult.Failure("Tin đăng đã bị gỡ trước đó.", AdminModerationErrorKind.Conflict));
+            .Setup(s => s.RemoveReportedListingAsync("room-50", "Tin vi phạm chính sách", "report:20", "\"etag-default\"", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminRemoveListingActionResult.Failure("Báo cáo hoặc tin đăng này đã được quản trị viên khác xử lý trước đó.", AdminModerationErrorKind.Conflict));
 
         await _viewModel.LoadReportsAsync();
         _viewModel.OpenRemoveListingDialog(report);
@@ -241,15 +241,76 @@ public sealed class AdminReportModerationViewModelTests
     }
 
     [Test]
-    public async Task OpenReportedRoomAsync_NavigatesToRoomDetailWithRoomIdQuery()
+    public async Task OpenReportedRoomAsync_UsesAdminDetailApiAndDisplaysHiddenOrRemovedListing()
     {
-        var report = CreateReportItem("report:30", "room-abc", "Phòng trọ mẫu");
+        var report = CreateReportItem("report:30", "room-removed-30", "Phòng đã gỡ");
+        var adminDetail = new AdminRoomDetailItem(
+            Id: "room-removed-30",
+            CampusId: "campus-ictu",
+            Title: "Phòng đã gỡ",
+            Description: "Mô tả phòng",
+            Price: 1800000m,
+            Deposit: 500000m,
+            Currency: "VND",
+            Area: 22,
+            RoomType: "BoardingRoom",
+            Address: "Đường Z115",
+            ThumbnailUrl: null,
+            ImageUrls: [],
+            Amenities: ["Wi-Fi"],
+            HouseRules: ["Không hút thuốc"],
+            Latitude: null,
+            Longitude: null,
+            LandlordId: null,
+            LandlordName: "Nguyễn Văn A",
+            LandlordEmail: "a@test.vn",
+            LandlordPhone: "0912345678",
+            Status: "Available",
+            ModerationStatus: RoomModerationStatus.Removed,
+            IsVerified: false,
+            IsPublished: false,
+            RequiresAdminApproval: false,
+            RejectionReason: null,
+            RemovalReason: "Vi phạm chính sách",
+            RemovedAtUtc: DateTimeOffset.UtcNow,
+            CreatedAt: DateTimeOffset.UtcNow.AddDays(-5),
+            LastUpdatedAt: null);
+
+        _mockService
+            .Setup(s => s.GetAdminRoomDetailAsync("room-removed-30", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminRoomDetailResult.Success(adminDetail));
 
         await _viewModel.OpenReportedRoomAsync(report);
 
-        _mockNavigation.Verify(
-            n => n.GoToAsync($"{AppRoutes.RoomDetail}?roomId=room-abc"),
-            Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsReportedRoomSheetOpen, Is.True);
+            Assert.That(_viewModel.HasInspectedReportedRoom, Is.True);
+            Assert.That(_viewModel.HasReportedRoomError, Is.False);
+            Assert.That(_viewModel.InspectedReportedRoom!.ModerationStatus, Is.EqualTo(RoomModerationStatus.Removed));
+            Assert.That(_viewModel.InspectedReportedRoom.RemovalReason, Is.EqualTo("Vi phạm chính sách"));
+        });
+
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task OpenReportedRoomAsync_WhenNotFound_ShowsErrorNoticeInSheet()
+    {
+        var report = CreateReportItem("report:31", "room-missing-31", "Phòng đã xóa");
+        _mockService
+            .Setup(s => s.GetAdminRoomDetailAsync("room-missing-31", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminRoomDetailResult.Failure("Tin đăng không còn tồn tại trong hệ thống.", AdminModerationErrorKind.NotFound));
+
+        await _viewModel.OpenReportedRoomAsync(report);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsReportedRoomSheetOpen, Is.True);
+            Assert.That(_viewModel.HasInspectedReportedRoom, Is.False);
+            Assert.That(_viewModel.HasReportedRoomError, Is.True);
+            Assert.That(_viewModel.ReportedRoomErrorMessage, Does.Contain("không còn tồn tại"));
+        });
     }
 
     [Test]

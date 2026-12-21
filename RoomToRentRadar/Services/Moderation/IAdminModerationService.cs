@@ -49,5 +49,11 @@ public interface IAdminModerationService
     Task<AdminRemoveListingActionResult> RemoveReportedListingAsync(
         string roomId,
         string removalReason,
+        string? reportId = null,
+        string? expectedReportETag = null,
+        CancellationToken ct = default);
+
+    Task<AdminRoomDetailResult> GetAdminRoomDetailAsync(
+        string roomId,
         CancellationToken ct = default);
 }

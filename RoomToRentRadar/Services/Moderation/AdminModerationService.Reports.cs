@@ -195,6 +195,8 @@ public sealed partial class AdminModerationService
     public async Task<AdminRemoveListingActionResult> RemoveReportedListingAsync(
         string roomId,
         string removalReason,
+        string? reportId = null,
+        string? expectedReportETag = null,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -214,8 +216,10 @@ public sealed partial class AdminModerationService
 
         var normalizedRoomId = roomId.Trim();
         var trimmedReason = removalReason.Trim();
+        var normalizedReportId = string.IsNullOrWhiteSpace(reportId) ? null : reportId.Trim();
+        var normalizedReportETag = string.IsNullOrWhiteSpace(expectedReportETag) ? null : expectedReportETag.Trim();
         var endpoint = $"api/v1/admin/rooms/{Uri.EscapeDataString(normalizedRoomId)}/remove";
-        var payload = new RemoveReportedListingPayload(trimmedReason);
+        var payload = new RemoveReportedListingPayload(trimmedReason, normalizedReportId, normalizedReportETag);
 
         try
         {
@@ -268,6 +272,63 @@ public sealed partial class AdminModerationService
         }
     }
 
+    public async Task<AdminRoomDetailResult> GetAdminRoomDetailAsync(
+        string roomId,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return AdminRoomDetailResult.Failure(
+                "Mã phòng trọ không hợp lệ.",
+                AdminModerationErrorKind.Validation);
+        }
+
+        var normalizedRoomId = roomId.Trim();
+        var endpoint = $"api/v1/admin/rooms/{Uri.EscapeDataString(normalizedRoomId)}";
+
+        try
+        {
+            var detail = await _apiClient.GetAsync<AdminRoomDetailItem>(endpoint, ct);
+            if (detail is null || string.IsNullOrWhiteSpace(detail.Id))
+            {
+                return AdminRoomDetailResult.Failure(
+                    "Không nhận được thông tin chi tiết tin đăng từ máy chủ.",
+                    AdminModerationErrorKind.Server);
+            }
+
+            return AdminRoomDetailResult.Success(detail);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return AdminRoomDetailResult.Failure(
+                "Kết nối máy chủ quá thời gian chờ. Vui lòng thử lại.",
+                AdminModerationErrorKind.Network);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } statusCode)
+        {
+            var (kind, message) = MapAdminRoomDetailHttpFailure(statusCode);
+            return AdminRoomDetailResult.Failure(message, kind);
+        }
+        catch (HttpRequestException)
+        {
+            return AdminRoomDetailResult.Failure(
+                "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.",
+                AdminModerationErrorKind.Network);
+        }
+        catch (Exception)
+        {
+            return AdminRoomDetailResult.Failure(
+                "Không thể tải chi tiết tin đăng lúc này. Vui lòng thử lại.",
+                AdminModerationErrorKind.Unknown);
+        }
+    }
+
     public static string? ValidateResolutionNote(ModerationReportStatus targetStatus, string? note)
     {
         var trimmed = note?.Trim() ?? string.Empty;
@@ -303,11 +364,11 @@ public sealed partial class AdminModerationService
 
     internal static string BuildModerationReportsEndpoint(ModerationReportStatus? status, int page, int pageSize)
     {
-        var statusQuery = status.HasValue
-            ? $"status={Uri.EscapeDataString(status.Value.ToString())}&"
-            : string.Empty;
+        var statusValue = status.HasValue
+            ? Uri.EscapeDataString(status.Value.ToString())
+            : "all";
 
-        return $"api/v1/moderation/reports?{statusQuery}page={page}&pageSize={pageSize}";
+        return $"api/v1/moderation/reports?status={statusValue}&page={page}&pageSize={pageSize}";
     }
 
     private static (AdminModerationErrorKind Kind, string Message) MapReportQueueHttpFailure(HttpStatusCode status) => status switch
@@ -361,12 +422,31 @@ public sealed partial class AdminModerationService
             "Tin đăng không còn tồn tại trong hệ thống."),
         HttpStatusCode.Conflict => (
             AdminModerationErrorKind.Conflict,
-            "Tin đăng này đã bị gỡ trước đó hoặc trạng thái vừa thay đổi."),
+            "Báo cáo hoặc tin đăng này đã được quản trị viên khác xử lý trước đó. Đang làm mới danh sách."),
         _ when (int)status >= 500 => (
             AdminModerationErrorKind.Server,
             $"Lỗi máy chủ ({(int)status}) khi gỡ tin đăng. Vui lòng thử lại."),
         _ => (
             AdminModerationErrorKind.Unknown,
             $"Không thể gỡ tin đăng (HTTP {(int)status}).")
+    };
+
+    private static (AdminModerationErrorKind Kind, string Message) MapAdminRoomDetailHttpFailure(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.Unauthorized => (
+            AdminModerationErrorKind.Unauthorized,
+            "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại với tài khoản Admin."),
+        HttpStatusCode.Forbidden => (
+            AdminModerationErrorKind.Forbidden,
+            "Tài khoản hiện tại không có quyền xem chi tiết tin đăng Admin."),
+        HttpStatusCode.NotFound => (
+            AdminModerationErrorKind.NotFound,
+            "Tin đăng không còn tồn tại trong hệ thống."),
+        _ when (int)status >= 500 => (
+            AdminModerationErrorKind.Server,
+            $"Lỗi máy chủ ({(int)status}) khi tải chi tiết tin đăng. Vui lòng thử lại."),
+        _ => (
+            AdminModerationErrorKind.Unknown,
+            $"Không thể tải chi tiết tin đăng (HTTP {(int)status}).")
     };
 }

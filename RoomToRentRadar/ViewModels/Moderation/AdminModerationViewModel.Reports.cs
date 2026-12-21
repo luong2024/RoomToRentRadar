@@ -79,6 +79,32 @@ public partial class AdminModerationViewModel
     [NotifyPropertyChangedFor(nameof(CanMarkSelectedDetailReportInReview))]
     public partial ModerationReportItem? SelectedDetailReport { get; set; }
 
+    // Admin Reported Room Inspection modal state (P2: works for hidden/removed/unpublished listings)
+    [ObservableProperty]
+    public partial bool IsReportedRoomSheetOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectedReportedRoom))]
+    public partial bool IsLoadingReportedRoom { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectedReportedRoom))]
+    [NotifyPropertyChangedFor(nameof(HasInspectedReportedRoomImages))]
+    public partial AdminRoomDetailItem? InspectedReportedRoom { get; set; }
+
+    [ObservableProperty]
+    public partial string? SelectedReportedRoomPreviewImageUrl { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReportedRoomError))]
+    public partial string? ReportedRoomErrorMessage { get; set; }
+
+    public bool HasInspectedReportedRoom => !IsLoadingReportedRoom && InspectedReportedRoom is not null;
+
+    public bool HasInspectedReportedRoomImages => InspectedReportedRoom?.HasImages ?? false;
+
+    public bool HasReportedRoomError => !string.IsNullOrWhiteSpace(ReportedRoomErrorMessage);
+
     // Report Review (Resolve / Dismiss) modal state
     [ObservableProperty]
     public partial bool IsReviewReportDialogOpen { get; set; }
@@ -372,18 +398,87 @@ public partial class AdminModerationViewModel
 
         IsReportDetailSheetOpen = false;
         SelectedDetailReport = null;
+
+        IsReportedRoomSheetOpen = false;
+        IsLoadingReportedRoom = false;
+        InspectedReportedRoom = null;
+        SelectedReportedRoomPreviewImageUrl = null;
+        ReportedRoomErrorMessage = null;
     }
 
     [RelayCommand]
-    public async Task OpenReportedRoomAsync(ModerationReportItem? report)
+    public async Task OpenReportedRoomAsync(ModerationReportItem? report, CancellationToken cancellationToken = default)
     {
-        if (report is null || string.IsNullOrWhiteSpace(report.RoomId) || _navigationService is null || IsSubmittingDecision)
+        if (report is null || string.IsNullOrWhiteSpace(report.RoomId) || IsSubmittingDecision)
         {
             return;
         }
 
         IsReportDetailSheetOpen = false;
-        await _navigationService.GoToAsync($"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(report.RoomId.Trim())}");
+        InspectedReportedRoom = null;
+        SelectedReportedRoomPreviewImageUrl = null;
+        ReportedRoomErrorMessage = null;
+        IsLoadingReportedRoom = true;
+        IsReportedRoomSheetOpen = true;
+
+        var sessionEpoch = _sessionState?.SessionEpoch;
+        try
+        {
+            var result = await _moderationService.GetAdminRoomDetailAsync(report.RoomId, cancellationToken);
+            if (sessionEpoch != _sessionState?.SessionEpoch || !IsReportedRoomSheetOpen)
+            {
+                return;
+            }
+
+            if (result is { IsSuccess: true, Room: not null })
+            {
+                InspectedReportedRoom = result.Room;
+                SelectedReportedRoomPreviewImageUrl =
+                    result.Room.ResolvedImageUrls.FirstOrDefault() ?? result.Room.DisplayThumbnailUrl;
+            }
+            else
+            {
+                ReportedRoomErrorMessage = result?.ErrorMessage
+                    ?? "Không thể tải thông tin chi tiết tin đăng lúc này.";
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            if (sessionEpoch == _sessionState?.SessionEpoch && IsReportedRoomSheetOpen)
+            {
+                ReportedRoomErrorMessage = "Đã xảy ra lỗi khi tải chi tiết tin đăng.";
+            }
+        }
+        finally
+        {
+            if (sessionEpoch == _sessionState?.SessionEpoch)
+            {
+                IsLoadingReportedRoom = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void CloseReportedRoomSheet()
+    {
+        IsReportedRoomSheetOpen = false;
+        IsLoadingReportedRoom = false;
+        InspectedReportedRoom = null;
+        SelectedReportedRoomPreviewImageUrl = null;
+        ReportedRoomErrorMessage = null;
+    }
+
+    [RelayCommand]
+    public void SelectReportedRoomPreviewImage(string? imageUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(imageUrl))
+        {
+            SelectedReportedRoomPreviewImageUrl = imageUrl;
+        }
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -793,6 +888,8 @@ public partial class AdminModerationViewModel
             var result = await _moderationService.RemoveReportedListingAsync(
                 report.RoomId,
                 trimmedReason,
+                report.ReportId,
+                report.ETag,
                 cancellationToken);
 
             if (sessionEpoch != _sessionState?.SessionEpoch)
@@ -1120,6 +1217,12 @@ public partial class AdminModerationViewModel
     {
         IsReportDetailSheetOpen = false;
         SelectedDetailReport = null;
+
+        IsReportedRoomSheetOpen = false;
+        IsLoadingReportedRoom = false;
+        InspectedReportedRoom = null;
+        SelectedReportedRoomPreviewImageUrl = null;
+        ReportedRoomErrorMessage = null;
 
         IsReviewReportDialogOpen = false;
         PendingReviewReport = null;
