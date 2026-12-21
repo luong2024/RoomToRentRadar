@@ -1,3 +1,5 @@
+using RoomToRentRadar.Application.DTOs;
+
 namespace RoomToRentRadar.Adapters.Outbound.Payments;
 
 /// <summary>
@@ -35,6 +37,12 @@ public sealed class DepositPaymentOptions
 
     public string IpnUrl { get; set; } = "https://localhost/api/v1/payments/momo/webhook";
 
+    public string? SandboxBankName { get; set; }
+
+    public string? SandboxBankAccountNumber { get; set; }
+
+    public string? SandboxBankAccountHolder { get; set; }
+
     public string Language { get; set; } = "en";
 
     public decimal MinAmountVnd { get; set; } = 1_000m;
@@ -52,6 +60,8 @@ public sealed class DepositPaymentOptions
     public int ReconciliationMinAgeSeconds { get; set; } = 30;
 
     public int ReconciliationBatchSize { get; set; } = 25;
+
+    public int CancelledReconciliationWindowHours { get; set; } = DepositCancellationReconciliationPolicy.DefaultWindowHours;
 
     public int CreatePermitLimit { get; set; } = 10;
 

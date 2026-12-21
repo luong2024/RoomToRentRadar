@@ -32,6 +32,7 @@ internal static class DepositTransactionMapper
             ExpiresAtUtc: transaction.ExpiresAtUtc,
             PaidAtUtc: transaction.PaidAtUtc,
             LastReconciledAtUtc: transaction.LastReconciledAtUtc,
-            ReconciliationAttempts: transaction.ReconciliationAttempts);
+            ReconciliationAttempts: transaction.ReconciliationAttempts,
+            PaymentQrPayload: transaction.PaymentQrPayload);
     }
 }

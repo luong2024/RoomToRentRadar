@@ -101,6 +101,7 @@ public partial class RoomDetailPage : ContentPage
             viewModel.SetPageActive(true);
             viewModel.ResumeTravelInfo();
             viewModel.RefreshComparison();
+            _ = viewModel.RefreshActiveDepositStatusAsync();
             _ = viewModel.RefreshForSessionChangeIfNeededAsync();
             if (viewModel.Room is not null) _ = viewModel.LoadTravelInfoAsync();
         }

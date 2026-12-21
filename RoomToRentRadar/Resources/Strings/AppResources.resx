@@ -493,6 +493,354 @@
   <data name="Rental_Empty" xml:space="preserve">
     <value>You have no rental confirmation requests yet.</value>
   </data>
+  <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
+    <value>Pay Deposit</value>
+  </data>
+  <data name="Deposit_RoomDetail_ResumeAction" xml:space="preserve">
+    <value>Check / Resume Deposit</value>
+  </data>
+  <data name="Deposit_RoomDetail_UnavailableHint" xml:space="preserve">
+    <value>Deposit is currently unavailable for this room.</value>
+  </data>
+  <data name="Deposit_Checkout_Title" xml:space="preserve">
+    <value>Deposit Checkout</value>
+  </data>
+  <data name="Deposit_Checkout_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Deposit_Checkout_Loading" xml:space="preserve">
+    <value>Loading room and deposit details...</value>
+  </data>
+  <data name="Deposit_Checkout_RetryLoad" xml:space="preserve">
+    <value>Try Again</value>
+  </data>
+  <data name="Deposit_Checkout_RoomSectionTitle" xml:space="preserve">
+    <value>Room Information</value>
+  </data>
+  <data name="Deposit_Checkout_UnitLabel" xml:space="preserve">
+    <value>Unit</value>
+  </data>
+  <data name="Deposit_Checkout_LandlordLabel" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
+  <data name="Deposit_Checkout_PaymentSectionTitle" xml:space="preserve">
+    <value>Deposit Payment Summary</value>
+  </data>
+  <data name="Deposit_Checkout_StudentLabel" xml:space="preserve">
+    <value>Student account</value>
+  </data>
+  <data name="Deposit_Checkout_MonthlyRentLabel" xml:space="preserve">
+    <value>Monthly rent</value>
+  </data>
+  <data name="Deposit_Checkout_MonthlyRentValue" xml:space="preserve">
+    <value>{0} / month</value>
+  </data>
+  <data name="Deposit_Checkout_DepositAmountLabel" xml:space="preserve">
+    <value>Deposit amount</value>
+  </data>
+  <data name="Deposit_Checkout_CurrencyLabel" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Deposit_Checkout_GatewayLabel" xml:space="preserve">
+    <value>Payment provider</value>
+  </data>
+  <data name="Deposit_Checkout_TotalLabel" xml:space="preserve">
+    <value>Total payable now</value>
+  </data>
+  <data name="Deposit_Checkout_NotRequired" xml:space="preserve">
+    <value>Not provided</value>
+  </data>
+  <data name="Deposit_Checkout_NoAutoRentalNotice" xml:space="preserve">
+    <value>Completing a deposit payment does not automatically confirm a rental contract.</value>
+  </data>
+  <data name="Deposit_Checkout_ConfirmAndPay" xml:space="preserve">
+    <value>Confirm &amp; Pay Deposit</value>
+  </data>
+  <data name="Deposit_Checkout_Processing" xml:space="preserve">
+    <value>Processing deposit transaction...</value>
+  </data>
+  <data name="Deposit_Checkout_RetrySameAttempt" xml:space="preserve">
+    <value>Retry Previous Attempt Safely</value>
+  </data>
+  <data name="Deposit_Checkout_ConfirmUpdatedAmount" xml:space="preserve">
+    <value>Confirm Updated Amount &amp; Pay</value>
+  </data>
+  <data name="Deposit_Checkout_OpenExistingResult" xml:space="preserve">
+    <value>Check Payment Status</value>
+  </data>
+  <data name="Deposit_Checkout_ReopenPayment" xml:space="preserve">
+    <value>Open Payment Page</value>
+  </data>
+  <data name="Deposit_Checkout_ExistingTransactionNotice" xml:space="preserve">
+    <value>You already have an active deposit transaction for this room. Check its status before starting another payment.</value>
+  </data>
+  <data name="Deposit_Checkout_ExistingTransactionWithCode" xml:space="preserve">
+    <value>Active deposit transaction ({0}) is in progress for this room. Check its status or continue payment.</value>
+  </data>
+  <data name="Deposit_Checkout_UnconfirmedAttemptNotice" xml:space="preserve">
+    <value>Your previous deposit request did not receive a confirmed response. Retry safely using the same request so no duplicate transaction is created.</value>
+  </data>
+  <data name="Deposit_Checkout_AmountChangedTitle" xml:space="preserve">
+    <value>Deposit Amount Updated</value>
+  </data>
+  <data name="Deposit_Checkout_AmountChangedDetails" xml:space="preserve">
+    <value>The system updated the deposit amount from {0} to {1}. Please review and confirm before continuing to payment.</value>
+  </data>
+  <data name="Deposit_Checkout_AmountChangedGeneric" xml:space="preserve">
+    <value>The authoritative deposit amount is {0}. Please review and confirm before continuing.</value>
+  </data>
+  <data name="Deposit_Result_Title" xml:space="preserve">
+    <value>Payment Result</value>
+  </data>
+  <data name="Deposit_Result_Verifying" xml:space="preserve">
+    <value>Verifying payment status with server...</value>
+  </data>
+  <data name="Deposit_Result_DetailsSectionTitle" xml:space="preserve">
+    <value>Transaction Details</value>
+  </data>
+  <data name="Deposit_Result_TransactionCodeLabel" xml:space="preserve">
+    <value>Transaction code</value>
+  </data>
+  <data name="Deposit_Result_TransactionIdLabel" xml:space="preserve">
+    <value>Transaction ID</value>
+  </data>
+  <data name="Deposit_Result_RoomLabel" xml:space="preserve">
+    <value>Room</value>
+  </data>
+  <data name="Deposit_Result_RoomIdLabel" xml:space="preserve">
+    <value>Room ID</value>
+  </data>
+  <data name="Deposit_Result_AmountLabel" xml:space="preserve">
+    <value>Deposit amount</value>
+  </data>
+  <data name="Deposit_Result_StatusLabel" xml:space="preserve">
+    <value>Payment status</value>
+  </data>
+  <data name="Deposit_Result_ProviderLabel" xml:space="preserve">
+    <value>Payment provider</value>
+  </data>
+  <data name="Deposit_Result_CreatedAtLabel" xml:space="preserve">
+    <value>Created at</value>
+  </data>
+  <data name="Deposit_Result_ExpiresAtLabel" xml:space="preserve">
+    <value>Expires at</value>
+  </data>
+  <data name="Deposit_Result_PaidAtLabel" xml:space="preserve">
+    <value>Paid at</value>
+  </data>
+  <data name="Deposit_Result_LastVerifiedAtLabel" xml:space="preserve">
+    <value>Last verified</value>
+  </data>
+  <data name="Deposit_Result_ReasonLabel" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="Deposit_Result_RentalNotConfirmedNote" xml:space="preserve">
+    <value>Your deposit payment succeeded. Rental confirmation (contract submission) remains a separate step.</value>
+  </data>
+  <data name="Deposit_Result_RefreshAction" xml:space="preserve">
+    <value>Check Status Again</value>
+  </data>
+  <data name="Deposit_Result_ContinuePaymentAction" xml:space="preserve">
+    <value>Continue Payment</value>
+  </data>
+  <data name="Deposit_Result_RetryNewDepositAction" xml:space="preserve">
+    <value>Try Deposit Again</value>
+  </data>
+  <data name="Deposit_Result_BackToRoomAction" xml:space="preserve">
+    <value>Back to Room Details</value>
+  </data>
+  <data name="Deposit_Result_PollingActive" xml:space="preserve">
+    <value>Automatically checking for payment confirmation...</value>
+  </data>
+  <data name="Deposit_Result_PollingWindowElapsed" xml:space="preserve">
+    <value>Automatic check finished while payment is still pending. Tap "Check Status Again" anytime to refresh.</value>
+  </data>
+  <data name="Deposit_Result_PollingStoppedManualRefresh" xml:space="preserve">
+    <value>Automatic check paused due to request limits. Please wait a moment and tap "Check Status Again".</value>
+  </data>
+  <data name="Deposit_Result_ManualReviewGuidance" xml:space="preserve">
+    <value>A late payment confirmation was detected after this transaction closed. Please contact support with your transaction code.</value>
+  </data>
+  <data name="Deposit_Status_Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="Deposit_Status_Pending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="Deposit_Status_Unknown" xml:space="preserve">
+    <value>Status Unconfirmed</value>
+  </data>
+  <data name="Deposit_Status_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Deposit_Status_Cancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
+  <data name="Deposit_Status_Expired" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="Deposit_Status_ManualReview" xml:space="preserve">
+    <value>Requires Manual Review</value>
+  </data>
+  <data name="Deposit_Status_Unrecognized" xml:space="preserve">
+    <value>Unrecognized Status</value>
+  </data>
+  <data name="Deposit_Result_Title_Succeeded" xml:space="preserve">
+    <value>Deposit Payment Succeeded</value>
+  </data>
+  <data name="Deposit_Result_Title_Pending" xml:space="preserve">
+    <value>Awaiting Payment Confirmation</value>
+  </data>
+  <data name="Deposit_Result_Title_Unknown" xml:space="preserve">
+    <value>Payment Status Not Confirmed Yet</value>
+  </data>
+  <data name="Deposit_Result_Title_Failed" xml:space="preserve">
+    <value>Deposit Payment Failed</value>
+  </data>
+  <data name="Deposit_Result_Title_Cancelled" xml:space="preserve">
+    <value>Deposit Payment Cancelled</value>
+  </data>
+  <data name="Deposit_Result_Title_Expired" xml:space="preserve">
+    <value>Deposit Payment Expired</value>
+  </data>
+  <data name="Deposit_Result_Title_ManualReview" xml:space="preserve">
+    <value>Payment Under Review</value>
+  </data>
+  <data name="Deposit_Result_Title_Unrecognized" xml:space="preserve">
+    <value>Status Could Not Be Determined</value>
+  </data>
+  <data name="Deposit_Result_Desc_Succeeded" xml:space="preserve">
+    <value>The server verified your deposit payment.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Pending" xml:space="preserve">
+    <value>Your transaction is awaiting confirmation from the MoMo payment gateway. You can refresh or continue paying.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Unknown" xml:space="preserve">
+    <value>The final payment outcome has not been confirmed yet. Do not create a new transaction; please check status again.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Failed" xml:space="preserve">
+    <value>The server confirmed that this deposit transaction did not succeed. You may try a new deposit if the room is still eligible.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Cancelled" xml:space="preserve">
+    <value>The server confirmed that this payment was cancelled before completion. You may start a new deposit attempt.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Expired" xml:space="preserve">
+    <value>The payment window has expired without completion. You may start a new deposit attempt if the room is still available.</value>
+  </data>
+  <data name="Deposit_Result_Desc_ManualReview" xml:space="preserve">
+    <value>A payment notification arrived after the transaction expired or failed. Support review is required before retrying.</value>
+  </data>
+  <data name="Deposit_Result_Desc_Unrecognized" xml:space="preserve">
+    <value>The server returned an unrecognized transaction status. Please refresh to check the latest status.</value>
+  </data>
+  <data name="Deposit_FailureReason_CancelledByUser" xml:space="preserve">
+    <value>Payment was cancelled on the MoMo gateway.</value>
+  </data>
+  <data name="Deposit_FailureReason_InsufficientFunds" xml:space="preserve">
+    <value>Your payment account did not have sufficient balance.</value>
+  </data>
+  <data name="Deposit_FailureReason_Expired" xml:space="preserve">
+    <value>The payment request expired before confirmation.</value>
+  </data>
+  <data name="Deposit_FailureReason_OrderNotFound" xml:space="preserve">
+    <value>The payment gateway reported that this payment order was not created.</value>
+  </data>
+  <data name="Deposit_FailureReason_GatewayRejected" xml:space="preserve">
+    <value>The MoMo payment gateway declined this transaction.</value>
+  </data>
+  <data name="Deposit_FailureReason_Generic" xml:space="preserve">
+    <value>The deposit payment could not be completed.</value>
+  </data>
+  <data name="Deposit_Error_RoomNotEligible" xml:space="preserve">
+    <value>This room is not currently eligible for deposit payment.</value>
+  </data>
+  <data name="Deposit_Error_DepositNotRequired" xml:space="preserve">
+    <value>This room does not have a valid deposit amount configured.</value>
+  </data>
+  <data name="Deposit_Error_InvalidAmount" xml:space="preserve">
+    <value>The room deposit amount is outside the supported payment limits.</value>
+  </data>
+  <data name="Deposit_Error_InvalidRequest" xml:space="preserve">
+    <value>The deposit request could not be validated. Please reload the screen and try again.</value>
+  </data>
+  <data name="Deposit_Error_SessionExpired" xml:space="preserve">
+    <value>Your sign-in session has expired. Please sign in again to continue.</value>
+  </data>
+  <data name="Deposit_Error_AccessDenied" xml:space="preserve">
+    <value>Your account does not have permission to access or perform this deposit action.</value>
+  </data>
+  <data name="Deposit_Error_TransactionNotFound" xml:space="preserve">
+    <value>This deposit transaction could not be found.</value>
+  </data>
+  <data name="Deposit_Error_RoomNotFound" xml:space="preserve">
+    <value>This room listing could not be found.</value>
+  </data>
+  <data name="Deposit_Error_RequestInProgress" xml:space="preserve">
+    <value>Your previous deposit request is still being processed. Please wait a few seconds and retry.</value>
+  </data>
+  <data name="Deposit_Error_RequestInProgressRetryAfter" xml:space="preserve">
+    <value>Your previous deposit request is still processing. Please wait {0} seconds and retry safely.</value>
+  </data>
+  <data name="Deposit_Error_ActiveDepositExists" xml:space="preserve">
+    <value>You already have an active deposit transaction for this room. Wait for it to finish or expire before starting a new one.</value>
+  </data>
+  <data name="Deposit_Error_RoomUnavailable" xml:space="preserve">
+    <value>This room currently has no remaining deposit capacity available.</value>
+  </data>
+  <data name="Deposit_Error_IdempotencyConflict" xml:space="preserve">
+    <value>A conflicting request key was detected. Please reload checkout and try again.</value>
+  </data>
+  <data name="Deposit_Error_RetryShortly" xml:space="preserve">
+    <value>The transaction was just updated. Please try checking status again shortly.</value>
+  </data>
+  <data name="Deposit_Error_Conflict" xml:space="preserve">
+    <value>This deposit action conflicts with the current transaction state. Please refresh.</value>
+  </data>
+  <data name="Deposit_Error_RateLimited" xml:space="preserve">
+    <value>Too many payment requests were sent. Please wait a moment before trying again.</value>
+  </data>
+  <data name="Deposit_Error_RateLimitedRetryAfter" xml:space="preserve">
+    <value>Too many payment requests were sent. Please wait {0} seconds and try again.</value>
+  </data>
+  <data name="Deposit_Error_RetryAfterCooldown" xml:space="preserve">
+    <value>Please wait {0} seconds before retrying this deposit request.</value>
+  </data>
+  <data name="Deposit_Error_PaymentUnavailable" xml:space="preserve">
+    <value>Online deposit payment is currently unavailable. Please try again later.</value>
+  </data>
+  <data name="Deposit_Error_ServiceUnavailable" xml:space="preserve">
+    <value>The payment service is temporarily unavailable. Your transaction status has been preserved; please try again shortly.</value>
+  </data>
+  <data name="Deposit_Error_GatewayTimeout" xml:space="preserve">
+    <value>The payment gateway did not respond in time. Your transaction has not been marked as failed; please check status again.</value>
+  </data>
+  <data name="Deposit_Error_ServerError" xml:space="preserve">
+    <value>A server error occurred while processing the request. Please check status or retry safely.</value>
+  </data>
+  <data name="Deposit_Error_NetworkTimeout" xml:space="preserve">
+    <value>The connection timed out. Check your internet connection and retry safely without creating a duplicate payment.</value>
+  </data>
+  <data name="Deposit_Error_Network" xml:space="preserve">
+    <value>Unable to reach the server. Check your internet connection and try again.</value>
+  </data>
+  <data name="Deposit_Error_UnreadableResponse" xml:space="preserve">
+    <value>Received an unreadable response from the server. Please check status or retry safely.</value>
+  </data>
+  <data name="Deposit_Error_AttemptStorage" xml:space="preserve">
+    <value>Could not access the saved deposit attempt on this device. Please try again.</value>
+  </data>
+  <data name="Deposit_Error_Unexpected" xml:space="preserve">
+    <value>An unexpected error occurred. Please try again.</value>
+  </data>
+  <data name="Deposit_Error_InvalidPaymentUrl" xml:space="preserve">
+    <value>The payment link could not be verified as a trusted payment URL and was blocked for your safety.</value>
+  </data>
+  <data name="Deposit_Error_BrowserLaunchFailed" xml:space="preserve">
+    <value>Unable to open the payment page in your browser. Your transaction was saved; you can reopen the payment page or check status.</value>
+  </data>
+  <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
+    <value>Unable to open the next screen automatically. Your transaction is saved; use the button below to view its status.</value>
+  </data>
   <data name="Room_AvailabilityTitle" xml:space="preserve"><value>Availability &amp; move-in</value></data>
   <data name="Room_FeesTitle" xml:space="preserve"><value>Monthly &amp; utility fees</value></data>
   <data name="Room_FacilitiesTitle" xml:space="preserve"><value>Room facilities</value></data>
