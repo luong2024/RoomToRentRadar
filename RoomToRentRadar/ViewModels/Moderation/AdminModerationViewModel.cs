@@ -39,6 +39,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         CampusOptions = ModerationCampusOption.CreateDefaults();
         SortOptions = ModerationSortOption.CreateDefaults();
         QuickRejectReasons = RejectQuickReasonOption.CreateDefaults();
+        InitializeReportsState();
     }
 
     public ObservableCollection<PendingRoomModerationItem> PendingRooms { get; } = [];
@@ -51,6 +52,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PendingCountSummary))]
+    [NotifyPropertyChangedFor(nameof(HeaderCountSummary))]
     public partial int TotalPendingCount { get; set; }
 
     [ObservableProperty]
@@ -96,6 +98,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [NotifyPropertyChangedFor(nameof(IsNotSubmittingDecision))]
     [NotifyPropertyChangedFor(nameof(CanConfirmReject))]
     [NotifyPropertyChangedFor(nameof(CanModerateSelectedDetailRoom))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmReportReview))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmRemoveListing))]
+    [NotifyPropertyChangedFor(nameof(CanActOnSelectedDetailReport))]
     public partial bool IsSubmittingDecision { get; set; }
 
     [ObservableProperty]
@@ -113,6 +118,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [NotifyPropertyChangedFor(nameof(IsApprovedBanner))]
     [NotifyPropertyChangedFor(nameof(IsRejectedBanner))]
     [NotifyPropertyChangedFor(nameof(IsConflictBanner))]
+    [NotifyPropertyChangedFor(nameof(IsRemovedBanner))]
     public partial ModerationBannerVariant ConfirmationBannerVariant { get; set; } = ModerationBannerVariant.Approved;
 
     [ObservableProperty]
@@ -192,6 +198,8 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
     public bool IsConflictBanner => ConfirmationBannerVariant == ModerationBannerVariant.ConflictWarning;
 
+    public bool IsRemovedBanner => ConfirmationBannerVariant == ModerationBannerVariant.Removed;
+
     public bool HasRejectionValidationError => !string.IsNullOrWhiteSpace(RejectionValidationError);
 
     public bool HasDecisionError => !string.IsNullOrWhiteSpace(DecisionErrorMessage);
@@ -211,7 +219,12 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         : $"{TotalPendingCount} tin chờ duyệt";
 
     public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false) =>
-        !isForcedSessionRedirect && (IsSubmittingDecision || IsApproveConfirmOpen || IsRejectDialogOpen);
+        !isForcedSessionRedirect &&
+        (IsSubmittingDecision ||
+         IsApproveConfirmOpen ||
+         IsRejectDialogOpen ||
+         IsReviewReportDialogOpen ||
+         IsRemoveListingDialogOpen);
 
     public void ResetIfSessionChanged()
     {
@@ -239,6 +252,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         ErrorMessage = null;
         DismissConfirmationBanner();
         CloseAllModals();
+        ResetReportsStateForSessionChange();
         NotifyCollectionMetricsChanged();
     }
 
@@ -970,6 +984,8 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         IsDetailSheetOpen = false;
         SelectedDetailRoom = null;
         SelectedPreviewImageUrl = null;
+
+        CloseAllReportModals();
 
         DecisionErrorMessage = null;
     }

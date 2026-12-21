@@ -10,7 +10,7 @@ namespace RoomToRentRadar.Services.Moderation;
 /// <c>GET /api/v1/admin/rooms/pending</c>, <c>POST /api/v1/admin/rooms/{id}/approve</c>,
 /// and <c>POST /api/v1/admin/rooms/{id}/reject</c>.
 /// </summary>
-public sealed class AdminModerationService : IAdminModerationService
+public sealed partial class AdminModerationService : IAdminModerationService
 {
     public const int MinRejectReasonLength = 5;
     public const int MaxRejectReasonLength = 500;

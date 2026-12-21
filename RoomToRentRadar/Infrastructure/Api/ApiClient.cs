@@ -39,6 +39,29 @@ public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient
         return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 
+    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var message = new HttpRequestMessage(HttpMethod.Patch, endpoint)
+        {
+            Content = JsonContent.Create(request)
+        };
+        using var response = await _httpClient.SendAsync(message, timeoutCts.Token);
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            await ReadValidationFieldsAsync(response.Content, timeoutCts.Token) is { Length: > 0 } fields)
+        {
+            throw new ApiValidationException(fields);
+        }
+
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+        {
+            return default;
+        }
+
+        return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
+    }
+
     public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
