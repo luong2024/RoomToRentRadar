@@ -5,6 +5,7 @@ using NUnit.Framework;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
@@ -1696,7 +1697,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
-    public async Task SignInToViewContactAsync_WhenGuestOnAvailableRoom_NavigatesToLogin()
+    public async Task SignInToViewContactAsync_WhenGuestOnAvailableRoom_NavigatesToLoginWithReturnUrl()
     {
         string? navigatedRoute = null;
         _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
@@ -1717,7 +1718,191 @@ public class RoomDetailViewModelTests
 
         await _viewModel.SignInToViewContactCommand.ExecuteAsync(null);
 
-        Assert.That(navigatedRoute, Is.EqualTo("//auth/login"));
+        Assert.That(navigatedRoute, Is.EqualTo(RouteGuardService.BuildLoginRedirectRoute("room-detail?id=room-1")));
+    }
+
+    [Test]
+    public async Task SignInToViewContactAsync_RoundTripThroughRouteGuard_ReturnsToSameRoomDetail()
+    {
+        string? navigatedRoute = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            navigateAsync: route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            })
+        {
+            Room = new RoomDetailModel { Id = "room-abc", Status = ListingStatus.Available, IsAvailable = true }
+        };
+
+        await _viewModel.SignInToViewContactCommand.ExecuteAsync(null);
+
+        Assert.That(navigatedRoute, Is.Not.Null);
+        var queryIndex = navigatedRoute!.IndexOf("returnUrl=", StringComparison.Ordinal);
+        Assert.That(queryIndex, Is.GreaterThanOrEqualTo(0));
+        var encodedReturnUrl = navigatedRoute[(queryIndex + "returnUrl=".Length)..];
+        var decodedReturnUrl = Uri.UnescapeDataString(encodedReturnUrl);
+
+        var guard = new RouteGuardService();
+        var student = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        var postLoginRoute = guard.ResolvePostLoginRedirectRoute(decodedReturnUrl, student);
+
+        Assert.That(postLoginRoute, Is.EqualTo("room-detail?id=room-abc"));
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenUserSignsInWhileGuestRequestInFlight_DiscardsStaleResponseAndReloads()
+    {
+        var isAuthenticated = false;
+        var sessionEpoch = 1L;
+        AuthUser? currentUser = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+
+        var firstCallStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCallTcs = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-race-in", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    firstCallStarted.TrySetResult(true);
+                    return firstCallTcs.Task;
+                }
+
+                return Task.FromResult<RoomDetailModel?>(new RoomDetailModel
+                {
+                    Id = "room-race-in",
+                    Title = "Phòng trọ gần ICTU",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "0912345678",
+                    ContactInformation = new ContactInformationApiDto
+                    {
+                        ContactName = "Cô Lan",
+                        ContactPhone = "0912345678",
+                        ContactZalo = "0912345678",
+                        LandlordType = "Owner"
+                    }
+                });
+            });
+
+        _viewModel.RoomId = "room-race-in";
+        var loadTask = _viewModel.LoadRoomDetailsAsync();
+        await firstCallStarted.Task;
+
+        // Session changes from guest -> signed-in while the initial guest API call is still in flight.
+        isAuthenticated = true;
+        sessionEpoch = 2L;
+        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, currentUser);
+
+        // First (stale guest) request returns masked phone.
+        firstCallTcs.TrySetResult(new RoomDetailModel
+        {
+            Id = "room-race-in",
+            Title = "Phòng trọ gần ICTU",
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+        });
+
+        await loadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("0912345678"));
+            Assert.That(_viewModel.CanCallLandlord, Is.True);
+            Assert.That(_viewModel.HasLandlordZalo, Is.True);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenUserSignsOutWhileSignedInRequestInFlight_DiscardsStalePhoneAndReloadsAsGuest()
+    {
+        var isAuthenticated = true;
+        var sessionEpoch = 1L;
+        AuthUser? currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+
+        var firstCallStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCallTcs = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-race-out", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    firstCallStarted.TrySetResult(true);
+                    return firstCallTcs.Task;
+                }
+
+                return Task.FromResult<RoomDetailModel?>(new RoomDetailModel
+                {
+                    Id = "room-race-out",
+                    Title = "Phòng trọ gần ICTU",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+                });
+            });
+
+        _viewModel.RoomId = "room-race-out";
+        var loadTask = _viewModel.LoadRoomDetailsAsync();
+        await firstCallStarted.Task;
+
+        // User signs out while the authenticated API call is still in flight.
+        isAuthenticated = false;
+        sessionEpoch = 2L;
+        currentUser = null;
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, (AuthUser?)null!);
+
+        // Stale authenticated response returns real phone & Zalo.
+        firstCallTcs.TrySetResult(new RoomDetailModel
+        {
+            Id = "room-race-out",
+            Title = "Phòng trọ gần ICTU",
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "0912345678",
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0912345678",
+                ContactZalo = "0912345678",
+                LandlordType = "Owner"
+            }
+        });
+
+        await loadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.HasLandlordZalo, Is.False);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+            Assert.That(_viewModel.DisplayPhoneNumber, Does.Not.Contain("0912345678"));
+        });
     }
 
     [Test]

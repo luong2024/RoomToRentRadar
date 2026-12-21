@@ -288,6 +288,8 @@ public class RoomDetailServiceTests
             Status = "Rented",
             IsAvailable = false,
             Address = "Private street",
+            Latitude = 21.5852,
+            Longitude = 105.8074,
             LandlordPhone = "0987654321",
             AdministrativeAddress = new AdministrativeAddressApiDto { StreetAddress = "Private street", ProvinceName = "Thái Nguyên" },
             ContactInformation = new ContactInformationApiDto { ContactName = "Anh Nam", ContactPhone = "0987654321", ContactZalo = "0987654321", LandlordType = "Owner" }
@@ -301,6 +303,8 @@ public class RoomDetailServiceTests
             Assert.That(room.IsAvailable, Is.False);
             Assert.That(room.Address, Is.Empty);
             Assert.That(room.FormattedFullAddress, Is.Empty);
+            Assert.That(room.Latitude, Is.Null);
+            Assert.That(room.Longitude, Is.Null);
             Assert.That(room.LandlordPhone, Is.Null);
             Assert.That(room.ContactInformation, Is.Null);
             Assert.That(room.AdministrativeAddress, Is.Null);

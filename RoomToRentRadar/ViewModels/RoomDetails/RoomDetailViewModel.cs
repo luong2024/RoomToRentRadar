@@ -6,6 +6,7 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.Deposits;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.Deposits;
@@ -648,11 +649,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         await LoadRoomDetailsAsync();
     }
 
+    private (bool IsAuthenticated, long SessionEpoch, Guid? UserId) CaptureSessionStamp() =>
+        (_sessionService.IsAuthenticated, _sessionService.SessionEpoch, _sessionService.CurrentUser?.Id);
+
     private bool HasSessionChangedSinceLoad() =>
-        _loadedRoomSession is { } loaded &&
-        (loaded.IsAuthenticated != _sessionService.IsAuthenticated ||
-         loaded.SessionEpoch != _sessionService.SessionEpoch ||
-         loaded.UserId != _sessionService.CurrentUser?.Id);
+        _loadedRoomSession is { } loaded && loaded != CaptureSessionStamp();
 
     public void CancelTravelInfo() => _travel.CancelTravelInfo();
     public void PauseTravelInfo() => _travel.PauseTravelInfo();
@@ -730,20 +731,44 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = [];
             NotifyStatusPropertiesChanged();
 
-            RoomDetailModel? room;
-            try
+            RoomDetailModel? room = null;
+            (bool IsAuthenticated, long SessionEpoch, Guid? UserId) requestSession = default;
+            var sessionStale = false;
+
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
-            }
-            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
-            {
-                // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
-                // retry once as an anonymous guest so room details remain viewable with contact info masked.
-                room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                requestSession = CaptureSessionStamp();
+                try
+                {
+                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
+                {
+                    // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
+                    // retry once as an anonymous guest so room details remain viewable with contact info masked.
+                    requestSession = CaptureSessionStamp();
+                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                }
+
+                if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
+                {
+                    return;
+                }
+
+                sessionStale = CaptureSessionStamp() != requestSession;
+                if (!sessionStale)
+                {
+                    break;
+                }
+
+                // Session changed while the request was in flight; discard stale response and re-fetch for the current session.
+                room = null;
             }
 
-            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
+            if (sessionStale)
             {
+                _loadedRoomSession = null;
+                _pendingSessionReload = true;
                 return;
             }
 
@@ -760,7 +785,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             Room = room;
-            _loadedRoomSession = (_sessionService.IsAuthenticated, _sessionService.SessionEpoch, _sessionService.CurrentUser?.Id);
+            _loadedRoomSession = requestSession;
             _pendingSessionReload = false;
             Title = room.Title;
             IsFavorite = false;
@@ -1200,7 +1225,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        await NavigateAsync($"//{AppRoutes.Login}");
+        var targetRoomId = !string.IsNullOrWhiteSpace(Room?.Id) ? Room.Id : RoomId;
+        var loginRoute = !string.IsNullOrWhiteSpace(targetRoomId)
+            ? RouteGuardService.BuildLoginRedirectRoute($"{AppRoutes.RoomDetail}?id={Uri.EscapeDataString(targetRoomId)}")
+            : $"//{AppRoutes.Login}";
+
+        await NavigateAsync(loginRoute);
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]

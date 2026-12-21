@@ -282,56 +282,23 @@ public class RoomDetailModel
         get
         {
             var lines = new List<string>();
-            void Add(string label, string? value) { if (!string.IsNullOrWhiteSpace(value)) lines.Add($"{Localize(label)}: {value}"); }
-            void AddNumber(string label, int? value, string suffix = "") { if (value.HasValue) Add(label, $"{value}{suffix}"); }
-            void AddBool(string label, bool? value) { if (value.HasValue) Add(label, Localize(value.Value ? "Có" : "Không")); }
-            void AddFee(string label, UtilityFeeApiDto? fee)
-            {
-                if (fee is null) return;
-                var unit = Localize(Translate(fee.BillingType));
-                var amount = fee.Amount is decimal value ? $"{value:N0} ₫" : null;
-                Add(label, amount is null ? unit : string.IsNullOrEmpty(unit) ? amount : $"{amount} ({unit})");
-            }
-
-            AddNumber("Số phòng còn trống", AvailableRoomCount);
-            AddNumber("Số người tối đa", MaxOccupants);
-            Add("Ngày có thể nhận phòng", DateOnly.TryParseExact(AvailableFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : AvailableFrom);
-            if (RentalFees is { } fees)
-            {
-                AddFee("Tiền điện", fees.ElectricityFee);
-                AddFee("Tiền nước", fees.WaterFee);
-                AddFee("Phí rác", fees.GarbageFee);
-                AddFee("Internet", fees.InternetFee);
-                AddFee("Giữ xe", fees.ParkingFee);
-                foreach (var fee in fees.OtherFees ?? [])
-                    if (!string.IsNullOrWhiteSpace(fee.Name)) AddFee(fee.Name, new UtilityFeeApiDto { Amount = fee.Amount, BillingType = fee.BillingType });
-            }
-            if (Facilities is { } facilities)
-            {
-                Add("Máy giặt", Localize(Translate(facilities.WashingMachineType)));
-                Add("Phòng tắm", Localize(Translate(facilities.BathroomType)));
-                Add("Bếp", Localize(Translate(facilities.KitchenType)));
-                Add("Chỗ để xe", Localize(Translate(facilities.ParkingType)));
-            }
-            if (RentalRules is { } rules)
-            {
-                Add("Giờ giấc", Localize(Translate(rules.AccessHoursType)));
-                Add("Giờ đóng cửa", rules.CurfewTime);
-                AddBool("Ở cùng chủ", rules.LivesWithLandlord);
-                AddBool("Cho phép thú cưng", rules.AllowsPets);
-                AddBool("Cho phép nấu ăn", rules.AllowsCooking);
-                Add("Khách đến thăm", Localize(Translate(rules.VisitorPolicy)));
-                Add("Điều kiện khách đến thăm", rules.VisitorConditions);
-                Add("Ưu tiên giới tính", Localize(Translate(rules.TenantGenderPreference)));
-                AddNumber("Thời hạn thuê tối thiểu", rules.MinimumLeaseMonths, Localize(" tháng") ?? "");
-                AddNumber("Chu kỳ thanh toán", rules.PaymentCycleMonths, Localize(" tháng") ?? "");
-                AddBool("Có hợp đồng thuê", rules.HasRentalContract);
-            }
+            foreach (var item in AvailabilityItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in FeeItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in FacilityItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in ExtendedRuleItems) lines.Add($"{item.Label}: {item.Value}");
             if (IsAvailable && ContactInformation is { } contact)
             {
-                Add("Loại người đăng", Localize(Translate(contact.LandlordType)));
-                Add("Zalo liên hệ", contact.ContactZalo);
+                if (!string.IsNullOrWhiteSpace(LandlordTypeDisplay))
+                {
+                    lines.Add($"{Localize("Loại người đăng")}: {LandlordTypeDisplay}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(contact.ContactZalo))
+                {
+                    lines.Add($"{Localize("Zalo liên hệ")}: {contact.ContactZalo}");
+                }
             }
+
             return string.Join(Environment.NewLine, lines);
         }
     }
