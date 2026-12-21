@@ -44,28 +44,15 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
 
         var parsedCurfewTime = ParseCurfewTime(command.CurfewTime);
 
-        var policy = HouseRulesPolicy.Create(
-            quietHours: command.QuietHours,
-            guestPolicy: command.GuestPolicy,
-            cookingRules: command.CookingRules,
-            parkingRules: command.ParkingRules,
-            additionalRules: command.AdditionalRules,
-            accessHoursType: command.AccessHoursType,
-            curfewTime: parsedCurfewTime,
-            livesWithLandlord: command.LivesWithLandlord,
-            allowsPets: command.AllowsPets,
-            allowsCooking: command.AllowsCooking,
-            visitorPolicy: command.VisitorPolicy,
-            visitorConditions: command.VisitorConditions,
-            tenantGenderPreference: command.TenantGenderPreference,
-            minimumLeaseMonths: command.MinimumLeaseMonths,
-            paymentCycleMonths: command.PaymentCycleMonths,
-            hasRentalContract: command.HasRentalContract);
-
         var isAdmin = string.Equals(command.ActorRole, UserRoleExtensions.AdminRoleName, StringComparison.OrdinalIgnoreCase);
         var utcNow = _timeProvider.GetUtcNow();
 
         var existing = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
+        var baselineRentalRules = existing is not null
+            ? existing.CurrentPolicy.ToRentalRules()
+            : room.RentalRules;
+
+        var (policy, modifiedMask) = BuildMergedPolicy(command, parsedCurfewTime, baselineRentalRules);
 
         RoomHouseRules updatedRules;
         HouseRulesRevision newRevision;
@@ -99,9 +86,15 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
 
             if (existing.CurrentPolicy.HasSameRules(policy))
             {
-                if (policy.ToRentalRules() is { } expectedRentalRules && !Equals(room.RentalRules, expectedRentalRules))
+                var expectedRentalRules = policy.ToRentalRules();
+                if (!Equals(room.RentalRules, expectedRentalRules))
                 {
-                    await SyncRoomRentalRulesAsync(room, expectedRentalRules, cancellationToken);
+                    await SyncRoomRentalRulesAsync(
+                        room,
+                        expectedRentalRules,
+                        modifiedMask,
+                        existing.CurrentVersion,
+                        cancellationToken);
                 }
 
                 return existing.ToDto(room.LandlordId);
@@ -120,17 +113,105 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         await _houseRulesRepository.SaveAsync(updatedRules, newRevision, cancellationToken);
 
         var nextRentalRules = policy.ToRentalRules();
-        if (nextRentalRules is not null)
+        if (!Equals(room.RentalRules, nextRentalRules))
         {
-            await SyncRoomRentalRulesAsync(room, nextRentalRules, cancellationToken);
+            await SyncRoomRentalRulesAsync(
+                room,
+                nextRentalRules,
+                modifiedMask,
+                updatedRules.CurrentVersion,
+                cancellationToken);
         }
 
         return updatedRules.ToDto(room.LandlordId);
     }
 
+    private static (HouseRulesPolicy Policy, RentalRuleFieldMask ModifiedMask) BuildMergedPolicy(
+        UpdateHouseRulesCommand command,
+        TimeOnly? parsedCurfewTime,
+        RentalRules? baseline)
+    {
+        var modifiedMask = RentalRuleFieldMask.None;
+        if (command.AccessHoursType.HasValue) modifiedMask |= RentalRuleFieldMask.AccessHoursType;
+        if (parsedCurfewTime.HasValue) modifiedMask |= RentalRuleFieldMask.CurfewTime;
+        if (command.LivesWithLandlord.HasValue) modifiedMask |= RentalRuleFieldMask.LivesWithLandlord;
+        if (command.AllowsPets.HasValue) modifiedMask |= RentalRuleFieldMask.AllowsPets;
+        if (command.AllowsCooking.HasValue) modifiedMask |= RentalRuleFieldMask.AllowsCooking;
+        if (command.VisitorPolicy.HasValue) modifiedMask |= RentalRuleFieldMask.VisitorPolicy;
+        if (!string.IsNullOrWhiteSpace(command.VisitorConditions)) modifiedMask |= RentalRuleFieldMask.VisitorConditions;
+        if (command.TenantGenderPreference.HasValue) modifiedMask |= RentalRuleFieldMask.TenantGenderPreference;
+        if (command.MinimumLeaseMonths.HasValue) modifiedMask |= RentalRuleFieldMask.MinimumLeaseMonths;
+        if (command.PaymentCycleMonths.HasValue) modifiedMask |= RentalRuleFieldMask.PaymentCycleMonths;
+        if (command.HasRentalContract.HasValue) modifiedMask |= RentalRuleFieldMask.HasRentalContract;
+
+        var accessHoursType = command.AccessHoursType ?? baseline?.AccessHoursType;
+        if (parsedCurfewTime.HasValue &&
+            accessHoursType != AccessHoursType.Curfew &&
+            command.AccessHoursType != AccessHoursType.Unrestricted)
+        {
+            throw new HouseRulesValidationException("CurfewTime requires AccessHoursType to be Curfew.");
+        }
+
+        TimeOnly? curfewTime;
+        if (command.AccessHoursType == AccessHoursType.Unrestricted)
+        {
+            curfewTime = null;
+            modifiedMask |= RentalRuleFieldMask.CurfewTime;
+        }
+        else if (command.AccessHoursType == AccessHoursType.Curfew && baseline?.AccessHoursType != AccessHoursType.Curfew)
+        {
+            // Switching into Curfew requires an explicit CurfewTime from the command.
+            curfewTime = parsedCurfewTime;
+        }
+        else
+        {
+            curfewTime = parsedCurfewTime ?? baseline?.CurfewTime;
+        }
+
+        var visitorPolicy = command.VisitorPolicy ?? baseline?.VisitorPolicy;
+        string? visitorConditions;
+        if (command.VisitorPolicy is VisitorPolicy.Allowed or VisitorPolicy.NotAllowed)
+        {
+            visitorConditions = null;
+            modifiedMask |= RentalRuleFieldMask.VisitorConditions;
+        }
+        else if (command.VisitorPolicy == VisitorPolicy.Conditional && baseline?.VisitorPolicy != VisitorPolicy.Conditional)
+        {
+            visitorConditions = command.VisitorConditions;
+        }
+        else
+        {
+            visitorConditions = !string.IsNullOrWhiteSpace(command.VisitorConditions)
+                ? command.VisitorConditions
+                : baseline?.VisitorConditions;
+        }
+
+        var policy = HouseRulesPolicy.Create(
+            quietHours: command.QuietHours,
+            guestPolicy: command.GuestPolicy,
+            cookingRules: command.CookingRules,
+            parkingRules: command.ParkingRules,
+            additionalRules: command.AdditionalRules,
+            accessHoursType: accessHoursType,
+            curfewTime: curfewTime,
+            livesWithLandlord: command.LivesWithLandlord ?? baseline?.LivesWithLandlord,
+            allowsPets: command.AllowsPets ?? baseline?.AllowsPets,
+            allowsCooking: command.AllowsCooking ?? baseline?.AllowsCooking,
+            visitorPolicy: visitorPolicy,
+            visitorConditions: visitorConditions,
+            tenantGenderPreference: command.TenantGenderPreference ?? baseline?.TenantGenderPreference,
+            minimumLeaseMonths: command.MinimumLeaseMonths ?? baseline?.MinimumLeaseMonths,
+            paymentCycleMonths: command.PaymentCycleMonths ?? baseline?.PaymentCycleMonths,
+            hasRentalContract: command.HasRentalContract ?? baseline?.HasRentalContract);
+
+        return (policy, modifiedMask);
+    }
+
     private async Task SyncRoomRentalRulesAsync(
         Room initialRoom,
-        RentalRules nextRentalRules,
+        RentalRules? nextRentalRules,
+        RentalRuleFieldMask modifiedMask,
+        int syncedHouseRulesVersion,
         CancellationToken cancellationToken)
     {
         var currentRoom = initialRoom;
@@ -138,6 +219,13 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         {
             if (attempt > 0)
             {
+                var latestRules = await _houseRulesRepository.GetByRoomIdAsync(initialRoom.Id, cancellationToken);
+                if (latestRules is not null && latestRules.CurrentVersion > syncedHouseRulesVersion)
+                {
+                    // A newer HouseRules version has already superseded this update.
+                    return;
+                }
+
                 var reloaded = await _roomRepository.GetByIdAsync(initialRoom.Id, cancellationToken);
                 if (reloaded is null)
                 {
@@ -152,7 +240,7 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                 return;
             }
 
-            currentRoom.UpdateRentalRules(nextRentalRules);
+            currentRoom.UpdateRentalRules(nextRentalRules, modifiedMask);
             try
             {
                 await _roomRepository.UpdateAsync(currentRoom, cancellationToken: cancellationToken);
@@ -160,7 +248,7 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
             }
             catch (ConcurrencyConflictException) when (attempt < MaxRoomSyncAttempts - 1)
             {
-                // Room document was updated concurrently; reload latest ETag and re-apply RentalRules.
+                // Room document was updated concurrently; reload latest ETag and verify version before retrying.
             }
         }
     }

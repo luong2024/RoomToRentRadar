@@ -494,7 +494,7 @@ public class HouseRulesUseCasesTests
     }
 
     [Test]
-    public async Task UpdateRoomHouseRules_WithLegacyFourFieldsOnly_PreservesExistingRoomRentalRules()
+    public async Task UpdateRoomHouseRules_WithLegacyFourFieldsOnly_PreservesExistingRoomRentalRulesAndInheritsIntoHouseRules()
     {
         var landlordId = Guid.NewGuid();
         var existingRentalRules = RentalRules.Create(allowsPets: false, minimumLeaseMonths: 6, paymentCycleMonths: 3);
@@ -506,7 +506,7 @@ public class HouseRulesUseCasesTests
         });
 
         var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
-        await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+        var result = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
             "room-preserve-rental",
             landlordId,
             UserRoleExtensions.LandlordRoleName,
@@ -519,8 +519,14 @@ public class HouseRulesUseCasesTests
             null));
 
         var room = await _roomRepo.GetByIdAsync("room-preserve-rental");
+        var history = await _houseRulesRepo.GetRevisionsByRoomIdAsync("room-preserve-rental");
         Assert.Multiple(() =>
         {
+            Assert.That(result.Version, Is.EqualTo(1));
+            Assert.That(result.AllowsPets, Is.False);
+            Assert.That(result.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(result.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(history.Single().Policy.PaymentCycleMonths, Is.EqualTo(3));
             Assert.That(room?.RentalRules, Is.Not.Null);
             Assert.That(room!.RentalRules!.AllowsPets, Is.False);
             Assert.That(room.RentalRules.MinimumLeaseMonths, Is.EqualTo(6));
@@ -528,26 +534,190 @@ public class HouseRulesUseCasesTests
         });
     }
 
+    [Test]
+    public async Task UpdateRoomHouseRules_WhenUpdatingOnlyAllowsPets_PreservesUneditedRentalRulesAndUsesFieldMask()
+    {
+        var landlordId = Guid.NewGuid();
+        var existingRentalRules = RentalRules.Create(
+            allowsPets: true,
+            minimumLeaseMonths: 6,
+            paymentCycleMonths: 3,
+            hasRentalContract: true);
+        var room = new Room
+        {
+            Id = "room-partial-mask",
+            LandlordId = landlordId,
+            RentalRules = existingRentalRules
+        };
+        _roomRepo.Seed(room);
+
+        var (initial, rev1) = RoomHouseRules.CreateInitial(
+            "room-partial-mask",
+            landlordId,
+            HouseRulesPolicy.Create(
+                "22:00",
+                "Guests ok",
+                "Cooking ok",
+                "Free",
+                allowsPets: true,
+                minimumLeaseMonths: 6,
+                paymentCycleMonths: 3,
+                hasRentalContract: true),
+            landlordId,
+            isAdmin: false,
+            changeNote: "v1",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(initial, rev1);
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        var result = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-partial-mask",
+            landlordId,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "22:00",
+            "Guests ok",
+            "Cooking ok",
+            "Free",
+            null,
+            "No pets allowed",
+            AllowsPets: false));
+
+        var updatedRoom = await _roomRepo.GetByIdAsync("room-partial-mask");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Version, Is.EqualTo(2));
+            Assert.That(result.AllowsPets, Is.False);
+            Assert.That(result.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(result.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(result.HasRentalContract, Is.True);
+            Assert.That(updatedRoom?.RentalRules?.AllowsPets, Is.False);
+            Assert.That(updatedRoom?.RentalRules?.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(updatedRoom?.RentalRules?.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(updatedRoom?.RentalRules?.HasRentalContract, Is.True);
+            Assert.That(updatedRoom?.ModifiedRentalRuleFields, Is.EqualTo(RentalRuleFieldMask.AllowsPets));
+        });
+    }
+
+    [Test]
+    public async Task UpdateRoomHouseRules_WhenNewerHouseRulesVersionCommittedDuringRoomRetry_DoesNotOverwriteNewerRoomRules()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room { Id = "room-version-race", LandlordId = landlordId };
+        _roomRepo.Seed(room);
+
+        var (v1, rev1) = RoomHouseRules.CreateInitial(
+            "room-version-race",
+            landlordId,
+            HouseRulesPolicy.Create("22:00", "Guests ok", "Cooking ok", "Free", paymentCycleMonths: 1),
+            landlordId,
+            isAdmin: false,
+            changeNote: "v1",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(v1, rev1);
+
+        // Simulate v3 already winning before v2's Room retry runs.
+        _roomRepo.OnFirstConcurrencyFailure = async () =>
+        {
+            var currentRules = (await _houseRulesRepo.GetByRoomIdAsync("room-version-race"))!;
+            var rev3 = currentRules.UpdatePolicy(
+                HouseRulesPolicy.Create("22:00", "Guests ok", "Cooking ok", "Free", paymentCycleMonths: 6),
+                landlordId,
+                landlordId,
+                isAdmin: false,
+                changeNote: "v3",
+                utcNow: DateTimeOffset.UtcNow);
+            await _houseRulesRepo.SaveAsync(currentRules, rev3);
+
+            var latestRoom = (await _roomRepo.GetByIdAsync("room-version-race"))!;
+            latestRoom.UpdateRentalRules(RentalRules.Create(paymentCycleMonths: 6), RentalRuleFieldMask.PaymentCycleMonths);
+            await _roomRepo.UpdateAsync(latestRoom);
+        };
+        _roomRepo.RemainingConcurrencyFailures = 1;
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-version-race",
+            landlordId,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "22:00",
+            "Guests ok",
+            "Cooking ok",
+            "Free",
+            null,
+            "v2",
+            PaymentCycleMonths: 3));
+
+        var finalRoom = await _roomRepo.GetByIdAsync("room-version-race");
+        Assert.That(finalRoom?.RentalRules?.PaymentCycleMonths, Is.EqualTo(6));
+    }
+
+    [Test]
+    public async Task UpdateRoomHouseRules_WithCurfewTimeAgainstUnrestrictedBaseline_ThrowsHouseRulesValidationException()
+    {
+        var landlordId = Guid.NewGuid();
+        _roomRepo.Seed(new Room { Id = "room-unrestricted-curfew", LandlordId = landlordId });
+
+        var (initial, rev1) = RoomHouseRules.CreateInitial(
+            "room-unrestricted-curfew",
+            landlordId,
+            HouseRulesPolicy.Create(
+                "22:00",
+                "Guests ok",
+                "Cooking ok",
+                "Free",
+                accessHoursType: AccessHoursType.Unrestricted),
+            landlordId,
+            isAdmin: false,
+            changeNote: "v1",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(initial, rev1);
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        Assert.ThrowsAsync<HouseRulesValidationException>(() =>
+            updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+                "room-unrestricted-curfew",
+                landlordId,
+                UserRoleExtensions.LandlordRoleName,
+                ExpectedVersion: 1,
+                "22:00",
+                "Guests ok",
+                "Cooking ok",
+                "Free",
+                null,
+                null,
+                AccessHoursType: null,
+                CurfewTime: "23:00")));
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
         public int RemainingConcurrencyFailures { get; set; }
+        public Func<Task>? OnFirstConcurrencyFailure { get; set; }
 
         public void Seed(Room room) => _rooms[room.Id] = room;
 
         public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
             Task.FromResult(_rooms.TryGetValue(id, out var room) ? room : null);
 
-        public Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
+        public async Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
         {
             if (RemainingConcurrencyFailures > 0)
             {
                 RemainingConcurrencyFailures--;
+                if (OnFirstConcurrencyFailure is not null)
+                {
+                    var callback = OnFirstConcurrencyFailure;
+                    OnFirstConcurrencyFailure = null;
+                    await callback();
+                }
+
                 throw new ConcurrencyConflictException($"Simulated Room ETag conflict for '{room.Id}'.");
             }
 
             _rooms[room.Id] = room;
-            return Task.CompletedTask;
         }
 
         public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>
