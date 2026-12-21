@@ -83,6 +83,7 @@ public partial class RoomDetailPage : ContentPage
         _searchVersion++;
         if (BindingContext is RoomDetailViewModel vm) vm.PropertyChanged -= OnViewModelPropertyChanged;
 #endif
+        (BindingContext as RoomDetailViewModel)?.SetPageActive(false);
         (BindingContext as RoomDetailViewModel)?.PauseTravelInfo();
         base.OnDisappearing();
     }
@@ -97,9 +98,11 @@ public partial class RoomDetailPage : ContentPage
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             ShowRoomOnMap();
 #endif
+            viewModel.SetPageActive(true);
             viewModel.ResumeTravelInfo();
             viewModel.RefreshComparison();
             _ = viewModel.RefreshActiveDepositStatusAsync();
+            _ = viewModel.RefreshForSessionChangeIfNeededAsync();
             if (viewModel.Room is not null) _ = viewModel.LoadTravelInfoAsync();
         }
     }

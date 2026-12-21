@@ -883,4 +883,12 @@
   <data name="Deposit_CancelledByStudent" xml:space="preserve">
     <value>You cancelled this deposit before completing payment.</value>
   </data>
+  <data name="Room_AvailabilityTitle" xml:space="preserve"><value>Availability &amp; move-in</value></data>
+  <data name="Room_FeesTitle" xml:space="preserve"><value>Monthly &amp; utility fees</value></data>
+  <data name="Room_FacilitiesTitle" xml:space="preserve"><value>Room facilities</value></data>
+  <data name="Room_RentalRulesTitle" xml:space="preserve"><value>Rental terms &amp; policies</value></data>
+  <data name="Room_ContactSignInRequired" xml:space="preserve"><value>Sign in to view landlord phone number</value></data>
+  <data name="Room_ContactSignInButton" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
+  <data name="Room_AddressHidden" xml:space="preserve"><value>Address is temporarily hidden</value></data>
 </root>
