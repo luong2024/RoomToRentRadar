@@ -16,10 +16,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 core payment use cases (UC-53/UC-54, BR-PAY-01..06/15) against real SQLite repositories and a
-/// unit of work: order creation, idempotent replay, holds, payer eligibility, and owned read scoping.
-/// </summary>
 [TestFixture]
 public class PaymentOrderCreateAndReadUseCasesTests
 {

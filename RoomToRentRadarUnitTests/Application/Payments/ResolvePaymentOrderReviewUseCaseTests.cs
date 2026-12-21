@@ -18,11 +18,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 Admin review resolution (UC-57, BR-PAY-14) against real SQLite repositories and a
-/// unit of work: ConfirmSucceeded eligibility and atomic success effects, ResolveOffline notes and
-/// TransactionVoid handling, bilingual notifications, best-effort audit and post-commit pushes.
-/// </summary>
 [TestFixture]
 public class ResolvePaymentOrderReviewUseCaseTests
 {

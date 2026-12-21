@@ -6,7 +6,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Http;
 
-/// <summary>Landlord deposit receipt gateway (US15, ADR-016, UC-56, BR-PAY-15).</summary>
 public sealed class HttpLandlordPaymentGateway : ILandlordPaymentGateway
 {
     private readonly HttpClient _httpClient;

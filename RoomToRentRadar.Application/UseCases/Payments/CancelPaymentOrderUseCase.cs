@@ -14,11 +14,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: cancelPaymentOrder</c> (UC-54, BR-PAY-12): checks every attempt's provider order detail
-/// outside the transaction (a CAPTURED or contradictory outcome blocks cancellation with 409, an outage is
-/// 503), then cancels atomically under strong <c>If-Match</c> and ownership scoping with no checkout action.
-/// </summary>
 public sealed class CancelPaymentOrderUseCase : ICancelPaymentOrderUseCase
 {
     private readonly IUserRepository _userRepository;

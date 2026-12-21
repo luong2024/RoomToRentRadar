@@ -9,10 +9,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Http;
 
-/// <summary>
-/// Admin payment review gateway (US15, ADR-016, UC-57).
-/// Sends a strong If-Match header on review resolution (ADR-012).
-/// </summary>
 public sealed class HttpAdminPaymentGateway : IAdminPaymentGateway
 {
     private const string IfMatchHeaderName = "If-Match";

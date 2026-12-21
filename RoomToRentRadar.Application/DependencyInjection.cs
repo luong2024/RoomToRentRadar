@@ -63,7 +63,6 @@ public static class DependencyInjection
         services.AddScoped<IGetRoomDirectionsUseCase, GetRoomDirectionsUseCase>();
         services.AddScoped<ICompareRoomsUseCase, CompareRoomsUseCase>();
 
-        // US08 / T08.2 — photo upload and landlord listing CRUD (UC-30..UC-33).
         services.AddScoped<IUploadPhotoUseCase, UploadPhotoUseCase>();
         services.AddScoped<IDeletePhotoUseCase, DeletePhotoUseCase>();
         services.AddScoped<ICleanupExpiredPhotosUseCase, CleanupExpiredPhotosUseCase>();
@@ -78,35 +77,28 @@ public static class DependencyInjection
         services.AddScoped<IRepublishListingUseCase, RepublishListingUseCase>();
         services.AddScoped<IResubmitListingUseCase, ResubmitListingUseCase>();
 
-        // US08 / T08.8 — address catalog reads (BR-ADDR-01..03).
         services.AddScoped<IListAddressProvincesUseCase, ListAddressProvincesUseCase>();
         services.AddScoped<IListAddressWardsUseCase, ListAddressWardsUseCase>();
         services.AddScoped<IListAddressHamletsUseCase, ListAddressHamletsUseCase>();
         services.AddScoped<IGetAddressCatalogVersionUseCase, GetAddressCatalogVersionUseCase>();
 
-        // US11 / T11.1 — versioned house rules (UC-34, BR-HR-01..02).
         services.AddScoped<IUpdateHouseRulesUseCase, UpdateHouseRulesUseCase>();
         services.AddScoped<IListHouseRulesVersionsUseCase, ListHouseRulesVersionsUseCase>();
 
-        // T00.8 — campuses reference list (BR-CMP-01).
         services.AddScoped<IListCampusesUseCase, ListCampusesUseCase>();
 
-        // T13.4 — own profile update, incl. selected campus (BR-CMP-02, UC-24).
         services.AddScoped<IUpdateMyProfileUseCase, UpdateMyProfileUseCase>();
 
-        // US07 / T07.1 — saved searches and alert rules (UC-07, UC-08, BR-SRCH-08, BR-ALR-01).
         services.AddScoped<IListMySavedSearchesUseCase, ListMySavedSearchesUseCase>();
         services.AddScoped<ICreateSavedSearchUseCase, CreateSavedSearchUseCase>();
         services.AddScoped<IUpdateSavedSearchUseCase, UpdateSavedSearchUseCase>();
         services.AddScoped<IDeleteSavedSearchUseCase, DeleteSavedSearchUseCase>();
         services.AddScoped<ISetSavedSearchAlertUseCase, SetSavedSearchAlertUseCase>();
 
-        // US06 / T06.1 — user-scoped favourites (UC-10, UC-11, BR-FAV-01..04).
         services.AddScoped<IListMyFavouritesUseCase, ListMyFavouritesUseCase>();
         services.AddScoped<IAddFavouriteUseCase, AddFavouriteUseCase>();
         services.AddScoped<IRemoveFavouriteUseCase, RemoveFavouriteUseCase>();
 
-        // US14 / T14.1 — in-app chat REST endpoints (UC-17, BR-CHT-01..07).
         services.AddScoped<IStartConversationUseCase, StartConversationUseCase>();
         services.AddScoped<IListMyConversationsUseCase, ListMyConversationsUseCase>();
         services.AddScoped<IGetConversationUseCase, GetConversationUseCase>();
@@ -114,7 +106,6 @@ public static class DependencyInjection
         services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
         services.AddScoped<IMarkConversationReadUseCase, MarkConversationReadUseCase>();
 
-        // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
         services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
         services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.AlertSweepOptions.Default);
         services.AddScoped<IRegisterDeviceUseCase, RegisterDeviceUseCase>();
@@ -124,7 +115,6 @@ public static class DependencyInjection
         services.AddScoped<IMatchListingAlertsUseCase, MatchListingAlertsUseCase>();
         services.AddScoped<ISweepPublishedListingAlertsUseCase, SweepPublishedListingAlertsUseCase>();
 
-        // US08 / T08.4 - Admin listing moderation API (UC-41, BR-LST-04..08).
         services.AddScoped<IListModerationRoomsUseCase, ListModerationRoomsUseCase>();
         services.AddScoped<IGetModerationRoomUseCase, GetModerationRoomUseCase>();
         services.AddScoped<IApproveListingUseCase, ApproveListingUseCase>();
@@ -132,13 +122,11 @@ public static class DependencyInjection
         services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
         services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
 
-        // US16 / T16.1 — student room ratings and reviews.
         services.AddScoped<ICreateRoomReviewUseCase, CreateRoomReviewUseCase>();
         services.AddScoped<IUpdateRoomReviewUseCase, UpdateRoomReviewUseCase>();
         services.AddScoped<IDeleteRoomReviewUseCase, DeleteRoomReviewUseCase>();
         services.AddScoped<IListRoomReviewsUseCase, ListRoomReviewsUseCase>();
 
-        // US19 / T19.1 — Admin landlord verification & user account management (UC-40, UC-45, BR-ADM-01..04).
         services.AddScoped<IListPendingLandlordsUseCase, ListPendingLandlordsUseCase>();
         services.AddScoped<IApproveLandlordAdminUseCase, ApproveLandlordAdminUseCase>();
         services.AddScoped<IRejectLandlordUseCase, RejectLandlordUseCase>();
@@ -147,13 +135,11 @@ public static class DependencyInjection
         services.AddScoped<ILockUserUseCase, LockUserUseCase>();
         services.AddScoped<IUnlockUserUseCase, UnlockUserUseCase>();
 
-        // US21 / T21.1 — Admin Dashboard summary & Campus master-data management (BR-ADM-05..06).
         services.AddScoped<IGetAdminDashboardSummaryUseCase, GetAdminDashboardSummaryUseCase>();
         services.AddScoped<IListAdminCampusesUseCase, ListAdminCampusesUseCase>();
         services.AddScoped<IGetAdminCampusUseCase, GetAdminCampusUseCase>();
         services.AddScoped<IUpdateAdminCampusUseCase, UpdateAdminCampusUseCase>();
 
-        // US12 / T12.1 + US18 / T18.1 — listing & user reports, My Reports history, and admin moderation queue (UC-15, UC-19, UC-26, UC-42, BR-RPT-01..08).
         services.AddScoped<IReportRoomUseCase, ReportRoomUseCase>();
         services.AddScoped<IReportUserUseCase, ReportUserUseCase>();
         services.AddScoped<IListMyReportsUseCase, ListMyReportsUseCase>();
@@ -171,7 +157,6 @@ public static class DependencyInjection
         services.AddScoped<IListAssistantConversationsUseCase, ListAssistantConversationsUseCase>();
         services.AddScoped<IGetAssistantConversationMessagesUseCase, GetAssistantConversationMessagesUseCase>();
 
-        // US15 / T15.2 — payment orders (UC-53, UC-54, BR-PAY-01..06/15).
         services.AddScoped<PaymentEvidenceNotifier>();
         services.AddScoped<ICreatePaymentOrderUseCase, CreatePaymentOrderUseCase>();
         services.AddScoped<IListMyPaymentOrdersUseCase, ListMyPaymentOrdersUseCase>();

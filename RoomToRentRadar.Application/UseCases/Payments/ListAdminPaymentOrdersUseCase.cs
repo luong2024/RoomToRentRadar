@@ -7,10 +7,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: listAdminPaymentOrders</c> (UC-57, BR-PAY-15): offset-paged Admin queue of payment orders
-/// with an optional whitelisted status filter.
-/// </summary>
 public sealed class ListAdminPaymentOrdersUseCase : IListAdminPaymentOrdersUseCase
 {
     private readonly IPaymentOrderRepository _paymentOrderRepository;
@@ -27,7 +23,6 @@ public sealed class ListAdminPaymentOrdersUseCase : IListAdminPaymentOrdersUseCa
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        // GUARDRAILS 1.5.1 whitelist: reject undefined or casted numeric statuses before querying.
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
         {
             throw new DomainValidationException(

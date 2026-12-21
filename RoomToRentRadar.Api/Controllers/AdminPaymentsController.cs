@@ -11,10 +11,6 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 
 namespace RoomToRentRadar.Api.Controllers;
 
-/// <summary>
-/// Admin payment-order queue, detail and review resolution (UC-57, BR-PAY-14/15): thin HTTP mapping
-/// over the admin use cases with <see cref="AuthorizationPolicies.AdminPolicy"/> and rate limiting.
-/// </summary>
 [ApiController]
 [Route("api/admin/payment-orders")]
 [Authorize(Policy = AuthorizationPolicies.AdminPolicy)]

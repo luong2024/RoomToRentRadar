@@ -4,14 +4,9 @@ using RoomToRentRadarUnitTests.ClientAdapters.Support;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 5 (AC-1): every gateway method maps 1:1 to an operationId in docs/api/openapi.yaml
-/// via [ApiOperation]; 77 operations across 16 feature interfaces (PLAN §5.3 + later feature tasks).
-/// </summary>
 [TestFixture]
 public class GatewayOperationMapTests
 {
-    // IAuthGateway (T00.13) is deliberately not part of this map: the 6 auth operations stay there unchanged (PLAN Q3).
     private static readonly Type[] GatewayInterfaces = typeof(IRoomGateway).Assembly
         .GetTypes()
         .Where(t => t.IsInterface
@@ -24,9 +19,6 @@ public class GatewayOperationMapTests
     private static readonly MethodInfo[] GatewayMethods =
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
-    // Explicit exclusions (PLAN §5.3, Q3): the auth operations already on IAuthGateway (T00.13 + T13.6);
-    // getHealth is a liveness probe, not a feature operation; getAuditLogs is a server-side audit query
-    // outside the client gateway scope.
     private static readonly string[] ExcludedOperationIds =
     [
         "registerUser",
@@ -38,24 +30,20 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
         "deleteRoomReview",
-        // T17.1 AI Assistant operations not yet wired to a MAUI gateway.
         "sendAssistantMessage",
         "listAssistantConversations",
         "getAssistantConversationMessages",
         "confirmAssistantAction",
         "cancelAssistantAction",
-        // US15 launcher/return/webhook are browser- or provider-facing endpoints (x-gateway-scope: non-client).
         "launchPaymentCheckout",
         "handlePaymentReturn",
         "receiveSepayPaymentNotification"
     ];
 
-    // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),

@@ -13,12 +13,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: launchPaymentCheckout</c> (UC-54, BR-PAY-05, D6): public launcher endpoint (no payer
-/// eligibility). Validates the hashed 43-char launch token and TTL, marks the first GET Launched and advances
-/// the order to <c>Pending</c>; idempotent reloads within TTL re-render without a Version bump. A provider
-/// outage propagates (503) and rolls back the launch-state update.
-/// </summary>
 public sealed class RenderPaymentCheckoutFormUseCase : IRenderPaymentCheckoutFormUseCase
 {
     private const string ReturnPath = "/api/payments/return?orderId=";

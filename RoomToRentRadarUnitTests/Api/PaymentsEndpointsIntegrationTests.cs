@@ -19,12 +19,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Api;
 
-/// <summary>
-/// US15 / T15.2 payment REST API integration tests (ADR-016, UC-53..UC-57, BR-PAY-01..15):
-/// order creation/idempotency, payer eligibility, anti-IDOR reads, If-Match attempt/cancel/review flows,
-/// checkout launcher/return HTML, IPN auth-before-parse/zero-PII/apply/review/unmatched handling,
-/// landlord receipts and rate limiting through the real HTTP pipeline.
-/// </summary>
 [TestFixture]
 public class PaymentsEndpointsIntegrationTests
 {
@@ -57,7 +51,6 @@ public class PaymentsEndpointsIntegrationTests
         _factory.Dispose();
     }
 
-    // ------------------------------------------------------------------ 1) Create + idempotency
 
     [Test]
     public async Task CreateOrder_Happy_Returns201EtagAndLaunchAction_ThenIdempotentReplayReturns200WithNullActionAndNoNewRows()
@@ -150,7 +143,6 @@ public class PaymentsEndpointsIntegrationTests
             Is.False,
             "The launch URL must never be persisted.");
 
-        // Replay: same payer + same key + same room -> 200, same order, checkoutAction null, no new rows.
         using var replayResponse = await SendCreateOrderAsync(payer1, "key-1", "RoomDeposit", "room-1");
         var replayRaw = await replayResponse.Content.ReadAsStringAsync();
         Assert.That(replayResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), replayRaw);
@@ -167,7 +159,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM PaymentAttempts;"), Is.EqualTo(1L));
         });
 
-        // Same key + different fingerprint (different room) -> 409 PAYMENT_IDEMPOTENCY_CONFLICT.
         using var conflictResponse = await SendCreateOrderAsync(payer1, "key-1", "RoomDeposit", "room-2");
         await AssertProblemAsync(conflictResponse, HttpStatusCode.Conflict, ProblemCodes.PaymentIdempotencyConflict);
         Assert.Multiple(() =>
@@ -176,7 +167,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM PaymentAttempts;"), Is.EqualTo(1L));
         });
 
-        // Different payer + same key creates its own order (idempotency key is scoped per payer).
         using var payer2Response = await SendCreateOrderAsync(payer2, "key-1", "RoomDeposit", "room-2");
         var payer2Raw = await payer2Response.Content.ReadAsStringAsync();
         Assert.That(payer2Response.StatusCode, Is.EqualTo(HttpStatusCode.Created), payer2Raw);
@@ -194,7 +184,6 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
-    // ------------------------------------------------------------------ 2) Auth + eligibility matrix
 
     [Test]
     public async Task CreateOrder_AuthAndEligibilityMatrix()
@@ -217,38 +206,32 @@ public class PaymentsEndpointsIntegrationTests
         using var lockedStudent = _factory.CreateAuthenticatedClient("locked-student", "Student");
         using var admin = _factory.CreateAuthenticatedClient("admin-1", "Admin");
 
-        // Anonymous -> 401 UNAUTHORIZED.
         using (var anonymousResponse = await SendCreateOrderAsync(_factory.Client, "anon-key", "RoomDeposit", "room-1"))
         {
             await AssertProblemAsync(anonymousResponse, HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
         }
 
-        // Landlord -> 403 PAYMENT_NOT_ALLOWED (PaymentPayerPolicy then use-case eligibility).
         using (var landlordResponse = await SendCreateOrderAsync(landlord, "landlord-key", "RoomDeposit", "room-1"))
         {
             await AssertProblemAsync(landlordResponse, HttpStatusCode.Forbidden, ProblemCodes.PaymentNotAllowed);
         }
 
-        // Admin-locked Student -> 403 ACCOUNT_LOCKED.
         using (var lockedResponse = await SendCreateOrderAsync(lockedStudent, "locked-key", "RoomDeposit", "room-1"))
         {
             await AssertProblemAsync(lockedResponse, HttpStatusCode.Forbidden, ProblemCodes.AccountLocked);
         }
 
-        // Invalid purposeType (raw string, whitelisted via Enum.IsDefined) -> 400 PAYMENT_INVALID_PURPOSE.
         foreach (var invalidPurpose in new[] { "Deposit", "1" })
         {
             using var invalidResponse = await SendCreateOrderAsync(studentA, $"bad-purpose-{invalidPurpose}", invalidPurpose, "room-1");
             await AssertProblemAsync(invalidResponse, HttpStatusCode.BadRequest, ProblemCodes.PaymentInvalidPurpose);
         }
 
-        // Missing Idempotency-Key -> 400 VALIDATION_FAILED.
         using (var missingKeyResponse = await SendCreateOrderAsync(studentA, idempotencyKey: null, "RoomDeposit", "room-1"))
         {
             await AssertProblemAsync(missingKeyResponse, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         }
 
-        // Ineligible rooms (DepositVnd = 0, or not Available) -> 409 ROOM_NOT_DEPOSITABLE.
         using (var zeroDepositResponse = await SendCreateOrderAsync(studentA, "zero-key", "RoomDeposit", "room-zero"))
         {
             await AssertProblemAsync(zeroDepositResponse, HttpStatusCode.Conflict, ProblemCodes.RoomNotDepositable);
@@ -259,7 +242,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(rentedRoomResponse, HttpStatusCode.Conflict, ProblemCodes.RoomNotDepositable);
         }
 
-        // Active Admin payer is allowed -> 201 Created.
         using (var adminResponse = await SendCreateOrderAsync(admin, "admin-key-1", "RoomDeposit", "room-1"))
         {
             var adminRaw = await adminResponse.Content.ReadAsStringAsync();
@@ -268,13 +250,11 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(Deserialize<PaymentOrderDetailDto>(adminRaw).Status, Is.EqualTo(PaymentOrderStatus.Created));
         }
 
-        // Another payer on the same held room -> 409 ROOM_DEPOSIT_IN_PROGRESS.
         using (var roomHoldResponse = await SendCreateOrderAsync(studentB, "b-key-1", "RoomDeposit", "room-1"))
         {
             await AssertProblemAsync(roomHoldResponse, HttpStatusCode.Conflict, ProblemCodes.RoomDepositInProgress);
         }
 
-        // Same payer's first order succeeds, second order on another room -> 409 ACTIVE_PAYMENT_ORDER_EXISTS.
         using (var studentBFirst = await SendCreateOrderAsync(studentB, "b-key-2", "RoomDeposit", "room-2"))
         {
             Assert.That(studentBFirst.StatusCode, Is.EqualTo(HttpStatusCode.Created), await studentBFirst.Content.ReadAsStringAsync());
@@ -286,7 +266,6 @@ public class PaymentsEndpointsIntegrationTests
         }
     }
 
-    // ------------------------------------------------------------------ 3) Payer reads (anti-IDOR + paging)
 
     [Test]
     public async Task PayerReads_AntiIdorAndPaging()
@@ -309,7 +288,6 @@ public class PaymentsEndpointsIntegrationTests
         Assert.That(create2Response.StatusCode, Is.EqualTo(HttpStatusCode.Created), await create2Response.Content.ReadAsStringAsync());
         var orderB = Deserialize<PaymentOrderDetailDto>(await create2Response.Content.ReadAsStringAsync());
 
-        // Anti-IDOR: another payer's order id behaves exactly like a missing order (404, no data).
         using (var foreignResponse = await payer2.GetAsync($"/api/me/payment-orders/{orderA.PaymentOrderId}"))
         {
             var foreignPayload = await foreignResponse.Content.ReadAsStringAsync();
@@ -324,7 +302,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Owner detail: server-authoritative status, checkoutAction always null, strong ETag.
         using (var ownerResponse = await payer1.GetAsync($"/api/me/payment-orders/{orderA.PaymentOrderId}"))
         {
             var ownerRaw = await ownerResponse.Content.ReadAsStringAsync();
@@ -341,7 +318,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // List owner: paged history containing only the caller's own order.
         using (var listResponse = await payer1.GetAsync("/api/me/payment-orders?pageNumber=1&pageSize=20"))
         {
             var listRaw = await listResponse.Content.ReadAsStringAsync();
@@ -358,7 +334,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Invalid paging -> 400 VALIDATION_FAILED.
         foreach (var badPaging in new[]
                  {
                      "/api/me/payment-orders?pageNumber=0",
@@ -369,7 +344,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(badResponse, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         }
 
-        // Landlord -> 403 PAYMENT_NOT_ALLOWED on payer endpoints; anonymous -> 401 UNAUTHORIZED.
         using (var landlordList = await landlord.GetAsync("/api/me/payment-orders"))
         {
             await AssertProblemAsync(landlordList, HttpStatusCode.Forbidden, ProblemCodes.PaymentNotAllowed);
@@ -391,7 +365,6 @@ public class PaymentsEndpointsIntegrationTests
         }
     }
 
-    // ------------------------------------------------------------------ 4) Attempts: If-Match + limit
 
     [Test]
     public async Task Attempts_IfMatchMatrixAndLimit()
@@ -413,7 +386,6 @@ public class PaymentsEndpointsIntegrationTests
 
         var attemptsUrl = $"/api/me/payment-orders/{orderId}/attempts";
 
-        // If-Match matrix: missing -> 428, weak -> 412, malformed -> 412, stale -> 412.
         using (var missingResponse = await SendJsonWithHeadersAsync(payer, HttpMethod.Post, attemptsUrl, body: null))
         {
             await AssertProblemAsync(missingResponse, HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired);
@@ -434,7 +406,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(staleResponse, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
         }
 
-        // Correct If-Match "\"1\"" -> attempt #2, version 2, Pending, fresh launch action.
         using (var secondAttemptResponse = await SendJsonWithHeadersAsync(payer, HttpMethod.Post, attemptsUrl, body: null, ("If-Match", "\"1\"")))
         {
             var secondRaw = await secondAttemptResponse.Content.ReadAsStringAsync();
@@ -480,7 +451,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Third attempt with "\"2\"" -> 200 ETag "\"3\"".
         string token3;
         using (var thirdAttemptResponse = await SendJsonWithHeadersAsync(payer, HttpMethod.Post, attemptsUrl, body: null, ("If-Match", "\"2\"")))
         {
@@ -498,7 +468,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Fourth attempt with "\"3\"" -> 409 PAYMENT_ATTEMPT_LIMIT_REACHED and state unchanged.
         using (var fourthAttemptResponse = await SendJsonWithHeadersAsync(payer, HttpMethod.Post, attemptsUrl, body: null, ("If-Match", "\"3\"")))
         {
             await AssertProblemAsync(fourthAttemptResponse, HttpStatusCode.Conflict, ProblemCodes.PaymentAttemptLimitReached);
@@ -513,7 +482,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM PaymentAttempts WHERE PaymentOrderId = @id;", ("@id", orderId)), Is.EqualTo(3L));
         });
 
-        // Non-owner -> 404 NOT_FOUND; Landlord -> 403 PAYMENT_NOT_ALLOWED.
         using (var foreignResponse = await SendJsonWithHeadersAsync(otherPayer, HttpMethod.Post, attemptsUrl, body: null, ("If-Match", "\"3\"")))
         {
             await AssertProblemAsync(foreignResponse, HttpStatusCode.NotFound, ProblemCodes.NotFound);
@@ -525,7 +493,6 @@ public class PaymentsEndpointsIntegrationTests
         }
     }
 
-    // ------------------------------------------------------------------ 5) Cancel: If-Match + provider outcomes
 
     [Test]
     public async Task Cancel_IfMatchAndProviderOutcomes()
@@ -549,7 +516,6 @@ public class PaymentsEndpointsIntegrationTests
 
         var cancelUrl1 = $"/api/me/payment-orders/{order1.PaymentOrderId}/cancel";
 
-        // Missing -> 428, weak -> 412, stale -> 412.
         using (var missingResponse = await SendJsonWithHeadersAsync(payer1, HttpMethod.Post, cancelUrl1, body: null))
         {
             await AssertProblemAsync(missingResponse, HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired);
@@ -565,7 +531,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(staleResponse, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
         }
 
-        // Provider pending/not-found -> cancel succeeds: 200, new ETag, Cancelled, attempts Expired.
         _fakeProvider.LookupHandler = providerOrderRef => PendingLookup(providerOrderRef);
         using (var cancelResponse = await SendJsonWithHeadersAsync(payer1, HttpMethod.Post, cancelUrl1, body: null, ("If-Match", "\"1\"")))
         {
@@ -591,7 +556,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Provider reports CAPTURED -> 409 PAYMENT_INVALID_STATE, order unchanged and still active.
         var attemptRef2 = $"RTR-{order2.PaymentOrderId[..12]}-A1";
         _fakeProvider.LookupHandler = providerOrderRef => providerOrderRef == attemptRef2
             ? new PaymentProviderOrderLookupResult(
@@ -618,7 +582,6 @@ public class PaymentsEndpointsIntegrationTests
 
         AssertOrderUnchangedActive(_factory, order2.PaymentOrderId);
 
-        // Provider unavailable -> 503 PAYMENT_PROVIDER_UNAVAILABLE, order unchanged.
         _fakeProvider.LookupHandler = _ => throw new PaymentProviderUnavailableException("Provider outage.");
         using (var unavailableResponse = await SendJsonWithHeadersAsync(
                    payer3,
@@ -632,7 +595,6 @@ public class PaymentsEndpointsIntegrationTests
 
         AssertOrderUnchangedActive(_factory, order3.PaymentOrderId);
 
-        // Multiple attempts: cancel looks up every attempt's ProviderOrderRef.
         _fakeProvider.LookupHandler = providerOrderRef => PendingLookup(providerOrderRef);
         using (var attempt2Response = await SendJsonWithHeadersAsync(
                    payer4,
@@ -680,7 +642,6 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
-    // ------------------------------------------------------------------ 6) Checkout launcher + return page
 
     [Test]
     public async Task Launcher_FirstGetMarksLaunchedReloadIsIdempotent_InvalidAndExpiredReturn404WithHeaders()
@@ -694,7 +655,6 @@ public class PaymentsEndpointsIntegrationTests
         var rawToken = ExtractRawToken(order);
         var attemptRef = $"RTR-{order.PaymentOrderId[..12]}-A1";
 
-        // First GET launches the attempt: 200 text/html with no-store + referrer + CSP headers.
         using (var firstLauncherResponse = await _factory.Client.GetAsync($"/api/payments/checkout/{rawToken}"))
         {
             var html = await firstLauncherResponse.Content.ReadAsStringAsync();
@@ -726,7 +686,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Reload within TTL re-renders the form without bumping Version.
         using (var reloadResponse = await _factory.Client.GetAsync($"/api/payments/checkout/{rawToken}"))
         {
             Assert.That(reloadResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), await reloadResponse.Content.ReadAsStringAsync());
@@ -740,20 +699,17 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Invalid-format token -> 404 PAYMENT_LAUNCH_TOKEN_INVALID with the same security headers.
         using (var shortTokenResponse = await _factory.Client.GetAsync("/api/payments/checkout/short"))
         {
             await AssertLauncherInvalidAsync(shortTokenResponse);
         }
 
-        // Unknown 43-char token -> identical 404 problem + headers.
         var unknownToken = new string('A', 43);
         using (var unknownTokenResponse = await _factory.Client.GetAsync($"/api/payments/checkout/{unknownToken}"))
         {
             await AssertLauncherInvalidAsync(unknownTokenResponse);
         }
 
-        // Expired launcher token -> 404 + headers; attempt/order state untouched.
         var tokenHash = Sha256Hex(rawToken);
         ExecuteNonQuery(
             _factory,
@@ -775,7 +731,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(attemptRowAfterExpiry["LaunchedAtUtc"], Is.Not.Null);
         });
 
-        // Return page: UX-only deep link, HTML-encoded, no raw script injection, zero DB mutation.
         var snapshotBeforeReturn = SnapshotTables(
             _factory,
             "PaymentOrders",
@@ -818,7 +773,6 @@ public class PaymentsEndpointsIntegrationTests
         Assert.That(snapshotAfterReturn, Is.EqualTo(snapshotBeforeReturn), "Return page must never mutate payment state.");
     }
 
-    // ------------------------------------------------------------------ 7) Webhook auth-before-parse
 
     [Test]
     public async Task Webhook_RejectedAuthBeforeParse_EmptyMalformedSnakeCase_Returns401Unauthorized()
@@ -892,7 +846,6 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
-    // ------------------------------------------------------------------ 8) Webhook success / duplicate / unmatched / PII
 
     [Test]
     public async Task Webhook_AuthenticatedSuccess_Duplicate_Unmatched_AndPiiDiscard()
@@ -991,7 +944,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(webhookRow["NoteCode"], Is.Null);
         });
 
-        // Post-commit pushes were sent to payer and landlord only.
         var pushes = _pushCapture.Drain();
         Assert.Multiple(() =>
         {
@@ -1006,7 +958,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(pushes.Single(p => p.Message.Type == NotificationType.RoomDepositReceived).Tokens, Is.EqualTo(new[] { "push-landlord-1" }));
         });
 
-        // Zero PII / raw body storage across payment tables.
         var storedValues = ReadTableTextValues(_factory, "PaymentWebhookEvents")
             .Concat(ReadTableTextValues(_factory, "Notifications"))
             .Concat(ReadTableTextValues(_factory, "PaymentOrders"))
@@ -1026,7 +977,6 @@ public class PaymentsEndpointsIntegrationTests
                 $"Forbidden value '{forbidden}' must not be stored.");
         }
 
-        // Duplicate IPN (same event key) -> 200 DuplicateIgnored, no extra rows/versions/notifications/pushes.
         using (var duplicateResponse = await PostWebhookAsync(_factory, rawBytes, IpnSecret))
         {
             var duplicateRaw = await duplicateResponse.Content.ReadAsStringAsync();
@@ -1049,7 +999,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(_pushCapture.Drain(), Is.Empty);
         });
 
-        // Unknown order reference -> 200 UnmatchedOrder, accepted event with null order/attempt, no mutation.
         var unmatchedJson = BuildIpnJson(
             "ORDER_PAID",
             "RTR-UNKNOWN00000-A1",
@@ -1099,7 +1048,6 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
-    // ------------------------------------------------------------------ 9) Mismatch + room unavailable -> Admin review
 
     [Test]
     public async Task Webhook_MismatchAndRoomUnavailable_NeedsReview_AndAdminListDetailResolveFlow()
@@ -1120,7 +1068,6 @@ public class PaymentsEndpointsIntegrationTests
         var orderId = order.PaymentOrderId;
         var attemptRef = $"RTR-{orderId[..12]}-A1";
 
-        // Authenticated IPN with amount mismatch + card PII -> RequiresReview/AmountMismatch.
         var mismatchRaw = BuildIpnJson(
             "ORDER_PAID",
             attemptRef,
@@ -1179,7 +1126,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(webhookRow["ReportedAmountRaw"], Is.EqualTo("999999"));
             Assert.That(webhookRow["ReportedCurrency"], Is.EqualTo("VND"));
 
-            // Every active, non-locked Admin (including the environment-seeded Admin) is notified once.
             Assert.That(activeAdminIds, Does.Contain("admin-1"));
             Assert.That(activeAdminIds, Does.Not.Contain("admin-locked"));
             Assert.That(activeAdminIds, Does.Not.Contain("admin-temp"));
@@ -1198,7 +1144,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(notificationRows.Any(r => Equals(r["Type"], "RoomDepositReceived")), Is.False);
         });
 
-        // Admin list: summary includes RequiresReview order; Student -> 403 FORBIDDEN.
         using (var adminListResponse = await admin.GetAsync("/api/admin/payment-orders"))
         {
             var adminListRaw = await adminListResponse.Content.ReadAsStringAsync();
@@ -1224,7 +1169,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(studentAdminListResponse, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
         }
 
-        // Admin detail: attempts (no launchTokenHash) + webhook events (hash only, no PII), strong ETag.
         using (var adminDetailResponse = await admin.GetAsync($"/api/admin/payment-orders/{orderId}"))
         {
             var adminDetailRaw = await adminDetailResponse.Content.ReadAsStringAsync();
@@ -1263,7 +1207,6 @@ public class PaymentsEndpointsIntegrationTests
 
         var resolveUrl = $"/api/admin/payment-orders/{orderId}/resolve-review";
 
-        // Missing If-Match -> 428; weak -> 412; ConfirmSucceeded on AmountMismatch -> 409 PAYMENT_INVALID_STATE.
         using (var missingIfMatch = await SendJsonWithHeadersAsync(
                    admin,
                    HttpMethod.Post,
@@ -1306,7 +1249,6 @@ public class PaymentsEndpointsIntegrationTests
                 Is.EqualTo(0L));
         });
 
-        // ResolveOffline note too short -> 400 VALIDATION_FAILED.
         using (var shortNoteResponse = await SendJsonWithHeadersAsync(
                    admin,
                    HttpMethod.Post,
@@ -1317,7 +1259,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(shortNoteResponse, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
         }
 
-        // ResolveOffline with trimmed note -> 200 ResolvedOffline, new ETag, audit + notification.
         using (var resolveOfflineResponse = await SendJsonWithHeadersAsync(
                    admin,
                    HttpMethod.Post,
@@ -1386,7 +1327,6 @@ public class PaymentsEndpointsIntegrationTests
             Assert.That(allNotifications.Any(r => Equals(r["Type"], "RoomDepositReceived")), Is.False);
         });
 
-        // Unknown order -> 404 NOT_FOUND; Student -> 403 FORBIDDEN.
         using (var unknownOrderResponse = await SendJsonWithHeadersAsync(
                    admin,
                    HttpMethod.Post,
@@ -1407,7 +1347,6 @@ public class PaymentsEndpointsIntegrationTests
             await AssertProblemAsync(studentResolveResponse, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
         }
 
-        // Room unavailable when valid verified IPN arrives -> RequiresReview/RoomUnavailable, room unchanged.
         using var payer2 = _factory.CreateAuthenticatedClient("payer-2", "Student");
         var order2 = await CreateOrderOkAsync(payer2, "room-unavailable-key", "room-2");
         var order2Id = order2.PaymentOrderId;
@@ -1463,7 +1402,6 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
-    // ------------------------------------------------------------------ 10) Landlord receipts
 
     [Test]
     public async Task LandlordReceipts_OwnRoomsSucceededOnly_NoPayerPii()
@@ -1487,7 +1425,6 @@ public class PaymentsEndpointsIntegrationTests
         using var landlord1 = _factory.CreateAuthenticatedClient("landlord-1", "Landlord");
         using var landlord2 = _factory.CreateAuthenticatedClient("landlord-2", "Landlord");
 
-        // Succeeded order #1 on room-1 (landlord-1) via API + IPN.
         var order1 = await CreateOrderOkAsync(payer1, "receipts-key-1", "room-1");
         await PostAppliedIpnAsync(
             _factory,
@@ -1495,7 +1432,6 @@ public class PaymentsEndpointsIntegrationTests
             transactionId: "TX-R1",
             amount: "500000");
 
-        // Succeeded order #2 on room-2 (landlord-2) via API + IPN.
         var order2 = await CreateOrderOkAsync(payer2, "receipts-key-2", "room-2");
         await PostAppliedIpnAsync(
             _factory,
@@ -1503,7 +1439,6 @@ public class PaymentsEndpointsIntegrationTests
             transactionId: "TX-R2",
             amount: "500000");
 
-        // Active/Pending order on room-3 (landlord-1) MUST be excluded from receipts.
         var order3 = await CreateOrderOkAsync(payer3, "receipts-key-3", "room-3");
         var token3 = ExtractRawToken(order3);
         using (var launchResponse = await _factory.Client.GetAsync($"/api/payments/checkout/{token3}"))
@@ -1515,7 +1450,6 @@ public class PaymentsEndpointsIntegrationTests
             SingleRow(_factory, "SELECT * FROM PaymentOrders WHERE Id = @id;", ("@id", order3.PaymentOrderId))["Status"],
             Is.EqualTo("Pending"));
 
-        // landlord-1 sees only their own Succeeded order, with roomTitle and zero payer/card/provider internals.
         using (var landlord1Response = await landlord1.GetAsync("/api/landlord/payment-orders"))
         {
             var landlord1Raw = await landlord1Response.Content.ReadAsStringAsync();
@@ -1562,7 +1496,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // landlord-2 sees only their own Succeeded order.
         using (var landlord2Response = await landlord2.GetAsync("/api/landlord/payment-orders"))
         {
             var landlord2Raw = await landlord2Response.Content.ReadAsStringAsync();
@@ -1582,7 +1515,6 @@ public class PaymentsEndpointsIntegrationTests
             });
         }
 
-        // Student -> 403 FORBIDDEN; anonymous -> 401 UNAUTHORIZED.
         using (var studentResponse = await payer1.GetAsync("/api/landlord/payment-orders"))
         {
             await AssertProblemAsync(studentResponse, HttpStatusCode.Forbidden, ProblemCodes.Forbidden);
@@ -1594,7 +1526,6 @@ public class PaymentsEndpointsIntegrationTests
         }
     }
 
-    // ------------------------------------------------------------------ 11) Rate limiting
 
     [Test]
     public async Task RateLimiting_PaymentsAndWebhook_Return429RateLimited()
@@ -1643,7 +1574,6 @@ public class PaymentsEndpointsIntegrationTests
         }
     }
 
-    // ------------------------------------------------------------------ helpers: factory / API
 
     private static TestApiFactory CreateFactory(
         FakeClock clock,
@@ -1929,7 +1859,6 @@ public class PaymentsEndpointsIntegrationTests
         return JsonSerializer.Serialize(payload);
     }
 
-    // ------------------------------------------------------------------ helpers: seeding + SQL
 
     private static void SeedUser(
         TestApiFactory factory,
@@ -2145,7 +2074,6 @@ public class PaymentsEndpointsIntegrationTests
     private static DateTime ParseUtc(string? value) =>
         DateTime.Parse(value!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
-    // ------------------------------------------------------------------ test doubles
 
     private static PaymentProviderOrderLookupResult PendingLookup(string providerOrderRef) =>
         new(

@@ -4,10 +4,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Mocks;
 
-/// <summary>
-/// Deterministic in-memory <see cref="ILandlordPaymentGateway"/> for Debug builds (<c>UseMocks = true</c>).
-/// A fresh mock landlord has no succeeded deposit receipts yet (US15, UC-56, BR-PAY-15).
-/// </summary>
 public sealed class MockLandlordPaymentGateway : ILandlordPaymentGateway
 {
     private const int MaxPageSize = 50;

@@ -5,9 +5,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-/// <summary>
-/// SQLite read adapter for active, non-locked Admin notification recipients (BR-PAY-11, BR-PAY-14).
-/// </summary>
 public sealed class SqlitePaymentAdminRecipientRepository : IPaymentAdminRecipientRepository
 {
     private readonly SqliteDbContext _dbContext;

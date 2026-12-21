@@ -18,13 +18,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: resolvePaymentOrderReview</c> (UC-57, BR-PAY-14): Admin resolves a
-/// <c>RequiresReview</c> payment order under strong <c>If-Match</c>. <c>ConfirmSucceeded</c> checks
-/// review-reason, room and hold eligibility inside the same <c>BEGIN IMMEDIATE</c> transaction and
-/// applies the atomic success effects; <c>ResolveOffline</c> requires a 5..500 note and never mutates
-/// the room. Post-commit audit, notification and push side effects are best-effort.
-/// </summary>
 public sealed class ResolvePaymentOrderReviewUseCase : IResolvePaymentOrderReviewUseCase
 {
     private readonly IPaymentOrderRepository _paymentOrderRepository;

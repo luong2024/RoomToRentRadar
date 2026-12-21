@@ -13,12 +13,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: receiveSepayPaymentNotification</c> (UC-55, BR-PAY-09..11, ADR-016 §7-8):
-/// verifies auth before any parsing/normalization, dedupes accepted events, correlates known orders,
-/// applies verified success (order + attempt + room + bilingual notifications) or flags evidence for
-/// Admin review, and dispatches push notifications only after the transaction commits.
-/// </summary>
 public sealed class ProcessSepayWebhookUseCase : IProcessSepayWebhookUseCase
 {
     private const string OrderPaidNotificationType = "ORDER_PAID";
@@ -274,8 +268,6 @@ public sealed class ProcessSepayWebhookUseCase : IProcessSepayWebhookUseCase
         List<PendingPush> pendingPushes,
         CancellationToken ct)
     {
-        // Succeeded only accepts TransactionVoid as its review reason (ADR-016); conflicting
-        // references are still void evidence rather than an unsupported review reason.
         var reason = order.Status == PaymentOrderStatus.Succeeded || !correlation.HasConflict
             ? PaymentReviewReasonCode.TransactionVoid
             : PaymentReviewReasonCode.UnmatchedReference;
@@ -353,8 +345,6 @@ public sealed class ProcessSepayWebhookUseCase : IProcessSepayWebhookUseCase
             return PaymentReviewReasonCode.ContradictoryEvidence;
         }
 
-        // Attempts of an already-terminal order are expected to be closed (late evidence);
-        // an active order must not treat a Failed/Expired attempt as a fresh success.
         if (PaymentEvidenceRules.IsActiveOrder(order.Status) &&
             !PaymentEvidenceRules.IsOpenAttempt(matchedAttempt.Status))
         {
@@ -420,8 +410,6 @@ public sealed class ProcessSepayWebhookUseCase : IProcessSepayWebhookUseCase
         List<PendingPush> pendingPushes,
         CancellationToken ct)
     {
-        // Succeeded is terminal per ADR-016: retain conflicting evidence and alert Admins without
-        // rewriting the order status.
         await AppendAcceptedEventAsync(
             order.Id,
             matchedAttempt?.Id,

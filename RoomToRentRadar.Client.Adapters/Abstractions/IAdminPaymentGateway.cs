@@ -5,7 +5,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Abstractions;
 
-/// <summary>Admin payment review queue and resolution (US15, ADR-016, UC-57, BR-PAY-14/15).</summary>
 public interface IAdminPaymentGateway
 {
     [ApiOperation("listAdminPaymentOrders")]

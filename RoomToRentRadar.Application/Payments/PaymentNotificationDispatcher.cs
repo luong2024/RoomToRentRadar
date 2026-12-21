@@ -6,17 +6,8 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.Payments;
 
-/// <summary>
-/// Payment notification delivery helpers (BR-PAY-10/11/14, BR-I18N-04). The inbox row is written inside the
-/// caller's ambient transaction so a business rollback also discards it; FCM pushes run post-commit as
-/// best-effort side effects that never fail the payment operation and delete invalid device tokens.
-/// </summary>
 internal static class PaymentNotificationDispatcher
 {
-    /// <summary>
-    /// Inserts the localized inbox notification inside the active unit of work. Exceptions propagate so the
-    /// atomic payment transaction rolls back.
-    /// </summary>
     public static async Task AddInTransactionAsync(
         INotificationRepository repo,
         string recipientUserId,
@@ -41,7 +32,6 @@ internal static class PaymentNotificationDispatcher
         await repo.AddAsync(notification, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Best-effort post-commit push-only delivery for notifications persisted inside a transaction.</summary>
     public static async Task DispatchPushOnlyAsync(
         IDeviceRegistrationRepository deviceRepo,
         IPushNotificationPort pushPort,
@@ -78,10 +68,6 @@ internal static class PaymentNotificationDispatcher
         }
     }
 
-    /// <summary>
-    /// Best-effort post-commit inbox insert plus push. If the insert fails no push is attempted; failures are
-    /// swallowed so the already-committed payment result stands.
-    /// </summary>
     public static async Task DispatchPostCommitAsync(
         INotificationRepository notificationRepo,
         IDeviceRegistrationRepository deviceRepo,

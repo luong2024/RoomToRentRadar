@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Domain.Enums;
 
-/// <summary>BR-PAY-11 / BR-PAY-14: whitelist of reasons an order requires Admin review.</summary>
 public enum PaymentReviewReasonCode
 {
     AmountMismatch = 1,

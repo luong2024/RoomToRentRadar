@@ -9,10 +9,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: listMyPaymentOrders</c> (UC-54, BR-PAY-15): offset-paged history scoped to the
-/// authenticated payer after the shared payer eligibility check.
-/// </summary>
 public sealed class ListMyPaymentOrdersUseCase : IListMyPaymentOrdersUseCase
 {
     private readonly IUserRepository _userRepository;

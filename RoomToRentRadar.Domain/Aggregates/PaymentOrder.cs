@@ -5,10 +5,6 @@ using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Aggregates;
 
-/// <summary>
-/// Aggregate root of a room-deposit payment order (<c>docs/erd.md</c> §4.24, ADR-016, US15/BR-PAY-01..15).
-/// Owns 1..3 <see cref="PaymentAttempt"/> entities and changes state only through the lifecycle methods below.
-/// </summary>
 public sealed class PaymentOrder
 {
     public const int HoldDurationMinutes = 15;
@@ -105,7 +101,6 @@ public sealed class PaymentOrder
         _attempts.AddRange(attempts);
     }
 
-    /// <summary>Creates a <c>RoomDeposit</c> order in <c>Created</c> with attempt #1 and a 15-minute hold (BR-PAY-01..07).</summary>
     public static PaymentOrder CreateRoomDeposit(
         string id,
         string payerUserId,
@@ -169,7 +164,6 @@ public sealed class PaymentOrder
             attempts: [firstAttempt]);
     }
 
-    /// <summary>Rebuilds an order from persisted columns and owned attempts, validating all aggregate invariants.</summary>
     public static PaymentOrder Rehydrate(
         string id,
         string payerUserId,
@@ -270,10 +264,6 @@ public sealed class PaymentOrder
             validatedAttempts);
     }
 
-    /// <summary>
-    /// Marks the attempt launched and advances <c>Created</c> to <c>Pending</c>. Reloading an already
-    /// launched attempt while the order is <c>Pending</c> and unexpired returns <c>false</c> without a write (ADR-016).
-    /// </summary>
     public bool MarkAttemptLaunched(string attemptId, DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);
@@ -309,7 +299,6 @@ public sealed class PaymentOrder
         return true;
     }
 
-    /// <summary>Creates the next <c>Initiated</c> attempt (max 3) and advances <c>Created</c> to <c>Pending</c> (BR-PAY-07).</summary>
     public PaymentAttempt CreateNextAttempt(
         string attemptId,
         string launchTokenHash,
@@ -360,7 +349,6 @@ public sealed class PaymentOrder
         return attempt;
     }
 
-    /// <summary>Applies verified success: matched attempt <c>Succeeded</c>, other open attempts <c>Expired</c> (BR-PAY-10).</summary>
     public void ApplyVerifiedSuccess(
         string attemptId,
         string providerTransactionRef,
@@ -392,10 +380,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>
-    /// Records a verified terminal provider failure for one attempt. Non-final attempts fail only the
-    /// attempt and leave the order/hold untouched; the final attempt (#3) fails the order (BR-PAY-07).
-    /// </summary>
     public void RecordAttemptTerminalFailure(
         string attemptId,
         string? normalizedFailureCode,
@@ -426,7 +410,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>Records a verified terminal failure for the order itself and releases the hold (BR-PAY-07).</summary>
     public void RecordOrderTerminalFailure(
         string? matchedAttemptId,
         string? normalizedFailureCode,
@@ -493,10 +476,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>
-    /// Flags the order for Admin review. From <c>Succeeded</c> this is allowed only for
-    /// <see cref="PaymentReviewReasonCode.TransactionVoid"/> and retains <c>SucceededAtUtc</c> and attempts (BR-PAY-11).
-    /// </summary>
     public void FlagRequiresReview(PaymentReviewReasonCode reason, DateTime utcNow)
     {
         if (!Enum.IsDefined(reason))
@@ -523,7 +502,6 @@ public sealed class PaymentOrder
         var now = EnsureUtc(utcNow);
         Status = PaymentOrderStatus.RequiresReview;
         ReviewReasonCode = reason;
-        // A new review cycle is unresolved; audit logs retain the previous resolution history.
         ReviewedByUserId = null;
         ReviewedAtUtc = null;
         ReviewResolutionNote = null;
@@ -531,10 +509,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>
-    /// Admin <c>ConfirmSucceeded</c> resolution: requires a non-<c>TransactionVoid</c> review and marks the
-    /// matched attempt <c>Succeeded</c> even from <c>Expired</c>/<c>Failed</c> (BR-PAY-14).
-    /// </summary>
     public void ConfirmReviewSucceeded(
         string matchedAttemptId,
         string? providerTransactionRef,
@@ -571,7 +545,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>Admin <c>ResolveOffline</c> resolution with a trimmed 5–500 note; attempts stay unchanged (BR-PAY-14).</summary>
     public void ResolveReviewOffline(string adminUserId, string note, DateTime utcNow)
     {
         if (Status != PaymentOrderStatus.RequiresReview)
@@ -598,7 +571,6 @@ public sealed class PaymentOrder
         Version++;
     }
 
-    /// <summary>Called by the repository after a successful INSERT/UPDATE so the next save compares against stored Version.</summary>
     public void MarkPersisted()
     {
         LoadedVersion = Version;

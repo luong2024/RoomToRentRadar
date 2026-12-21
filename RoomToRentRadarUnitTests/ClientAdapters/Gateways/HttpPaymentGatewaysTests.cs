@@ -12,18 +12,12 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// US15 / T15.2 - HTTP and mock payment gateway contract tests (ADR-016, BR-PAY-01..07, BR-PAY-12..15):
-/// paths and paging queries, Idempotency-Key / strong If-Match headers, strong ETag version propagation,
-/// ProblemDetails error mapping and deterministic mock behavior.
-/// </summary>
 [TestFixture]
 public class HttpPaymentGatewaysTests
 {
     private static readonly DateTime FixedNow = new(2026, 12, 17, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Uri ApiBase = new("http://localhost");
 
-    // ------------------------------------------------------------ HttpPaymentGateway
 
     [Test]
     public async Task CreatePaymentOrderAsync_ValidRequest_PostsIdempotencyKeyCamelCaseBodyAndParsesEtag()
@@ -212,7 +206,6 @@ public class HttpPaymentGatewaysTests
                 .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.PaymentAttemptLimitReached));
     }
 
-    // ---------------------------------------------------- HttpLandlordPaymentGateway
 
     [Test]
     public async Task ListLandlordDepositReceiptsAsync_PagingQuery_DeserializesPagedReceipts()
@@ -260,7 +253,6 @@ public class HttpPaymentGatewaysTests
         Assert.That(stub.Requests, Is.Empty);
     }
 
-    // ------------------------------------------------------- HttpAdminPaymentGateway
 
     [Test]
     public async Task ListAdminPaymentOrdersAsync_WithStatus_IncludesStatusAndPagingQuery()
@@ -393,7 +385,6 @@ public class HttpPaymentGatewaysTests
         Assert.That(stub.Requests.Single().Headers["If-Match"].Single(), Is.EqualTo("\"1\""));
     }
 
-    // ------------------------------------------------------- MockPaymentGateway
 
     [Test]
     public async Task MockPaymentGateway_Create_ReturnsCreatedOrderWithCheckoutAction()
@@ -544,7 +535,6 @@ public class HttpPaymentGatewaysTests
         });
     }
 
-    // -------------------------------------------------- MockLandlordPaymentGateway
 
     [Test]
     public async Task MockLandlordPaymentGateway_List_ReturnsEmptyPagedResult()
@@ -562,7 +552,6 @@ public class HttpPaymentGatewaysTests
         });
     }
 
-    // ----------------------------------------------------- MockAdminPaymentGateway
 
     [Test]
     public async Task MockAdminPaymentGateway_List_ReturnsSampleRequiresReviewOrder()
@@ -665,7 +654,6 @@ public class HttpPaymentGatewaysTests
                 .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
     }
 
-    // ----------------------------------------------------------------- helpers
 
     private static (HttpPaymentGateway Gateway, StubHttpMessageHandler Stub, HttpClient Client) CreatePaymentGateway(
         Func<HttpRequestMessage, HttpResponseMessage> responder)

@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Ports.Contracts.Common;
 
-/// <summary>Stable UPPER_SNAKE ProblemDetails error codes (ADR-012, docs/api/openapi.yaml); the last four are generic fallbacks.</summary>
 public static class ProblemCodes
 {
     public const string ValidationFailed = "VALIDATION_FAILED";
@@ -41,7 +40,6 @@ public static class ProblemCodes
     public const string AiActionExpired = "AI_ACTION_EXPIRED";
     public const string AiActionAlreadyResolved = "AI_ACTION_ALREADY_RESOLVED";
 
-    // US15 / T15.2 payment codes (promoted into docs/api/openapi.yaml).
     public const string RoomNotDepositable = "ROOM_NOT_DEPOSITABLE";
     public const string RoomDepositInProgress = "ROOM_DEPOSIT_IN_PROGRESS";
     public const string ActivePaymentOrderExists = "ACTIVE_PAYMENT_ORDER_EXISTS";

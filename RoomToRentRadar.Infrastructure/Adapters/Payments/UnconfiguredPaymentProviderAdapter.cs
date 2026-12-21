@@ -5,10 +5,6 @@ using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 namespace RoomToRentRadar.Infrastructure.Adapters.Payments;
 
-/// <summary>
-/// Fail-closed payment provider used until the real SePay gateway and Development mock exist (T15.3).
-/// It never fakes checkout, lookup or webhook success and never echoes secrets (BR-PAY-08/09, GUARDRAILS §1.6.3).
-/// </summary>
 public sealed class UnconfiguredPaymentProviderAdapter : IPaymentProviderPort
 {
     private const string UnavailableMessage =

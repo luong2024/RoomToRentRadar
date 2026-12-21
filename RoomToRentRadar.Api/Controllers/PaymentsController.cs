@@ -11,10 +11,6 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 
 namespace RoomToRentRadar.Api.Controllers;
 
-/// <summary>
-/// Payer payment-order endpoints (UC-53/UC-54, BR-PAY-01..07/12/15): thin HTTP mapping over the five
-/// payer use cases with <see cref="AuthorizationPolicies.PaymentPayerPolicy"/> and rate limiting.
-/// </summary>
 [ApiController]
 [Route("api/me/payment-orders")]
 [Authorize(Policy = AuthorizationPolicies.PaymentPayerPolicy)]

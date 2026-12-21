@@ -4,7 +4,6 @@ using RoomToRentRadar.Ports.Contracts.Common;
 
 namespace RoomToRentRadarUnitTests.Api;
 
-/// <summary>ADR-012, system-architecture section 7.2: errorCode values are stable, unique UPPER_SNAKE codes.</summary>
 [TestFixture]
 public class ProblemCodesTests
 {

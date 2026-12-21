@@ -3,10 +3,6 @@ using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Entities;
 
-/// <summary>
-/// Append-only, zero-PII provider webhook evidence (<c>docs/erd.md</c> §4.26, BR-PAY-09).
-/// Stores only normalized fields and <see cref="PayloadSha256"/>; never raw body, headers or secrets.
-/// </summary>
 public sealed class PaymentWebhookEvent
 {
     private const string ValidationFailed = "VALIDATION_FAILED";
@@ -217,7 +213,6 @@ public sealed class PaymentWebhookEvent
         ValidateAuthenticationResult(authenticationResult);
         ValidateProcessingStatus(processingStatus);
 
-        // BR-PAY-09: accepted events deduplicate on (Provider, ProviderEventKey); rejected-auth rows may omit it.
         if (authenticationResult == PaymentWebhookAuthenticationResult.Accepted && normalizedProviderEventKey is null)
         {
             throw new DomainValidationException("ProviderEventKey is required for accepted webhook events.", ValidationFailed);

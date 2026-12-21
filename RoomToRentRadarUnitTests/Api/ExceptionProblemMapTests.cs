@@ -1,4 +1,3 @@
-// ADR-012, system-architecture 7.2: every mapping row R1-R19 has a status + errorCode + title test.
 using System.Runtime.CompilerServices;
 using RoomToRentRadar.Api.Errors;
 using RoomToRentRadar.Domain.Exceptions;

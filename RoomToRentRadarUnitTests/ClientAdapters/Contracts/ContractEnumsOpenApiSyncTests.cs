@@ -5,7 +5,6 @@ using RoomToRentRadarUnitTests.ClientAdapters.Support;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Contracts;
 
-/// <summary>T00.14 Phase 1: the shared contract enums must stay in sync with docs/api/openapi.yaml (names and order, values 1..N).</summary>
 [TestFixture]
 public class ContractEnumsOpenApiSyncTests
 {
@@ -68,7 +67,6 @@ public class ContractEnumsOpenApiSyncTests
         yield return new TestCaseData(NotificationTargetType.SavedSearch, "SavedSearch");
         yield return new TestCaseData(NotificationTargetType.Report, "Report");
         yield return new TestCaseData(DevicePlatform.iOS, "iOS");
-        // ModerationQueue wire values are lowercase; the gateway lowercases, the converter writes the member name.
         yield return new TestCaseData(ModerationQueue.Pending, "Pending");
         yield return new TestCaseData(PaymentOrderStatus.RequiresReview, "RequiresReview");
         yield return new TestCaseData(PaymentAttemptStatus.Launched, "Launched");
@@ -123,11 +121,8 @@ public class ContractEnumsOpenApiSyncTests
 
     private static string[] ExpectedValues(string schemaName) => schemaName switch
     {
-        // Inline enum of ResolveReportRequest.resolution, not a standalone schema.
         "ReportResolution" => OpenApiSpec.PropertyEnumValues("ResolveReportRequest", "resolution").ToArray(),
-        // Inline enum of NotificationDto.targetType; wire 'null' means no target and is not an enum member.
         "NotificationTargetType" => OpenApiSpec.PropertyEnumValues("NotificationDto", "targetType").Where(v => v != "null").ToArray(),
-        // Inline lowercase query parameter enum of listModerationRooms.
         "ModerationQueue" => OpenApiSpec.OperationParameterEnumValues("listModerationRooms", "queue").ToArray(),
         _ => OpenApiSpec.EnumValues(schemaName).ToArray()
     };

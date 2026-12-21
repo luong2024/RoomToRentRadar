@@ -7,11 +7,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Application.Payments;
 
-/// <summary>
-/// BR-PAY-04/05 checkout launcher helpers: 256-bit base64url raw launch tokens are returned once, only their
-/// SHA-256 hex hash is persisted, the launcher TTL is min(5 min, order expiry), and the launch URL is built
-/// from the configured public base URL.
-/// </summary>
 internal static class PaymentLaunchTokenService
 {
     public const int RawTokenByteLength = 32;

@@ -16,11 +16,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 payment attempt, cancellation and checkout launcher use cases (UC-54, BR-PAY-05/07/08/12)
-/// against real SQLite repositories, a BEGIN IMMEDIATE unit of work, a fixed clock and a deterministic
-/// in-memory payment provider fake.
-/// </summary>
 [TestFixture]
 public class PaymentAttemptCancelAndLauncherUseCasesTests
 {

@@ -9,10 +9,6 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 
 namespace RoomToRentRadar.Api.Controllers;
 
-/// <summary>
-/// SePay Payment Gateway IPN endpoint (UC-55, BR-PAY-09): reads the raw request bytes and the
-/// <c>X-Secret-Key</c> header without model binding so authentication always runs before parsing.
-/// </summary>
 [ApiController]
 [Route("api/webhooks/payments/sepay")]
 [AllowAnonymous]

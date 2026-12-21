@@ -38,15 +38,12 @@ builder.Configuration.AddJsonFile(
     optional: true,
     reloadOnChange: true);
 
-// ===== 1. Controllers & JSON =====
 builder.Services.AddControllers(options =>
     {
-        // US04: ?roomTypes=MiniApartment,WholeHouse (OpenAPI style: form, explode: false).
         options.ModelBinderProviders.Insert(0, new RoomTypesModelBinderProvider());
     })
     .AddJsonOptions(options =>
     {
-        // ADR-012: enums are serialized as strings ("Available", "MiniApartment"); numbers are still accepted on input.
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
@@ -58,30 +55,23 @@ builder.Services.AddSignalR()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserContextPort, HttpContextUserContextAdapter>();
 
-// ADR-012 / system-architecture §7.2: framework-generated 400s (model binding) must use the same
-// problem+json shape as domain validation errors, with a stable errorCode and an `errors` map.
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
     options.InvalidModelStateResponseFactory = ValidationProblemResponseFactory.Create;
-    // MVC-produced 4xx (e.g. 415, bare 404) must go through the status-code pages path to get a stable errorCode.
     options.SuppressMapClientErrors = true;
 });
 
-// ===== 2. Datastore =====
-// ADR-002: SQLite is the only datastore (the CosmosDb provider is frozen).
 var sqliteSettings = builder.Configuration.GetSection(SqliteSettings.SectionName).Get<SqliteSettings>() ?? new SqliteSettings();
 sqliteSettings.SeedDemoRooms = builder.Configuration.GetValue<bool?>("Sqlite:SeedDemoRooms")
-    ?? builder.Environment.IsDevelopment(); // H4: demo seed only for local development
+    ?? builder.Environment.IsDevelopment();
 sqliteSettings.SeedExtendedDemoData = builder.Configuration.GetValue<bool?>("Sqlite:SeedExtendedDemoData")
     ?? builder.Environment.IsDevelopment();
 sqliteSettings.SeedAccounts = SeedAccountsLoader.Load(
     builder.Configuration,
     builder.Environment.IsDevelopment(),
     new Pbkdf2PasswordHasherAdapter());
-// T00.10: demo photos exist in Development only and are served straight from the committed folder.
 var seedMediaPath = Path.Combine(builder.Environment.ContentRootPath, SeedPhotoLoader.FolderName);
 var seedPhotosRequested = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("DemoData:SeedPhotos");
-// The images stay in the project folder; a run from the build output has none and simply seeds no photos.
 var seedDemoPhotos = seedPhotosRequested
     && Directory.Exists(Path.Combine(seedMediaPath, SeedPhotoLoader.ImagesFolderName));
 if (seedDemoPhotos)
@@ -91,7 +81,6 @@ if (seedDemoPhotos)
 
 builder.Services.AddSqliteDatastore(sqliteSettings);
 
-// ===== 3. Application =====
 var pushSettings = builder.Configuration.GetSection(PushSettings.SectionName).Get<PushSettings>()
     ?? new PushSettings();
 if (pushSettings.MatcherLookbackMinutes > 0)
@@ -101,7 +90,6 @@ if (pushSettings.MatcherLookbackMinutes > 0)
 
 builder.Services.AddApplicationServices();
 
-// ===== 4. Infrastructure =====
 var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();
 if (string.IsNullOrWhiteSpace(jwtSettings.SigningKey))
 {
@@ -239,18 +227,13 @@ builder.Services.AddInfrastructure(
     aiAssistantSettings: aiAssistantSettings,
     paymentSettings: paymentSettings);
 
-// ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();
 builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifierPort, SignalRRealtimeNotifierAdapter>());
 
-// BR-MED-03: hourly sweep of uploads that were never attached to a listing.
 builder.Services.AddHostedService<PhotoCleanupService>();
-// BR-MED-03 / ADR-008: hourly disk ↔ DB reconciliation of orphan media files.
 builder.Services.AddHostedService<MediaReconciliationService>();
-// BR-ALR-02..06 / ADR-010: event-driven + 5-min sweep saved-search alert matcher.
 builder.Services.AddHostedService<AlertMatcherService>();
 
-// ===== 5. Authentication & authorization =====
 var signingKeyBytes = Encoding.UTF8.GetBytes(jwtSettings.SigningKey);
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -270,7 +253,6 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.Zero
         };
-        // ADR-009: SignalR WebSockets/SSE deliver the JWT via ?access_token=... on /hubs/chat.
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
@@ -289,7 +271,6 @@ builder.Services
 
 builder.Services.AddAuthorization(AuthorizationPolicies.ConfigurePolicies);
 
-// BR-DIR-03: 10 directions requests per minute per authenticated user -> 429 RATE_LIMITED.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -323,7 +304,6 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
-    // BR-CHT-05: 30 chat messages per minute per authenticated user -> 429 RATE_LIMITED.
     options.AddPolicy("chat", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: GetUserRateLimitKey(httpContext),
@@ -334,7 +314,6 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
-    // NFR-05 / BR-AUTH-09 (T13.10): 15 email OTP register/verify/resend requests per minute per client IP -> 429 RATE_LIMITED.
     options.AddPolicy("auth-otp", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
@@ -345,7 +324,6 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
-    // ADR-016 §8 / D7: 60 payment requests per minute per authenticated user (fallback IP) -> 429 RATE_LIMITED.
     options.AddPolicy("payments", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: GetUserRateLimitKey(httpContext),
@@ -356,7 +334,6 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
-    // BR-PAY-09: 60 SePay IPN requests per minute per remote IP -> 429 RATE_LIMITED.
     options.AddPolicy("payments-webhook", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
@@ -375,7 +352,6 @@ static string GetUserRateLimitKey(HttpContext httpContext) =>
         ?? httpContext.Connection.RemoteIpAddress?.ToString()
         ?? "anonymous";
 
-// ===== 6. Request pipeline =====
 var app = builder.Build();
 
 if (seedPhotosRequested && !seedDemoPhotos)
@@ -386,12 +362,10 @@ if (seedPhotosRequested && !seedDemoPhotos)
 }
 
 app.UseMiddleware<ProblemDetailsMiddleware>();
-// 401/403/404/415 produced without a body (auth challenge, unknown route, unsupported media type) become problem+json with a stable errorCode.
 app.UseStatusCodePages(StatusCodeProblemPages.WriteAsync);
 
 if (seedDemoPhotos)
 {
-    // Only the images: the manifest and credits next to them are not published.
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new PhysicalFileProvider(Path.Combine(seedMediaPath, SeedPhotoLoader.ImagesFolderName)),
@@ -399,7 +373,6 @@ if (seedDemoPhotos)
     });
 }
 
-// ADR-008 / system-architecture §6.1: uploaded photos are served as immutable, year-long cacheable files.
 var mediaRootPath = Path.GetFullPath(
     string.IsNullOrWhiteSpace(mediaSettings.RootPath) ? "media" : mediaSettings.RootPath);
 Directory.CreateDirectory(mediaRootPath);
@@ -422,5 +395,4 @@ app.MapGet("/api/health", () => Results.Ok(new { Status = "Healthy", Service = "
 
 app.Run();
 
-// Cho phép test project (WebApplicationFactory<Program>) tham chiếu entry point của API.
 public partial class Program { }

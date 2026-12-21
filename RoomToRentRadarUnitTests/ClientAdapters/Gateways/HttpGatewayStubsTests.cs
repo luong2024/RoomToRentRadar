@@ -36,11 +36,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 7 (AC-3): the not-yet-implemented gateway operations are Http stubs returning a
-/// faulted task with NotImplementedException("Txx.y: operationId ..."); the operations listed in
-/// <c>RealOperationIds</c> are real. Task-id families are cross-checked against docs/use-cases.md §4 (PLAN §5.4).
-/// </summary>
 [TestFixture]
 public class HttpGatewayStubsTests
 {
@@ -97,7 +92,6 @@ public class HttpGatewayStubsTests
     [TestCaseSource(nameof(StubCases))]
     public void Stub_ReturnsFaultedTask_NotSynchronousThrow(MethodInfo method)
     {
-        // Invoke must return normally: a synchronous throw would surface as TargetInvocationException here.
         var task = InvokeWithDefaultArgs(method);
 
         Assert.Multiple(() =>
@@ -122,7 +116,6 @@ public class HttpGatewayStubsTests
             Assert.That(task.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
         }
 
-        // The real operations complete an actual HTTP round-trip instead of throwing NotImplementedException.
         var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/rooms" => Json(new PagedResult<RoomCardDto>([], 0, 1, 20)),

@@ -7,11 +7,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Mocks;
 
-/// <summary>
-/// Deterministic in-memory <see cref="IAdminPaymentGateway"/> for Debug builds (<c>UseMocks = true</c>).
-/// Exposes one <see cref="PaymentOrderStatus.RequiresReview"/> order that Admins can inspect and resolve
-/// (US15, ADR-016, UC-57, BR-PAY-14/15).
-/// </summary>
 public sealed class MockAdminPaymentGateway : IAdminPaymentGateway
 {
     public const string SamplePaymentOrderId = "a1b2c3d4e5f60718293a4b5c6d7e8f90";

@@ -13,15 +13,8 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// Runs one recovery/expiry sweep over active payment orders (BR-PAY-13, UC-55 E5/E6; no HTTP route):
-/// looks up provider order detail for every attempt outside any DB transaction, recovers verified
-/// CAPTURED evidence, records verified failures, expires stale orders when the provider is healthy or
-/// after the +5 minute outage grace, and never marks an order Failed from a provider outage.
-/// </summary>
 public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsUseCase
 {
-    // BR-PAY-12/13: provider 5xx/timeout grants up to +5 minutes past ExpiresAtUtc before expiry.
     private static readonly TimeSpan ProviderOutageExpiryGrace = TimeSpan.FromMinutes(5);
 
     private readonly IPaymentProviderPort _paymentProvider;
@@ -90,14 +83,10 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             }
             catch (PaymentProviderUnavailableException)
             {
-                // BR-PAY-08/12/13: timeout/5xx leaves this attempt unknown and grants expiry grace;
-                // decisive evidence already collected from other attempts can still be applied.
                 providerUnavailable = true;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                // BR-PAY-08/12/13: a provider HTTP timeout surfaces as TaskCanceledException before
-                // the adapter wraps it, and still counts as an outage for expiry grace.
                 providerUnavailable = true;
             }
         }
@@ -121,12 +110,10 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         }
         catch (PaymentConflictException)
         {
-            // State changed concurrently; the next sweep or IPN owns the new state.
             return;
         }
         catch (ConcurrencyConflictException)
         {
-            // Version or event-key race lost to a concurrent writer; roll back and continue.
             return;
         }
 
@@ -147,8 +134,6 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
     private static ReconciliationDecision SelectReconciliationDecision(
         IReadOnlyList<ReconciliationLookup> lookups)
     {
-        // Every attempt is evaluated so a previously applied failure cannot hide a later capture
-        // or keep a past-expiry order from expiring (BR-PAY-07/13).
         var candidates = lookups
             .Select(lookup => (Lookup: lookup, Priority: GetDecisiveOutcomePriority(lookup)))
             .Where(candidate => candidate.Priority is not null)
@@ -176,7 +161,6 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             return null;
         }
 
-        // A terminal failure already recorded on a closed attempt must not be applied again.
         if (outcome == PaymentProviderLookupOutcome.TerminalAttemptFailed &&
             !PaymentEvidenceRules.IsOpenAttempt(candidate.Attempt.Status))
         {
@@ -457,7 +441,6 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         DateTime now,
         CancellationToken ct)
     {
-        // A terminal order failure still fails the order when the matched attempt is already closed.
         var openMatchedAttemptId = matchedAttempt is not null && PaymentEvidenceRules.IsOpenAttempt(matchedAttempt.Status)
             ? matchedAttempt.Id
             : null;

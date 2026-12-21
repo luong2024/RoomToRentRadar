@@ -10,10 +10,6 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 
 namespace RoomToRentRadar.Api.Controllers;
 
-/// <summary>
-/// Public payment browser endpoints (UC-54, BR-PAY-05/06): signed checkout launcher HTML and the
-/// UX-only return deep-link page. Neither action exposes secrets; the return page never mutates state.
-/// </summary>
 [ApiController]
 [Route("api/payments")]
 [AllowAnonymous]

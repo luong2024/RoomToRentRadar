@@ -11,12 +11,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-/// <summary>
-/// SQLite persistence and least-privilege read projections for the <see cref="PaymentOrder"/> aggregate
-/// (<c>docs/erd.md</c> §4.24–4.25, ADR-016, US15/BR-PAY-02..15). Commands join the ambient
-/// <see cref="SqliteAmbientTransaction"/> when a unit of work is active; unique payment indexes are the
-/// final concurrency backstop and are translated into stable <see cref="PaymentConflictException"/> codes.
-/// </summary>
 public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
 {
     private const int SqliteConstraintErrorCode = 19;
@@ -75,7 +69,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         _dbContext = dbContext;
     }
 
-    // ------------------------------------------------------------------ aggregate lookups
 
     public async Task<PaymentOrder?> GetByIdAsync(string id, CancellationToken ct = default)
     {
@@ -90,7 +83,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
             ct).ConfigureAwait(false);
     }
 
-    /// <summary>Anti-IDOR (GUARDRAILS §1.5.6): another payer's order behaves exactly like a missing one.</summary>
     public async Task<PaymentOrder?> GetOwnedByIdAsync(string id, string payerUserId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -227,7 +219,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         return await CountIsPositiveAsync(cmd, ct).ConfigureAwait(false);
     }
 
-    // ------------------------------------------------------------------ writes
 
     public async Task AddAsync(PaymentOrder order, CancellationToken ct = default)
     {
@@ -265,10 +256,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         order.MarkPersisted();
     }
 
-    /// <summary>
-    /// Optimistic concurrency (GUARDRAILS §1.5.2) against <see cref="PaymentOrder.LoadedVersion"/>.
-    /// Owned attempts are upserted by Id and never deleted so attempt history is retained (BR-PAY-15).
-    /// </summary>
     public async Task UpdateAsync(PaymentOrder order, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -317,10 +304,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         order.MarkPersisted();
     }
 
-    /// <summary>
-    /// Updates only the attempt row (launch/failure/status fields) without rewriting the order row or its
-    /// <c>Version</c> (attempt-level terminal failure keeps the order and hold unchanged, BR-PAY-07).
-    /// </summary>
     public async Task UpdateAttemptOnlyAsync(
         string paymentOrderId,
         PaymentAttempt attempt,
@@ -359,7 +342,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         }
     }
 
-    // ------------------------------------------------------------------ paged projections
 
     public async Task<PagedResult<PaymentOrderSummaryDto>> ListByPayerAsync(
         string payerUserId,
@@ -463,7 +445,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
     {
         if (status.HasValue && !Enum.IsDefined(status.Value))
         {
-            // GUARDRAILS 1.5.1 whitelist: a casted number must never reach a query.
             throw new DomainValidationException($"Payment order status '{(int)status.Value}' is not a recognized status.");
         }
 
@@ -561,7 +542,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         return orders;
     }
 
-    // ------------------------------------------------------------------ load + map
 
     private static async Task<PaymentOrder?> ReadOrderAsync(
         SqliteConnectionLease lease,
@@ -721,7 +701,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         SucceededAtUtc: GetNullableUtc(reader, 11),
         ReviewReasonCode: reader.IsDBNull(12) ? null : ParseEnum<PaymentReviewReasonCode>(reader.GetString(12)));
 
-    // ------------------------------------------------------------------ parameter binding
 
     private static void BindOrderParameters(SqliteCommand cmd, PaymentOrder order)
     {
@@ -787,7 +766,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         cmd.Parameters.AddWithValue("@createdAtUtc", FormatUtc(attempt.CreatedAtUtc));
     }
 
-    // ------------------------------------------------------------------ command helpers + constraint translation
 
     private static async Task ExecuteAttemptWriteAsync(
         SqliteConnectionLease lease,
@@ -820,10 +798,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         }
     }
 
-    /// <summary>
-    /// SQLite reports unique-index violations as <c>UNIQUE constraint failed: Table.Column...</c> (or the index
-    /// name), so both forms are matched. Any other error (FK, CHECK, PK, NOT NULL) returns null and propagates.
-    /// </summary>
     private static PaymentConflictException? MapPaymentConstraintViolation(SqliteException ex)
     {
         if (ex.SqliteErrorCode != SqliteConstraintErrorCode ||
@@ -940,7 +914,6 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         return items;
     }
 
-    // ------------------------------------------------------------------ parsing helpers
 
     private static TEnum ParseEnum<TEnum>(string value)
         where TEnum : struct, Enum =>

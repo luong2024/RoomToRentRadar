@@ -15,10 +15,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 6 (AC-2): AddClientAdapters registers the feature gateways on the shared pipeline
-/// (Bearer from ISessionStore, network failures as ApiException.IsNetworkError).
-/// </summary>
 [TestFixture]
 public class GatewayRegistrationTests
 {
@@ -113,7 +109,6 @@ public class GatewayRegistrationTests
         Assert.That(provider.GetRequiredService<IPaymentGateway>(), Is.InstanceOf<MockPaymentGateway>());
         Assert.That(provider.GetRequiredService<ILandlordPaymentGateway>(), Is.InstanceOf<MockLandlordPaymentGateway>());
         Assert.That(provider.GetRequiredService<IAdminPaymentGateway>(), Is.InstanceOf<MockAdminPaymentGateway>());
-        // The remaining gateways stay Http until their feature tasks ship their own mocks.
         foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
             t => t != typeof(IRoomGateway)
                 && t != typeof(ICampusGateway)

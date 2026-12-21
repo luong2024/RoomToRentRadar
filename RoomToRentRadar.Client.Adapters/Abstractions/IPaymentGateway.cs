@@ -4,7 +4,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Abstractions;
 
-/// <summary>Payer payment order operations (US15, ADR-016, BR-PAY-01..07, BR-PAY-12).</summary>
 public interface IPaymentGateway
 {
     [ApiOperation("createPaymentOrder")]

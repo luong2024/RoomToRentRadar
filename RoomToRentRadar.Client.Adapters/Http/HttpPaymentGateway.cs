@@ -8,10 +8,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Http;
 
-/// <summary>
-/// Payer payment order gateway: create, list, get, retry attempt and cancel (US15, ADR-016).
-/// Sends Idempotency-Key on creation and strong If-Match on mutations (ADR-012).
-/// </summary>
 public sealed class HttpPaymentGateway : IPaymentGateway
 {
     private const string IdempotencyKeyHeaderName = "Idempotency-Key";

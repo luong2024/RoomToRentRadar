@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Domain.Enums;
 
-/// <summary>BR-PAY-09..11: append-only processing outcome of a provider webhook event.</summary>
 public enum PaymentWebhookProcessingStatus
 {
     Received = 1,

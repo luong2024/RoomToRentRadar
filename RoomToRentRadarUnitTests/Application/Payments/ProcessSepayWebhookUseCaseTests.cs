@@ -17,11 +17,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 SePay IPN processing (UC-55, BR-PAY-09..11): auth-before-parse rejected evidence,
-/// normalization validation, dedupe, unknown-order evidence, atomic verified success, and
-/// RequiresReview paths with bilingual Admin notifications and post-commit pushes.
-/// </summary>
 [TestFixture]
 public class ProcessSepayWebhookUseCaseTests
 {

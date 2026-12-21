@@ -4,9 +4,6 @@ using RoomToRentRadar.Datastore.Sqlite.Context;
 
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
-/// <summary>
-/// T00.6: versioned SQLite migrations tracked via PRAGMA user_version.
-/// </summary>
 [TestFixture]
 public class SqliteMigratorTests
 {
@@ -74,7 +71,6 @@ public class SqliteMigratorTests
         "VerifiedByUserId", "PublishedAtUtc", "LastUpdatedAtUtc", "CreatedAtUtc", "Version"
     ];
 
-    /// <summary>ERD §4.8 RoomPhotos columns (14) including the nullable attach bookkeeping columns.</summary>
     private static readonly string[] RoomPhotoColumnNames =
     [
         "Id", "RoomId", "UploadedByUserId", "Kind", "ContentType", "SizeBytes", "Width", "Height",
@@ -263,7 +259,6 @@ public class SqliteMigratorTests
                 "CREATE TABLE Third (Id TEXT PRIMARY KEY NOT NULL);"),
             new SqliteMigrator.MigrationScript(1, "Migrations/0001_first.sql",
                 "CREATE TABLE First (Id TEXT PRIMARY KEY NOT NULL, Name TEXT NOT NULL);"),
-            // Depends on script 0001: fails if the list order were used instead of the version order.
             new SqliteMigrator.MigrationScript(2, "Migrations/0002_second.sql",
                 "CREATE INDEX IX_First_Name ON First(Name);")
         };
@@ -732,7 +727,6 @@ public class SqliteMigratorTests
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM ListingReports WHERE Id = 'rpt-legacy' AND TargetUserId IS NULL;"), Is.EqualTo(1));
         });
 
-        // CHECK constraint rejects a User report that also specifies RoomId.
         Assert.Throws<SqliteException>(() => Execute(connection, """
             INSERT INTO ListingReports (
                 Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Status, CreatedAtUtc, Version

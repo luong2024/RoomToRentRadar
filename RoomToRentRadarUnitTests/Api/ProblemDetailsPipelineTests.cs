@@ -1,5 +1,3 @@
-// ADR-012, system-architecture 7.2, T00.5 error contract: through the real HTTP pipeline every
-// 401/403/404/415/4xx/5xx is application/problem+json with a stable errorCode; 405 stays bare.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -132,7 +130,6 @@ public class ProblemDetailsPipelineTests
     [Test]
     public async Task Get_MethodNotAllowed_StaysBare405()
     {
-        // No ProblemCodes value exists for 405; status pages intentionally leave it bare (plan T00.5 Q9).
         var response = await _client.GetAsync("/api/auth/login");
 
         Assert.Multiple(() =>

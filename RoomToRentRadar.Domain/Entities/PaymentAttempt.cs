@@ -3,10 +3,6 @@ using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Entities;
 
-/// <summary>
-/// One checkout attempt owned by a <c>PaymentOrder</c> (<c>docs/erd.md</c> §4.25, BR-PAY-07).
-/// State changes only through the <c>internal</c> transition methods called by the aggregate.
-/// </summary>
 public sealed class PaymentAttempt
 {
     private const string ValidationFailed = "VALIDATION_FAILED";
@@ -157,7 +153,6 @@ public sealed class PaymentAttempt
         CompletedAtUtc = EnsureUtc(utcNow);
     }
 
-    // BR-PAY-14: Admin ConfirmSucceeded may complete an Expired/Failed attempt from late/contradictory review evidence.
     internal void MarkSucceededFromReview(string? providerTransactionRef, string? providerInternalOrderId, DateTime utcNow)
     {
         if (Status is not (PaymentAttemptStatus.Initiated
@@ -200,7 +195,6 @@ public sealed class PaymentAttempt
         }
     }
 
-    // BR-PAY-07: provider order_invoice_number format RTR-{PaymentOrder.Id[..12]}-A{attemptNumber}.
     private static string BuildProviderOrderRef(string paymentOrderId, int attemptNumber) =>
         $"RTR-{paymentOrderId[..12]}-A{attemptNumber}";
 

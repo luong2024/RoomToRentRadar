@@ -3,10 +3,6 @@ using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Payments;
 
-/// <summary>
-/// Shared evidence rules for webhook and reconciliation flows: VND currency/amount parsing
-/// (BR-PAY-07/09) and active-order/open-attempt state predicates (BR-PAY-13).
-/// </summary>
 internal static class PaymentEvidenceRules
 {
     private const string ExpectedCurrency = "VND";

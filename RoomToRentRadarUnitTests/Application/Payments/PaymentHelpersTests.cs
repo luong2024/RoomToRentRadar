@@ -13,10 +13,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 shared payment application helpers: payer eligibility (BR-PAY-01), launch tokens and URL (BR-PAY-04/05),
-/// bilingual notification formatting (BR-I18N-04), least-privilege projections (BR-PAY-15) and resilient dispatch.
-/// </summary>
 [TestFixture]
 public class PaymentHelpersTests
 {

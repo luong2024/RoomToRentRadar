@@ -4,10 +4,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Application.Mappers;
 
-/// <summary>
-/// Least-privilege payment projections (BR-PAY-06/15, UC-53..57): student/landlord projections never expose
-/// admin review audit notes or launch token hashes, and admin webhook evidence never exposes raw payloads.
-/// </summary>
 internal static class PaymentMapper
 {
     public static PaymentOrderDetailDto ToDetail(

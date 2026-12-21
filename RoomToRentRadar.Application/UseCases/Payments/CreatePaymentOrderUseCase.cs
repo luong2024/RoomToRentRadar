@@ -14,11 +14,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: createPaymentOrder</c> (UC-53, BR-PAY-01..05): creates a room-deposit order with
-/// attempt #1 and a 15-minute exclusive room hold in one transaction; an idempotent replay returns the
-/// existing order without a checkout action; launch material is minted locally with no provider call.
-/// </summary>
 public sealed class CreatePaymentOrderUseCase : ICreatePaymentOrderUseCase
 {
     private readonly IUserRepository _userRepository;

@@ -10,10 +10,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: getMyPaymentOrder</c> (UC-54, BR-PAY-06/15): returns the owner's server-authoritative
-/// payment order with its aggregate version and never exposes a checkout launch action.
-/// </summary>
 public sealed class GetMyPaymentOrderUseCase : IGetMyPaymentOrderUseCase
 {
     private readonly IUserRepository _userRepository;

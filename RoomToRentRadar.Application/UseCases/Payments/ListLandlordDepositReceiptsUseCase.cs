@@ -7,10 +7,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: listLandlordDepositReceipts</c> (UC-56, BR-PAY-15): offset-paged <c>Succeeded</c> receipts
-/// scoped to rooms owned by the authenticated landlord, with no payer PII or provider internals.
-/// </summary>
 public sealed class ListLandlordDepositReceiptsUseCase : IListLandlordDepositReceiptsUseCase
 {
     private readonly IPaymentOrderRepository _paymentOrderRepository;

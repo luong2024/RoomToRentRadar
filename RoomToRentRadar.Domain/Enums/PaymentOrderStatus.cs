@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Domain.Enums;
 
-/// <summary>US15 / ADR-016: lifecycle states of a room-deposit payment order.</summary>
 public enum PaymentOrderStatus
 {
     Created = 1,

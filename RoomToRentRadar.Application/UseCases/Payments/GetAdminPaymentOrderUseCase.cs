@@ -8,10 +8,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: getAdminPaymentOrder</c> (UC-57, BR-PAY-15): Admin detail projection with attempts,
-/// zero-PII webhook evidence and the aggregate version used for the strong ETag.
-/// </summary>
 public sealed class GetAdminPaymentOrderUseCase : IGetAdminPaymentOrderUseCase
 {
     private readonly IPaymentOrderRepository _paymentOrderRepository;

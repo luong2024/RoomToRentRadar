@@ -1,9 +1,5 @@
 namespace RoomToRentRadar.Infrastructure.Adapters.Payments;
 
-/// <summary>
-/// Configuration for the SePay Payment Gateway provider (ADR-016 §1/§8, BR-PAY-08).
-/// Secrets come only from user-secrets or environment variables, never from git or the MAUI client.
-/// </summary>
 public sealed class PaymentSettings
 {
     public const string SectionName = "Payments";

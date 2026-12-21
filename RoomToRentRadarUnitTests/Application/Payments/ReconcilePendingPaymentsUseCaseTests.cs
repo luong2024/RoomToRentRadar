@@ -15,11 +15,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 payment reconciliation sweep (BR-PAY-13, UC-55 E5/E6): recovers CAPTURED payments
-/// outside the transaction, expires stale orders only when the provider is healthy, applies verified
-/// attempt/order failures, flags mismatches for Admin review, and grants grace on provider outages.
-/// </summary>
 [TestFixture]
 public class ReconcilePendingPaymentsUseCaseTests
 {

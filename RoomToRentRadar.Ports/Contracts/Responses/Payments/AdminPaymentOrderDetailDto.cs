@@ -3,10 +3,6 @@ using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
-/// <summary>
-/// Matches <c>AdminPaymentOrderDetailDto</c> in <c>docs/api/openapi.yaml</c> 1:1
-/// (UC-57, BR-PAY-14/15). Admin-only projection with attempts and zero-PII webhook evidence.
-/// </summary>
 public sealed record AdminPaymentOrderDetailDto(
     string PaymentOrderId,
     string PayerUserId,
@@ -31,7 +27,6 @@ public sealed record AdminPaymentOrderDetailDto(
     IReadOnlyList<AdminPaymentAttemptDto> Attempts,
     IReadOnlyList<AdminPaymentWebhookEventDto> WebhookEvents)
 {
-    /// <summary>Strong ETag version propagated from the response header outside the wire JSON (ADR-012).</summary>
     [JsonIgnore]
     public long? EtagVersion { get; init; }
 }

@@ -5,10 +5,6 @@ using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Localization;
 
-/// <summary>
-/// Renders server-generated notification titles and bodies in the recipient's <see cref="User.PreferredLanguage"/>
-/// at creation time (BR-I18N-04, <c>docs/system-architecture.md</c> §7.6).
-/// </summary>
 internal static class NotificationTextLocalizer
 {
     private static readonly ResourceManager ResourceManager = new(

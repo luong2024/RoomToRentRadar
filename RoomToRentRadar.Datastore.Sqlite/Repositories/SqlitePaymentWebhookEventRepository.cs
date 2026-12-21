@@ -7,11 +7,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-/// <summary>
-/// Append-only, zero-PII SQLite storage of normalized provider webhook evidence
-/// (<c>docs/erd.md</c> §4.26, BR-PAY-09..11). Accepted events deduplicate on the partial unique
-/// <c>(Provider, ProviderEventKey)</c> index; rejected-auth rows always append and never carry raw payloads.
-/// </summary>
 public sealed class SqlitePaymentWebhookEventRepository : IPaymentWebhookEventRepository
 {
     private const int SqliteConstraintErrorCode = 19;

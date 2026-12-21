@@ -18,10 +18,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
-/// <summary>
-/// T15.2 / US15 SQLite payment repositories: aggregate round-trips, optimistic concurrency,
-/// unique hold/idempotency/event backstops and least-privilege read scoping (ADR-016, BR-PAY-02..15).
-/// </summary>
 [TestFixture]
 public class SqlitePaymentRepositoriesTests
 {
@@ -50,7 +46,6 @@ public class SqlitePaymentRepositoriesTests
     [TearDown]
     public void TearDown() => _db.Dispose();
 
-    // ------------------------------------------------------------------ T152-04 / PAY-06 room hold
 
     [Test]
     public async Task ConcurrentCreates_SameRoom_ExactlyOneSucceeds_LoserGetsRoomDepositInProgress()
@@ -82,7 +77,6 @@ public class SqlitePaymentRepositoriesTests
         Assert.That(exception!.ErrorCode, Is.EqualTo(ProblemCodes.RoomDepositInProgress));
     }
 
-    // ------------------------------------------------------------------ T152-05 / PAY-07 payer hold
 
     [Test]
     public async Task ConcurrentCreates_SamePayerDifferentRooms_ExactlyOneSucceeds_LoserGetsActivePaymentOrderExists()
@@ -115,7 +109,6 @@ public class SqlitePaymentRepositoriesTests
         Assert.That(exception!.ErrorCode, Is.EqualTo(ProblemCodes.ActivePaymentOrderExists));
     }
 
-    // ------------------------------------------------------------------ idempotency / conflicts
 
     [Test]
     public async Task AddAsync_DuplicatePayerIdempotencyKey_ThrowsPaymentIdempotencyConflict_AndReplayLookupReturnsOrder()
@@ -167,7 +160,6 @@ public class SqlitePaymentRepositoriesTests
         });
     }
 
-    // ------------------------------------------------------------------ helpers
 
     private void SeedUser(
         string id,
@@ -247,7 +239,6 @@ public class SqlitePaymentRepositoriesTests
 
     private static string NextOrderId()
     {
-        // First 12 chars feed ProviderOrderRef RTR-{Id[..12]}-A{n}; keep them unique per order.
         var sequence = Interlocked.Increment(ref _sequence);
         return sequence.ToString("x12", CultureInfo.InvariantCulture).PadLeft(12, '0') + new string('0', 20);
     }
@@ -290,7 +281,6 @@ public class SqlitePaymentRepositoriesTests
         return failures[0];
     }
 
-    // ------------------------------------------------------------------ aggregate round-trip + concurrency
 
     [Test]
     public async Task AddAndReload_OrderWithOneAttempt_RoundTripsFields_AndNextAttemptUpdateAdvancesVersion()
@@ -383,7 +373,6 @@ public class SqlitePaymentRepositoriesTests
         });
     }
 
-    // ------------------------------------------------------------------ attempt-only terminal failure
 
     [Test]
     public async Task UpdateAttemptOnlyAsync_FirstAttemptTerminalFailure_KeepsOrderActiveAndHoldUnchanged()
@@ -440,7 +429,6 @@ public class SqlitePaymentRepositoriesTests
         });
     }
 
-    // ------------------------------------------------------------------ webhook evidence
 
     private static PaymentWebhookEvent NewAcceptedWebhook(
         string id,
@@ -536,7 +524,6 @@ public class SqlitePaymentRepositoriesTests
             Is.EqualTo(new[] { accepted.Id, tieLow.Id, tieHigh.Id }));
     }
 
-    // ------------------------------------------------------------------ scoped + paged reads
 
     [Test]
     public async Task PayerReads_GetOwnedIsScoped_AndListByPayerIsNewestFirstPagedWithTotal()
@@ -833,7 +820,6 @@ public class SqlitePaymentRepositoriesTests
         Assert.That(await _orders.HasActiveOrderForPayerAsync("payer-1"), Is.False);
     }
 
-    // ------------------------------------------------------------------ admin recipients
 
     [Test]
     public async Task AdminRecipients_ListActiveAdminUserIds_ExcludesNonAdminsLockedAndFutureLockouts()

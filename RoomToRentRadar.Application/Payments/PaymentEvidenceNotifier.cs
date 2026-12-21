@@ -7,11 +7,6 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Application.Payments;
 
-/// <summary>
-/// Shared notification and push side effects for verified payment evidence (BR-PAY-10/11/14,
-/// BR-I18N-04): localizes inbox rows inside the caller's transaction, queues FCM pushes for after
-/// commit, and dispatches them best-effort (templates never fail the payment operation).
-/// </summary>
 public sealed class PaymentEvidenceNotifier
 {
     private const string DefaultLanguage = "en";

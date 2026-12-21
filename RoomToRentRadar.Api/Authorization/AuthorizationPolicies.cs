@@ -35,7 +35,6 @@ public static class AuthorizationPolicies
             policy.RequireAuthenticatedUser()
                   .RequireRole(nameof(UserRole.Admin)));
 
-        // BR-PAY-01: role-agnostic authentication; use cases enforce payer eligibility.
         options.AddPolicy(PaymentPayerPolicy, policy =>
             policy.RequireAuthenticatedUser());
     }

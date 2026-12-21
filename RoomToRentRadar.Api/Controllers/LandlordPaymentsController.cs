@@ -9,10 +9,6 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 
 namespace RoomToRentRadar.Api.Controllers;
 
-/// <summary>
-/// Landlord deposit receipt listing (<c>operationId: listLandlordDepositReceipts</c>, UC-56, BR-PAY-15):
-/// thin controller scoped to the authenticated landlord with no business rules.
-/// </summary>
 [ApiController]
 [Route("api/landlord/payment-orders")]
 [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]

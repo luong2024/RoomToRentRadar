@@ -9,11 +9,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 
 namespace RoomToRentRadar.Client.Adapters.Mocks;
 
-/// <summary>
-/// Deterministic in-memory <see cref="IPaymentGateway"/> for Debug builds (<c>UseMocks = true</c>).
-/// Mirrors the payer payment-order contract (US15, ADR-016, BR-PAY-01..07, BR-PAY-12): only
-/// <c>RoomDeposit</c> orders, idempotent create replay, optimistic version checks and at most three attempts.
-/// </summary>
 public sealed class MockPaymentGateway : IPaymentGateway
 {
     public const long DepositAmountVnd = 500_000;
@@ -36,7 +31,6 @@ public sealed class MockPaymentGateway : IPaymentGateway
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
 
-        // BR-PAY-01 / GUARDRAILS §1.5.1: explicit whitelist; only RoomDeposit is collected online.
         if (!string.Equals(request.PurposeType, nameof(PaymentPurposeType.RoomDeposit), StringComparison.Ordinal))
         {
             throw new ApiException(
@@ -53,7 +47,6 @@ public sealed class MockPaymentGateway : IPaymentGateway
         {
             if (_orderIdByIdempotencyKey.TryGetValue(key, out var existingId))
             {
-                // BR-PAY-05: a replay never re-serves the raw launch URL and keeps the stored version.
                 return Task.FromResult(_orders[existingId] with { CheckoutAction = null });
             }
 
@@ -259,7 +252,6 @@ public sealed class MockPaymentGateway : IPaymentGateway
 
     private static string CreateLaunchToken(string paymentOrderId, int attemptNumber)
     {
-        // BR-PAY-05: deterministic 256-bit mock token encoded as an unpadded 43-char base64url value.
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{paymentOrderId}:{attemptNumber}"));
         return Convert.ToBase64String(hash)
             .TrimEnd('=')

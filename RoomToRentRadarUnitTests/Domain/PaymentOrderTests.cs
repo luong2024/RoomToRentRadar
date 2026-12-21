@@ -213,7 +213,6 @@ public sealed class PaymentOrderTests
         Assert.That(exception!.ErrorCode, Is.EqualTo("PAYMENT_ATTEMPT_LIMIT_REACHED"));
     }
 
-    // ----------------------------------------------------------------- creation (PAY-01 / T152-01)
 
     [Test]
     public void CreateRoomDeposit_ValidInputs_InitializesCreatedOrderAndFirstAttempt()
@@ -398,7 +397,6 @@ public sealed class PaymentOrderTests
         }
     }
 
-    // ----------------------------------------------------------------- rehydrate / persistence
 
     [Test]
     public void Rehydrate_ValidActiveOrder_RoundTripsAllColumnsAndSetsLoadedVersion()
@@ -572,14 +570,12 @@ public sealed class PaymentOrderTests
             completedAtUtc: Now.AddMinutes(2),
             providerTransactionRef: "trx-1");
 
-        // Active orders cannot carry terminal timestamps or review metadata.
         AssertValidationFailed(() => RehydrateSample(succeededAtUtc: Now.AddMinutes(1)));
         AssertValidationFailed(() => RehydrateSample(failedAtUtc: Now.AddMinutes(1)));
         AssertValidationFailed(() => RehydrateSample(reviewReasonCode: PaymentReviewReasonCode.AmountMismatch));
         AssertValidationFailed(() => RehydrateSample(reviewedByUserId: "admin-1", reviewedAtUtc: Now.AddMinutes(1)));
         AssertValidationFailed(() => RehydrateSample(reviewResolutionNote: "note"));
 
-        // Terminal non-review states require exactly their own timestamp and no review metadata.
         AssertValidationFailed(() => RehydrateSample(status: PaymentOrderStatus.Failed));
         AssertValidationFailed(() => RehydrateSample(
             status: PaymentOrderStatus.Failed,
@@ -592,7 +588,6 @@ public sealed class PaymentOrderTests
             cancelledAtUtc: Now.AddMinutes(1),
             reviewReasonCode: PaymentReviewReasonCode.LatePayment));
 
-        // RequiresReview requires a reason and forbids resolution metadata.
         AssertValidationFailed(() => RehydrateSample(status: PaymentOrderStatus.RequiresReview, attempts: [openAttempt]));
         AssertValidationFailed(() => RehydrateSample(
             status: PaymentOrderStatus.RequiresReview,
@@ -610,7 +605,6 @@ public sealed class PaymentOrderTests
             reviewResolutionNote: "note",
             attempts: [openAttempt]));
 
-        // ResolvedOffline requires reason, reviewer pair and a 5..500 note.
         AssertValidationFailed(() => RehydrateSample(
             status: PaymentOrderStatus.ResolvedOffline,
             reviewedByUserId: "admin-1",
@@ -634,7 +628,6 @@ public sealed class PaymentOrderTests
             reviewedAtUtc: Now.AddMinutes(1),
             reviewResolutionNote: new string('n', 501)));
 
-        // Succeeded requires SucceededAtUtc and coherent optional review resolution metadata.
         AssertValidationFailed(() => RehydrateSample(
             status: PaymentOrderStatus.Succeeded,
             attempts: [succeededAttempt]));
@@ -769,7 +762,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- MarkAttemptLaunched
 
     [Test]
     public void MarkAttemptLaunched_InitiatedAttemptOnCreatedOrder_AdvancesToPendingAndIncrementsVersion()
@@ -883,7 +875,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- CreateNextAttempt
 
     [Test]
     public void CreateNextAttempt_FromCreatedOrder_AddsInitiatedAttemptAndAdvancesToPending()
@@ -1004,7 +995,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- ApplyVerifiedSuccess
 
     [Test]
     public void ApplyVerifiedSuccess_FromCreatedOrder_MarksOrderAndMatchedInitiatedAttemptSucceeded()
@@ -1099,7 +1089,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- RecordAttemptTerminalFailure
 
     [Test]
     public void RecordAttemptTerminalFailure_FirstAttempt_OnlyMarksAttemptFailedAndLeavesOrderUnchanged()
@@ -1122,7 +1111,6 @@ public sealed class PaymentOrderTests
             Assert.That(order.AttemptCount, Is.EqualTo(1));
         });
 
-        // BR-PAY-07: the hold continues and the student may retry.
         var secondAttempt = order.CreateNextAttempt(Attempt2Id, TokenHash2, Now.AddMinutes(6), Now.AddMinutes(2));
         Assert.Multiple(() =>
         {
@@ -1228,7 +1216,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- RecordOrderTerminalFailure
 
     [Test]
     public void RecordOrderTerminalFailure_WithMatchedAttempt_MarksOrderAndMatchedAttemptFailedAndExpiresOthers()
@@ -1300,7 +1287,6 @@ public sealed class PaymentOrderTests
         Assert.That(succeededOrder.Version, Is.EqualTo(3));
     }
 
-    // ----------------------------------------------------------------- Cancel / Expire
 
     [Test]
     public void Cancel_ActiveOrder_CancelsOrderAndExpiresOpenAttempts()
@@ -1435,7 +1421,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- FlagRequiresReview
 
     [Test]
     public void FlagRequiresReview_FromCreatedOrder_SetsReasonAndFreezesAttempts()
@@ -1629,7 +1614,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- ConfirmReviewSucceeded
 
     [Test]
     public void ConfirmReviewSucceeded_FromActiveMismatchReview_MarksSucceededAndExpiresOtherOpenAttempts()
@@ -1861,7 +1845,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- ResolveReviewOffline
 
     [Test]
     public void ResolveReviewOffline_TransactionVoidReview_ResolvesWithoutChangingAttemptsOrSucceededAt()
@@ -1993,7 +1976,6 @@ public sealed class PaymentOrderTests
         });
     }
 
-    // ----------------------------------------------------------------- forbidden transitions / version integrity
 
     [Test]
     public void SucceededOrder_RejectsAllTransitionsExceptTransactionVoidReview()
@@ -2140,7 +2122,6 @@ public sealed class PaymentOrderTests
             Assert.That(order.UpdatedAtUtc, Is.EqualTo(Now.AddMinutes(3)));
         });
 
-        // BR-PAY-07: an attempt-only terminal failure leaves the order row/Version/UpdatedAtUtc unchanged.
         order.RecordAttemptTerminalFailure(Attempt2Id, "DECLINED", Now.AddMinutes(4));
         Assert.Multiple(() =>
         {

@@ -16,10 +16,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Application.Payments;
 
-/// <summary>
-/// US15/T15.2 Admin and landlord payment read use cases (UC-56/UC-57, BR-PAY-15) against real SQLite
-/// repositories: landlord receipt scoping, admin list filter/paging, and admin detail projection.
-/// </summary>
 [TestFixture]
 public class AdminAndLandlordPaymentReadUseCasesTests
 {

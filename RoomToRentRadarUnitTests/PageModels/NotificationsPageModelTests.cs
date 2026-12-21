@@ -303,13 +303,10 @@ public class NotificationsPageModelTests
         });
     }
 
-    // ----------------------------------------------------------------- T18.4 / US18 AC4 ReportResolved Deep-Link Tests
 
     [Test]
     public async Task OpenNotification_ReportResolvedWithReportTarget_MarksReadAndDeepLinksToMyReports_AndWarningWithNullTargetDoesNotNavigate()
     {
-        // US18 AC4 / BR-RPT-08: tapping a ReportResolved notification deep-links to my-reports?reportId=...;
-        // warning notifications (TargetType=null) mark read without navigating.
         var todayUtc = StableTodayUtc;
         var reporterNotif = new NotificationDto(
             Id: "n-rpt-resolved",

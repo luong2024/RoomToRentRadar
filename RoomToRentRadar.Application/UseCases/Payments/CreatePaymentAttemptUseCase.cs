@@ -12,11 +12,6 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Payments;
 
-/// <summary>
-/// <c>operationId: createPaymentAttempt</c> (UC-54, BR-PAY-07): mints the next checkout attempt (max 3)
-/// with a fresh one-time launch action inside one transaction; DB-only plus local token creation (no
-/// outbound provider call), guarded by payer eligibility, ownership, strong <c>If-Match</c> and aggregate state.
-/// </summary>
 public sealed class CreatePaymentAttemptUseCase : ICreatePaymentAttemptUseCase
 {
     private readonly IUserRepository _userRepository;
