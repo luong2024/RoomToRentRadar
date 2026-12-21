@@ -336,6 +336,85 @@ public sealed class AdminReportModerationViewModelTests
         });
     }
 
+    [Test]
+    public async Task ConfirmReviewReportAsync_WhenAllFilterAndReloadFails_UpdatesReportInPlaceAndDisablesActions()
+    {
+        var report = CreateReportItem("report:all-1", "room-all-1", "Phòng lọc Tất cả", etag: "\"etag-1\"");
+        var dismissed = report with
+        {
+            Status = ModerationReportStatus.Dismissed,
+            ResolutionNote = "Đã kiểm tra, tin hợp lệ",
+            ETag = "\"etag-2\""
+        };
+
+        var allOption = _viewModel.ReportStatusOptions.Single(o => o.Status is null);
+        _mockService
+            .SetupSequence(s => s.GetModerationReportsAsync(null, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminReportQueueResult.Success([report], 1, 20, 1))
+            .ReturnsAsync(AdminReportQueueResult.Failure("Mất kết nối mạng", AdminModerationErrorKind.Network));
+
+        _mockService
+            .Setup(s => s.ReviewReportAsync("report:all-1", "room-all-1", ModerationReportStatus.Dismissed, "Đã kiểm tra, tin hợp lệ", "\"etag-1\"", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminReportReviewActionResult.Success(dismissed));
+
+        await _viewModel.SelectReportStatusAsync(allOption);
+        _viewModel.OpenDismissReportDialog(report);
+        _viewModel.ResolutionNote = "Đã kiểm tra, tin hợp lệ";
+        await _viewModel.ConfirmReviewReportAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasReportError, Is.True);
+            Assert.That(_viewModel.Reports, Has.Count.EqualTo(1));
+            Assert.That(_viewModel.Reports[0].Status, Is.EqualTo(ModerationReportStatus.Dismissed));
+            Assert.That(_viewModel.Reports[0].ResolutionNote, Is.EqualTo("Đã kiểm tra, tin hợp lệ"));
+            Assert.That(_viewModel.Reports[0].CanReviewOrRemove, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ConfirmRemoveListingAsync_WhenAllFilterAndReloadFails_MarksRoomReportsResolvedAndLockedInPlace()
+    {
+        var report1 = CreateReportItem("report:all-rm-1", "room-all-rm", "Phòng vi phạm", etag: "\"e1\"");
+        var report2 = CreateReportItem("report:all-rm-2", "room-all-rm", "Phòng vi phạm", etag: "\"e2\"");
+        var removedResult = new RemoveReportedListingResult(
+            RoomId: "room-all-rm",
+            CampusId: "campus-ictu",
+            Title: "Phòng vi phạm",
+            Status: "Pending",
+            ModerationStatus: RoomModerationStatus.Removed,
+            IsVerified: false,
+            IsPublished: false,
+            RemovalReason: "Vi phạm chính sách lừa đảo",
+            RemovedByAdminId: Guid.NewGuid(),
+            RemovedAtUtc: DateTimeOffset.UtcNow,
+            ResolvedReportsCount: 2);
+
+        var allOption = _viewModel.ReportStatusOptions.Single(o => o.Status is null);
+        _mockService
+            .SetupSequence(s => s.GetModerationReportsAsync(null, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminReportQueueResult.Success([report1, report2], 1, 20, 2))
+            .ReturnsAsync(AdminReportQueueResult.Failure("Mất kết nối mạng", AdminModerationErrorKind.Network));
+
+        _mockService
+            .Setup(s => s.RemoveReportedListingAsync("room-all-rm", "Vi phạm chính sách lừa đảo", "report:all-rm-1", "\"e1\"", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminRemoveListingActionResult.Success(removedResult));
+
+        await _viewModel.SelectReportStatusAsync(allOption);
+        _viewModel.OpenRemoveListingDialog(report1);
+        _viewModel.RemovalReason = "Vi phạm chính sách lừa đảo";
+        await _viewModel.ConfirmRemoveListingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasReportError, Is.True);
+            Assert.That(_viewModel.Reports, Has.Count.EqualTo(2));
+            Assert.That(_viewModel.Reports.All(r => r.Status == ModerationReportStatus.Resolved), Is.True);
+            Assert.That(_viewModel.Reports.All(r => r.IsStaleOrLocked), Is.True);
+            Assert.That(_viewModel.Reports.All(r => !r.CanReviewOrRemove), Is.True);
+        });
+    }
+
     private static ModerationReportItem CreateReportItem(
         string reportId,
         string roomId,

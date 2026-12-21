@@ -536,6 +536,14 @@ public partial class AdminModerationViewModel
                 {
                     RemoveReportFromQueue(report.ReportId);
                 }
+                else if (result.Report is not null)
+                {
+                    ReplaceReportInQueue(result.Report);
+                }
+                else
+                {
+                    LockReportInQueue(report.ReportId);
+                }
 
                 _hasLoadedCurrentReportFilterPage1 = false;
                 CloseAllReportModals();
@@ -722,6 +730,14 @@ public partial class AdminModerationViewModel
                 {
                     RemoveReportFromQueue(report.ReportId);
                 }
+                else if (result.Report is not null)
+                {
+                    ReplaceReportInQueue(result.Report);
+                }
+                else
+                {
+                    LockReportInQueue(report.ReportId);
+                }
 
                 _hasLoadedCurrentReportFilterPage1 = false;
                 CloseAllReportModals();
@@ -902,16 +918,6 @@ public partial class AdminModerationViewModel
                 Interlocked.Increment(ref _reportMutationVersion);
                 Interlocked.Increment(ref _mutationVersion);
 
-                if (SelectedReportStatus is ModerationReportStatus.Pending or ModerationReportStatus.InReview)
-                {
-                    RemoveReportsForRoomFromQueue(report.RoomId);
-                }
-
-                RemoveRoomFromQueue(report.RoomId);
-                _hasLoadedCurrentReportFilterPage1 = false;
-                _hasLoadedCurrentFilterPage1 = false;
-                CloseAllReportModals();
-
                 var removedTitle = !string.IsNullOrWhiteSpace(result.Result?.Title)
                     ? result.Result.Title
                     : report.RoomTitleDisplay;
@@ -919,6 +925,23 @@ public partial class AdminModerationViewModel
                     ? result.Result.RemovalReason
                     : trimmedReason;
                 var closedCount = result.Result?.ResolvedReportsCount ?? 1;
+
+                if (SelectedReportStatus is ModerationReportStatus.Pending or ModerationReportStatus.InReview)
+                {
+                    RemoveReportsForRoomFromQueue(report.RoomId);
+                }
+                else
+                {
+                    MarkReportsForRoomAsResolvedInQueue(
+                        report.RoomId,
+                        effectiveReason,
+                        result.Result?.RemovedAtUtc ?? DateTimeOffset.UtcNow);
+                }
+
+                RemoveRoomFromQueue(report.RoomId);
+                _hasLoadedCurrentReportFilterPage1 = false;
+                _hasLoadedCurrentFilterPage1 = false;
+                CloseAllReportModals();
 
                 ShowConfirmationBanner(
                     ModerationBannerVariant.Removed,
@@ -1150,6 +1173,56 @@ public partial class AdminModerationViewModel
 
         OnPropertyChanged(nameof(CanActOnSelectedDetailReport));
         OnPropertyChanged(nameof(CanMarkSelectedDetailReportInReview));
+    }
+
+    private void ReplaceReportInQueue(ModerationReportItem updated)
+    {
+        for (var i = 0; i < Reports.Count; i++)
+        {
+            if (string.Equals(Reports[i].ReportId, updated.ReportId, StringComparison.Ordinal))
+            {
+                Reports[i] = updated;
+                break;
+            }
+        }
+
+        if (SelectedDetailReport is not null &&
+            string.Equals(SelectedDetailReport.ReportId, updated.ReportId, StringComparison.Ordinal))
+        {
+            SelectedDetailReport = updated;
+        }
+    }
+
+    private void LockReportInQueue(string reportId)
+    {
+        foreach (var item in Reports)
+        {
+            if (string.Equals(item.ReportId, reportId, StringComparison.Ordinal))
+            {
+                item.IsStaleOrLocked = true;
+            }
+        }
+    }
+
+    private void MarkReportsForRoomAsResolvedInQueue(string roomId, string removalReason, DateTimeOffset resolvedAtUtc)
+    {
+        var resolutionNote = $"Listing removed: {removalReason}";
+        for (var i = 0; i < Reports.Count; i++)
+        {
+            var current = Reports[i];
+            if (string.Equals(current.RoomId, roomId, StringComparison.Ordinal) && current.IsOpenReport)
+            {
+                var updated = current with
+                {
+                    Status = ModerationReportStatus.Resolved,
+                    ResolutionNote = resolutionNote,
+                    ReviewedAtUtc = resolvedAtUtc,
+                    UpdatedAtUtc = resolvedAtUtc
+                };
+                updated.IsStaleOrLocked = true;
+                Reports[i] = updated;
+            }
+        }
     }
 
     private void RemoveReportFromQueue(string reportId)

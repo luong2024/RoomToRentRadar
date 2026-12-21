@@ -35,6 +35,14 @@ public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
     {
         var (roomId, adminId, trimmedReason) = RoomModerationValidator.ValidateRemoveCommand(command);
 
+        var room = await _moderationRepository.GetByIdForModerationAsync(roomId, cancellationToken)
+            ?? throw new NotFoundException($"Room '{roomId}' was not found.");
+
+        var removedAtUtc = _timeProvider.GetUtcNow();
+        // Validate and apply room removal invariants in memory before claiming the source report.
+        room.RemoveByAdmin(adminId, trimmedReason, removedAtUtc);
+
+        var claimedSourceReportCount = 0;
         if (!string.IsNullOrWhiteSpace(command.ReportId))
         {
             var trimmedReportId = command.ReportId.Trim();
@@ -53,13 +61,18 @@ public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
                 throw new ConcurrencyConflictException(
                     $"Listing report '{trimmedReportId}' is already '{sourceReport.Status}' and can no longer be used to remove this listing. Please refresh and retry.");
             }
+
+            // Atomically claim and resolve the source report using its persistence ETag BEFORE saving
+            // room removal. If another admin concurrently dismisses/resolves this report, UpdateAsync
+            // fails with ConcurrencyConflictException (409) and the listing is never removed.
+            sourceReport.ApplyReviewDecision(
+                ReportStatus.Resolved,
+                adminId,
+                RemovedListingReportCloser.BuildResolutionNote(trimmedReason),
+                removedAtUtc);
+            await _reportRepository.UpdateAsync(sourceReport, cancellationToken);
+            claimedSourceReportCount = 1;
         }
-
-        var room = await _moderationRepository.GetByIdForModerationAsync(roomId, cancellationToken)
-            ?? throw new NotFoundException($"Room '{roomId}' was not found.");
-
-        var removedAtUtc = _timeProvider.GetUtcNow();
-        room.RemoveByAdmin(adminId, trimmedReason, removedAtUtc);
 
         await _moderationRepository.SaveModerationAsync(room, cancellationToken);
 
@@ -97,7 +110,7 @@ public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
 
         // Close all open (Pending / InReview) reports for the removed listing with short retries
         // using CancellationToken.None so caller disconnect cannot strand open reports.
-        var resolvedReportsCount = await RemovedListingReportCloser.CloseOpenReportsAsync(
+        var additionalResolvedReportsCount = await RemovedListingReportCloser.CloseOpenReportsAsync(
             _reportRepository,
             room.Id,
             adminId,
@@ -114,6 +127,6 @@ public sealed class RemoveReportedListingUseCase : IRemoveReportedListingUseCase
             // Best-effort marker only; background reconciliation is idempotent if this patch fails.
         }
 
-        return RoomModerationMapper.ToRemovedResultDto(room, resolvedReportsCount);
+        return RoomModerationMapper.ToRemovedResultDto(room, claimedSourceReportCount + additionalResolvedReportsCount);
     }
 }

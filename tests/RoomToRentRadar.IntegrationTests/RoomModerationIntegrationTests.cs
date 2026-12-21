@@ -1260,6 +1260,104 @@ public class RoomModerationIntegrationTests
     }
 
     [Test]
+    public async Task RemoveReportedListing_TrueConcurrentRaceWithDismiss_OnlyOneSucceedsAndDismissNeverRemovesListing()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.truerace@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync("student.truerace@ictu.edu.vn", "STUDENT");
+        var (_, adminAToken) = await CreateAdminSessionAsync("adminA.truerace@ictu.edu.vn");
+        var (_, adminBToken) = await CreateAdminSessionAsync("adminB.truerace@ictu.edu.vn");
+
+        for (var iteration = 0; iteration < 5; iteration++)
+        {
+            var roomId = $"room-true-race-{iteration}";
+            var room = new Room
+            {
+                Id = roomId,
+                CampusId = "campus-ictu",
+                Title = $"Phòng kiểm thử đồng thời #{iteration}",
+                Description = "Phòng đầy đủ nội thất",
+                Price = 2000000m,
+                Area = 22,
+                Address = "Ngõ 89 Z115",
+                LandlordId = landlord.UserId,
+                LandlordPhone = "0901234567",
+                Status = DetailRoomStatus.Available,
+                ModerationStatus = ModerationStatus.Approved,
+                IsVerified = true,
+                IsPublished = true
+            };
+            _factory.RoomRepository.Upsert(room);
+
+            var report = ListingReport.Create(
+                roomId,
+                room.Title,
+                landlord.UserId,
+                student.UserId,
+                ReportReason.SuspectedScam,
+                $"Báo cáo đua đồng thời #{iteration}",
+                DateTimeOffset.UtcNow);
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var reportRepo = scope.ServiceProvider.GetRequiredService<IListingReportRepository>();
+                await reportRepo.AddAsync(report);
+            }
+
+            var queueResp = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/moderation/reports?status=Pending&page=1&pageSize=50", adminAToken);
+            Assert.That(queueResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var queue = await queueResp.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>();
+            var targetReport = queue!.Items.Single(r => r.ReportId == report.Id);
+
+            // Launch Admin A (Remove) and Admin B (Dismiss) truly concurrently using a barrier gate
+            var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var adminARemoveTask = Task.Run(async () =>
+            {
+                await startGate.Task;
+                return await SendAuthorizedAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/admin/rooms/{roomId}/remove",
+                    adminAToken,
+                    new RemoveReportedListingRequest("Gỡ tin đăng đồng thời", targetReport.ReportId, targetReport.ETag));
+            });
+
+            var adminBDismissTask = Task.Run(async () =>
+            {
+                await startGate.Task;
+                return await SendAuthorizedAsync(
+                    HttpMethod.Patch,
+                    $"/api/v1/moderation/reports/{Uri.EscapeDataString(targetReport.ReportId)}",
+                    adminBToken,
+                    new ReviewListingReportRequest(roomId, ReportStatus.Dismissed, "Bác bỏ báo cáo đồng thời", targetReport.ETag));
+            });
+
+            startGate.SetResult();
+            await Task.WhenAll(adminARemoveTask, adminBDismissTask);
+
+            var removeStatus = adminARemoveTask.Result.StatusCode;
+            var dismissStatus = adminBDismissTask.Result.StatusCode;
+
+            // Mutually exclusive: exactly one wins with 200 OK and the other loses with 409 Conflict
+            Assert.That(
+                (removeStatus == HttpStatusCode.OK && dismissStatus == HttpStatusCode.Conflict) ||
+                (removeStatus == HttpStatusCode.Conflict && dismissStatus == HttpStatusCode.OK),
+                Is.True,
+                $"Iteration {iteration}: Expected mutually exclusive 200/409, got Remove={removeStatus}, Dismiss={dismissStatus}.");
+
+            var publicResp = await _client.GetAsync($"/api/v1/rooms/{roomId}");
+            if (dismissStatus == HttpStatusCode.OK)
+            {
+                // If Dismiss won, the listing MUST NOT be removed
+                Assert.That(publicResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+            else
+            {
+                // If Remove won, the listing MUST be hidden publicly
+                Assert.That(publicResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            }
+        }
+    }
+
+    [Test]
     public async Task GetAdminRoomDetail_ReturnsHiddenAndRemovedListingsForAdmin_WhileBlockingNonAdmin()
     {
         var landlord = await RegisterAndLoginAsync("landlord.admindetail@ictu.edu.vn", "LANDLORD");
