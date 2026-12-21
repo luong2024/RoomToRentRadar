@@ -28,6 +28,7 @@ public static class AppRoutes
     public const string RentalConfirmationDetail = "rental-confirmation-detail";
     public const string DepositCheckout = "deposit-checkout";
     public const string DepositPaymentResult = "deposit-payment-result";
+    public const string DepositHistory = "deposit-history";
     public const string Booking = "booking";
     public const string ViewingAppointments = "viewings";
     public const string RoommateMatching = "roommates";

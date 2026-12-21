@@ -841,6 +841,48 @@
   <data name="Deposit_Error_NavigationFailed" xml:space="preserve">
     <value>Không thể tự động chuyển sang màn hình kết quả. Giao dịch đã được lưu; hãy bấm nút bên dưới để xem trạng thái.</value>
   </data>
+  <data name="Deposit_PaymentOptionsTitle" xml:space="preserve">
+    <value>Phương thức thanh toán thử nghiệm</value>
+  </data>
+  <data name="Deposit_PaymentQrDescription" xml:space="preserve">
+    <value>Mã QR MoMo thử nghiệm</value>
+  </data>
+  <data name="Deposit_SimulatedBankTitle" xml:space="preserve">
+    <value>Thông tin ngân hàng mô phỏng</value>
+  </data>
+  <data name="Deposit_ReloadPaymentOptions" xml:space="preserve">
+    <value>Tải lại phương thức thanh toán</value>
+  </data>
+  <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
+    <value>Chưa có thông tin thanh toán. Hãy kiểm tra trạng thái giao dịch rồi thử lại.</value>
+  </data>
+  <data name="Deposit_HistoryTitle" xml:space="preserve">
+    <value>Lịch sử đặt cọc</value>
+  </data>
+  <data name="Deposit_HistoryEmpty" xml:space="preserve">
+    <value>Bạn chưa có giao dịch đặt cọc.</value>
+  </data>
+  <data name="Deposit_HistoryLoadMore" xml:space="preserve">
+    <value>Xem thêm</value>
+  </data>
+  <data name="Deposit_HistoryDeadline" xml:space="preserve">
+    <value>Thanh toán trước {0}</value>
+  </data>
+  <data name="Deposit_CancelAction" xml:space="preserve">
+    <value>Hủy giao dịch đặt cọc</value>
+  </data>
+  <data name="Deposit_CancelConfirmation" xml:space="preserve">
+    <value>Hủy giao dịch đang chờ thanh toán này? Nhà cung cấp cần xác nhận giao dịch vẫn đang chờ bạn thanh toán.</value>
+  </data>
+  <data name="Deposit_CancelKeep" xml:space="preserve">
+    <value>Giữ giao dịch</value>
+  </data>
+  <data name="Deposit_CancelUnavailable" xml:space="preserve">
+    <value>Chưa xác nhận được việc hủy. Hãy kiểm tra trạng thái giao dịch trước khi thử lại.</value>
+  </data>
+  <data name="Deposit_CancelledByStudent" xml:space="preserve">
+    <value>Bạn đã hủy giao dịch đặt cọc trước khi hoàn tất thanh toán.</value>
+  </data>
   <data name="Room_AvailabilityTitle" xml:space="preserve"><value>Tình trạng phòng &amp; nhận phòng</value></data>
   <data name="Room_FeesTitle" xml:space="preserve"><value>Chi phí điện, nước &amp; dịch vụ</value></data>
   <data name="Room_FacilitiesTitle" xml:space="preserve"><value>Tiện nghi phòng</value></data>

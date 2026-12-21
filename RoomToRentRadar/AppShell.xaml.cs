@@ -107,10 +107,40 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
         }
 
-        private static void RegisterDepositPaymentRoutes()
+        private void RegisterDepositPaymentRoutes()
         {
             Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
             Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
+            Routing.RegisterRoute(AppRoutes.DepositHistory, typeof(DepositHistoryPage));
+
+            var historyMenu = new MenuItem();
+            historyMenu.SetBinding(MenuItem.TextProperty, new Binding(
+                "[Deposit_HistoryTitle]", source: LocalizationResourceManager.Instance));
+            ShellItem historyItem = historyMenu;
+
+            void UpdateVisibility()
+            {
+                var visible = _sessionService?.IsAuthenticated == true &&
+                    _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositHistory, _sessionService.CurrentUser)
+                        == RouteAccessStatus.Allowed;
+                Shell.SetFlyoutItemIsVisible(historyItem, visible);
+            }
+
+            UpdateVisibility();
+            Items.Add(historyItem);
+            if (_sessionService is { } session)
+            {
+                session.CurrentUserChanged += (_, _) => Dispatcher.Dispatch(UpdateVisibility);
+            }
+
+            historyMenu.Clicked += async (_, _) =>
+            {
+                if (CurrentPage is not DepositHistoryPage)
+                {
+                    FlyoutIsPresented = false;
+                    await NavigateProtectedTabAsync(AppRoutes.DepositHistory);
+                }
+            };
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
