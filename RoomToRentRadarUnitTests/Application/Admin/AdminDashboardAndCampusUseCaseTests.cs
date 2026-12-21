@@ -182,7 +182,6 @@ public class AdminDashboardAndCampusUseCaseTests
             await sut.ExecuteAsync(new AuditLogQueryRequest(PageSize: 201)));
     }
 
-    // BR-ADM-06: Guard against blank admin/campus identifiers and null request body.
     [Test]
     public async Task UpdateAdminCampusUseCase_WithInvalidCommandInputs_ThrowsDomainValidationException()
     {
@@ -205,7 +204,6 @@ public class AdminDashboardAndCampusUseCaseTests
         await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
     }
 
-    // ADR-012: Reject weak and malformed If-Match headers without fallback.
     [TestCase("*")]
     [TestCase("W/\"1\"")]
     [TestCase("w/\"1\"")]
@@ -233,7 +231,6 @@ public class AdminDashboardAndCampusUseCaseTests
         await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
     }
 
-    // ADR-012: ConcurrencyConflictException from repository propagates without writing audit logs.
     [Test]
     public async Task UpdateAdminCampusUseCase_WhenWriteThrowsConcurrencyConflict_PropagatesWithoutAuditLog()
     {
@@ -259,7 +256,6 @@ public class AdminDashboardAndCampusUseCaseTests
         await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
     }
 
-    // BR-ADM-06, BR-AUD-01: Successful update writes structured CAMPUS_UPDATED DetailsJson with no secrets.
     [Test]
     public async Task UpdateAdminCampusUseCase_Success_WritesStructuredCampusUpdatedAuditWithoutSecrets()
     {
@@ -314,7 +310,6 @@ public class AdminDashboardAndCampusUseCaseTests
         });
     }
 
-    // BR-ADM-07: GetAuditLogsUseCase accepts null fallback and exact valid boundaries.
     [Test]
     public async Task GetAuditLogsUseCase_WithNullRequestAndValidBoundaries_DelegatesToRepository()
     {

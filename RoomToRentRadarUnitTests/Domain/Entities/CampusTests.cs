@@ -90,7 +90,6 @@ public class CampusTests
         });
     }
 
-    // BR-ADM-06: Campus invariant guards for blank identifiers, names, and lengths.
     [TestCase("", "ICTU Full", "ICTU")]
     [TestCase("   ", "ICTU Full", "ICTU")]
     [TestCase("ICTU", "", "ICTU")]
@@ -113,7 +112,6 @@ public class CampusTests
             new Campus("ICTU", "ICTU Full", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1, version: 0));
     }
 
-    // BR-ADM-06: UpdateDetails guards blank name/shortName and keeps existing state untouched.
     [TestCase("", "ICTU")]
     [TestCase("   ", "ICTU")]
     [TestCase("ICTU Updated", "")]
@@ -135,7 +133,6 @@ public class CampusTests
         });
     }
 
-    // BR-ADM-06: Exact boundary coordinates (-90/90, -180/180) are valid.
     [TestCase(-90.0, -180.0)]
     [TestCase(90.0, 180.0)]
     [TestCase(0.0, 0.0)]

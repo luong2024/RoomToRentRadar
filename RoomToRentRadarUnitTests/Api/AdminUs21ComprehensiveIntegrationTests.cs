@@ -10,11 +10,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Api;
 
-/// <summary>
-/// US21 / T21.3 comprehensive HTTP + SQLite integration tests using <see cref="TestApiFactory"/>:
-/// adversarial JWT / AdminPolicy enforcement &amp; ProblemDetails (AC4), real-time dashboard KPI deltas (AC1),
-/// multi-version campus CRUD &amp; ETag lifecycle (AC2), and multi-criteria AuditLogs filtering &amp; pagination (AC3).
-/// </summary>
 [TestFixture]
 public class AdminUs21ComprehensiveIntegrationTests
 {
@@ -44,7 +39,6 @@ public class AdminUs21ComprehensiveIntegrationTests
         _factory.Dispose();
     }
 
-    // AC4, BR-ADM-05..07: All 5 US21 endpoints reject expired, wrong-key, and malformed JWTs with 401.
     [Test]
     public async Task AllUs21Endpoints_WithExpiredWrongKeyOrMalformedJwt_Return401Unauthorized()
     {
@@ -78,7 +72,6 @@ public class AdminUs21ComprehensiveIntegrationTests
         }
     }
 
-    // AC3, AC4, BR-ADM-07, ADR-012: Invalid paging bounds and reversed date range return 400 ProblemDetails.
     [TestCase("/api/admin/audit-logs?pageNumber=0")]
     [TestCase("/api/admin/audit-logs?pageSize=0")]
     [TestCase("/api/admin/audit-logs?pageSize=201")]
@@ -89,7 +82,6 @@ public class AdminUs21ComprehensiveIntegrationTests
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
     }
 
-    // AC1, BR-ADM-05: Dashboard summary updates in real time when users, rooms, reviews, and reports change.
     [Test]
     public async Task GetDashboardSummary_AfterSeedingDomainState_ReflectsRealTimeDeltasAndStrictLowRatingThreshold()
     {
@@ -103,21 +95,17 @@ public class AdminUs21ComprehensiveIntegrationTests
             SeedUser(conn, "t213-ll-pending", "t213-llp@ictu.edu.vn", "Landlord", false, "Pending");
             SeedUser(conn, "t213-ll-approved", "t213-lla@ictu.edu.vn", "Landlord", true, "Approved");
 
-            // Active room with AVG = (1 + 2)/2 = 1.5 (< 2.5 => flagged)
             SeedRoom(conn, "t213-room-low", "t213-ll-approved", "Available");
             SeedReview(conn, "t213-rev-1", "t213-room-low", "t213-stu-a", 1);
             SeedReview(conn, "t213-rev-2", "t213-room-low", "t213-stu-b", 2);
 
-            // Active room with AVG = (2 + 3)/2 = 2.5 (NOT flagged)
             SeedRoom(conn, "t213-room-exact", "t213-ll-approved", "Available");
             SeedReview(conn, "t213-rev-3", "t213-room-exact", "t213-stu-a", 2);
             SeedReview(conn, "t213-rev-4", "t213-room-exact", "t213-stu-b", 3);
 
-            // Suspended room with rating 1.0 (NOT flagged)
             SeedRoom(conn, "t213-room-susp", "t213-ll-approved", "Suspended");
             SeedReview(conn, "t213-rev-5", "t213-room-susp", "t213-stu-a", 1);
 
-            // Open reports (1 Listing + 1 User)
             SeedReport(conn, "t213-rpt-1", "Listing", "t213-room-low", null, "t213-stu-a", "Open");
             SeedReport(conn, "t213-rpt-2", "User", null, "t213-ll-pending", "t213-stu-b", "Open");
         }
@@ -137,7 +125,6 @@ public class AdminUs21ComprehensiveIntegrationTests
         });
     }
 
-    // AC2, ADR-012: Multi-version campus lifecycle (v1 -> v2 -> stale 412 -> v3), public reflection & audit log check.
     [Test]
     public async Task AdminCampuses_MultiVersionLifecycle_SyncsEtagsPublicApiAndCampusUpdatedAudit()
     {
@@ -145,7 +132,6 @@ public class AdminUs21ComprehensiveIntegrationTests
         Assert.That(getV1.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(getV1.Headers.ETag?.Tag, Is.EqualTo("\"1\""));
 
-        // v1 -> v2
         var bodyV2 = new UpdateAdminCampusRequest("ICTU Version 2", "ICTU", "Z115 Quyet Thang", 21.5854, 105.8069, true);
         using var putV2 = await SendAsync(HttpMethod.Put, "/api/admin/campuses/ICTU", token: null, bodyV2, ifMatch: "\"1\"", client: _adminClient);
         Assert.Multiple(() =>
@@ -154,11 +140,9 @@ public class AdminUs21ComprehensiveIntegrationTests
             Assert.That(putV2.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
         });
 
-        // Stale v1 -> 412 ETAG_MISMATCH
         using var stalePut = await SendAsync(HttpMethod.Put, "/api/admin/campuses/ICTU", token: null, bodyV2, ifMatch: "\"1\"", client: _adminClient);
         await AssertProblemAsync(stalePut, HttpStatusCode.PreconditionFailed, ProblemCodes.EtagMismatch);
 
-        // v2 -> v3 (clear address & toggle verification off)
         var bodyV3 = new UpdateAdminCampusRequest("ICTU Version 3", "ICTU", "   ", 21.5859, 105.8072, false);
         using var putV3 = await SendAsync(HttpMethod.Put, "/api/admin/campuses/ICTU", token: null, bodyV3, ifMatch: "\"2\"", client: _adminClient);
         var v3Json = await putV3.Content.ReadAsStringAsync();
@@ -176,13 +160,11 @@ public class AdminUs21ComprehensiveIntegrationTests
             Assert.That(v3Doc.RootElement.GetProperty("version").GetInt64(), Is.EqualTo(3));
         });
 
-        // Public endpoint immediately reflects v3 without redeployment
         using var publicRes = await _factory.Client.GetAsync("/api/campuses");
         var publicJson = await publicRes.Content.ReadAsStringAsync();
         Assert.That(publicRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(publicJson, Does.Contain("ICTU Version 3"));
 
-        // AuditLogs records both CAMPUS_UPDATED mutations and is paginated cleanly without duplicates
         using var page1Res = await _adminClient.GetAsync(
             $"/api/admin/audit-logs?actor={Uri.EscapeDataString(AdminUserId)}&action=campus_updated&entityType=Campus&pageNumber=1&pageSize=1");
         using var page2Res = await _adminClient.GetAsync(

@@ -8,17 +8,11 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
-/// <summary>
-/// US21 / T21.3 SQLite edge-case tests covering Admin Dashboard KPI boundaries (AC1, BR-ADM-05),
-/// Campus multi-version concurrency lifecycle (AC2, BR-ADM-06, ADR-012), and AuditLog combined filtering,
-/// LIKE escaping, and multi-page pagination (AC3, BR-ADM-07, UC-44).
-/// </summary>
 [TestFixture]
 public class AdminUs21SqliteEdgeCaseTests
 {
     private static readonly DateTime FixedNow = new(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc);
 
-    // BR-ADM-05: Empty database baseline returns zero across all KPI counters.
     [Test]
     public async Task DashboardQuery_EmptyDatabase_ReturnsZeroCounters()
     {
@@ -41,7 +35,6 @@ public class AdminUs21SqliteEdgeCaseTests
         });
     }
 
-    // BR-ADM-05: LowRatedFlaggedCount uses strict AVG(Rating) < 2.5 and only counts Available listings.
     [Test]
     public async Task DashboardQuery_LowRatedBoundaryAndStatuses_FlagsOnlyAvailableStrictlyBelowTwoPointFive()
     {
@@ -55,15 +48,10 @@ public class AdminUs21SqliteEdgeCaseTests
         SeedUser(conn, "ll-1", "ll1@ictu.edu.vn", "Landlord", isVerified: true, landlordStatus: "Approved");
         SeedUser(conn, "ll-2", "ll2@ictu.edu.vn", "Landlord", isVerified: false, landlordStatus: "Rejected");
 
-        // Available rooms:
-        // - room-exact-25: (2 + 3) / 2 = 2.5 -> NOT flagged
-        // - room-below-25: (1 + 2 + 4) / 3 = 2.333... -> FLAGGED
-        // - room-no-review: no reviews -> NOT flagged
         SeedRoom(conn, "room-exact-25", "ll-1", "Available");
         SeedRoom(conn, "room-below-25", "ll-1", "Available");
         SeedRoom(conn, "room-no-review", "ll-1", "Available");
 
-        // Non-Available rooms with rating 1.0 -> NOT flagged
         SeedRoom(conn, "room-rented", "ll-1", "Rented");
         SeedRoom(conn, "room-unpub", "ll-1", "Unpublished");
         SeedRoom(conn, "room-pending", "ll-1", "PendingReview");
@@ -83,7 +71,6 @@ public class AdminUs21SqliteEdgeCaseTests
         SeedReview(conn, "r-9", "room-rejected", "stu-1", 1);
         SeedReview(conn, "r-10", "room-suspended", "stu-1", 1);
 
-        // Reports: 2 Open (1 Listing + 1 User), 1 ActionTaken, 1 Dismissed
         SeedReport(conn, "rpt-1", "Listing", "room-below-25", null, "stu-1", "Open");
         SeedReport(conn, "rpt-2", "User", null, "ll-1", "stu-2", "Open");
         SeedReport(conn, "rpt-3", "Listing", "room-exact-25", null, "stu-1", "ActionTaken");
@@ -106,7 +93,6 @@ public class AdminUs21SqliteEdgeCaseTests
         });
     }
 
-    // BR-ADM-06, ADR-012: Sequential campus updates advance Version v1 -> v2 -> v3 and clear/toggle fields.
     [Test]
     public async Task CampusRepository_SequentialUpdates_AdvancesVersionTogglesVerificationAndClearsAddress()
     {
@@ -145,7 +131,6 @@ public class AdminUs21SqliteEdgeCaseTests
         });
     }
 
-    // BR-ADM-07, UC-44: Combined filter criteria match case-insensitive Action, EntityType, Actor, and UTC window.
     [Test]
     public async Task AuditLogRepository_CombinedFilterCriteria_MatchesExpectedSubset()
     {
@@ -179,7 +164,6 @@ public class AdminUs21SqliteEdgeCaseTests
         });
     }
 
-    // BR-ADM-07: Actor LIKE query escapes %, _, and \ literally instead of treating them as wildcards.
     [TestCase("%")]
     [TestCase("_")]
     [TestCase(@"\")]
@@ -201,7 +185,6 @@ public class AdminUs21SqliteEdgeCaseTests
         });
     }
 
-    // BR-ADM-07, UC-44: Multi-page traversal returns all records once with zero duplicates or gaps.
     [Test]
     public async Task AuditLogRepository_MultiPagePagination_TraversesAllItemsWithoutDuplicatesOrGaps()
     {

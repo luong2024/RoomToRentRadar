@@ -8,11 +8,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// US21 / T21.3 full-stack Client-to-API E2E tests wiring real MAUI PageModels
-/// (<see cref="AdminDashboardPageModel"/>, <see cref="AdminCampusEditorPageModel"/>, <see cref="AdminAuditLogsPageModel"/>)
-/// through <see cref="HttpAdminGateway"/> into <see cref="TestApiFactory"/> + SQLite.
-/// </summary>
 [TestFixture]
 public class AdminUs21ClientApiFlowTests
 {
@@ -54,7 +49,6 @@ public class AdminUs21ClientApiFlowTests
         _factory.Dispose();
     }
 
-    // AC1, ADR-003: Dashboard PageModel loads live KPI counters from the real backend API.
     [Test]
     public async Task AdminDashboardFlow_LoadsLiveKpiCountersFromRealApi()
     {
@@ -73,8 +67,6 @@ public class AdminUs21ClientApiFlowTests
         });
     }
 
-    // AC2, ADR-003, ADR-012: Two-admin Campus Editor flow hits 412 on stale version,
-    // recovers via ReloadSelectedCampusCommand, and saves v3 cleanly.
     [Test]
     public async Task AdminCampusEditorFlow_TwoAdminConcurrencyConflict_RecoversAndSavesLatestVersion()
     {
@@ -93,7 +85,6 @@ public class AdminUs21ClientApiFlowTests
             Assert.That(adminBPage.EditingVersion, Is.EqualTo(1));
         });
 
-        // Admin A updates v1 -> v2
         adminAPage.NameInput = "ICTU Updated By Admin A";
         adminAPage.AddressInput = "Z115 Street, Thai Nguyen";
         adminAPage.IsCoordinatesVerifiedInput = true;
@@ -105,7 +96,6 @@ public class AdminUs21ClientApiFlowTests
             Assert.That(adminAPage.EditingVersion, Is.EqualTo(2));
         });
 
-        // Admin B attempts stale save with v1 -> 412 ETAG_MISMATCH
         adminBPage.NameInput = "ICTU Stale Edit By Admin B";
         await adminBPage.SaveCampusCommand.ExecuteAsync(null);
 
@@ -115,7 +105,6 @@ public class AdminUs21ClientApiFlowTests
             Assert.That(adminBPage.IsFeedbackError, Is.True);
         });
 
-        // Admin B reloads latest server state (v2) and saves v3
         await adminBPage.ReloadSelectedCampusCommand.ExecuteAsync(null);
         Assert.Multiple(() =>
         {
@@ -134,7 +123,6 @@ public class AdminUs21ClientApiFlowTests
         });
     }
 
-    // AC3, UC-44, ADR-003: Audit Logs Explorer filters live CAMPUS_UPDATED entries by actor, action, and UTC range.
     [Test]
     public async Task AdminAuditLogsFlow_FiltersLiveCampusUpdatedEntriesAndClearsFilters()
     {
@@ -148,7 +136,7 @@ public class AdminUs21ClientApiFlowTests
         await auditPage.InitializeAsync();
 
         auditPage.ActorQuery = AdminAId;
-        auditPage.SelectedActionIndex = 1; // CAMPUS_UPDATED
+        auditPage.SelectedActionIndex = 1;
         auditPage.FilterByDateRange = true;
         auditPage.FromDate = todayUtc.AddDays(-1);
         auditPage.ToDate = todayUtc.AddDays(1);
