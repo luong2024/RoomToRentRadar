@@ -82,9 +82,9 @@ public class RoomsController : ControllerBase
     {
         try
         {
-            var isUserVerified = User.HasClaim(c => c.Type == "IsVerified" && c.Value == "true");
+            var isUserAuthenticated = User?.Identity?.IsAuthenticated == true;
 
-            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserVerified, cancellationToken);
+            var roomDetails = await _getRoomDetailsUseCase.ExecuteAsync(id, isUserAuthenticated, cancellationToken);
             return Ok(roomDetails);
         }
         catch (NotFoundException ex)

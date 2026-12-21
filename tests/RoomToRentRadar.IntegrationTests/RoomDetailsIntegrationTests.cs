@@ -79,9 +79,9 @@ public class RoomDetailsIntegrationTests
     }
 
     [Test]
-    public async Task GetRoomDetails_WhenUserIsAuthenticatedAndUnverified_ShouldMaskLandlordPhone()
+    public async Task GetRoomDetails_WhenRegisteredUserSignsIn_ShouldReturnActualLandlordPhoneAndZalo()
     {
-        // Arrange - Seed room
+        // Arrange - Seed room with contact information
         var room = new Room
         {
             Id = "room-avail-02",
@@ -90,36 +90,42 @@ public class RoomDetailsIntegrationTests
             Area = 20,
             Address = "Ngõ 45 Quang Trung, Thái Nguyên",
             LandlordPhone = "0912345678",
+            ContactInformation = ContactInformation.Create("Cô Lan", "0912345678", "0912345678", LandlordType.Owner),
             Status = RoomDetailsStatus.Available,
             IsVerified = true
         };
         _factory.RoomRepository.Upsert(room);
 
-        // Register and login an unverified local student user
+        // Register and login a newly registered local student user (IsVerified = false by default)
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
-            "unverified.student@ictu.edu.vn",
+            "signedin.student@ictu.edu.vn",
             "StrongPassword123!",
             "STUDENT"));
         Assert.That(registerResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
-            "unverified.student@ictu.edu.vn",
+            "signedin.student@ictu.edu.vn",
             "StrongPassword123!"));
         Assert.That(loginResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var authPayload = await loginResponse.Content.ReadFromJsonAsync<AuthSessionResponse>();
         Assert.That(authPayload, Is.Not.Null);
 
-        // Act - Call with JWT from unverified user
+        // Act - Call with real JWT from registered & signed-in student (US02 AC4)
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{room.Id}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authPayload!.AccessToken);
         var response = await _client.SendAsync(request);
 
-        // Assert - Phone is still masked
+        // Assert - Phone and Zalo are revealed for signed-in users
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var dto = await response.Content.ReadFromJsonAsync<RoomDetailsDto>();
         Assert.That(dto, Is.Not.Null);
-        Assert.That(dto!.LandlordPhone, Is.EqualTo("*** (Yêu cầu xác thực để xem)"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto!.LandlordPhone, Is.EqualTo("0912345678"));
+            Assert.That(dto.ContactInformation?.ContactPhone, Is.EqualTo("0912345678"));
+            Assert.That(dto.ContactInformation?.ContactZalo, Is.EqualTo("0912345678"));
+        });
     }
 
     [Test]

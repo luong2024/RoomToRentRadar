@@ -894,13 +894,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         finally
         {
+            var shouldTriggerPendingReload = false;
             if (ReferenceEquals(_loadCts, currentCts))
             {
                 IsBusy = false;
                 _loadCts = null;
+                shouldTriggerPendingReload = _pendingSessionReload && _isPageActive;
             }
 
             currentCts.Dispose();
+
+            if (shouldTriggerPendingReload)
+            {
+                _ = RefreshForSessionChangeIfNeededAsync();
+            }
         }
     }
 

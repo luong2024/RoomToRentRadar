@@ -313,6 +313,50 @@ public class RoomDetailServiceTests
     }
 
     [Test]
+    public async Task GetRoomDetailAsync_WhenAdministrativeAddressIsIncomplete_PrefersFullLegacyAddress()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-partial-admin",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "Số 12, ngõ 5, Quyết Thắng, Thái Nguyên",
+            AdministrativeAddress = new AdministrativeAddressApiDto
+            {
+                StreetAddress = "Số 12, ngõ 5",
+                WardName = "",
+                ProvinceName = ""
+            }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-partial-admin");
+
+        Assert.That(room!.FormattedFullAddress, Is.EqualTo("Số 12, ngõ 5, Quyết Thắng, Thái Nguyên"));
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenLegacyAddressIsEmpty_FallsBackToPartialAdministrativeAddress()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-partial-only",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "",
+            AdministrativeAddress = new AdministrativeAddressApiDto
+            {
+                StreetAddress = "Số 12, ngõ 5",
+                WardName = "",
+                ProvinceName = "Thái Nguyên"
+            }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-partial-only");
+
+        Assert.That(room!.FormattedFullAddress, Is.EqualTo("Số 12, ngõ 5, Thái Nguyên"));
+    }
+
+    [Test]
     public async Task GetSimilarRoomsAsync_WhenApiResponseContainsNoSimilarRooms_ReturnsEmptyList()
     {
         var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto

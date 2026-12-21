@@ -71,25 +71,54 @@ public class RoomDetailModel
 
             if (AdministrativeAddress is { } admin)
             {
-                var parts = new List<string>(3);
-                foreach (var raw in new[] { admin.StreetAddress, admin.WardName, admin.ProvinceName })
+                var street = admin.StreetAddress?.Trim();
+                var ward = admin.WardName?.Trim();
+                var province = admin.ProvinceName?.Trim();
+
+                if (!string.IsNullOrWhiteSpace(ward) && !string.IsNullOrWhiteSpace(province))
                 {
-                    var trimmed = raw?.Trim();
-                    if (!string.IsNullOrWhiteSpace(trimmed) &&
-                        !parts.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                    var parts = CollectDistinctAddressParts(street, ward, province);
+                    if (parts.Count > 0)
                     {
-                        parts.Add(trimmed);
+                        return string.Join(", ", parts);
                     }
                 }
+            }
 
+            if (!string.IsNullOrWhiteSpace(Address))
+            {
+                return Address;
+            }
+
+            if (AdministrativeAddress is { } fallbackAdmin)
+            {
+                var parts = CollectDistinctAddressParts(
+                    fallbackAdmin.StreetAddress?.Trim(),
+                    fallbackAdmin.WardName?.Trim(),
+                    fallbackAdmin.ProvinceName?.Trim());
                 if (parts.Count > 0)
                 {
                     return string.Join(", ", parts);
                 }
             }
 
-            return Address;
+            return string.Empty;
         }
+    }
+
+    private static List<string> CollectDistinctAddressParts(params string?[] rawParts)
+    {
+        var parts = new List<string>(rawParts.Length);
+        foreach (var part in rawParts)
+        {
+            if (!string.IsNullOrWhiteSpace(part) &&
+                !parts.Contains(part, StringComparer.OrdinalIgnoreCase))
+            {
+                parts.Add(part);
+            }
+        }
+
+        return parts;
     }
 
     public string LandlordTypeDisplay => IsAvailable
