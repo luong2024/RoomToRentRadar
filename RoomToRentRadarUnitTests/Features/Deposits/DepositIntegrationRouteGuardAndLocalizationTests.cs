@@ -65,6 +65,9 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         Assert.Multiple(() =>
         {
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, null), Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, student), Is.EqualTo(RouteAccessStatus.Allowed));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
@@ -251,7 +254,7 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
     }
 
     [Test]
-    public void Localization_AllDepositUserFacingStrings_ContainNoSandboxOrDemoWordingAndStayInSync()
+    public void Localization_DepositStringsStayInSyncAndLabelSandboxPaymentOptions()
     {
         string[] forbiddenTerms =
         [
@@ -286,6 +289,15 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
                 foreach (var (key, value) in entries)
                 {
                     Assert.That(value, Is.Not.Empty, $"Empty value for {key} ({cultureLabel}).");
+                    if (key is "Deposit_PaymentOptionsTitle" or "Deposit_PaymentQrDescription" or "Deposit_SimulatedBankTitle")
+                    {
+                        var expectedMarker = key == "Deposit_SimulatedBankTitle"
+                            ? (cultureLabel == "vi" ? "mô phỏng" : "simulated")
+                            : (cultureLabel == "vi" ? "thử nghiệm" : "sandbox");
+                        Assert.That(value, Does.Contain(expectedMarker).IgnoreCase);
+                        continue;
+                    }
+
                     foreach (var forbidden in forbiddenTerms)
                     {
                         Assert.That(

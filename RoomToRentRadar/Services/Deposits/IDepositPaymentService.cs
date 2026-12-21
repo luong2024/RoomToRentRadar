@@ -18,6 +18,22 @@ public interface IDepositPaymentService
         Guid transactionId,
         CancellationToken cancellationToken = default);
 
+    Task<DepositHistoryPageDto> GetHistoryAsync(
+        DepositHistoryCursor? cursor,
+        CancellationToken cancellationToken = default);
+
+    Task<DepositSummaryDto?> GetActiveDepositAsync(
+        string roomId,
+        CancellationToken cancellationToken = default);
+
+    Task<DepositPaymentDetailsDto> GetPaymentDetailsAsync(
+        Guid transactionId,
+        CancellationToken cancellationToken = default);
+
+    Task<DepositSummaryDto> CancelDepositAsync(
+        Guid transactionId,
+        CancellationToken cancellationToken = default);
+
     Task<DepositTransactionDto> ReconcilePaymentAsync(
         Guid transactionId,
         CancellationToken cancellationToken = default);
