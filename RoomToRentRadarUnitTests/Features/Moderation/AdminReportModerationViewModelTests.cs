@@ -373,10 +373,10 @@ public sealed class AdminReportModerationViewModelTests
     }
 
     [Test]
-    public async Task ConfirmRemoveListingAsync_WhenAllFilterAndReloadFails_MarksRoomReportsResolvedAndLockedInPlace()
+    public async Task ConfirmRemoveListingAsync_WhenAllFilterAndReloadFails_UpdatesSourceReportAndLocksSiblingReportsWithoutGuessingStatus()
     {
-        var report1 = CreateReportItem("report:all-rm-1", "room-all-rm", "Phòng vi phạm", etag: "\"e1\"");
-        var report2 = CreateReportItem("report:all-rm-2", "room-all-rm", "Phòng vi phạm", etag: "\"e2\"");
+        var sourceReport = CreateReportItem("report:all-rm-1", "room-all-rm", "Phòng vi phạm", status: ModerationReportStatus.Pending, etag: "\"e1\"");
+        var siblingReport = CreateReportItem("report:all-rm-2", "room-all-rm", "Phòng vi phạm", status: ModerationReportStatus.InReview, etag: "\"e2\"");
         var removedResult = new RemoveReportedListingResult(
             RoomId: "room-all-rm",
             CampusId: "campus-ictu",
@@ -388,12 +388,12 @@ public sealed class AdminReportModerationViewModelTests
             RemovalReason: "Vi phạm chính sách lừa đảo",
             RemovedByAdminId: Guid.NewGuid(),
             RemovedAtUtc: DateTimeOffset.UtcNow,
-            ResolvedReportsCount: 2);
+            ResolvedReportsCount: 1);
 
         var allOption = _viewModel.ReportStatusOptions.Single(o => o.Status is null);
         _mockService
             .SetupSequence(s => s.GetModerationReportsAsync(null, 1, 20, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(AdminReportQueueResult.Success([report1, report2], 1, 20, 2))
+            .ReturnsAsync(AdminReportQueueResult.Success([sourceReport, siblingReport], 1, 20, 2))
             .ReturnsAsync(AdminReportQueueResult.Failure("Mất kết nối mạng", AdminModerationErrorKind.Network));
 
         _mockService
@@ -401,17 +401,27 @@ public sealed class AdminReportModerationViewModelTests
             .ReturnsAsync(AdminRemoveListingActionResult.Success(removedResult));
 
         await _viewModel.SelectReportStatusAsync(allOption);
-        _viewModel.OpenRemoveListingDialog(report1);
+        _viewModel.OpenRemoveListingDialog(sourceReport);
         _viewModel.RemovalReason = "Vi phạm chính sách lừa đảo";
         await _viewModel.ConfirmRemoveListingAsync();
+
+        var updatedSource = _viewModel.Reports.Single(r => r.ReportId == "report:all-rm-1");
+        var updatedSibling = _viewModel.Reports.Single(r => r.ReportId == "report:all-rm-2");
 
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.HasReportError, Is.True);
             Assert.That(_viewModel.Reports, Has.Count.EqualTo(2));
-            Assert.That(_viewModel.Reports.All(r => r.Status == ModerationReportStatus.Resolved), Is.True);
-            Assert.That(_viewModel.Reports.All(r => r.IsStaleOrLocked), Is.True);
-            Assert.That(_viewModel.Reports.All(r => !r.CanReviewOrRemove), Is.True);
+            // Source report was explicitly claimed as Resolved by backend
+            Assert.That(updatedSource.Status, Is.EqualTo(ModerationReportStatus.Resolved));
+            Assert.That(updatedSource.IsStaleOrLocked, Is.True);
+            Assert.That(updatedSource.CanReviewOrRemove, Is.False);
+            // Sibling report must NOT have its status/resolutionNote fabricated (another admin may have Dismissed it);
+            // it must only be locked until server reload succeeds.
+            Assert.That(updatedSibling.Status, Is.EqualTo(ModerationReportStatus.InReview));
+            Assert.That(updatedSibling.ResolutionNote, Is.Null);
+            Assert.That(updatedSibling.IsStaleOrLocked, Is.True);
+            Assert.That(updatedSibling.CanReviewOrRemove, Is.False);
         });
     }
 

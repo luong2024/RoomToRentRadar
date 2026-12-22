@@ -932,7 +932,8 @@ public partial class AdminModerationViewModel
                 }
                 else
                 {
-                    MarkReportsForRoomAsResolvedInQueue(
+                    UpdateSourceAndLockRelatedReportsAfterRemoval(
+                        report.ReportId,
                         report.RoomId,
                         effectiveReason,
                         result.Result?.RemovedAtUtc ?? DateTimeOffset.UtcNow);
@@ -1204,14 +1205,24 @@ public partial class AdminModerationViewModel
         }
     }
 
-    private void MarkReportsForRoomAsResolvedInQueue(string roomId, string removalReason, DateTimeOffset resolvedAtUtc)
+    private void UpdateSourceAndLockRelatedReportsAfterRemoval(
+        string sourceReportId,
+        string roomId,
+        string removalReason,
+        DateTimeOffset resolvedAtUtc)
     {
         var resolutionNote = $"Listing removed: {removalReason}";
         for (var i = 0; i < Reports.Count; i++)
         {
             var current = Reports[i];
-            if (string.Equals(current.RoomId, roomId, StringComparison.Ordinal) && current.IsOpenReport)
+            if (!string.Equals(current.RoomId, roomId, StringComparison.Ordinal))
             {
+                continue;
+            }
+
+            if (string.Equals(current.ReportId, sourceReportId, StringComparison.Ordinal))
+            {
+                // Only the source report is guaranteed to have been claimed as Resolved by this API call.
                 var updated = current with
                 {
                     Status = ModerationReportStatus.Resolved,
@@ -1221,6 +1232,12 @@ public partial class AdminModerationViewModel
                 };
                 updated.IsStaleOrLocked = true;
                 Reports[i] = updated;
+            }
+            else if (current.IsOpenReport)
+            {
+                // Do not fabricate status/resolutionNote for sibling reports (another admin may have
+                // already Dismissed them); lock them until the server reload confirms true state.
+                current.IsStaleOrLocked = true;
             }
         }
     }
