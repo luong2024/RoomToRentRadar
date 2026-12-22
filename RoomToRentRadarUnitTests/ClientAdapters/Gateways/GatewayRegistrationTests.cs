@@ -197,6 +197,44 @@ public class GatewayRegistrationTests
         });
     }
 
+    [Test]
+    public void SegregatedRoomGateways_DoNotFailWhenIRoomGatewayIsOverriddenWithPlainImplementation()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        services.AddClientAdapters(new ApiOptions { UseMocks = false }, isDebugBuild: true);
+        services.AddSingleton(Substitute.For<IRoomGateway>());
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(provider.GetRequiredService<IRoomSearchGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomDetailGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomComparisonGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomTravelTimesGateway>(), Is.InstanceOf<HttpRoomGateway>());
+        });
+    }
+
+    [Test]
+    public void UseMocksTrue_SegregatedRoomGateways_ShareSameMockRoomGatewaySingleton()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        services.AddClientAdapters(new ApiOptions { UseMocks = true }, isDebugBuild: true);
+        using var provider = services.BuildServiceProvider();
+
+        var primary = provider.GetRequiredService<IRoomGateway>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(primary, Is.InstanceOf<MockRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomSearchGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomDetailGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomComparisonGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomTravelTimesGateway>(), Is.SameAs(primary));
+        });
+    }
+
     private static readonly Type[] FeatureGatewayInterfaces = typeof(IRoomGateway).Assembly
         .GetTypes()
         .Where(t => t.IsInterface

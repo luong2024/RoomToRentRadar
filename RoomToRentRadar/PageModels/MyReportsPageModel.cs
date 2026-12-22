@@ -14,7 +14,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Selectable status filter chip for <c>SCR-ACC-04</c> (US18 AC3, UC-26).</summary>
 public sealed partial class MyReportStatusFilterChip : ObservableObject
 {
     public ReportStatus? Status { get; }
@@ -54,7 +53,6 @@ public sealed partial class MyReportStatusFilterChip : ObservableObject
     }
 }
 
-/// <summary>Selectable target-type filter chip for <c>SCR-ACC-04</c> (US18 AC3, UC-26).</summary>
 public sealed partial class MyReportTypeFilterChip : ObservableObject
 {
     public ReportTargetType? TargetType { get; }
@@ -93,7 +91,6 @@ public sealed partial class MyReportTypeFilterChip : ObservableObject
     }
 }
 
-/// <summary>Single report history card view-model for <c>SCR-ACC-04</c> (US18 AC3, UC-26, BR-RPT-07).</summary>
 public sealed partial class MyReportCardItem : ObservableObject
 {
     public MyReportCardItem(MyReportDto dto, bool isHighlighted = false)
@@ -162,7 +159,7 @@ public sealed partial class MyReportCardItem : ObservableObject
 
     public void RefreshLocalizedText()
     {
-        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        var culture = AppCulture.CurrentUI;
 
         TargetTypeLabel = Dto.TargetType == ReportTargetType.Listing
             ? AppResources.GetString("MyReports_TargetType_Listing", culture)
@@ -243,10 +240,6 @@ public sealed partial class MyReportCardItem : ObservableObject
     }
 }
 
-/// <summary>
-/// Presentation PageModel for <c>SCR-ACC-04</c> My Reports history &amp; status tracking
-/// (US18 AC3–AC4, UC-26, BR-RPT-07, BR-RPT-08, US15).
-/// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(HighlightedReportId), "reportId")]
 #endif

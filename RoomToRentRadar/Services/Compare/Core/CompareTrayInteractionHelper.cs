@@ -4,10 +4,6 @@ using RoomToRentRadar.Services.Device.Core;
 
 namespace RoomToRentRadar.Services.Compare.Core;
 
-/// <summary>
-/// Shared UI interaction flow for adding/toggling a room in the compare tray across Explore,
-/// Room Detail, and Saved screens, including the 4th-room replacement prompt (UC-13 A1, BR-CPR-01).
-/// </summary>
 public static class CompareTrayInteractionHelper
 {
     public static async Task<CompareAddOutcome> ToggleWithReplacePromptAsync(
@@ -23,7 +19,7 @@ public static class CompareTrayInteractionHelper
             return CompareAddOutcome.Removed;
         }
 
-        var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var culture = AppCulture.Current;
         var result = await trayService.ToggleAsync(roomId, roomTitle, ct);
 
         if (result.Outcome == CompareAddOutcome.Added)
@@ -47,7 +43,6 @@ public static class CompareTrayInteractionHelper
             return CompareAddOutcome.Removed;
         }
 
-        // BR-CPR-01 / UC-13 A1: 4th room -> ask user which existing room to replace.
         if (deviceActions is null || result.Items.Count == 0)
         {
             return CompareAddOutcome.TrayFull;

@@ -7,7 +7,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Chat.Core;
 
-/// <summary>Row of the conversations list (SCR-CHAT-01, US14 AC3).</summary>
 public sealed partial class ConversationListItem : ObservableObject
 {
     public const int UnreadCap = 99;
@@ -57,12 +56,11 @@ public sealed partial class ConversationListItem : ObservableObject
         ? UnreadCap.ToString(CultureInfo.InvariantCulture) + "+"
         : UnreadCount.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Time today, otherwise a relative/absolute date (ui-ux-spec §6).</summary>
     public string TimeText
     {
         get
         {
-            var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            var culture = AppCulture.CurrentUI;
             var local = _toLocal(DateTime.SpecifyKind(LastActivityUtc, DateTimeKind.Utc));
             return local.Date == DateTime.Today
                 ? CultureFormatting.FormatTime(local, culture)
@@ -74,7 +72,7 @@ public sealed partial class ConversationListItem : ObservableObject
     {
         get
         {
-            var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            var culture = AppCulture.CurrentUI;
             var key = HasUnread ? "Chat_ItemA11yUnread" : "Chat_ItemA11y";
             return string.Format(culture, AppResources.GetString(key), OtherPartyName, RoomTitle, PreviewText, UnreadCount);
         }
@@ -88,7 +86,6 @@ public sealed partial class ConversationListItem : ObservableObject
         RaiseAllChanged();
     }
 
-    /// <summary>Realtime update: new last message, optionally one more unread.</summary>
     public void ApplyIncoming(MessageDto message, bool countAsUnread)
     {
         ArgumentNullException.ThrowIfNull(message);

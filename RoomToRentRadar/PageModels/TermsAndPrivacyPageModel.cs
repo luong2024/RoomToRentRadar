@@ -7,10 +7,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// View model for SCR-AUTH-03 Terms of Service &amp; Privacy Policy (BR-AUTH-08, T13.8).
-/// Supports read-only mode (from Account) and accept mode (from Register / CompleteGoogleRegistration).
-/// </summary>
 public partial class TermsAndPrivacyPageModel : ObservableObject
 {
     private readonly INavigationService _navigation;
@@ -21,7 +17,7 @@ public partial class TermsAndPrivacyPageModel : ObservableObject
 
     public string TitleText => AppResources.GetString("Terms_Title");
     public string VersionBadgeText => string.Format(
-        AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture,
+        AppCulture.CurrentUI,
         AppResources.GetString("Terms_VersionBadge"),
         TermsAcceptanceCoordinator.CurrentTermsVersion);
     public string EffectiveDateText => AppResources.GetString("Terms_EffectiveDate");
