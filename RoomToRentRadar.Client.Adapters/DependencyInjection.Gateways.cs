@@ -10,11 +10,7 @@ public static partial class DependencyInjection
 {
     private static void AddFeatureGateways(IServiceCollection services, ApiOptions options)
     {
-        AddGateway<IRoomGateway, HttpRoomGateway, MockRoomGateway>(services, options);
-        services.AddTransient<IRoomSearchGateway>(sp => (IRoomSearchGateway)sp.GetRequiredService<IRoomGateway>());
-        services.AddTransient<IRoomDetailGateway>(sp => (IRoomDetailGateway)sp.GetRequiredService<IRoomGateway>());
-        services.AddTransient<IRoomComparisonGateway>(sp => (IRoomComparisonGateway)sp.GetRequiredService<IRoomGateway>());
-        services.AddTransient<IRoomTravelTimesGateway>(sp => (IRoomTravelTimesGateway)sp.GetRequiredService<IRoomGateway>());
+        AddRoomGateways(services, options);
         AddGateway<ICampusGateway, HttpCampusGateway, MockCampusGateway>(services, options);
         AddApiHttpClient<IAddressCatalogGateway, HttpAddressCatalogGateway>(services, options);
         AddApiHttpClient<IDirectionsGateway, HttpDirectionsGateway>(services, options);
@@ -27,6 +23,35 @@ public static partial class DependencyInjection
         AddApiHttpClient<IAdminGateway, HttpAdminGateway>(services, options);
         AddApiHttpClient<IProfileGateway, HttpProfileGateway>(services, options);
         AddApiHttpClient<IRoomReviewGateway, HttpRoomReviewGateway>(services, options);
+    }
+
+    private static void AddRoomGateways(IServiceCollection services, ApiOptions options)
+    {
+        if (options.UseMocks)
+        {
+            services.AddSingleton<MockRoomGateway>();
+            RegisterRoomGatewayAliases<MockRoomGateway>(services);
+        }
+        else
+        {
+            EnsureApiHttpClient<HttpRoomGateway, HttpRoomGateway>(services, options);
+            RegisterRoomGatewayAliases<HttpRoomGateway>(services);
+        }
+    }
+
+    private static void RegisterRoomGatewayAliases<TImpl>(IServiceCollection services)
+        where TImpl : class,
+            IRoomGateway,
+            IRoomSearchGateway,
+            IRoomDetailGateway,
+            IRoomComparisonGateway,
+            IRoomTravelTimesGateway
+    {
+        services.AddTransient<IRoomGateway>(sp => sp.GetRequiredService<TImpl>());
+        services.AddTransient<IRoomSearchGateway>(sp => sp.GetRequiredService<TImpl>());
+        services.AddTransient<IRoomDetailGateway>(sp => sp.GetRequiredService<TImpl>());
+        services.AddTransient<IRoomComparisonGateway>(sp => sp.GetRequiredService<TImpl>());
+        services.AddTransient<IRoomTravelTimesGateway>(sp => sp.GetRequiredService<TImpl>());
     }
 
     private static void AddGateway<TService, THttp, TMock>(IServiceCollection services, ApiOptions options)

@@ -1,5 +1,3 @@
-using System.Globalization;
-using Microsoft.Data.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Repositories;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Exceptions;
@@ -42,39 +40,39 @@ public class AdminUs21SqliteEdgeCaseTests
         using var lease = db.OpenConnection();
         var conn = lease.Connection;
 
-        SeedUser(conn, "stu-1", "stu1@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null);
-        SeedUser(conn, "stu-2", "stu2@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null);
-        SeedUser(conn, "stu-3", "stu3@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null);
-        SeedUser(conn, "ll-1", "ll1@ictu.edu.vn", "Landlord", isVerified: true, landlordStatus: "Approved");
-        SeedUser(conn, "ll-2", "ll2@ictu.edu.vn", "Landlord", isVerified: false, landlordStatus: "Rejected");
+        AdminUs21SqliteSeedHelper.SeedUser(conn, "stu-1", "stu1@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedUser(conn, "stu-2", "stu2@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedUser(conn, "stu-3", "stu3@ictu.edu.vn", "Student", isVerified: true, landlordStatus: null, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedUser(conn, "ll-1", "ll1@ictu.edu.vn", "Landlord", isVerified: true, landlordStatus: "Approved", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedUser(conn, "ll-2", "ll2@ictu.edu.vn", "Landlord", isVerified: false, landlordStatus: "Rejected", FixedNow);
 
-        SeedRoom(conn, "room-exact-25", "ll-1", "Available");
-        SeedRoom(conn, "room-below-25", "ll-1", "Available");
-        SeedRoom(conn, "room-no-review", "ll-1", "Available");
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-exact-25", "ll-1", "Available", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-below-25", "ll-1", "Available", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-no-review", "ll-1", "Available", FixedNow);
 
-        SeedRoom(conn, "room-rented", "ll-1", "Rented");
-        SeedRoom(conn, "room-unpub", "ll-1", "Unpublished");
-        SeedRoom(conn, "room-pending", "ll-1", "PendingReview");
-        SeedRoom(conn, "room-rejected", "ll-1", "Rejected");
-        SeedRoom(conn, "room-suspended", "ll-1", "Suspended");
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-rented", "ll-1", "Rented", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-unpub", "ll-1", "Unpublished", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-pending", "ll-1", "PendingReview", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-rejected", "ll-1", "Rejected", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedRoom(conn, "room-suspended", "ll-1", "Suspended", FixedNow);
 
-        SeedReview(conn, "r-1", "room-exact-25", "stu-1", 2);
-        SeedReview(conn, "r-2", "room-exact-25", "stu-2", 3);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-1", "room-exact-25", "stu-1", 2, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-2", "room-exact-25", "stu-2", 3, FixedNow);
 
-        SeedReview(conn, "r-3", "room-below-25", "stu-1", 1);
-        SeedReview(conn, "r-4", "room-below-25", "stu-2", 2);
-        SeedReview(conn, "r-5", "room-below-25", "stu-3", 4);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-3", "room-below-25", "stu-1", 1, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-4", "room-below-25", "stu-2", 2, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-5", "room-below-25", "stu-3", 4, FixedNow);
 
-        SeedReview(conn, "r-6", "room-rented", "stu-1", 1);
-        SeedReview(conn, "r-7", "room-unpub", "stu-1", 1);
-        SeedReview(conn, "r-8", "room-pending", "stu-1", 1);
-        SeedReview(conn, "r-9", "room-rejected", "stu-1", 1);
-        SeedReview(conn, "r-10", "room-suspended", "stu-1", 1);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-6", "room-rented", "stu-1", 1, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-7", "room-unpub", "stu-1", 1, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-8", "room-pending", "stu-1", 1, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-9", "room-rejected", "stu-1", 1, FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReview(conn, "r-10", "room-suspended", "stu-1", 1, FixedNow);
 
-        SeedReport(conn, "rpt-1", "Listing", "room-below-25", null, "stu-1", "Open");
-        SeedReport(conn, "rpt-2", "User", null, "ll-1", "stu-2", "Open");
-        SeedReport(conn, "rpt-3", "Listing", "room-exact-25", null, "stu-1", "ActionTaken");
-        SeedReport(conn, "rpt-4", "User", null, "ll-2", "stu-3", "Dismissed");
+        AdminUs21SqliteSeedHelper.SeedReport(conn, "rpt-1", "Listing", "room-below-25", null, "stu-1", "Open", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReport(conn, "rpt-2", "User", null, "ll-1", "stu-2", "Open", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReport(conn, "rpt-3", "Listing", "room-exact-25", null, "stu-1", "ActionTaken", FixedNow);
+        AdminUs21SqliteSeedHelper.SeedReport(conn, "rpt-4", "User", null, "ll-2", "stu-3", "Dismissed", FixedNow);
 
         var repo = new SqliteAdminDashboardQueryRepository(db.DbContext);
         var summary = await repo.GetSummaryAsync();
@@ -213,100 +211,5 @@ public class AdminUs21SqliteEdgeCaseTests
             Assert.That(allIds, Is.EqualTo(new[] { "log-5", "log-4", "log-3", "log-2", "log-1" }));
             Assert.That(allIds.Distinct().Count(), Is.EqualTo(5));
         });
-    }
-
-    private static void SeedUser(
-        SqliteConnection conn,
-        string id,
-        string email,
-        string role,
-        bool isVerified,
-        string? landlordStatus)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO Users (
-                Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
-                SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
-                LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
-                Version, LandlordVerificationStatus, IsLockedByAdmin
-            ) VALUES (
-                @id, @email, @normalizedEmail, @id, NULL, @role, 'Local',
-                NULL, NULL, NULL, @isVerified, 0,
-                NULL, @now, @now, 'ICTU', 'en',
-                1, @llStatus, 0
-            );
-            """;
-        cmd.Parameters.AddWithValue("@id", id);
-        cmd.Parameters.AddWithValue("@email", email);
-        cmd.Parameters.AddWithValue("@normalizedEmail", email.ToLowerInvariant());
-        cmd.Parameters.AddWithValue("@role", role);
-        cmd.Parameters.AddWithValue("@isVerified", isVerified ? 1 : 0);
-        cmd.Parameters.AddWithValue("@now", FixedNow.ToString("O", CultureInfo.InvariantCulture));
-        cmd.Parameters.AddWithValue("@llStatus", (object?)landlordStatus ?? DBNull.Value);
-        cmd.ExecuteNonQuery();
-    }
-
-    private static void SeedRoom(SqliteConnection conn, string id, string landlordId, string status)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO Rooms (
-                Id, LandlordId, Title, Description, RoomType, MonthlyRentVnd, DepositVnd,
-                AreaM2, AddressLine, Ward, District, Latitude, Longitude,
-                Status, NeedsReReview, IsSafetyVerified, LastUpdatedAtUtc, CreatedAtUtc, Version
-            ) VALUES (
-                @id, @landlordId, @id, 'Desc', 'Single', 2000000, 2000000,
-                20, '123 Z115', 'Quyet Thang', 'Thai Nguyen', 21.5851, 105.8066,
-                @status, 0, 0, @now, @now, 1
-            );
-            """;
-        cmd.Parameters.AddWithValue("@id", id);
-        cmd.Parameters.AddWithValue("@landlordId", landlordId);
-        cmd.Parameters.AddWithValue("@status", status);
-        cmd.Parameters.AddWithValue("@now", FixedNow.ToString("O", CultureInfo.InvariantCulture));
-        cmd.ExecuteNonQuery();
-    }
-
-    private static void SeedReview(SqliteConnection conn, string id, string roomId, string studentId, int rating)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO RoomReviews (Id, RoomId, StudentId, Rating, Comment, CreatedAtUtc, UpdatedAtUtc, Version)
-            VALUES (@id, @roomId, @studentId, @rating, 'Test', @now, @now, 1);
-            """;
-        cmd.Parameters.AddWithValue("@id", id);
-        cmd.Parameters.AddWithValue("@roomId", roomId);
-        cmd.Parameters.AddWithValue("@studentId", studentId);
-        cmd.Parameters.AddWithValue("@rating", rating);
-        cmd.Parameters.AddWithValue("@now", FixedNow.ToString("O", CultureInfo.InvariantCulture));
-        cmd.ExecuteNonQuery();
-    }
-
-    private static void SeedReport(
-        SqliteConnection conn,
-        string id,
-        string targetType,
-        string? roomId,
-        string? targetUserId,
-        string reporterId,
-        string status)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO ListingReports (
-                Id, TargetType, RoomId, TargetUserId, ReporterUserId, Reason, Note, Status, CreatedAtUtc, Version
-            ) VALUES (
-                @id, @targetType, @roomId, @targetUserId, @reporterId, 'Scam', 'Note', @status, @now, 1
-            );
-            """;
-        cmd.Parameters.AddWithValue("@id", id);
-        cmd.Parameters.AddWithValue("@targetType", targetType);
-        cmd.Parameters.AddWithValue("@roomId", (object?)roomId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@targetUserId", (object?)targetUserId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@reporterId", reporterId);
-        cmd.Parameters.AddWithValue("@status", status);
-        cmd.Parameters.AddWithValue("@now", FixedNow.ToString("O", CultureInfo.InvariantCulture));
-        cmd.ExecuteNonQuery();
     }
 }

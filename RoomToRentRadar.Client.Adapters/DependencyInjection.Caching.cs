@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
-using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Http;
 
@@ -10,10 +9,6 @@ namespace RoomToRentRadar.Client.Adapters;
 
 public static partial class DependencyInjection
 {
-    /// <summary>
-    /// Registers the on-device SQLite cache store and, when mocks are off, wraps
-    /// room and campus gateways with cache-then-network / ETag decorators (ADR-004).
-    /// </summary>
     public static IServiceCollection AddOfflineCache(
         this IServiceCollection services,
         ApiOptions apiOptions,
@@ -36,20 +31,16 @@ public static partial class DependencyInjection
             return services;
         }
 
-        AddApiHttpClient<HttpRoomGateway, HttpRoomGateway>(services, apiOptions);
-        AddApiHttpClient<HttpCampusGateway, HttpCampusGateway>(services, apiOptions);
-        AddApiHttpClient<HttpFavouriteGateway, HttpFavouriteGateway>(services, apiOptions);
+        EnsureApiHttpClient<HttpRoomGateway, HttpRoomGateway>(services, apiOptions);
+        EnsureApiHttpClient<HttpCampusGateway, HttpCampusGateway>(services, apiOptions);
+        EnsureApiHttpClient<HttpFavouriteGateway, HttpFavouriteGateway>(services, apiOptions);
 
         services.AddTransient(sp =>
         {
             var http = sp.GetRequiredService<HttpRoomGateway>();
             return new CachedRoomGateway(http, sp.GetRequiredService<ICacheStore>(), http);
         });
-        services.AddTransient<IRoomGateway>(sp => sp.GetRequiredService<CachedRoomGateway>());
-        services.AddTransient<IRoomSearchGateway>(sp => sp.GetRequiredService<CachedRoomGateway>());
-        services.AddTransient<IRoomDetailGateway>(sp => sp.GetRequiredService<CachedRoomGateway>());
-        services.AddTransient<IRoomComparisonGateway>(sp => sp.GetRequiredService<CachedRoomGateway>());
-        services.AddTransient<IRoomTravelTimesGateway>(sp => sp.GetRequiredService<CachedRoomGateway>());
+        RegisterRoomGatewayAliases<CachedRoomGateway>(services);
         services.AddTransient<ICachedRoomReader>(sp => sp.GetRequiredService<CachedRoomGateway>());
 
         services.AddTransient(sp => new CachedCampusGateway(
