@@ -1,0 +1,502 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Deposits.DepositCheckoutPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Deposits"
+    Title="{loc:Translate Deposit_Checkout_Title}"
+    x:DataType="vm:DepositCheckoutViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Header Navigation Bar -->
+        <Border
+            Grid.Row="0"
+            Padding="{OnIdiom Phone='16,10', Tablet='24,12', Desktop='28,14'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+            StrokeShape="RoundRectangle 0"
+            StrokeThickness="1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalOptions="Center">
+                <Button
+                    Grid.Column="0"
+                    Padding="12,6"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                    Command="{Binding GoBackCommand}"
+                    CornerRadius="10"
+                    FontAttributes="Bold"
+                    FontSize="13"
+                    MinimumHeightRequest="40"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_Back}"
+                    Text="{loc:Translate Deposit_Checkout_Back}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                <Label
+                    Grid.Column="1"
+                    FontAttributes="Bold"
+                    FontSize="17"
+                    HorizontalTextAlignment="Center"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{loc:Translate Deposit_Checkout_Title}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                    VerticalOptions="Center" />
+
+                <BoxView Grid.Column="2" WidthRequest="40" Color="Transparent" />
+            </Grid>
+        </Border>
+
+        <!-- Scrollable Checkout Details -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout
+                Padding="{OnIdiom Phone='16,16,16,24', Tablet='24,20,24,28', Desktop='32,24,32,32'}"
+                HorizontalOptions="{OnIdiom Phone=Fill, Tablet=Center, Desktop=Center}"
+                MaximumWidthRequest="680"
+                Spacing="14"
+                WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
+
+                <!-- Loading Indicator -->
+                <Border
+                    Padding="20"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding IsLoading}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <VerticalStackLayout HorizontalOptions="Center" Spacing="10">
+                        <ActivityIndicator
+                            IsRunning="{Binding IsLoading}"
+                            Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <Label
+                            FontSize="14"
+                            HorizontalTextAlignment="Center"
+                            Text="{loc:Translate Deposit_Checkout_Loading}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Load Error State -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasLoadError}"
+                    Stroke="{StaticResource Error}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1.5">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Label
+                                Grid.Column="0"
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="22"
+                                Text="{x:Static f:FluentUI.error_circle_24_regular}"
+                                TextColor="{StaticResource Error}"
+                                VerticalOptions="Start" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="14"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding LoadError}"
+                                TextColor="{StaticResource Error}" />
+                        </Grid>
+                        <Button
+                            Command="{Binding LoadCheckoutCommand}"
+                            CornerRadius="12"
+                            MinimumHeightRequest="44"
+                            Style="{StaticResource SecondaryButton}"
+                            Text="{loc:Translate Deposit_Checkout_RetryLoad}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Room Eligibility Warning -->
+                <Border
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasEligibilityWarning}"
+                    Stroke="{StaticResource Error}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1.5">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="22"
+                            Text="{x:Static f:FluentUI.info_24_regular}"
+                            TextColor="{StaticResource Error}"
+                            VerticalOptions="Start" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13.5"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding EligibilityWarningMessage}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    </Grid>
+                </Border>
+
+                <!-- Existing Active / Unconfirmed Attempt Banner -->
+                <Border
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding ActiveAttemptStatusNotice}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="22"
+                            Text="{x:Static f:FluentUI.clock_24_regular}"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                            VerticalOptions="Start" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13.5"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding ActiveAttemptStatusNotice}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    </Grid>
+                </Border>
+
+                <!-- Backend Amount Drift Reconfirmation Warning -->
+                <Border
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding RequiresAmountReconfirmation}"
+                    Stroke="{StaticResource Warning}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1.5">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="24"
+                            Text="{x:Static f:FluentUI.warning_24_regular}"
+                            TextColor="{StaticResource Warning}"
+                            VerticalOptions="Start" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="4">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="14"
+                                Text="{loc:Translate Deposit_Checkout_AmountChangedTitle}"
+                                TextColor="{StaticResource Warning}" />
+                            <Label
+                                FontSize="13.5"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding AmountDriftWarningMessage}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- Submission / Browser / Navigation Error Banner -->
+                <Border
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding HasSubmissionError}"
+                    Stroke="{StaticResource Error}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1.5">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Label
+                            Grid.Column="0"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="22"
+                            Text="{x:Static f:FluentUI.error_circle_24_regular}"
+                            TextColor="{StaticResource Error}"
+                            VerticalOptions="Start" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13.5"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding SubmissionError}"
+                            TextColor="{StaticResource Error}" />
+                    </Grid>
+                </Border>
+
+                <!-- Room Summary Card (Read-Only) -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding ShowContent}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="12">
+                        <Label
+                            Style="{StaticResource MainScreenSectionTitle}"
+                            Text="{loc:Translate Deposit_Checkout_RoomSectionTitle}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border
+                                Grid.Column="0"
+                                HeightRequest="76"
+                                IsVisible="{Binding Summary.HasRoomImage}"
+                                Padding="0"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                StrokeShape="RoundRectangle 12"
+                                StrokeThickness="1"
+                                VerticalOptions="Start"
+                                WidthRequest="96">
+                                <Image
+                                    Aspect="AspectFill"
+                                    HeightRequest="76"
+                                    Source="{Binding Summary.RoomImageUrl}"
+                                    WidthRequest="96" />
+                            </Border>
+
+                            <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="15.5"
+                                    LineBreakMode="WordWrap"
+                                    Text="{Binding Summary.RoomTitle}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                                <Label
+                                    FontSize="13"
+                                    LineBreakMode="WordWrap"
+                                    Text="{Binding Summary.RoomAddress}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="10"
+                            IsVisible="{Binding Summary.HasUnitLabel}">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13"
+                                Text="{loc:Translate Deposit_Checkout_UnitLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13"
+                                HorizontalTextAlignment="End"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding Summary.UnitLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="10"
+                            IsVisible="{Binding Summary.HasLandlordName}">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13"
+                                Text="{loc:Translate Deposit_Checkout_LandlordLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13"
+                                HorizontalTextAlignment="End"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding Summary.LandlordName}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Payment Breakdown Card (Strictly Read-Only) -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    IsVisible="{Binding ShowContent}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="12">
+                        <Label
+                            Style="{StaticResource MainScreenSectionTitle}"
+                            Text="{loc:Translate Deposit_Checkout_PaymentSectionTitle}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Checkout_StudentLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                LineBreakMode="CharacterWrap"
+                                Text="{Binding Summary.StudentEmail}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Checkout_MonthlyRentLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding MonthlyRentDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        </Grid>
+
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontAttributes="Bold"
+                                FontSize="14"
+                                Text="{loc:Translate Deposit_Checkout_DepositAmountLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="15"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding DepositAmountDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Checkout_CurrencyLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding Summary.Currency}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontSize="13.5"
+                                Text="{loc:Translate Deposit_Checkout_GatewayLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="13.5"
+                                HorizontalTextAlignment="End"
+                                Text="{Binding Summary.ProviderDisplayName}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Grid>
+
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <Label
+                                Grid.Column="0"
+                                FontAttributes="Bold"
+                                FontSize="15.5"
+                                Text="{loc:Translate Deposit_Checkout_TotalLabel}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
+                            <Label
+                                Grid.Column="1"
+                                FontAttributes="Bold"
+                                FontSize="20"
+                                Text="{Binding TotalAmountDisplay}"
+                                TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}"
+                                VerticalOptions="Center" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- No Automatic Rental Confirmation Disclosure -->
+                <Label
+                    FontSize="12.5"
+                    IsVisible="{Binding ShowContent}"
+                    LineBreakMode="WordWrap"
+                    Text="{loc:Translate Deposit_Checkout_NoAutoRentalNotice}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Sticky Bottom CTA Footer -->
+        <Border
+            Grid.Row="2"
+            Padding="{OnIdiom Phone='16,12', Tablet='24,14', Desktop='32,16'}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+            StrokeShape="RoundRectangle 0"
+            StrokeThickness="1">
+            <VerticalStackLayout
+                HorizontalOptions="{OnIdiom Phone=Fill, Tablet=Center, Desktop=Center}"
+                MaximumWidthRequest="680"
+                Spacing="8"
+                WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
+
+                <HorizontalStackLayout
+                    HorizontalOptions="Center"
+                    IsVisible="{Binding IsSubmitting}"
+                    Spacing="8">
+                    <ActivityIndicator
+                        HeightRequest="20"
+                        IsRunning="{Binding IsSubmitting}"
+                        WidthRequest="20"
+                        Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                    <Label
+                        FontSize="13"
+                        Text="{loc:Translate Deposit_Checkout_Processing}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <Button
+                    Command="{Binding ConfirmAndPayCommand}"
+                    CornerRadius="14"
+                    IsEnabled="{Binding CanConfirmPayment}"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{Binding ConfirmButtonText}"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    Text="{Binding ConfirmButtonText}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding HasActiveTransactionToResume}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding HasPendingResultNavigation}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+
+                <Button
+                    Command="{Binding ReopenSandboxPaymentCommand}"
+                    CornerRadius="14"
+                    IsVisible="{Binding CanReopenSandboxPayment}"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_ReopenPayment}"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    Text="{loc:Translate Deposit_Checkout_ReopenPayment}" />
+
+                <Button
+                    Command="{Binding OpenExistingResultCommand}"
+                    CornerRadius="14"
+                    IsVisible="{Binding CanOpenExistingResult}"
+                    MinimumHeightRequest="46"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_OpenExistingResult}"
+                    Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_Checkout_OpenExistingResult}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

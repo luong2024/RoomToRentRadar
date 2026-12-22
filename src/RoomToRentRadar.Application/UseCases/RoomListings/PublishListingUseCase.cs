@@ -55,6 +55,12 @@ public sealed class PublishListingUseCase : IPublishListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
+        if (room.ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Removed listings cannot be published by the landlord.");
+        }
+
         if (room.ModerationStatus == ModerationStatus.Rejected || room.RequiresAdminApproval)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -72,6 +78,12 @@ public sealed class PublishListingUseCase : IPublishListingUseCase
             if (room.LandlordId != ownerId)
             {
                 throw new NotFoundException("Listing was not found.");
+            }
+
+            if (room.ModerationStatus == ModerationStatus.Removed)
+            {
+                throw new InvalidRoomModerationTransitionException(
+                    "Removed listings cannot be published by the landlord.");
             }
 
             if (room.ModerationStatus == ModerationStatus.Rejected || room.RequiresAdminApproval)

@@ -1,3 +1,4 @@
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Application.Ports.Outbound;
@@ -104,6 +105,17 @@ public interface IDepositTransactionRepository
 
     Task<DepositTransaction?> GetByTransactionCodeAsync(
         string transactionCode,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
+        Guid studentId,
+        int limit,
+        DepositHistoryCursor? before,
+        CancellationToken cancellationToken = default);
+
+    Task<DepositTransaction?> GetActiveForStudentAndRoomAsync(
+        Guid studentId,
+        string roomId,
         CancellationToken cancellationToken = default);
 
     Task<bool> TryUpdateTransactionAsync(

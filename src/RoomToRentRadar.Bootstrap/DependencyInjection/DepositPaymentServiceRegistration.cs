@@ -12,6 +12,7 @@ using RoomToRentRadar.Adapters.Outbound.Payments;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.Payments;
@@ -49,6 +50,8 @@ public static class DepositPaymentServiceRegistration
             return new CosmosDepositTransactionsContainerProvider(cosmosOptions, sp, depositOptions.ContainerName);
         });
 
+        services.TryAddSingleton(sp => new DepositCancellationReconciliationPolicy(TimeSpan.FromHours(
+            sp.GetRequiredService<IOptions<DepositPaymentOptions>>().Value.CancelledReconciliationWindowHours)));
         services.TryAddScoped<IDepositTransactionRepository, CosmosDepositTransactionRepository>();
 
         // Never disable TLS certificate validation on outbound payment gateway calls.
@@ -59,11 +62,20 @@ public static class DepositPaymentServiceRegistration
 
         services.TryAddScoped<ICreateDepositTransactionUseCase, CreateDepositTransactionUseCase>();
         services.TryAddScoped<IGetDepositTransactionUseCase, GetDepositTransactionUseCase>();
+        services.TryAddSingleton(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<DepositPaymentOptions>>().Value;
+            return new DepositPaymentDetailsSettings(options.Enabled, options.SandboxBankName,
+                options.SandboxBankAccountNumber, options.SandboxBankAccountHolder);
+        });
+        services.TryAddScoped<IGetDepositPaymentDetailsUseCase, GetDepositPaymentDetailsUseCase>();
+        services.TryAddScoped<IDepositLookupUseCase, DepositLookupUseCase>();
         services.TryAddScoped<IProcessDepositWebhookUseCase, ProcessDepositWebhookUseCase>();
         services.TryAddScoped<ReconcileDepositTransactionUseCase>();
         services.TryAddScoped<IReconcileDepositTransactionUseCase>(sp =>
             sp.GetRequiredService<ReconcileDepositTransactionUseCase>());
         services.TryAddScoped<IReconcilePendingDepositsUseCase, ReconcilePendingDepositsUseCase>();
+        services.TryAddScoped<ICancelDepositTransactionUseCase, CancelDepositTransactionUseCase>();
 
         services.AddHostedService<DepositReconciliationBackgroundService>();
 

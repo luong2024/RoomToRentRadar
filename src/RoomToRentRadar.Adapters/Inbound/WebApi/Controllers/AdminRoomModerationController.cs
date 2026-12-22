@@ -20,18 +20,24 @@ public sealed class AdminRoomModerationController : ControllerBase
     private readonly IGetPendingRoomListingsUseCase _getPendingUseCase;
     private readonly IApproveRoomListingUseCase _approveUseCase;
     private readonly IRejectRoomListingUseCase _rejectUseCase;
+    private readonly IRemoveReportedListingUseCase? _removeUseCase;
+    private readonly IGetAdminRoomDetailUseCase? _getDetailUseCase;
     private readonly ILogger<AdminRoomModerationController> _logger;
 
     public AdminRoomModerationController(
         IGetPendingRoomListingsUseCase getPendingUseCase,
         IApproveRoomListingUseCase approveUseCase,
         IRejectRoomListingUseCase rejectUseCase,
-        ILogger<AdminRoomModerationController> logger)
+        ILogger<AdminRoomModerationController> logger,
+        IRemoveReportedListingUseCase? removeUseCase = null,
+        IGetAdminRoomDetailUseCase? getDetailUseCase = null)
     {
         _getPendingUseCase = getPendingUseCase ?? throw new ArgumentNullException(nameof(getPendingUseCase));
         _approveUseCase = approveUseCase ?? throw new ArgumentNullException(nameof(approveUseCase));
         _rejectUseCase = rejectUseCase ?? throw new ArgumentNullException(nameof(rejectUseCase));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _removeUseCase = removeUseCase;
+        _getDetailUseCase = getDetailUseCase;
     }
 
     [HttpGet("pending")]
@@ -45,6 +51,31 @@ public sealed class AdminRoomModerationController : ControllerBase
     {
         var query = (request ?? new GetPendingRoomsRequest()).ToQuery();
         var result = await _getPendingUseCase.ExecuteAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("{id}")]
+    [ProducesResponseType(typeof(AdminRoomDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRoomDetailForAdminAsync(
+        [FromRoute] string id,
+        CancellationToken cancellationToken)
+    {
+        if (_getDetailUseCase is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Service Unavailable",
+                Detail = "Admin room detail service is not configured.",
+                Instance = HttpContext.Request.Path
+            });
+        }
+
+        var result = await _getDetailUseCase.ExecuteAsync(id, cancellationToken);
         return Ok(result);
     }
 
@@ -106,6 +137,57 @@ public sealed class AdminRoomModerationController : ControllerBase
             "Room listing {RoomId} rejected by moderator {ModeratorId}.",
             result.RoomId,
             moderatorId);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id}/remove")]
+    [ProducesResponseType(typeof(RemoveReportedListingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RemoveRoomAsync(
+        [FromRoute] string id,
+        [FromBody] RemoveReportedListingRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetModeratorId(out var adminId))
+        {
+            return UnauthorizedProblem();
+        }
+
+        if (_removeUseCase is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Service Unavailable",
+                Detail = "Reported listing removal service is not configured.",
+                Instance = HttpContext.Request.Path
+            });
+        }
+
+        if (request is null)
+        {
+            throw new RequestValidationException("removalReason", "Removal reason is required.");
+        }
+
+        var result = await _removeUseCase.ExecuteAsync(
+            new RemoveReportedListingCommand(
+                id,
+                adminId,
+                request.RemovalReason,
+                request.ReportId,
+                request.ExpectedReportETag),
+            cancellationToken);
+
+        _logger.LogInformation(
+            "Room listing {RoomId} removed by administrator {AdminId}; resolved {ResolvedReportsCount} open report(s).",
+            result.RoomId,
+            adminId,
+            result.ResolvedReportsCount);
 
         return Ok(result);
     }

@@ -15,6 +15,46 @@ public static class DepositRateLimitingPolicies
 /// </summary>
 public sealed record CreateDepositTransactionRequest(string RoomId);
 
+public sealed record SandboxBankDetailsResponse(
+    string BankName,
+    string AccountNumber,
+    string AccountHolder,
+    bool IsSimulated = true);
+
+public sealed record DepositPaymentDetailsResponse(
+    Guid TransactionId,
+    string TransactionCode,
+    decimal AmountVnd,
+    string Currency,
+    string Environment,
+    DateTimeOffset ExpiresAtUtc,
+    string? PaymentUrl,
+    string? PaymentQrPayload,
+    SandboxBankDetailsResponse? BankDetails);
+
+public sealed record DepositSummaryResponse(
+    Guid TransactionId,
+    string TransactionCode,
+    string RoomId,
+    string RoomTitle,
+    decimal AmountVnd,
+    string Currency,
+    string Status,
+    string? FailureCode,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? PaidAtUtc)
+{
+    public static DepositSummaryResponse FromDto(DepositTransactionDto transaction) =>
+        new(transaction.TransactionId, transaction.TransactionCode, transaction.RoomId, transaction.RoomTitle,
+            transaction.AmountVnd, transaction.Currency, transaction.Status, transaction.FailureCode,
+            transaction.CreatedAtUtc, transaction.ExpiresAtUtc, transaction.PaidAtUtc);
+}
+
+public sealed record DepositHistoryResponse(
+    IReadOnlyList<DepositSummaryResponse> Items,
+    DepositHistoryCursor? NextCursor);
+
 public sealed record DepositTransactionResponse(
     Guid TransactionId,
     string TransactionCode,

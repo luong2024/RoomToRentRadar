@@ -18,6 +18,6 @@ public partial class AdminModerationPage : ContentPage
     {
         base.OnAppearing();
         _viewModel.ResetIfSessionChanged();
-        _ = _viewModel.LoadCommand.ExecuteAsync(null);
+        _ = _viewModel.LoadActiveSectionCommand.ExecuteAsync(null);
     }
 }

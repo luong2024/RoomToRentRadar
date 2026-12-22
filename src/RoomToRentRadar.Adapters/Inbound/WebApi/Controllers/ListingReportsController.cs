@@ -8,6 +8,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Domain.Enums;
 
@@ -69,16 +70,18 @@ public sealed class ListingReportsController : ControllerBase
     [HttpGet("api/v1/moderation/reports")]
     [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
     [ProducesResponseType(typeof(PagedResult<ModerationReportItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetModerationQueue(
-        [FromQuery] ReportStatus? status = ReportStatus.Pending,
+        [FromQuery] string? status = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
+        var parsedStatus = ParseStatusFilter(status);
         var result = await _getQueueUseCase.ExecuteAsync(
-            new GetModerationQueueQuery(status, page, pageSize),
+            new GetModerationQueueQuery(parsedStatus, page, pageSize),
             cancellationToken);
 
         return Ok(result);
@@ -119,6 +122,34 @@ public sealed class ListingReportsController : ControllerBase
             result.Status);
 
         return Ok(result);
+    }
+
+    private static ReportStatus? ParseStatusFilter(string? rawStatus)
+    {
+        if (string.IsNullOrWhiteSpace(rawStatus))
+        {
+            return ReportStatus.Pending;
+        }
+
+        var trimmed = rawStatus.Trim();
+        if (string.Equals(trimmed, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (int.TryParse(trimmed, out var numericValue) && Enum.IsDefined(typeof(ReportStatus), numericValue))
+        {
+            return (ReportStatus)numericValue;
+        }
+
+        if (Enum.TryParse<ReportStatus>(trimmed, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        throw new RequestValidationException(
+            "status",
+            "Invalid report status filter. Use Pending, InReview, Resolved, Dismissed, or 'all'.");
     }
 
     private bool TryGetActorUserId(out Guid actorUserId)

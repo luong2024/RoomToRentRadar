@@ -360,7 +360,8 @@ public sealed class CreateDepositTransactionUseCase : ICreateDepositTransactionU
                 paymentUrl: gatewayResult.PaymentUrl!,
                 providerResponseCode: gatewayResult.ProviderResponseCode,
                 providerResponseMessage: gatewayResult.ProviderResponseMessage,
-                utcNow: _timeProvider.GetUtcNow());
+                utcNow: _timeProvider.GetUtcNow(),
+                paymentQrPayload: gatewayResult.PaymentQrPayload);
 
             if (!mutated)
             {

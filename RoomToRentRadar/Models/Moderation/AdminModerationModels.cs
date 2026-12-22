@@ -15,7 +15,8 @@ public enum RoomModerationStatus
     Pending = 0,
     Approved = 1,
     Rejected = 2,
-    Unpublished = 3
+    Unpublished = 3,
+    Removed = 4
 }
 
 /// <summary>
@@ -253,7 +254,8 @@ public enum ModerationBannerVariant
 {
     Approved = 0,
     Rejected = 1,
-    ConflictWarning = 2
+    ConflictWarning = 2,
+    Removed = 3
 }
 
 /// <summary>

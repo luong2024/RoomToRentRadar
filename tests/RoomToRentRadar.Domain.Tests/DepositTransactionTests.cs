@@ -61,6 +61,26 @@ public sealed class DepositTransactionTests
         });
     }
 
+    [Test]
+    public void CancelPending_RejectsInitiatingAndClearsCheckoutDetailsWhenPending()
+    {
+        var transaction = CreateSampleInitiating();
+        Assert.Throws<InvalidDepositStateTransitionException>(() => transaction.CancelPending(BaseTime));
+        transaction.ApplyInitiationPaymentUrl(transaction.TransactionCode,
+            "https://test-payment.momo.vn/payment", "0", null, BaseTime, "qr-payload");
+
+        transaction.CancelPending(BaseTime.AddMinutes(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(transaction.Status, Is.EqualTo(DepositTransactionStatus.Failed));
+            Assert.That(transaction.IsCancelledByStudent, Is.True);
+            Assert.That(transaction.IsHoldingRoomCapacity, Is.False);
+            Assert.That(transaction.ProviderPayUrl, Is.Null);
+            Assert.That(transaction.PaymentQrPayload, Is.Null);
+        });
+    }
+
     [TestCase(0)]
     [TestCase(-500000)]
     [TestCase(1500000.5)]
