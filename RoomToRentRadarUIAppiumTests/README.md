@@ -86,5 +86,6 @@ All environment variables are optional and have defaults:
 | `Journeys/US04_FilterRoomsJourney.cs` | J3a `<= 1 km` filter + chip; J3b clear filters restores `> 1 km` rooms |
 | `Journeys/US02_RoomDetailJourney.cs` | J4 open first card, title matches, price present, navigate back |
 | `Journeys/US13_RegisterTermsJourney.cs` | J5a submit without Terms blocked (`BR-AUTH-08`); J5b accept Terms checks box (stops before SMTP submit) |
+| `Journeys/US12_ReportListingJourney.cs` | J6a guest report listing shows sign-in prompt (`UC-15 A1`); J6b signed-in student validates `Other` note (`UC-15 E2`), submits `201` with confirmation (`US12 AC1–AC3`), and hits `409 ALREADY_REPORTED` on duplicate (`UC-15 E1`), then cleans up via Admin Dismiss |
 
 All locators live in `Support/Locators.cs` using `AutomationId` only (`MobileBy.Id("<pkg>:id/<id>")`). `RoomToRentRadarUnitTests/Architecture/AutomationIdContractTests.cs` runs in CI to ensure every locator constant stays present in MAUI XAML.

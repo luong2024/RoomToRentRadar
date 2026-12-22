@@ -79,6 +79,22 @@ public static class Locators
     public const string RoomDetailTitle = "RoomDetailTitle";
     public const string RoomDetailPrice = "RoomDetailPrice";
     public const string RoomDetailBackButton = "RoomDetailBackButton";
+    public const string RoomDetailReportListingButton = "RoomDetailReportListingButton";
+
+    // Report listing page (SCR-ROOM-04; US12 / T12.2)
+    public const string ReportPageTitle = "ReportPageTitle";
+    public const string ReportCloseButton = "ReportCloseButton";
+    public const string ReportReasonRow = "ReportReasonRow";
+    public const string ReportNoteEditor = "ReportNoteEditor";
+    public const string ReportNoteErrorLabel = "ReportNoteErrorLabel";
+    public const string ReportSubmitErrorBanner = "ReportSubmitErrorBanner";
+    public const string ReportSubmitButton = "ReportSubmitButton";
+    public const string ReportConfirmationTitle = "ReportConfirmationTitle";
+    public const string ReportConfirmationDoneButton = "ReportConfirmationDoneButton";
+    public const string ReportConfirmationViewMyReportsButton = "ReportConfirmationViewMyReportsButton";
+    public const string ReportGuestPrompt = "ReportGuestPrompt";
+    public const string ReportGuestSignInButton = "ReportGuestSignInButton";
+    public const string ReportGuestNotNowButton = "ReportGuestNotNowButton";
 
     // Map surfaces (SCR-MAP-01, SCR-ROOM-01; ADR-014)
     public const string Map = "ExploreMap";
