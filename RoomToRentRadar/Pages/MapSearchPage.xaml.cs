@@ -106,7 +106,8 @@ public partial class MapSearchPage : ContentPage
             if (e.Url != MapOrigin && e.Url != "about:blank" && uri.Scheme is "http" or "https")
             {
                 e.Cancel = true;
-                if (uri.Host == "www.openstreetmap.org" && uri.AbsolutePath == "/copyright")
+                if ((uri.Host == "www.openstreetmap.org" && uri.AbsolutePath == "/copyright")
+                    || (uri.Host == "openstreetmap.de" && uri.AbsolutePath == "/germanstyle/"))
                 {
                     try { await Launcher.Default.OpenAsync(uri); }
                     catch (Exception ex) { _logger.LogWarning(ex, "Could not open map attribution."); }
