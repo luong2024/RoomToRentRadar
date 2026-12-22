@@ -191,6 +191,34 @@ public sealed class ListingReport
         ResolutionNote = normalizedResolutionNote;
     }
 
+    /// <summary>
+    /// Compensates a previously claimed <see cref="ReportStatus.Resolved"/> transition when the
+    /// companion room-removal write fails or is cancelled, restoring the report to its prior open state.
+    /// </summary>
+    public void CompensateFailedRemovalClaim(
+        ReportStatus previousStatus,
+        Guid? previousReviewedByUserId,
+        DateTimeOffset? previousReviewedAtUtc,
+        string? previousResolutionNote,
+        DateTimeOffset utcNow)
+    {
+        if (Status != ReportStatus.Resolved)
+        {
+            throw new ReportDomainException($"Cannot compensate removal claim when report status is '{Status}'.");
+        }
+
+        if (previousStatus is not (ReportStatus.Pending or ReportStatus.InReview))
+        {
+            throw new ReportDomainException($"Cannot restore report to non-open status '{previousStatus}'.");
+        }
+
+        Status = previousStatus;
+        ReviewedByUserId = previousReviewedByUserId;
+        ReviewedAtUtc = previousReviewedAtUtc;
+        ResolutionNote = previousResolutionNote;
+        UpdatedAtUtc = utcNow;
+    }
+
     public void UpdateETag(string? etag) => ETag = etag;
 
     private static string? NormalizeOptionalText(string? value, int maxLength, string fieldName)

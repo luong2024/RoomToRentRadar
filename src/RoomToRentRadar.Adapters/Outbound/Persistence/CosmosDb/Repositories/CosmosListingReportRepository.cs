@@ -127,6 +127,20 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
                     operations.Add(CosmosBatchOperation<ListingReportDocument>.Delete(lockId, existingLock.ETag));
                 }
             }
+            else if (report.Status is ReportStatus.Pending or ReportStatus.InReview)
+            {
+                var lockId = ListingReportDocument.BuildActiveLockId(report.RoomId, report.ReporterUserId);
+                var existingLock = await _dbContext.ListingReports.ReadItemAsync(lockId, report.RoomId, cancellationToken);
+                if (existingLock is null)
+                {
+                    var lockDoc = ListingReportDocument.CreateActiveLock(
+                        report.RoomId,
+                        report.ReporterUserId,
+                        report.Id,
+                        report.CreatedAtUtc);
+                    operations.Add(CosmosBatchOperation<ListingReportDocument>.Create(lockDoc.Id, lockDoc));
+                }
+            }
 
             await _dbContext.ListingReports.ExecuteTransactionalBatchAsync(
                 doc.RoomId,
