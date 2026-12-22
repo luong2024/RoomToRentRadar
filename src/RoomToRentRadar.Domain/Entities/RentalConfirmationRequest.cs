@@ -16,6 +16,7 @@ public sealed record RentalConfirmationRequest(
     RentalContractReference Contract)
 {
     public const string PendingConfirmation = "pendingConfirmation";
+    public const string AwaitingAssignment = "awaitingAssignment";
     public const string NeedsMoreInformation = "needsMoreInformation";
     public const string Confirmed = "confirmed";
     public const string Rejected = "rejected";
@@ -24,6 +25,14 @@ public sealed record RentalConfirmationRequest(
     public string? UnitLabel { get; init; }
     public DateTimeOffset? DecisionAt { get; init; }
     public string? DecisionReason { get; init; }
+
+    public RentalConfirmationRequest AssignReviewer(Guid? reviewerId, string? unitLabel) =>
+        this with
+        {
+            ReviewerId = reviewerId,
+            UnitLabel = unitLabel,
+            Status = reviewerId is null ? AwaitingAssignment : PendingConfirmation
+        };
 
     public RentalConfirmationRequest Decide(string status, string? reason, DateTimeOffset now) =>
         this with { Status = status, DecisionReason = reason, DecisionAt = now };

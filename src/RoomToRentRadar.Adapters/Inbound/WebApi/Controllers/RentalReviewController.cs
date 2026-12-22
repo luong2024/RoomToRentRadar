@@ -33,6 +33,14 @@ public sealed class RentalReviewController(RentalReviewService service, IUserPro
     public async Task<RentalReviewResponse> Decide(Guid requestId, RentalDecisionInput input, CancellationToken token) =>
         RentalReviewResponse.From(await service.DecideAsync(RentalActor.Id(User), requestId,
             input.ExpectedSubmissionVersion, input.Decision, input.Reason, token));
+
+    [HttpGet("{requestId:guid}/contract")]
+    public async Task<IActionResult> ViewContract(Guid requestId, [FromQuery] int expectedSubmissionVersion, CancellationToken token)
+    {
+        var (stream, mediaType) = await service.OpenContractAsync(RentalActor.Id(User), requestId, expectedSubmissionVersion, token);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(stream, mediaType);
+    }
 }
 
 [ApiController]

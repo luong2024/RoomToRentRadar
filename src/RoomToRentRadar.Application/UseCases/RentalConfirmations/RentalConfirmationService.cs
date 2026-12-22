@@ -5,7 +5,6 @@ using System.Text.Json;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Common;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.UseCases.RentalConfirmations;
 
@@ -14,7 +13,7 @@ public sealed record RentalConfirmationPage(IReadOnlyList<RentalConfirmationRequ
 
 public sealed class RentalConfirmationService(
     IRoomRepository rooms, IRentalConfirmationRepository repository, IRentalContractStorage storage, TimeProvider clock,
-    IRentalProviderContactDirectory contacts, IUserReader users)
+    RentalReviewerResolver reviewers)
 {
     public const int MaxContractBytes = 5 * 1024 * 1024;
 
@@ -66,10 +65,7 @@ public sealed class RentalConfirmationService(
             roomSnapshot = new(room.Id, room.Title, room.IsDisplayable ? room.Address : null);
         }
 
-        var route = contacts.FindByRoomId(roomSnapshot.RoomId);
-        var reviewerId = route?.LandlordUserId is { } candidate &&
-            await users.GetByIdAsync(candidate, cancellationToken) is { Role: UserRole.Landlord, IsActive: true }
-                ? candidate : (Guid?)null;
+        var route = await reviewers.ResolveAsync(roomSnapshot.RoomId, cancellationToken);
         var blobKey = upload is null ? null : Guid.NewGuid().ToString("N");
         var submission = await repository.ReserveAsync(
             userId, operationId, fingerprint, blobKey, clock.GetUtcNow().AddMinutes(10), cancellationToken);
@@ -83,7 +79,7 @@ public sealed class RentalConfirmationService(
             ? new RentalConfirmationRequest(Guid.NewGuid(), userId, roomSnapshot, effectiveDate, now, now,
                 RentalConfirmationRequest.PendingConfirmation, 1, contract)
             : previous.Request.Resubmit(roomSnapshot, effectiveDate, contract, now);
-        request = request with { ReviewerId = reviewerId, UnitLabel = route?.UnitLabel };
+        request = request.AssignReviewer(route?.LandlordUserId, route?.UnitLabel);
 
         if (upload is not null)
         {

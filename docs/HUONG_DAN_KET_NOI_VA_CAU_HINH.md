@@ -79,7 +79,7 @@ Cấu hình `RentalConfirmationRouting` trên backend bằng mã phòng trong h�
 }
 ```
 
-Có thể khai báo `PropertyContact` cùng cấp với `Buildings` cho tài khoản được giao cả cơ sở. Mục cấu hình của tòa được ưu tiên, kể cả khi `Authorized` là `false`. Hồ sơ mới hoặc gửi lại được giao sau khi lưu thành công. Cấu hình chỉ áp dụng cho các lần gửi sau đó. Thu hồi quyền sẽ chặn tài khoản cũ xem và duyệt hồ sơ đã được giao.
+Có thể khai báo `PropertyContact` cùng cấp với `Buildings` cho tài khoản được giao cả cơ sở. Mục cấu hình của tòa được ưu tiên, kể cả khi `Authorized` là `false`. Hồ sơ mới hoặc gửi lại được giao sau khi lưu thành công. Nếu chưa có tài khoản hợp lệ, hồ sơ hiển thị Chờ phân công. Backend định kỳ phân công hồ sơ chờ và chuyển các hồ sơ đang chờ duyệt khi đổi người phụ trách. Thu hồi quyền chặn tài khoản cũ ngay khi backend nhận cấu hình mới. Hồ sơ từ trước T42.1 nằm ngoài đợt tự động này. Tài khoản đang được giao có thể xem riêng hợp đồng của phiên bản hiện hành trong lúc hồ sơ chờ duyệt.
 
 ### Cách 2: Chạy bằng Visual Studio
 1. Mở file `RoomToRentRadar.slnx`.

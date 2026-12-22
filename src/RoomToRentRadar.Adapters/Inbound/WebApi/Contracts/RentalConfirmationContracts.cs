@@ -23,11 +23,13 @@ public sealed record RentalConfirmationPageResponse(
 
 public sealed record RentalReviewResponse(
     Guid RequestId, RentalConfirmationRoomResponse Room, DateOnly MoveInDate, DateTimeOffset SubmittedAt,
-    string Status, int SubmissionVersion, string? TenantName = null)
+    string Status, int SubmissionVersion, string? TenantName = null, RentalContractResponse? Contract = null)
 {
     public static RentalReviewResponse From(RentalConfirmationRequest request, string? tenantName = null) =>
         new(request.RequestId, new(request.Room.RoomId, request.Room.Title, request.Room.DisplayAddress, request.UnitLabel),
-            request.MoveInDate, request.SubmittedAt, request.Status, request.SubmissionVersion, tenantName);
+            request.MoveInDate, request.SubmittedAt, request.Status, request.SubmissionVersion, tenantName,
+            request.Status == RentalConfirmationRequest.PendingConfirmation && request.ReviewerId is not null
+                ? new(request.Contract.MediaType, request.Contract.SizeBytes) : null);
 }
 
 public sealed record RentalDecisionInput(int ExpectedSubmissionVersion, string? Decision, string? Reason);

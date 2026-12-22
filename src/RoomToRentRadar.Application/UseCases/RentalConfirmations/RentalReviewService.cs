@@ -5,7 +5,8 @@ using RoomToRentRadar.Domain.Enums;
 namespace RoomToRentRadar.Application.UseCases.RentalConfirmations;
 
 public sealed class RentalReviewService(
-    IRentalReviewRepository repository, IRentalProviderContactDirectory contacts, IUserReader users, TimeProvider clock)
+    IRentalReviewRepository repository, IRentalProviderContactDirectory contacts, IUserReader users, TimeProvider clock,
+    IRentalContractStorage contracts)
 {
     public async Task<RentalWorkspacePage<StoredRentalConfirmation>> ListAsync(Guid reviewer, string? cursor, CancellationToken token) =>
         await repository.ListReviewsAsync(reviewer, await ReviewRoomsAsync(reviewer, token), ValidateCursor(cursor), token);
@@ -15,6 +16,34 @@ public sealed class RentalReviewService(
         var rooms = await ReviewRoomsAsync(reviewer, token);
         return await repository.FindReviewAsync(reviewer, requestId, rooms, token)
             ?? throw new RentalConfirmationException(404, "request_not_found");
+    }
+
+    public async Task<(Stream Content, string MediaType)> OpenContractAsync(
+        Guid reviewer, Guid requestId, int version, CancellationToken token)
+    {
+        if (version <= 0)
+            throw new RentalConfirmationException(400, "invalid_version", "expectedSubmissionVersion");
+        var current = (await FindAsync(reviewer, requestId, token)).Request;
+        ValidateReviewContract(current, version);
+        var stream = await contracts.OpenAsync(current.Contract.BlobKey, token);
+        try
+        {
+            var authorized = (await FindAsync(reviewer, requestId, token)).Request;
+            ValidateReviewContract(authorized, version);
+            return (stream, current.Contract.MediaType);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static void ValidateReviewContract(RentalConfirmationRequest request, int version)
+    {
+        ValidateVersion(request, version);
+        if (request.Status != RentalConfirmationRequest.PendingConfirmation)
+            throw new RentalConfirmationException(404, "contract_not_found");
     }
 
     public async Task<RentalConfirmationRequest> DecideAsync(

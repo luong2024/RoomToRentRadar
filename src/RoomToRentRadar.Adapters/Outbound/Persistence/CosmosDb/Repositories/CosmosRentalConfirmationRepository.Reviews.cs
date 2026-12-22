@@ -36,6 +36,54 @@ public sealed partial class CosmosRentalConfirmationRepository
              CosmosBatchOperation<RentalConfirmationDocument>.Create(notification.Id, notification)], token);
     }
 
+    public async Task<RentalWorkspacePage<StoredRentalConfirmation>> ListAssignmentCandidatesAsync(string? cursor, CancellationToken token)
+    {
+        // The status projection identifies T42 records. Pre-T42 requests are outside automatic assignment.
+        var definition = new QueryDefinition(
+            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND c.status IN (@pending, @waiting)" +
+            (cursor is null ? "" : " AND c.sortKey < @cursor") + " ORDER BY c.sortKey DESC")
+            .WithParameter("@limit", WorkspacePageSize + 1).WithParameter("@kind", RequestKind)
+            .WithParameter("@pending", RentalConfirmationRequest.PendingConfirmation)
+            .WithParameter("@waiting", RentalConfirmationRequest.AwaitingAssignment);
+        if (cursor is not null)
+            definition.WithParameter("@cursor", cursor);
+
+        var query = new CosmosReadQuery<RentalConfirmationDocument>(definition, documents => documents
+            .Where(doc => (string?)doc["kind"] == RequestKind &&
+                (string?)doc["status"] is RentalConfirmationRequest.PendingConfirmation or RentalConfirmationRequest.AwaitingAssignment &&
+                (cursor is null || string.CompareOrdinal((string?)doc["sortKey"], cursor) < 0))
+            .OrderByDescending(doc => (string?)doc["sortKey"], StringComparer.Ordinal)
+            .Take(WorkspacePageSize + 1).ToArray());
+        var rows = await Container.QueryAsync(query, token);
+        return Page(rows, document => new StoredRentalConfirmation(document.Request!, document.ETag));
+    }
+
+    public async Task<bool> SaveAssignmentAsync(
+        StoredRentalConfirmation previous, RentalConfirmationRequest reassigned, DateTimeOffset now, CancellationToken token)
+    {
+        var request = RequestDocument(reassigned);
+        var operations = new List<CosmosBatchOperation<RentalConfirmationDocument>>
+        {
+            CosmosBatchOperation<RentalConfirmationDocument>.Replace(request.Id, request, previous.ETag)
+        };
+        if (previous.Request.ReviewerId != reassigned.ReviewerId)
+        {
+            var noticeId = NotificationId(reassigned, RentalInboxItem.ReviewRequested);
+            var existing = await Container.ReadItemAsync(noticeId, request.UserId, token);
+            if (reassigned.ReviewerId is { } reviewer)
+            {
+                var notice = NotificationDocument(reassigned, reviewer, RentalInboxItem.ReviewRequested, now);
+                operations.Add(existing is null
+                    ? CosmosBatchOperation<RentalConfirmationDocument>.Create(noticeId, notice)
+                    : CosmosBatchOperation<RentalConfirmationDocument>.Replace(noticeId, notice));
+            }
+            else if (existing is not null)
+                operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Delete(noticeId));
+        }
+
+        return await TryBatchAsync(request.UserId, operations, token);
+    }
+
     public async Task<RentalWorkspacePage<RentalInboxItem>> ListInboxAsync(
         Guid recipient, IReadOnlyList<string>? rooms, string? cursor, CancellationToken token)
     {

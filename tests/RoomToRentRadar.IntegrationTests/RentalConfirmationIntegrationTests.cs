@@ -393,6 +393,16 @@ public sealed class RentalConfirmationIntegrationTests
         using var wrong = await Decide(otherReviewer, 1, "confirm");
         using var technical = await Decide(admin, 1, "confirm");
         using var noReason = await Decide(_reviewer, 1, "reject");
+        var agreement = $"{reviews}/{initial.RequestId}/contract?expectedSubmissionVersion=";
+        using var contract = await GetAsync(_reviewer, agreement + "1");
+        Assert.That(contract.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(contract.Content.Headers.ContentType?.MediaType, Is.EqualTo("image/png"));
+        Assert.That(contract.Headers.CacheControl?.NoStore, Is.True);
+        Assert.That(await contract.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+        using var foreignContract = await GetAsync(otherReviewer, agreement + "1");
+        using var studentContract = await GetAsync(_owner, agreement + "1");
+        Assert.That(foreignContract.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(studentContract.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         Assert.That(wrong.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         Assert.That(technical.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         Assert.That(noReason.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
@@ -405,6 +415,8 @@ public sealed class RentalConfirmationIntegrationTests
         registration.Authorized = true;
 
         using var info = await Decide(_reviewer, 1, "requestMoreInformation", "Check move-in date");
+        using var closedContract = await GetAsync(_reviewer, agreement + "1");
+        Assert.That(closedContract.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         using var retry = await Decide(_reviewer, 1, "requestMoreInformation", "Check move-in date");
         Assert.That(info.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(retry.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -428,6 +440,8 @@ public sealed class RentalConfirmationIntegrationTests
         Assert.That((await Inbox(_reviewer)).Items.Single().SubmissionVersion, Is.EqualTo(2));
         using var stale = await Decide(_reviewer, 1, "confirm");
         Assert.That(stale.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using var staleContract = await GetAsync(_reviewer, agreement + "1");
+        Assert.That(staleContract.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
         var competing = await Task.WhenAll(Decide(_reviewer, 2, "confirm"), Decide(_reviewer, 2, "reject", "Room mismatch"));
         Assert.That(competing.Select(result => result.StatusCode), Is.EquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
@@ -436,7 +450,64 @@ public sealed class RentalConfirmationIntegrationTests
 
         Assert.That((await Inbox(_owner)).Items.Select(item => item.SubmissionVersion), Is.EquivalentTo(new[] { 1, 2 }));
         Assert.That((await ListAsync(_owner)).Items.Single(item => item.RequestId == unrelated.RequestId).Status,
-            Is.EqualTo(RentalConfirmationRequest.PendingConfirmation));
+            Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
+    }
+
+    [Test]
+    public async Task ReconcileAssignments_RoutesWaitingAndTransfersPendingWithoutChangingVersionOrLeakingContract()
+    {
+        const string reviews = "/api/v1/landlord/rental-confirmation-requests";
+        const string inbox = "/api/v1/notifications";
+        var registration = Routing.Properties["property-a"].Buildings["east"];
+        registration.Authorized = false;
+        var original = await CreateAsync(_owner, Guid.NewGuid(), "room-b");
+        var replacementReviewer = await CreateUserAsync(UserRole.Landlord);
+        var path = $"{reviews}/{original.RequestId}";
+        var contract = path + "/contract?expectedSubmissionVersion=1";
+        Assert.That(original.Status, Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
+
+        async Task Reconcile()
+        {
+            using var scope = _host.Services.CreateScope();
+            var workers = scope.ServiceProvider.GetRequiredService<RentalAssignmentReconciler>();
+            Assert.That(await workers.ReconcilePageAsync(null, CancellationToken.None), Is.Null);
+        }
+
+        async Task<RentalInboxItem[]> Inbox(Guid reviewer)
+        {
+            using var response = await GetAsync(reviewer, inbox);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<RentalWorkspacePage<RentalInboxItem>>())!.Items.ToArray();
+        }
+
+        Assert.That(await Inbox(_reviewer), Is.Empty);
+        registration.Authorized = true;
+        await Reconcile();
+        Assert.That((await Inbox(_reviewer)).Single().SubmissionVersion, Is.EqualTo(1));
+        using var first = await GetAsync(_reviewer, contract);
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        registration.LandlordUserId = replacementReviewer;
+        using var revoked = await GetAsync(_reviewer, contract);
+        Assert.That(revoked.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        await Reconcile();
+        await Reconcile();
+        Assert.That(await Inbox(_reviewer), Is.Empty);
+        var notice = (await Inbox(replacementReviewer)).Single();
+        Assert.That(notice.RequestId, Is.EqualTo(original.RequestId));
+        Assert.That(notice.SubmissionVersion, Is.EqualTo(1));
+        Assert.That(notice.ReadAt, Is.Null);
+        using var granted = await GetAsync(replacementReviewer, contract);
+        Assert.That(await granted.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+
+        registration.Authorized = false;
+        await Reconcile();
+        Assert.That(await Inbox(replacementReviewer), Is.Empty);
+        Assert.That((await ListAsync(_owner)).Items.Single().Status, Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
+        registration.Authorized = true;
+        await Reconcile();
+        Assert.That((await ListAsync(_owner)).Items.Single().Status, Is.EqualTo(RentalConfirmationRequest.PendingConfirmation));
+        Assert.That((await Inbox(replacementReviewer)).Single().SubmissionVersion, Is.EqualTo(original.SubmissionVersion));
     }
 
     private async Task MarkNeedsInformationAsync(Guid requestId)
@@ -447,6 +518,7 @@ public sealed class RentalConfirmationIntegrationTests
         var document = (await container.ReadItemAsync(id, partition))!;
         var needsInfo = document with
         {
+            Status = RentalConfirmationRequest.NeedsMoreInformation,
             Request = document.Request! with { Status = RentalConfirmationRequest.NeedsMoreInformation }
         };
         await container.ReplaceItemAsync(needsInfo, id, partition, document.ETag);
