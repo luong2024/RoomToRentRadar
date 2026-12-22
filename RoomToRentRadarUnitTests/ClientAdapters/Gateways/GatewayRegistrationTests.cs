@@ -15,10 +15,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 6 (AC-2): AddClientAdapters registers the feature gateways on the shared pipeline
-/// (Bearer from ISessionStore, network failures as ApiException.IsNetworkError).
-/// </summary>
 [TestFixture]
 public class GatewayRegistrationTests
 {
@@ -110,7 +106,6 @@ public class GatewayRegistrationTests
         Assert.That(provider.GetRequiredService<ISavedSearchGateway>(), Is.InstanceOf<MockSavedSearchGateway>());
         Assert.That(provider.GetRequiredService<INotificationGateway>(), Is.InstanceOf<MockNotificationGateway>());
         Assert.That(provider.GetRequiredService<IReportGateway>(), Is.InstanceOf<MockReportGateway>());
-        // The remaining gateways stay Http until their feature tasks ship their own mocks.
         foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
             t => t != typeof(IRoomGateway)
                 && t != typeof(ICampusGateway)
@@ -193,6 +188,44 @@ public class GatewayRegistrationTests
             Assert.That(mockProvider.GetRequiredService<IRoomDetailGateway>(), Is.InstanceOf<MockRoomGateway>());
             Assert.That(mockProvider.GetRequiredService<IRoomComparisonGateway>(), Is.InstanceOf<MockRoomGateway>());
             Assert.That(mockProvider.GetRequiredService<IRoomTravelTimesGateway>(), Is.InstanceOf<MockRoomGateway>());
+        });
+    }
+
+    [Test]
+    public void SegregatedRoomGateways_DoNotFailWhenIRoomGatewayIsOverriddenWithPlainImplementation()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        services.AddClientAdapters(new ApiOptions { UseMocks = false }, isDebugBuild: true);
+        services.AddSingleton(Substitute.For<IRoomGateway>());
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(provider.GetRequiredService<IRoomSearchGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomDetailGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomComparisonGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomTravelTimesGateway>(), Is.InstanceOf<HttpRoomGateway>());
+        });
+    }
+
+    [Test]
+    public void UseMocksTrue_SegregatedRoomGateways_ShareSameMockRoomGatewaySingleton()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        services.AddClientAdapters(new ApiOptions { UseMocks = true }, isDebugBuild: true);
+        using var provider = services.BuildServiceProvider();
+
+        var primary = provider.GetRequiredService<IRoomGateway>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(primary, Is.InstanceOf<MockRoomGateway>());
+            Assert.That(provider.GetRequiredService<IRoomSearchGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomDetailGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomComparisonGateway>(), Is.SameAs(primary));
+            Assert.That(provider.GetRequiredService<IRoomTravelTimesGateway>(), Is.SameAs(primary));
         });
     }
 

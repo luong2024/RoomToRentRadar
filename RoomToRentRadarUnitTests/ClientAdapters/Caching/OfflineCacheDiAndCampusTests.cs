@@ -13,6 +13,7 @@ using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -143,12 +144,10 @@ public class OfflineCacheDiAndCampusTests
         var httpCampus = new HttpCampusGateway(new HttpClient(stub) { BaseAddress = new Uri("http://localhost") });
         var cachedCampus = new CachedCampusGateway(httpCampus, store);
 
-        // Cold startup populates disk cache once
         var initial = await cachedCampus.ListCampusesAsync();
         Assert.That(initial, Has.Count.EqualTo(2));
         Assert.That(networkCalls, Is.EqualTo(1));
 
-        // Simulate app restart with new CampusSelectionService on offline network
         var offlineStub = new StubHttpMessageHandler(_ => throw new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError, innerException: new HttpRequestException("offline")));
         var offlineHttpCampus = new HttpCampusGateway(new HttpClient(offlineStub) { BaseAddress = new Uri("http://localhost") });
         var offlineCachedCampus = new CachedCampusGateway(offlineHttpCampus, store);
@@ -172,6 +171,62 @@ public class OfflineCacheDiAndCampusTests
             async () => await selectionService.GetCampusesAsync(forceRefresh: true),
             Throws.TypeOf<ApiException>());
         Assert.That(offlineStub.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task AddClientAdaptersAndOfflineCache_HttpRoomGateway401_RefreshesTokenExactlyOnce()
+    {
+        var refreshSequence = 0;
+        var stub = new StubHttpMessageHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/auth/refresh")
+            {
+                refreshSequence++;
+                var profile = new UserProfileDto(
+                    "u1", "student@ictu.edu.vn", "Student", "Student", "Local", null, null, true, DateTime.UtcNow);
+                var tokens = new AuthTokensDto(
+                    $"access-{refreshSequence}",
+                    $"refresh-{refreshSequence}",
+                    DateTime.UtcNow.AddMinutes(30),
+                    DateTime.UtcNow.AddDays(7),
+                    profile);
+                return JsonResponse(HttpStatusCode.OK, tokens);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(
+                    """{"title":"Unauthorized","status":401,"errorCode":"UNAUTHORIZED"}""",
+                    Encoding.UTF8,
+                    "application/problem+json")
+            };
+        });
+
+        var store = new InMemorySessionStore();
+        var initialProfile = new UserProfileDto(
+            "u1", "student@ictu.edu.vn", "Student", "Student", "Local", null, null, true, DateTime.UtcNow);
+        await store.SaveSessionAsync(new AuthTokensDto(
+            "access-0", "refresh-0", DateTime.UtcNow.AddMinutes(30), DateTime.UtcNow.AddDays(7), initialProfile));
+
+        var options = new ApiOptions { UseMocks = false };
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(store);
+        services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => stub));
+        services.AddClientAdapters(options);
+        services.AddOfflineCache(options, new CacheOptions(_dbPath));
+
+        using var provider = services.BuildServiceProvider();
+
+        await Assert.ThatAsync(
+            async () => await provider.GetRequiredService<IRoomSearchGateway>().SearchRoomsAsync(new RoomSearchRequest()),
+            Throws.TypeOf<ApiException>().With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stub.CountForPath("/api/auth/refresh"), Is.EqualTo(1));
+            Assert.That(stub.CountForPath("/api/rooms"), Is.EqualTo(2));
+        });
     }
 
     private static HttpResponseMessage JsonResponse(HttpStatusCode status, object body) =>
