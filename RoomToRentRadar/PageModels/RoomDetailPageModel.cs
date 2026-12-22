@@ -150,6 +150,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
     public partial bool CanReportLandlord { get; set; } = false;
 
+    [ObservableProperty]
+    public partial bool CanReportListing { get; set; } = true;
+
     /// <summary>US18 AC1: shows the fallback Report Landlord action beside Report Listing when LandlordBlockControl is hidden.</summary>
     public bool ShowUnavailableReportLandlord => IsUnavailable && CanReportLandlord;
 
@@ -1369,7 +1372,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task ReportListingAsync()
     {
-        if (_isNavigatingToReport || Room == null)
+        if (_isNavigatingToReport || !CanReportListing || Room == null)
         {
             return;
         }
@@ -1385,6 +1388,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
 
         var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        var landlordId = Room.Landlord?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(landlordId))
+        {
+            route += $"&landlordId={Uri.EscapeDataString(landlordId)}";
+        }
         _isNavigatingToReport = true;
         try
         {
@@ -1583,14 +1591,16 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(landlordId))
         {
             CanReportLandlord = false;
+            CanReportListing = true;
             return;
         }
 
-        // BR-RPT-06 / US18 AC2: hide Report Landlord for the listing's own landlord; guests still see it (BR-AUTH-07).
+        // BR-RPT-02 / BR-RPT-06 / US12 / US18 AC2: hide Report Listing & Report Landlord for the listing's own landlord; guests still see them (BR-AUTH-07).
         var isOwnListing = IsSignedIn
             && _cachedUserProfile is not null
             && string.Equals(_cachedUserProfile.Id, landlordId, StringComparison.Ordinal);
         CanReportLandlord = !isOwnListing;
+        CanReportListing = !isOwnListing;
     }
 
     #region Review Operations (US16 T16.2)

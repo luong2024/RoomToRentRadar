@@ -598,7 +598,7 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1&landlordId=landlord-1");
     }
 
     [Test]
@@ -710,7 +710,7 @@ public class RoomDetailPageModelTests
 
         // Assert
         Assert.That(_sut.IsUnavailable, Is.True);
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1&landlordId=landlord-1");
     }
 
     [Test]
@@ -750,7 +750,7 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-fallback-1");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-fallback-1&landlordId=landlord-1");
     }
 
     [TestCase(null)]
@@ -810,7 +810,7 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(rawId)}");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(rawId)}&landlordId=landlord-1");
     }
 
     [Test]
@@ -842,7 +842,7 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _navigation.Received(2).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+        await _navigation.Received(2).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1&landlordId=landlord-1");
     }
 
     [Test]
@@ -874,7 +874,7 @@ public class RoomDetailPageModelTests
         await Task.WhenAll(firstTap, secondTap);
 
         // Assert
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1&landlordId=landlord-1");
     }
 
     [Test]
@@ -2904,13 +2904,29 @@ public class RoomDetailPageModelTests
 
         await _sut.InitializeAsync();
         await _sut.ReportLandlordAsync();
+        await _sut.ReportListingAsync();
 
         Assert.Multiple(() =>
         {
             Assert.That(_sut.CanReportLandlord, Is.False);
+            Assert.That(_sut.CanReportListing, Is.False);
             Assert.That(_sut.ShowUnavailableReportLandlord, Is.False);
         });
         await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenLandlordIdIsBlank_OmitsLandlordIdQueryParameter()
+    {
+        var baseRoom = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, null);
+        var roomWithoutLandlordId = baseRoom with { Landlord = baseRoom.Landlord with { Id = "  " } };
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(roomWithoutLandlordId);
+
+        await _sut.InitializeAsync();
+        await _sut.ReportListingAsync();
+
+        Assert.That(_sut.CanReportListing, Is.True);
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
     }
 
     [Test]

@@ -598,6 +598,8 @@ public class ReportListingPageModelTests
             "Report_Guest_CreateAccount",
             "Report_InvalidRoom_Title",
             "Report_InvalidRoom_Message",
+            "Report_OwnListing_Title",
+            "Report_OwnListing_Message",
             "Report_Back"
         ];
 
@@ -1025,6 +1027,137 @@ public class ReportListingPageModelTests
         await _sut.ViewMyReportsCommand.ExecuteAsync(null);
 
         await _navigation.Received(1).GoToAsync("my-reports?reportId=rep-777");
+    }
+
+    [Test]
+    public async Task ListingMode_InitializeAsync_WhenSignedInAsOwnLandlord_ShowsOwnListingGuardAndUpdatesOnCultureSwitch()
+    {
+        _sut.LandlordId = "reporter-1";
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsSelfReport, Is.True);
+            Assert.That(_sut.IsFormVisible, Is.False);
+            Assert.That(_sut.CanSubmit, Is.False);
+            Assert.That(_sut.SelfReportTitleText, Is.EqualTo("Cannot report your own listing"));
+            Assert.That(_sut.SelfReportMessageText, Is.EqualTo("You cannot submit a report against your own listing."));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelfReportTitleText, Is.EqualTo("Không thể tự báo cáo tin đăng"));
+            Assert.That(_sut.SelfReportMessageText, Is.EqualTo("Bạn không thể gửi báo cáo đối với tin đăng của chính mình."));
+        });
+    }
+
+    [Test]
+    public async Task ListingMode_GuestSignInWithLandlordId_PreservesLandlordIdInReturnRoute()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        _sut.LandlordId = "landlord-99";
+        await _sut.InitializeAsync();
+
+        await _sut.SignInAsync();
+
+        await _navigation.Received(1).GoBackAsync();
+        await _navigation.Received(1).RequireSignInAsync("//explore/report?roomId=room-123&landlordId=landlord-99");
+    }
+
+    [Test]
+    public async Task ListingMode_SubmitAsync_WhenSessionBecomesOwnLandlord_BlocksGatewayCall()
+    {
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>())
+            .Returns((UserProfileDto?)null, new UserProfileDto(
+                "landlord-own", "landlord@ictu.edu.vn", "Owner", "Landlord", "Local", null, null, true, FixedCreatedAt));
+        _sut.LandlordId = "landlord-own";
+
+        await _sut.InitializeAsync();
+        _sut.SelectReason(_sut.Reasons[0]);
+
+        await _sut.SubmitAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsSelfReport, Is.True);
+            Assert.That(_sut.IsFormVisible, Is.False);
+            Assert.That(_sut.IsSubmitted, Is.False);
+        });
+        await _reportGateway.DidNotReceiveWithAnyArgs().ReportRoomAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task SignInAsync_After401WithDraftStore_RestoresReasonAndNoteOnFreshPageModel()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ => throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized));
+
+        using var firstVm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-draft-1",
+            LandlordId = "landlord-1"
+        };
+
+        await firstVm.InitializeAsync();
+        firstVm.SelectReason(firstVm.Reasons.Single(r => r.Reason == ReportReason.IncorrectInformation));
+        firstVm.Note = "Rent changed after call";
+        await firstVm.SubmitAsync();
+        Assert.That(firstVm.IsGuest, Is.True);
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        await firstVm.SignInAsync();
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        using var restoredVm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-draft-1",
+            LandlordId = "landlord-1"
+        };
+        await restoredVm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(restoredVm.SelectedReason, Is.EqualTo(ReportReason.IncorrectInformation));
+            Assert.That(restoredVm.Reasons.Single(r => r.Reason == ReportReason.IncorrectInformation).IsSelected, Is.True);
+            Assert.That(restoredVm.Note, Is.EqualTo("Rent changed after call"));
+            Assert.That(restoredVm.CanSubmit, Is.True);
+        });
+
+        // Consumed once; a subsequent fresh visit starts clean.
+        using var thirdVm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-draft-1",
+            LandlordId = "landlord-1"
+        };
+        await thirdVm.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(thirdVm.SelectedReason, Is.Null);
+            Assert.That(thirdVm.Note, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task CloseAsync_ClearsPendingDraftFromStore()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            ReportTargetType.Listing, "room-123", ReportReason.Scam, "Old draft"));
+
+        using var vm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-123"
+        };
+
+        await vm.CloseAsync();
+
+        Assert.That(draftStore.TryConsume(ReportTargetType.Listing, "room-123", out _), Is.False);
     }
 
     #endregion
