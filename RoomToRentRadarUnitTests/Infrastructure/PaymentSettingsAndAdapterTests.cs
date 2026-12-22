@@ -87,6 +87,156 @@ public class PaymentSettingsAndAdapterTests
         Assert.That(settings.IsConfigured, Is.True);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ValidateForEnvironment_ConfiguredValidSandboxUrls_Passes(bool isDevelopment)
+    {
+        var settings = CreateConfiguredSettings();
+
+        Assert.DoesNotThrow(() => settings.ValidateForEnvironment(isDevelopment));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ValidateForEnvironment_ConfiguredPublicBaseUrlLocalhost_Passes(bool isDevelopment)
+    {
+        var settings = CreateConfiguredSettings();
+        settings.PublicBaseUrl = "https://localhost";
+
+        Assert.DoesNotThrow(() => settings.ValidateForEnvironment(isDevelopment));
+    }
+
+    [TestCase("http://pay-sandbox.sepay.vn/v1/checkout/init")]
+    [TestCase("https://pay.sepay.vn/v1/checkout/init")]
+    [TestCase("https://evil.example/v1/checkout/init")]
+    [TestCase("https://pay-sandbox.sepay.vn:8443/v1/checkout/init")]
+    [TestCase("https://user@pay-sandbox.sepay.vn/v1/checkout/init")]
+    [TestCase("/v1/checkout/init")]
+    [TestCase("not-a-url")]
+    public void ValidateForEnvironment_ConfiguredInvalidCheckoutInitUrl_ThrowsNamingKeyWithoutLeakingValues(
+        string invalidUrl)
+    {
+        var settings = CreateConfiguredSettings();
+        settings.CheckoutInitUrl = invalidUrl;
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => settings.ValidateForEnvironment(isDevelopment: true));
+
+        AssertUrlValidationFailure(
+            ex!,
+            "Payments:CheckoutInitUrl must be an absolute HTTPS URL on the approved SePay sandbox host.",
+            invalidUrl);
+    }
+
+    [Test]
+    public void ValidateForEnvironment_NonDevelopmentConfiguredInvalidCheckoutInitUrl_ThrowsNamingKey()
+    {
+        var settings = CreateConfiguredSettings();
+        settings.CheckoutInitUrl = "https://pay.sepay.vn/v1/checkout/init";
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => settings.ValidateForEnvironment(isDevelopment: false));
+
+        AssertUrlValidationFailure(
+            ex!,
+            "Payments:CheckoutInitUrl must be an absolute HTTPS URL on the approved SePay sandbox host.",
+            settings.CheckoutInitUrl);
+    }
+
+    [TestCase("http://pgapi-sandbox.sepay.vn")]
+    [TestCase("https://pgapi.sepay.vn")]
+    [TestCase("https://evil.example")]
+    [TestCase("https://pgapi-sandbox.sepay.vn:8443")]
+    [TestCase("https://user@pgapi-sandbox.sepay.vn")]
+    public void ValidateForEnvironment_ConfiguredInvalidOrderApiBaseUrl_ThrowsNamingKeyWithoutLeakingValues(
+        string invalidUrl)
+    {
+        var settings = CreateConfiguredSettings();
+        settings.OrderApiBaseUrl = invalidUrl;
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => settings.ValidateForEnvironment(isDevelopment: true));
+
+        AssertUrlValidationFailure(
+            ex!,
+            "Payments:OrderApiBaseUrl must be an absolute HTTPS URL on the approved SePay sandbox host.",
+            invalidUrl);
+    }
+
+    [TestCase("http://example.test")]
+    [TestCase("/api/payments/return")]
+    [TestCase("not-a-url")]
+    public void ValidateForEnvironment_ConfiguredInvalidPublicBaseUrl_ThrowsNamingKeyWithoutLeakingValues(
+        string invalidUrl)
+    {
+        var settings = CreateConfiguredSettings();
+        settings.PublicBaseUrl = invalidUrl;
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => settings.ValidateForEnvironment(isDevelopment: true));
+
+        AssertUrlValidationFailure(
+            ex!,
+            "Payments:PublicBaseUrl must be an absolute HTTPS URL.",
+            invalidUrl);
+    }
+
+    [Test]
+    public void ValidateForEnvironment_DevelopmentMockWithMissingKeysAndInvalidUrls_DoesNotThrow()
+    {
+        var settings = new PaymentSettings
+        {
+            UseMockProvider = true,
+            CheckoutInitUrl = "http://evil.example/v1/checkout/init",
+            OrderApiBaseUrl = "not-a-url",
+            PublicBaseUrl = "http://localhost:5000"
+        };
+
+        Assert.DoesNotThrow(() => settings.ValidateForEnvironment(isDevelopment: true));
+    }
+
+    [Test]
+    public void ValidateForEnvironment_DevelopmentMockWithConfiguredInvalidUrls_DoesNotThrow()
+    {
+        var settings = CreateConfiguredSettings();
+        settings.UseMockProvider = true;
+        settings.CheckoutInitUrl = "http://evil.example/v1/checkout/init";
+        settings.OrderApiBaseUrl = "https://evil.example";
+        settings.PublicBaseUrl = "http://localhost:5000";
+
+        Assert.DoesNotThrow(() => settings.ValidateForEnvironment(isDevelopment: true));
+    }
+
+    [Test]
+    public void ValidateForEnvironment_DevelopmentIncompleteConfigWithInvalidUrls_DoesNotThrow()
+    {
+        var settings = new PaymentSettings
+        {
+            MerchantId = "merchant-test",
+            CheckoutInitUrl = "http://evil.example/v1/checkout/init",
+            OrderApiBaseUrl = "not-a-url",
+            PublicBaseUrl = "http://localhost:5000"
+        };
+
+        Assert.That(settings.IsConfigured, Is.False);
+        Assert.DoesNotThrow(() => settings.ValidateForEnvironment(isDevelopment: true));
+    }
+
+    private static void AssertUrlValidationFailure(
+        InvalidOperationException exception,
+        string expectedMessage,
+        string invalidValue)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception.Message, Is.EqualTo(expectedMessage));
+            Assert.That(exception.Message, Does.Not.Contain(invalidValue));
+            Assert.That(exception.Message, Does.Not.Contain("checkout-secret-test"));
+            Assert.That(exception.Message, Does.Not.Contain("ipn-secret-test"));
+            Assert.That(exception.Message, Does.Not.Contain("merchant-test"));
+        });
+    }
+
     [TestCase(0, 60, "Payments:RateLimitPerMinute")]
     [TestCase(-1, 60, "Payments:RateLimitPerMinute")]
     [TestCase(60, 0, "Payments:WebhookRateLimitPerMinute")]
@@ -196,7 +346,7 @@ public class PaymentSettingsAndAdapterTests
     }
 
     [Test]
-    public void AddInfrastructure_WithPaymentSettings_RegistersUnconfiguredAdapterAndSettingsSingleton()
+    public void AddInfrastructure_WithConfiguredPaymentSettings_RegistersSepayAdapterAndSettingsSingleton()
     {
         var settings = CreateConfiguredSettings();
         var services = new ServiceCollection();
@@ -207,7 +357,7 @@ public class PaymentSettingsAndAdapterTests
         Assert.Multiple(() =>
         {
             Assert.That(provider.GetRequiredService<IPaymentProviderPort>(),
-                Is.TypeOf<UnconfiguredPaymentProviderAdapter>());
+                Is.TypeOf<SepayPaymentGatewayAdapter>());
             Assert.That(provider.GetRequiredService<PaymentSettings>(), Is.SameAs(settings));
         });
     }

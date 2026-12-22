@@ -189,7 +189,7 @@ aiAssistantSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
 var paymentSettings = builder.Configuration.GetSection(PaymentSettings.SectionName).Get<PaymentSettings>()
     ?? new PaymentSettings();
 paymentSettings.ValidateForEnvironment(builder.Environment.IsDevelopment());
-if (builder.Environment.IsDevelopment() && !paymentSettings.IsConfigured)
+if (builder.Environment.IsDevelopment() && !paymentSettings.UseMockProvider && !paymentSettings.IsConfigured)
 {
     Console.WriteLine(
         "DEVELOPMENT WARNING: Payment provider is not configured; payment checkout/lookup will return 503 PAYMENT_PROVIDER_UNAVAILABLE until Payments:* keys are set.");
@@ -233,6 +233,7 @@ builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifierPort, Sign
 builder.Services.AddHostedService<PhotoCleanupService>();
 builder.Services.AddHostedService<MediaReconciliationService>();
 builder.Services.AddHostedService<AlertMatcherService>();
+builder.Services.AddHostedService<PaymentReconciliationService>();
 
 var signingKeyBytes = Encoding.UTF8.GetBytes(jwtSettings.SigningKey);
 builder.Services
