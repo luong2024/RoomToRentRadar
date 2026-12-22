@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Resources.Strings;
@@ -130,5 +131,71 @@ public class ExploreQuickFilterBuilderTests
                 Assert.That(viValue, Is.Not.EqualTo(enValue), key);
             }
         });
+    }
+
+    [Test]
+    public void Sync_ExistingCollection_UpdatesItemsInPlaceWithoutCollectionReset()
+    {
+        var items = new ObservableCollection<ExploreQuickFilterItem>();
+        ExploreQuickFilterBuilder.Sync(items, RoomSearchCriteria.Default);
+        var initialRefs = items.ToArray();
+        var collectionChanges = 0;
+        items.CollectionChanged += (_, _) => collectionChanges++;
+
+        var changedProperties = new List<string?>();
+        items[1].PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        var selectedCriteria = ExploreQuickFilterBuilder.Toggle(RoomSearchCriteria.Default, ExploreQuickFilterKind.Under2_5M);
+        ExploreQuickFilterBuilder.Sync(items, selectedCriteria);
+
+        LocalizedStrings.Instance.SetCulture(Vi);
+        ExploreQuickFilterBuilder.Sync(items, selectedCriteria);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collectionChanges, Is.EqualTo(0));
+            Assert.That(items, Has.Count.EqualTo(6));
+            for (var i = 0; i < initialRefs.Length; i++)
+            {
+                Assert.That(items[i], Is.SameAs(initialRefs[i]));
+            }
+
+            Assert.That(items[1].IsSelected, Is.True);
+            Assert.That(changedProperties, Does.Contain(nameof(ExploreQuickFilterItem.IsSelected)));
+            Assert.That(changedProperties, Does.Contain(nameof(ExploreQuickFilterItem.Label)));
+            Assert.That(changedProperties, Does.Contain(nameof(ExploreQuickFilterItem.AccessibilityLabel)));
+        });
+    }
+
+    [Test]
+    public void MauiProgram_RegistersAndroidSafeBorderHandlerForDisposedDisconnectGuard()
+    {
+        var mauiProgram = File.ReadAllText(Locate("RoomToRentRadar/MauiProgram.cs"));
+        var handlerSource = File.ReadAllText(Locate("RoomToRentRadar/Platforms/Android/SafeBorderHandler.cs"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mauiProgram, Does.Contain("AddHandler<Microsoft.Maui.Controls.Border, SafeBorderHandler>()"));
+            Assert.That(handlerSource, Does.Contain("class SafeBorderHandler : BorderHandler"));
+            Assert.That(handlerSource, Does.Contain("platformView.Handle == IntPtr.Zero"));
+            Assert.That(handlerSource, Does.Contain("base.DisconnectHandler(platformView)"));
+        });
+    }
+
+    private static string Locate(string relativePath)
+    {
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException($"Could not locate {relativePath}.");
     }
 }

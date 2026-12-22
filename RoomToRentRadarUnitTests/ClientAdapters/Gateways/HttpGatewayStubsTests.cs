@@ -12,6 +12,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Chat;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
+using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
@@ -26,6 +27,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
+using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Reviews;
@@ -34,11 +36,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 7 (AC-3): the not-yet-implemented gateway operations are Http stubs returning a
-/// faulted task with NotImplementedException("Txx.y: operationId ..."); the operations listed in
-/// <c>RealOperationIds</c> are real. Task-id families are cross-checked against docs/use-cases.md §4 (PLAN §5.4).
-/// </summary>
 [TestFixture]
 public class HttpGatewayStubsTests
 {
@@ -70,6 +67,8 @@ public class HttpGatewayStubsTests
         "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser",
         "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview",
         "listAddressProvinces", "listAddressWards", "listAddressHamlets", "getAddressCatalogVersion",
+        "createPaymentOrder", "listMyPaymentOrders", "getMyPaymentOrder", "createPaymentAttempt", "cancelPaymentOrder",
+        "listLandlordDepositReceipts", "listAdminPaymentOrders", "getAdminPaymentOrder", "resolvePaymentOrderReview",
         "getAdminDashboardSummary", "listAdminCampuses", "getAdminCampus", "updateAdminCampus", "getAuditLogs"
     ];
 
@@ -93,7 +92,6 @@ public class HttpGatewayStubsTests
     [TestCaseSource(nameof(StubCases))]
     public void Stub_ReturnsFaultedTask_NotSynchronousThrow(MethodInfo method)
     {
-        // Invoke must return normally: a synchronous throw would surface as TargetInvocationException here.
         var task = InvokeWithDefaultArgs(method);
 
         Assert.Multiple(() =>
@@ -108,8 +106,9 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(73));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(82));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
+        Assert.That(OperationId(stubMethods[0]), Is.EqualTo("approveLandlord"));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -117,7 +116,6 @@ public class HttpGatewayStubsTests
             Assert.That(task.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
         }
 
-        // The real operations complete an actual HTTP round-trip instead of throwing NotImplementedException.
         var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/rooms" => Json(new PagedResult<RoomCardDto>([], 0, 1, 20)),
@@ -201,6 +199,15 @@ public class HttpGatewayStubsTests
             "/api/admin/users/u-1" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/lock" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/unlock" => Json(SampleAdminUserDetail()),
+            "/api/me/payment-orders" when request.Method == HttpMethod.Get => Json(new PagedResult<PaymentOrderSummaryDto>([], 0, 1, 20)),
+            "/api/me/payment-orders" => Json(SamplePaymentOrderDetail(), HttpStatusCode.Created),
+            "/api/me/payment-orders/po-1" => Json(SamplePaymentOrderDetail()),
+            "/api/me/payment-orders/po-1/attempts" => Json(SamplePaymentOrderDetail()),
+            "/api/me/payment-orders/po-1/cancel" => Json(SamplePaymentOrderDetail()),
+            "/api/landlord/payment-orders" => Json(new PagedResult<LandlordDepositReceiptDto>([], 0, 1, 20)),
+            "/api/admin/payment-orders" => Json(new PagedResult<AdminPaymentOrderSummaryDto>([], 0, 1, 20)),
+            "/api/admin/payment-orders/po-1" => Json(SampleAdminPaymentOrderDetail()),
+            "/api/admin/payment-orders/po-1/resolve-review" => Json(SampleAdminPaymentOrderDetail()),
             "/api/admin/dashboard/summary" => Json(new AdminDashboardSummaryDto(
                 new AdminUsersByRoleCountDto(10, 2, 1, 13), 1,
                 new AdminListingsSummaryCountDto(5, 0, 0), 2,
@@ -299,6 +306,21 @@ public class HttpGatewayStubsTests
         var wards = await addressGateway.ListWardsAsync("19");
         var hamlets = await addressGateway.ListHamletsAsync("00019", null);
         var catalogVersion = await addressGateway.GetCatalogVersionAsync();
+        var paymentGateway = new HttpPaymentGateway(client);
+        var createdPaymentOrder = await paymentGateway.CreatePaymentOrderAsync(
+            new CreatePaymentOrderRequest("RoomDeposit", "room-1"), "payment-idem-1");
+        var myPaymentOrders = await paymentGateway.ListMyPaymentOrdersAsync();
+        var paymentOrder = await paymentGateway.GetMyPaymentOrderAsync("po-1");
+        var paymentAttempt = await paymentGateway.CreatePaymentAttemptAsync("po-1", 1);
+        var cancelledPaymentOrder = await paymentGateway.CancelPaymentOrderAsync("po-1", 1);
+        var landlordReceipts = await new HttpLandlordPaymentGateway(client).ListLandlordDepositReceiptsAsync();
+        var adminPaymentGateway = new HttpAdminPaymentGateway(client);
+        var adminPaymentOrders = await adminPaymentGateway.ListAdminPaymentOrdersAsync(PaymentOrderStatus.RequiresReview);
+        var adminPaymentOrder = await adminPaymentGateway.GetAdminPaymentOrderAsync("po-1");
+        var resolvedPaymentOrder = await adminPaymentGateway.ResolvePaymentOrderReviewAsync(
+            "po-1",
+            new ResolvePaymentReviewRequest(PaymentReviewResolutionAction.ResolveOffline, "Manual refund"),
+            1);
         var us21AdminGateway = new HttpAdminGateway(client);
         var dashSummary = await us21AdminGateway.GetAdminDashboardSummaryAsync();
         var adminCampuses = await us21AdminGateway.ListAdminCampusesAsync();
@@ -316,6 +338,15 @@ public class HttpGatewayStubsTests
         Assert.That(reviewsPage.Summary.TotalReviews, Is.EqualTo(0));
         Assert.That(createdReview.Id, Is.EqualTo("rev-1"));
         Assert.That(updatedReview.ConcurrencyToken, Is.EqualTo("2"));
+        Assert.That(createdPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(myPaymentOrders.TotalCount, Is.EqualTo(0));
+        Assert.That(paymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(paymentAttempt.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(cancelledPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(landlordReceipts.TotalCount, Is.EqualTo(0));
+        Assert.That(adminPaymentOrders.TotalCount, Is.EqualTo(0));
+        Assert.That(adminPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(resolvedPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
         Assert.That(provinces, Is.Empty);
         Assert.That(wards, Is.Empty);
         Assert.That(hamlets, Is.Empty);
@@ -399,6 +430,14 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/messages"), Is.EqualTo(2));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/read"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders"), Is.EqualTo(2));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1/attempts"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1/cancel"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/payment-orders"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders/po-1"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders/po-1/resolve-review"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/addresses/provinces"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/addresses/wards"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/addresses/hamlets"), Is.EqualTo(1));
@@ -602,4 +641,62 @@ public class HttpGatewayStubsTests
         "11111111-1111-1111-1111-111111111111",
         "Hello",
         new DateTime(2026, 11, 15, 0, 1, 0, DateTimeKind.Utc));
+
+    private static PaymentOrderDetailDto SamplePaymentOrderDetail() => new(
+        "po-1",
+        "room-1",
+        PaymentPurposeType.RoomDeposit,
+        500_000,
+        PaymentCurrency.VND,
+        PaymentProvider.Mock,
+        PaymentOrderStatus.Created,
+        1,
+        new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 15, 0, DateTimeKind.Utc),
+        null,
+        null,
+        null,
+        null,
+        null,
+        new PaymentCheckoutActionDto(
+            "ServerLandingPage",
+            "https://payments.example.test/api/payments/checkout/token",
+            new DateTime(2026, 12, 10, 8, 5, 0, DateTimeKind.Utc)));
+
+    private static AdminPaymentOrderDetailDto SampleAdminPaymentOrderDetail() => new(
+        "po-1",
+        "payer-1",
+        "room-1",
+        PaymentPurposeType.RoomDeposit,
+        500_000,
+        PaymentCurrency.VND,
+        PaymentProvider.Mock,
+        PaymentOrderStatus.RequiresReview,
+        1,
+        new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 1, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 15, 0, DateTimeKind.Utc),
+        null,
+        null,
+        null,
+        null,
+        PaymentReviewReasonCode.AmountMismatch,
+        null,
+        null,
+        null,
+        [
+            new AdminPaymentAttemptDto(
+                "attempt-1",
+                1,
+                PaymentProvider.Mock,
+                "RTR-payment-1",
+                null,
+                null,
+                PaymentAttemptStatus.Initiated,
+                null,
+                null,
+                null,
+                new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc))
+        ],
+        []);
 }

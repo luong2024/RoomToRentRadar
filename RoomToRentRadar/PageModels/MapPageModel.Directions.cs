@@ -1,22 +1,19 @@
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Maps.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-// SCR-MAP-02 / UC-18 (US05): directions are a state of the map screen. The open panel, the drawn area,
-// the radius and the search results stay as they were and come back when directions close.
 public partial class MapPageModel
 {
-    // About two street blocks around the user while guidance follows them.
     private const double GuidanceViewWidthMeters = 350;
 
     private MapViewport? _screenBeforeDirections;
     private GeoPoint? _browseUserPosition;
     private GeoPoint? _followedPosition;
     private long _fittedRouteVersion = -1;
-    // Applied when directions close: the map underneath must not search while they are shown.
     private bool _criteriaChangedDuringDirections;
     private string _directionsCampusId = string.Empty;
 
@@ -24,10 +21,6 @@ public partial class MapPageModel
 
     private bool IsDirecting => Directions.IsOpen;
 
-    /// <summary>
-    /// Directions use the whole screen, including the place of the tab bar; editing an area puts its own
-    /// bar there.
-    /// </summary>
     public bool ShowTabBar => !IsDirecting && !IsEditing;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -44,11 +37,10 @@ public partial class MapPageModel
         _directionsCampusId = _campusId;
 
         var destination = new GeoPoint(room.Latitude, room.Longitude);
-        var label = CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, TextCulture);
+        var label = CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, AppCulture.Current);
         await Directions.OpenAsync(room.Id, room.Title, destination, label, _campusPosition, CampusName);
     }
 
-    /// <summary>The user dragged or zoomed the map: guidance stops following until asked again.</summary>
     [RelayCommand]
     private void MapMovedByUser()
     {
@@ -77,7 +69,6 @@ public partial class MapPageModel
         {
             if (!route.FollowUser)
             {
-                // Forgotten, so that asking to follow again moves the camera at once.
                 _followedPosition = null;
             }
             else if (userPosition is { } position && position != _followedPosition)
@@ -114,7 +105,6 @@ public partial class MapPageModel
         return width > 0 ? Math.Abs(height) / width : RouteCamera.DefaultAspect;
     }
 
-    // A campus picked elsewhere moves a preview that starts at the campus; everything else waits.
     private void OnCriteriaChangedWhileDirecting()
     {
         _criteriaChangedDuringDirections = true;
@@ -139,7 +129,6 @@ public partial class MapPageModel
             return;
         }
 
-        // Back to the view the user left, so the same search is still the one on screen.
         if (_screenBeforeDirections is { } screen)
         {
             MoveCamera(screen.Center, MapGeometry.WidthMeters(screen));

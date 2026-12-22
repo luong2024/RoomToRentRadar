@@ -12,9 +12,6 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// Read-only display item for a single entry in <see cref="AdminAuditLogsPageModel"/>.
-/// </summary>
 public sealed partial class AuditLogItemModel : ObservableObject
 {
     public string Id { get; }
@@ -79,7 +76,7 @@ public sealed partial class AuditLogItemModel : ObservableObject
 
     public void RefreshLocalizedText()
     {
-        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        var culture = AppCulture.CurrentUI;
         StatusLabel = IsSuccess
             ? AppResources.GetString("AdminAudit_StatusSuccess")
             : AppResources.GetString("AdminAudit_StatusFailed");
@@ -87,10 +84,6 @@ public sealed partial class AuditLogItemModel : ObservableObject
     }
 }
 
-/// <summary>
-/// US21 / T21.2 (AC3, UC-44): Read-only Audit Logs explorer with actor, action type,
-/// UTC date range filtering, and pagination.
-/// </summary>
 public sealed partial class AdminAuditLogsPageModel : BasePageModel
 {
     public const int DefaultPageSize = 20;
@@ -303,7 +296,7 @@ public sealed partial class AdminAuditLogsPageModel : BasePageModel
 
     private void UpdatePageInfoText()
     {
-        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        var culture = AppCulture.CurrentUI;
         PageInfoText = string.Format(
             culture,
             AppResources.GetString("AdminAudit_PageInfoFormat"),

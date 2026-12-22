@@ -6,6 +6,7 @@ using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
 using RoomToRentRadar.Infrastructure.Adapters.Notifications;
+using RoomToRentRadar.Infrastructure.Adapters.Payments;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
@@ -33,7 +34,8 @@ public static class DependencyInjection
         bool useMockGoogleAuth = false,
         GoogleAuthSettings? googleAuthSettings = null,
         MailSettings? mailSettings = null,
-        AiAssistantSettings? aiAssistantSettings = null)
+        AiAssistantSettings? aiAssistantSettings = null,
+        PaymentSettings? paymentSettings = null)
     {
         if (jwtSettings != null)
         {
@@ -64,14 +66,12 @@ public static class DependencyInjection
         services.AddSingleton<InMemoryAuditLogRepository>();
         services.TryAddScoped<IAuditLogRepository>(sp => sp.GetRequiredService<InMemoryAuditLogRepository>());
 
-        // ADR-008: media files live on the API host's disk behind the two media ports.
         var effectiveMediaSettings = mediaSettings ?? new MediaSettings();
         services.AddSingleton(effectiveMediaSettings);
         services.AddSingleton<IPhotoStoragePort, LocalDiskPhotoStorageAdapter>();
         services.AddSingleton<IImageProcessorPort>(sp => new SkiaImageProcessorAdapter(sp.GetRequiredService<MediaSettings>()));
         services.AddSingleton<IMediaInventoryPort, LocalDiskMediaInventoryAdapter>();
 
-        // ADR-007 / US09: clock & OpenRouteService routing (mock off by default per GUARDRAILS §1.5.4).
         services.TryAddSingleton<IClock, SystemClock>();
         var effectiveRoutingSettings = routingSettings ?? new RoutingSettings();
         services.AddSingleton(effectiveRoutingSettings);
@@ -88,10 +88,8 @@ public static class DependencyInjection
                 new OpenRouteServiceDirectionsAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
         }
 
-        // ADR-009 / T14.1: default no-op realtime chat notifier until T14.2 (SignalR) replaces it.
         services.TryAddSingleton<IRealtimeNotifierPort, NullRealtimeNotifierAdapter>();
 
-        // ADR-010 / US07: in-process event channel + FCM / Mock push adapter (mock off by default per GUARDRAILS §1.5.4).
         services.TryAddSingleton<ChannelDomainEventPublisher>();
         services.TryAddSingleton<IDomainEventPublisher>(sp => sp.GetRequiredService<ChannelDomainEventPublisher>());
         services.TryAddSingleton<IDomainEventChannel>(sp => sp.GetRequiredService<ChannelDomainEventPublisher>());
@@ -107,7 +105,6 @@ public static class DependencyInjection
             services.TryAddSingleton<IPushNotificationPort, FcmPushNotificationAdapter>();
         }
 
-        // BR-AUTH-09 (T13.10): real SMTP email delivery only — no runtime mock adapter.
         var effectiveMailSettings = mailSettings ?? new MailSettings();
         services.AddSingleton(effectiveMailSettings);
         services.TryAddSingleton<IEmailSenderPort, SmtpEmailSenderAdapter>();
@@ -134,9 +131,10 @@ public static class DependencyInjection
                 new UnconfiguredAiAssistantProviderAdapter(effectiveAiSettings.Provider ?? "Unknown"));
         }
 
-        // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
-        // InMemoryRoomRepository still lives in this (production) assembly but is deliberately NOT
-        // registered here; only tests construct it directly.
+        var effectivePaymentSettings = paymentSettings ?? new PaymentSettings();
+        services.AddSingleton(effectivePaymentSettings);
+        services.TryAddSingleton<IPaymentProviderPort, UnconfiguredPaymentProviderAdapter>();
+
 
         return services;
     }
