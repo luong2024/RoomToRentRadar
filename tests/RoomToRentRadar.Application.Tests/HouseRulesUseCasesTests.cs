@@ -691,22 +691,150 @@ public class HouseRulesUseCasesTests
                 CurfewTime: "23:00")));
     }
 
+    [Test]
+    public async Task UpdateRoomHouseRules_WithHybridLegacyV1HouseRulesAndRoomRentalRules_InheritsRoomRentalRules()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = "room-hybrid-legacy",
+            LandlordId = landlordId,
+            RentalRules = RentalRules.Create(
+                allowsPets: false,
+                minimumLeaseMonths: 6,
+                paymentCycleMonths: 3,
+                hasRentalContract: true)
+        };
+        _roomRepo.Seed(room);
+
+        // Existing v1 HouseRules from T11.1 (text-only, structured fields are null)
+        var (v1, rev1) = RoomHouseRules.CreateInitial(
+            "room-hybrid-legacy",
+            landlordId,
+            HouseRulesPolicy.Create("22:00", "Guests ok", "Cooking ok", "Free"),
+            landlordId,
+            isAdmin: false,
+            changeNote: "Legacy T11.1 v1",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(v1, rev1);
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        var result = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-hybrid-legacy",
+            landlordId,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "22:30 - 06:00",
+            "Guests ok",
+            "Cooking ok",
+            "Free",
+            null,
+            "Updated quiet hours"));
+
+        var updatedRoom = await _roomRepo.GetByIdAsync("room-hybrid-legacy");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Version, Is.EqualTo(2));
+            Assert.That(result.AllowsPets, Is.False);
+            Assert.That(result.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(result.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(result.HasRentalContract, Is.True);
+            Assert.That(updatedRoom?.RentalRules?.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(updatedRoom?.RentalRules?.AllowsPets, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UpdateRoomHouseRules_WhenRoomSyncFailsAllRetries_ThrowsAndAllowsIdempotentRetryWithOriginalExpectedVersion()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = "room-partial-recovery",
+            LandlordId = landlordId,
+            RentalRules = RentalRules.Create(paymentCycleMonths: 1)
+        };
+        _roomRepo.Seed(room);
+
+        var (v1, rev1) = RoomHouseRules.CreateInitial(
+            "room-partial-recovery",
+            landlordId,
+            HouseRulesPolicy.Create("22:00", "Guests ok", "Cooking ok", "Free", paymentCycleMonths: 1),
+            landlordId,
+            isAdmin: false,
+            changeNote: "v1",
+            utcNow: DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(v1, rev1);
+
+        _roomRepo.RemainingConcurrencyFailures = 3;
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        var command = new UpdateHouseRulesCommand(
+            "room-partial-recovery",
+            landlordId,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "22:00",
+            "Guests ok",
+            "Cooking ok",
+            "Free",
+            null,
+            "v2",
+            PaymentCycleMonths: 3);
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() => updateUseCase.ExecuteAsync(command));
+
+        // HouseRules already moved to v2, Room still has PaymentCycleMonths = 1.
+        // Retrying the exact same request with original ExpectedVersion = 1 must recover Room sync cleanly.
+        var recovered = await updateUseCase.ExecuteAsync(command);
+        var finalRoom = await _roomRepo.GetByIdAsync("room-partial-recovery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(recovered.Version, Is.EqualTo(2));
+            Assert.That(recovered.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(finalRoom?.RentalRules?.PaymentCycleMonths, Is.EqualTo(3));
+        });
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, RentalRules?> _committedRentalRules = new(StringComparer.OrdinalIgnoreCase);
         public int RemainingConcurrencyFailures { get; set; }
         public Func<Task>? OnFirstConcurrencyFailure { get; set; }
 
-        public void Seed(Room room) => _rooms[room.Id] = room;
+        public void Seed(Room room)
+        {
+            _rooms[room.Id] = room;
+            _committedRentalRules[room.Id] = room.RentalRules;
+        }
 
-        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_rooms.TryGetValue(id, out var room) ? room : null);
+        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            if (_rooms.TryGetValue(id, out var room))
+            {
+                if (_committedRentalRules.TryGetValue(id, out var committed))
+                {
+                    room.UpdateRentalRules(committed, RentalRuleFieldMask.None);
+                }
+
+                return Task.FromResult<Room?>(room);
+            }
+
+            return Task.FromResult<Room?>(null);
+        }
 
         public async Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
         {
             if (RemainingConcurrencyFailures > 0)
             {
                 RemainingConcurrencyFailures--;
+                if (_committedRentalRules.TryGetValue(room.Id, out var committed))
+                {
+                    // Simulate failed Cosmos write: persisted state remains at last committed RentalRules.
+                    room.UpdateRentalRules(committed, RentalRuleFieldMask.None);
+                }
+
                 if (OnFirstConcurrencyFailure is not null)
                 {
                     var callback = OnFirstConcurrencyFailure;
@@ -718,6 +846,7 @@ public class HouseRulesUseCasesTests
             }
 
             _rooms[room.Id] = room;
+            _committedRentalRules[room.Id] = room.RentalRules;
         }
 
         public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>

@@ -108,7 +108,7 @@ internal static class HouseRulesListingSyncHelper
 
     public static HouseRulesPolicy BuildPolicyFromRoom(Room room, HouseRulesPolicy? existingPolicy = null)
     {
-        var rentalRules = room.RentalRules;
+        var rentalRules = MergeListingRentalRules(room.RentalRules, room.ModifiedRentalRuleFields, existingPolicy);
 
         var quietHours = HasMeaningfulText(existingPolicy?.QuietHours)
             ? existingPolicy!.QuietHours
@@ -142,6 +142,68 @@ internal static class HouseRulesListingSyncHelper
             minimumLeaseMonths: rentalRules?.MinimumLeaseMonths,
             paymentCycleMonths: rentalRules?.PaymentCycleMonths,
             hasRentalContract: rentalRules?.HasRentalContract);
+    }
+
+    private static RentalRules? MergeListingRentalRules(
+        RentalRules? roomRules,
+        RentalRuleFieldMask modifiedFields,
+        HouseRulesPolicy? existingPolicy)
+    {
+        if (existingPolicy is null || modifiedFields == RentalRuleFieldMask.All)
+        {
+            return roomRules;
+        }
+
+        var baseRules = existingPolicy.ToRentalRules();
+        if (modifiedFields == RentalRuleFieldMask.None)
+        {
+            // Listing update did not touch RentalRules; preserve existing HouseRules structured fields (or fallback to roomRules if legacy).
+            return baseRules ?? roomRules;
+        }
+
+        var accessHoursType = modifiedFields.HasFlag(RentalRuleFieldMask.AccessHoursType)
+            ? roomRules?.AccessHoursType
+            : baseRules?.AccessHoursType ?? roomRules?.AccessHoursType;
+        var curfewTime = accessHoursType == AccessHoursType.Curfew
+            ? (modifiedFields.HasFlag(RentalRuleFieldMask.CurfewTime)
+                ? roomRules?.CurfewTime
+                : baseRules?.CurfewTime ?? roomRules?.CurfewTime)
+            : null;
+        var visitorPolicy = modifiedFields.HasFlag(RentalRuleFieldMask.VisitorPolicy)
+            ? roomRules?.VisitorPolicy
+            : baseRules?.VisitorPolicy ?? roomRules?.VisitorPolicy;
+        var visitorConditions = visitorPolicy == VisitorPolicy.Conditional
+            ? (modifiedFields.HasFlag(RentalRuleFieldMask.VisitorConditions)
+                ? roomRules?.VisitorConditions
+                : baseRules?.VisitorConditions ?? roomRules?.VisitorConditions)
+            : null;
+
+        return RentalRules.Rehydrate(
+            accessHoursType: accessHoursType,
+            curfewTime: curfewTime,
+            livesWithLandlord: modifiedFields.HasFlag(RentalRuleFieldMask.LivesWithLandlord)
+                ? roomRules?.LivesWithLandlord
+                : baseRules?.LivesWithLandlord ?? roomRules?.LivesWithLandlord,
+            allowsPets: modifiedFields.HasFlag(RentalRuleFieldMask.AllowsPets)
+                ? roomRules?.AllowsPets
+                : baseRules?.AllowsPets ?? roomRules?.AllowsPets,
+            allowsCooking: modifiedFields.HasFlag(RentalRuleFieldMask.AllowsCooking)
+                ? roomRules?.AllowsCooking
+                : baseRules?.AllowsCooking ?? roomRules?.AllowsCooking,
+            visitorPolicy: visitorPolicy,
+            visitorConditions: visitorConditions,
+            tenantGenderPreference: modifiedFields.HasFlag(RentalRuleFieldMask.TenantGenderPreference)
+                ? roomRules?.TenantGenderPreference
+                : baseRules?.TenantGenderPreference ?? roomRules?.TenantGenderPreference,
+            minimumLeaseMonths: modifiedFields.HasFlag(RentalRuleFieldMask.MinimumLeaseMonths)
+                ? roomRules?.MinimumLeaseMonths
+                : baseRules?.MinimumLeaseMonths ?? roomRules?.MinimumLeaseMonths,
+            paymentCycleMonths: modifiedFields.HasFlag(RentalRuleFieldMask.PaymentCycleMonths)
+                ? roomRules?.PaymentCycleMonths
+                : baseRules?.PaymentCycleMonths ?? roomRules?.PaymentCycleMonths,
+            hasRentalContract: modifiedFields.HasFlag(RentalRuleFieldMask.HasRentalContract)
+                ? roomRules?.HasRentalContract
+                : baseRules?.HasRentalContract ?? roomRules?.HasRentalContract);
     }
 
     private static string ResolveGuestPolicyText(RentalRules? rentalRules, HouseRulesPolicy? existingPolicy)

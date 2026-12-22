@@ -48,9 +48,7 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         var utcNow = _timeProvider.GetUtcNow();
 
         var existing = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
-        var baselineRentalRules = existing is not null
-            ? existing.CurrentPolicy.ToRentalRules()
-            : room.RentalRules;
+        var baselineRentalRules = MergeRentalRulesBaseline(existing?.CurrentPolicy.ToRentalRules(), room.RentalRules);
 
         var (policy, modifiedMask) = BuildMergedPolicy(command, parsedCurfewTime, baselineRentalRules);
 
@@ -80,8 +78,26 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
 
             if (command.ExpectedVersion.HasValue && command.ExpectedVersion.Value != existing.CurrentVersion)
             {
-                throw new ConcurrencyConflictException(
-                    $"House rules version conflict for room '{room.Id}'. Expected version {command.ExpectedVersion.Value}, current version is {existing.CurrentVersion}.");
+                var expectedRentalRules = policy.ToRentalRules();
+                var isPartialSyncRetry =
+                    command.ExpectedVersion.Value == existing.CurrentVersion - 1 &&
+                    existing.CurrentPolicy.HasSameRules(policy) &&
+                    !Equals(room.RentalRules, expectedRentalRules);
+
+                if (!isPartialSyncRetry)
+                {
+                    throw new ConcurrencyConflictException(
+                        $"House rules version conflict for room '{room.Id}'. Expected version {command.ExpectedVersion.Value}, current version is {existing.CurrentVersion}.");
+                }
+
+                await SyncRoomRentalRulesAsync(
+                    room,
+                    expectedRentalRules,
+                    modifiedMask,
+                    existing.CurrentVersion,
+                    cancellationToken);
+
+                return existing.ToDto(room.LandlordId);
             }
 
             if (existing.CurrentPolicy.HasSameRules(policy))
@@ -207,6 +223,41 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         return (policy, modifiedMask);
     }
 
+    private static RentalRules? MergeRentalRulesBaseline(RentalRules? primary, RentalRules? fallback)
+    {
+        if (primary is null)
+        {
+            return fallback;
+        }
+
+        if (fallback is null)
+        {
+            return primary;
+        }
+
+        var accessHoursType = primary.AccessHoursType ?? fallback.AccessHoursType;
+        var curfewTime = accessHoursType == AccessHoursType.Curfew
+            ? primary.CurfewTime ?? fallback.CurfewTime
+            : null;
+        var visitorPolicy = primary.VisitorPolicy ?? fallback.VisitorPolicy;
+        var visitorConditions = visitorPolicy == VisitorPolicy.Conditional
+            ? primary.VisitorConditions ?? fallback.VisitorConditions
+            : null;
+
+        return RentalRules.Rehydrate(
+            accessHoursType: accessHoursType,
+            curfewTime: curfewTime,
+            livesWithLandlord: primary.LivesWithLandlord ?? fallback.LivesWithLandlord,
+            allowsPets: primary.AllowsPets ?? fallback.AllowsPets,
+            allowsCooking: primary.AllowsCooking ?? fallback.AllowsCooking,
+            visitorPolicy: visitorPolicy,
+            visitorConditions: visitorConditions,
+            tenantGenderPreference: primary.TenantGenderPreference ?? fallback.TenantGenderPreference,
+            minimumLeaseMonths: primary.MinimumLeaseMonths ?? fallback.MinimumLeaseMonths,
+            paymentCycleMonths: primary.PaymentCycleMonths ?? fallback.PaymentCycleMonths,
+            hasRentalContract: primary.HasRentalContract ?? fallback.HasRentalContract);
+    }
+
     private async Task SyncRoomRentalRulesAsync(
         Room initialRoom,
         RentalRules? nextRentalRules,
@@ -215,6 +266,9 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         CancellationToken cancellationToken)
     {
         var currentRoom = initialRoom;
+        var targetRentalRules = nextRentalRules;
+        var targetMask = modifiedMask;
+
         for (var attempt = 0; attempt < MaxRoomSyncAttempts; attempt++)
         {
             if (attempt > 0)
@@ -222,8 +276,10 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                 var latestRules = await _houseRulesRepository.GetByRoomIdAsync(initialRoom.Id, cancellationToken);
                 if (latestRules is not null && latestRules.CurrentVersion > syncedHouseRulesVersion)
                 {
-                    // A newer HouseRules version has already superseded this update.
-                    return;
+                    // A newer HouseRules version is authoritative; sync Room to that latest policy instead of stale v(N-1).
+                    targetRentalRules = latestRules.CurrentPolicy.ToRentalRules();
+                    targetMask = RentalRuleFieldMask.All;
+                    syncedHouseRulesVersion = latestRules.CurrentVersion;
                 }
 
                 var reloaded = await _roomRepository.GetByIdAsync(initialRoom.Id, cancellationToken);
@@ -235,12 +291,12 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                 currentRoom = reloaded;
             }
 
-            if (Equals(currentRoom.RentalRules, nextRentalRules))
+            if (Equals(currentRoom.RentalRules, targetRentalRules))
             {
                 return;
             }
 
-            currentRoom.UpdateRentalRules(nextRentalRules, modifiedMask);
+            currentRoom.UpdateRentalRules(targetRentalRules, targetMask);
             try
             {
                 await _roomRepository.UpdateAsync(currentRoom, cancellationToken: cancellationToken);
@@ -248,9 +304,12 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
             }
             catch (ConcurrencyConflictException) when (attempt < MaxRoomSyncAttempts - 1)
             {
-                // Room document was updated concurrently; reload latest ETag and verify version before retrying.
+                // Room document was updated concurrently; reload latest ETag and latest HouseRules version before retrying.
             }
         }
+
+        throw new ConcurrencyConflictException(
+            $"Failed to synchronize Room '{initialRoom.Id}' with HouseRules version {syncedHouseRulesVersion} after {MaxRoomSyncAttempts} attempts.");
     }
 
     private static TimeOnly? ParseCurfewTime(string? rawCurfewTime)
