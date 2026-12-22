@@ -13,6 +13,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Payments;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
@@ -118,7 +120,8 @@ public sealed class DepositPaymentsIntegrationTests
     private FakeMoMoSandboxHandler _momoHandler = null!;
     private MutableIntegrationClock _clock = null!;
 
-    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true, bool simulateBank = false)
+    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true, bool simulateBank = false,
+        IDepositTransactionsContainerProvider? depositStorage = null)
     {
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
@@ -155,6 +158,12 @@ public sealed class DepositPaymentsIntegrationTests
 
             builder.ConfigureServices(services =>
             {
+                if (depositStorage is not null)
+                {
+                    services.RemoveAll<IDepositTransactionsContainerProvider>();
+                    services.AddSingleton(depositStorage);
+                }
+
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(_clock);
 
@@ -392,6 +401,34 @@ public sealed class DepositPaymentsIntegrationTests
             Assert.That(seen, Is.EqualTo(tied.Order().Prepend(latestId)));
             Assert.That(invalidPage.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(partialCursor.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    private sealed class UnavailableDepositStorage : IDepositTransactionsContainerProvider
+    {
+        public ICosmosContainer<DepositTransactionDocument> DepositTransactions { get; } =
+            new InMemoryCosmosContainer<DepositTransactionDocument>();
+
+        public Task EnsureContainerAsync(CancellationToken cancellationToken = default) =>
+            throw new Microsoft.Azure.Cosmos.CosmosException("Private diagnostics",
+                HttpStatusCode.ServiceUnavailable, 1007, "test", 0);
+    }
+
+    [Test]
+    public async Task ActiveDeposit_CosmosUnavailable_ReturnsSafe503WithoutCallingGateway()
+    {
+        InitFactory(depositStorage: new UnavailableDepositStorage());
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get,
+            "/api/v1/deposits/active?roomId=room-outage", student.AccessToken);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(body, Does.Contain("deposit_storage_unavailable").And.Not.Contain("Private diagnostics"));
+            Assert.That(_momoHandler.CreateRequestCount, Is.Zero);
+            Assert.That(_momoHandler.QueryRequestCount, Is.Zero);
         });
     }
 

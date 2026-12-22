@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
@@ -19,6 +20,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/deposits")]
+[TypeFilter<DepositStorageExceptionFilter>]
 [Produces("application/json")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class DepositsController : ControllerBase
@@ -157,6 +159,7 @@ public sealed class DepositsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> GetActive([FromQuery] string? roomId, CancellationToken cancellationToken)
     {
         if (!TryGetCurrentUserId(out var studentId, out var authError))
