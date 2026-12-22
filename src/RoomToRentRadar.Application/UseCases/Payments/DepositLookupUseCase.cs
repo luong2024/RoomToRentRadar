@@ -9,6 +9,29 @@ namespace RoomToRentRadar.Application.UseCases.Payments;
 
 public sealed class DepositLookupUseCase(IDepositTransactionRepository repository) : IDepositLookupUseCase
 {
+    public async Task<DepositNotificationPage> GetNotificationsAsync(
+        Guid recipientId, int pageSize, string? before, CancellationToken cancellationToken = default)
+    {
+        if (recipientId == Guid.Empty)
+        {
+            throw new DepositAccessDeniedException("Authenticated recipient identifier is required.");
+        }
+
+        if (pageSize is < 1 or > 100)
+        {
+            throw new DepositValidationException("invalid_page_size", "Page size must be between 1 and 100.", "pageSize");
+        }
+
+        if (before is not null && !DepositSettlementNotification.IsValidCursor(before))
+        {
+            throw new DepositValidationException("invalid_notification_cursor", "Invalid notification cursor.", "before");
+        }
+
+        var results = await repository.ListNotificationsAsync(recipientId, pageSize + 1, before, cancellationToken);
+        var items = results.Take(pageSize).ToArray();
+        return new DepositNotificationPage(items, results.Count > pageSize ? items[^1].OrderKey : null);
+    }
+
     public async Task<DepositHistoryPage> GetHistoryAsync(
         Guid studentId, int pageSize, DateTimeOffset? beforeCreatedAtUtc,
         Guid? beforeTransactionId, CancellationToken cancellationToken = default)

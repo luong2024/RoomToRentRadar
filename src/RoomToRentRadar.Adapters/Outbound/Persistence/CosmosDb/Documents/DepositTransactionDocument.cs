@@ -17,6 +17,13 @@ public sealed class DepositTransactionDocument
     public const string WebhookReceiptKind = "webhookReceipt";
     public const string CodeIndexKind = "codeIndex";
     public const string IdIndexKind = "idIndex";
+    public const string NotificationKind = "settlementNotification";
+
+    [JsonProperty("recipientId", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? RecipientId { get; set; }
+
+    [JsonProperty("notificationOrder", NullValueHandling = NullValueHandling.Ignore)]
+    public string? NotificationOrder { get; set; }
 
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;

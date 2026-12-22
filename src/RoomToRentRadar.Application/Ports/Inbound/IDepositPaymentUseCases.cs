@@ -24,6 +24,9 @@ public interface IGetDepositPaymentDetailsUseCase
 
 public interface IDepositLookupUseCase
 {
+    Task<DepositNotificationPage> GetNotificationsAsync(
+        Guid recipientId, int pageSize, string? before, CancellationToken cancellationToken = default);
+
     Task<DepositHistoryPage> GetHistoryAsync(
         Guid studentId, int pageSize, DateTimeOffset? beforeCreatedAtUtc,
         Guid? beforeTransactionId, CancellationToken cancellationToken = default);

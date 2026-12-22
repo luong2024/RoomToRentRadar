@@ -121,6 +121,57 @@ public sealed class CosmosDepositTransactionRepositoryTests
         var persisted = await repo.GetByTransactionCodeAsync(tx.TransactionCode);
         Assert.That(persisted!.Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
         Assert.That(persisted.ProviderTransactionId, Is.EqualTo("momo-tx-777"));
+
+        // A distinct receipt for the same terminal state must still be acknowledged.
+        var replay = await repo.TryApplyWebhookAndUpdateAsync(persisted, webhook with { EventKey = "new-event" });
+        Assert.That(replay.Outcome, Is.EqualTo(DepositWebhookApplyOutcome.Applied));
+        foreach (var recipient in new[] { tx.StudentId, tx.LandlordId })
+        {
+            var notices = await repo.ListNotificationsAsync(recipient, 10, null);
+            Assert.That(notices, Has.Count.EqualTo(1));
+            Assert.That(notices.Single().Status, Is.EqualTo(DepositTransactionStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public async Task Settlement_StaleWriteCannotPublishAndRepeatedUpdatesDoNotDuplicate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var container = new InMemoryCosmosContainer<DepositTransactionDocument>();
+        using var provider = new CosmosDepositTransactionsContainerProvider(container);
+        var repo = new CosmosDepositTransactionRepository(provider, new MutableTimeProvider(now));
+        var created = await repo.CreateInitiatingWithRoomCapacityAsync(
+            CreateTx(Guid.NewGuid(), Guid.NewGuid(), "room-notices", now), 1, now);
+        var tx = created.Transaction!;
+        var stale = (await repo.GetByIdAsync(tx.Id))!;
+        tx.MarkPending(tx.TransactionCode, "https://test-payment.momo.vn/pay/123", "0", "ok", now);
+        Assert.That(await repo.TryUpdateTransactionAsync(tx), Is.True);
+        stale.MarkExpired("1005", "Expired", now.AddMinutes(16));
+        Assert.That(await repo.TryUpdateTransactionAsync(stale), Is.False);
+        Assert.That(await repo.ListNotificationsAsync(tx.StudentId, 10, null), Is.Empty);
+        Assert.That(await repo.ListNotificationsAsync(tx.LandlordId, 10, null), Is.Empty);
+
+        var batches = 0;
+        container.OnBeforeBatchAsync = operations =>
+        {
+            batches++;
+            var notices = operations.Where(op => op.Item?.Kind == DepositTransactionDocument.NotificationKind).ToArray();
+            Assert.That(notices.Select(op => op.Item!.RecipientId), Is.EquivalentTo(new[] { tx.StudentId, tx.LandlordId }));
+            Assert.That(notices.All(op => op.Type == CosmosBatchOperationType.Create &&
+                op.Item!.PartitionKey == DepositTransactionDocument.RoomPartitionKey(tx.RoomId)), Is.True);
+            Assert.That(operations.Any(op => op.Item?.Kind == DepositTransactionDocument.TransactionKind &&
+                op.Type == CosmosBatchOperationType.Replace), Is.True);
+            return Task.CompletedTask;
+        };
+        tx.MarkExpired("1005", "Expired", now.AddMinutes(16));
+        Assert.That(await repo.TryUpdateTransactionAsync(tx), Is.True);
+        Assert.That(batches, Is.EqualTo(1));
+        container.OnBeforeBatchAsync = null;
+        tx.RecordReconciliationAttempt(now.AddMinutes(17));
+        Assert.That(await repo.TryUpdateTransactionAsync(tx), Is.True);
+        Assert.That((await repo.ListNotificationsAsync(tx.StudentId, 10, null)).Single().CreatedAtUtc,
+            Is.EqualTo(now.AddMinutes(16)));
+        Assert.That(await repo.ListNotificationsAsync(tx.LandlordId, 10, null), Has.Count.EqualTo(1));
     }
 
     [Test]

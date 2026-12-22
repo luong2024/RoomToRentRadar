@@ -129,6 +129,27 @@ public sealed class DepositsController : ControllerBase
         return Ok(DepositTransactionResponse.FromDto(dto));
     }
 
+    [HttpGet("notifications")]
+    [Authorize(Roles = AuthorizationPolicies.Roles.Student + "," + AuthorizationPolicies.Roles.Landlord)]
+    [ProducesResponseType(typeof(DepositNotificationsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetNotifications(
+        CancellationToken cancellationToken, [FromQuery] int pageSize = 20, [FromQuery] string? before = null)
+    {
+        if (!TryGetCurrentUserId(out var recipientId, out var authError))
+        {
+            return authError!;
+        }
+
+        var page = await _lookupUseCase.GetNotificationsAsync(recipientId, pageSize, before, cancellationToken);
+        return Ok(new DepositNotificationsResponse(page.Items.Select(item => new DepositNotificationResponse(
+            item.TransactionId, item.TransactionCode, item.RoomTitle, item.Status.ToString(), item.CreatedAtUtc))
+            .ToArray(), page.NextCursor));
+    }
+
     [HttpGet("history")]
     [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
     [ProducesResponseType(typeof(DepositHistoryResponse), StatusCodes.Status200OK)]
