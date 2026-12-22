@@ -16,6 +16,7 @@ using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.Deposits;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.Deposits;
 using static RoomToRentRadarUnitTests.Features.Deposits.DepositAttemptStoreAndCallbackTests;
 
@@ -65,6 +66,10 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         Assert.Multiple(() =>
         {
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositNotifications, student), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositNotifications, landlord), Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositNotifications, admin), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositNotifications, null), Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, student), Is.EqualTo(RouteAccessStatus.Allowed));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, landlord), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositHistory, null), Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
@@ -74,6 +79,32 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositCheckout, admin), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.DepositPaymentResult, admin), Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
         });
+    }
+
+    [Test]
+    public async Task DepositNotificationsShortcut_FollowsSessionAndOpensOnlyForParticipants()
+    {
+        var session = new Mock<IAuthenticationSessionService>();
+        AuthUser? user = null;
+        session.SetupGet(s => s.CurrentUser).Returns(() => user);
+        session.SetupGet(s => s.IsAuthenticated).Returns(() => user is not null);
+        var navigation = new Mock<INavigationService>();
+        var coordinator = Mock.Of<IFavouritesCoordinator>();
+        var store = new FavouritesListStore(Mock.Of<IFavouritesService>(), session.Object, coordinator, new FavouritesCache());
+        var vm = new RoomListingsViewModel(Mock.Of<IRoomListingsService>(), Mock.Of<IErrorHandler>(), navigation.Object,
+            session.Object, Mock.Of<IFavoriteFeedbackService>(), coordinator, store);
+        Assert.That(vm.CanViewDepositNotifications, Is.False);
+        await vm.OpenDepositNotificationsAsync();
+
+        foreach (var role in new[] { UserRoleConstants.Student, UserRoleConstants.Landlord, UserRoleConstants.Admin })
+        {
+            user = new AuthUser(Guid.NewGuid(), "test@example.com", role, "Local", true);
+            session.Raise(s => s.CurrentUserChanged += null, session.Object, user);
+            Assert.That(vm.CanViewDepositNotifications, Is.EqualTo(role != UserRoleConstants.Admin));
+            await vm.OpenDepositNotificationsAsync();
+        }
+
+        navigation.Verify(n => n.GoToAsync(AppRoutes.DepositNotifications), Times.Exactly(2));
     }
 
     [TestCase(false)]
@@ -191,6 +222,8 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         var checkoutVm2 = provider.GetRequiredService<DepositCheckoutViewModel>();
         var resultVm1 = provider.GetRequiredService<DepositPaymentResultViewModel>();
         var resultVm2 = provider.GetRequiredService<DepositPaymentResultViewModel>();
+        var notificationsVm1 = provider.GetRequiredService<DepositNotificationsViewModel>();
+        var notificationsVm2 = provider.GetRequiredService<DepositNotificationsViewModel>();
 
         Assert.Multiple(() =>
         {
@@ -199,6 +232,9 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
             Assert.That(coord1, Is.SameAs(coord2));
             Assert.That(checkoutVm1, Is.Not.SameAs(checkoutVm2));
             Assert.That(resultVm1, Is.Not.SameAs(resultVm2));
+            Assert.That(notificationsVm1, Is.Not.SameAs(notificationsVm2));
+            Assert.That(services.Any(s => s.ServiceType == typeof(DepositNotificationsPage) &&
+                s.Lifetime == ServiceLifetime.Transient), Is.True);
         });
     }
 
@@ -207,6 +243,13 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
     {
         string[] requiredKeys =
         [
+            "Deposit_NotificationsTitle",
+            "Deposit_NotificationsEmpty",
+            "Deposit_NotificationsRefresh",
+            "Deposit_NotificationsSandbox",
+            "Deposit_NotificationsSucceeded",
+            "Deposit_NotificationsExpired",
+            "Deposit_NotificationsReview",
             "Deposit_RoomDetail_PayAction",
             "Deposit_RoomDetail_ResumeAction",
             "Deposit_Checkout_Title",
@@ -289,7 +332,8 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
                 foreach (var (key, value) in entries)
                 {
                     Assert.That(value, Is.Not.Empty, $"Empty value for {key} ({cultureLabel}).");
-                    if (key is "Deposit_PaymentOptionsTitle" or "Deposit_PaymentQrDescription" or "Deposit_SimulatedBankTitle")
+                    if (key is "Deposit_PaymentOptionsTitle" or "Deposit_PaymentQrDescription"
+                        or "Deposit_SimulatedBankTitle" or "Deposit_NotificationsSandbox")
                     {
                         var expectedMarker = key == "Deposit_SimulatedBankTitle"
                             ? (cultureLabel == "vi" ? "mô phỏng" : "simulated")

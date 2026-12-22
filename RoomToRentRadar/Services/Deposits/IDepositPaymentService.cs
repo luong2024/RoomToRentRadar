@@ -18,6 +18,9 @@ public interface IDepositPaymentService
         Guid transactionId,
         CancellationToken cancellationToken = default);
 
+    Task<DepositNotificationsPageDto> GetNotificationsAsync(
+        string? cursor, CancellationToken cancellationToken = default);
+
     Task<DepositHistoryPageDto> GetHistoryAsync(
         DepositHistoryCursor? cursor,
         CancellationToken cancellationToken = default);

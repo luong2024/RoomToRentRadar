@@ -75,6 +75,12 @@ public class RouteGuardService : IRouteGuardService
             [UserRoleConstants.Student],
             IsRelativeStackRoute: true),
         new(
+            [AppRoutes.DepositNotifications],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
             [AppRoutes.DepositCheckout, AppRoutes.DepositPaymentResult, AppRoutes.DepositHistory],
             [],
             RouteRequirement.Roles,

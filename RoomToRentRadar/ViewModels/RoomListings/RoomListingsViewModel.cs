@@ -51,6 +51,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
 
+    public bool CanViewDepositNotifications => _sessionService.IsAuthenticated &&
+        _sessionService.CurrentUser?.Role is UserRoleConstants.Student or UserRoleConstants.Landlord;
+
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
@@ -132,6 +135,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
 
+        OnPropertyChanged(nameof(CanViewDepositNotifications));
         var currentSession = CaptureSessionIdentity(user);
         if (currentSession == _sessionIdentity)
         {
@@ -798,6 +802,24 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public void OpenNotifications()
     {
         IsPriceMenuOpen = false;
+    }
+
+    [RelayCommand]
+    public async Task OpenDepositNotificationsAsync()
+    {
+        if (!CanViewDepositNotifications)
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync(AppRoutes.DepositNotifications);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _errorHandler.HandleError(ex);
+        }
     }
 
     [RelayCommand]

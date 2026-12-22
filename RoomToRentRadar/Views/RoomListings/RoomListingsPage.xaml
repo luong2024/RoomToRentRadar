@@ -71,6 +71,21 @@
 
                     <!-- Header actions for notifications and posting listings -->
                     <HorizontalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center">
+                        <Button
+                            AutomationId="OpenDepositNotifications"
+                            Command="{Binding OpenDepositNotificationsCommand}"
+                            IsVisible="{Binding CanViewDepositNotifications}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="0"
+                            WidthRequest="44"
+                            HeightRequest="44"
+                            CornerRadius="14"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="20"
+                            Text="{x:Static f:FluentUI.receipt_money_20_regular}"
+                            SemanticProperties.Description="{loc:Translate Deposit_NotificationsTitle}"
+                            ToolTipProperties.Text="{loc:Translate Deposit_NotificationsTitle}" />
+
                         <!-- Create Listing Action Button -->
                         <Border
                             IsVisible="{Binding IsLandlord}"
