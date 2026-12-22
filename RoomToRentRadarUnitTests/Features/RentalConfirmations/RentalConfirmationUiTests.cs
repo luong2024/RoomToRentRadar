@@ -478,7 +478,7 @@ public sealed class RentalConfirmationUiTests
         await vm.OpenCommand.ExecuteAsync(vm.Items.Single());
 
         service.Verify(s => s.MarkReadAsync(item.Id, stamp, It.IsAny<CancellationToken>()), Times.Once);
-        navigation.Verify(n => n.GoToAsync($"{route}?requestId={item.RequestId:D}"), Times.Once);
+        navigation.Verify(n => n.GoToAsync($"{route}?requestId={item.RequestId:D}&notificationVersion=2"), Times.Once);
         var guard = new RouteGuardService();
         Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalInbox, user), Is.EqualTo(RouteAccessStatus.Allowed));
         Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalReviewDetail, user),
@@ -514,6 +514,50 @@ public sealed class RentalConfirmationUiTests
         Assert.That(vm.Review?.SubmissionVersion, Is.EqualTo(5));
         Assert.That(vm.DecisionError, Is.Not.Null);
         service.Verify(s => s.DecideAsync(first.RequestId, It.IsAny<RentalDecision>(), stamp, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ReviewerPreview_UsesTheOpenedVersionAndClearsWhenLeavingTheScreen()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "reviewer@example.test", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        var stamp = ((Guid?)user.Id, 0L);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        var request = new RentalReview(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1), DateTimeOffset.UtcNow,
+            "pendingConfirmation", 4, "Tenant", new RentalContract("image/png", 3));
+        service.Setup(s => s.GetReviewAsync(request.RequestId, stamp, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        service.Setup(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([1, 2, 3]);
+        var vm = new RentalReviewDetailViewModel(service.Object, session.Object);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        await vm.OpenContractCommand.ExecuteAsync(null);
+        Assert.That(vm.HasContractPreview, Is.True);
+        vm.Deactivate();
+        Assert.That(vm.HasContractPreview, Is.False);
+        service.Verify(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task OldNotification_IdentifiesTheVersionWhenShowingTheLatestTenantRequest()
+    {
+        var current = NewRequest() with { SubmissionVersion = 2 };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(current.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(current);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            ["requestId"] = current.RequestId,
+            ["notificationVersion"] = "1"
+        });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.NoticeText, Does.Contain("1").And.Contain("2"));
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = current.RequestId });
+        Assert.That(vm.NoticeText, Is.Null);
     }
 
     private static RentalConfirmation NewRequest() => new(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1),

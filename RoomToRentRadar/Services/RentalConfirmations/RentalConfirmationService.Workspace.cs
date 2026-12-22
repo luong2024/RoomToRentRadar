@@ -14,6 +14,7 @@ public interface IRentalWorkspaceService
     Task<RentalWorkspacePage<RentalReview>> GetReviewsAsync(string? cursor, RentalSession session, CancellationToken token);
     Task<RentalReview> GetReviewAsync(Guid id, RentalSession session, CancellationToken token);
     Task<RentalReview> DecideAsync(Guid id, RentalDecision decision, RentalSession session, CancellationToken token);
+    Task<byte[]> GetReviewContractAsync(Guid id, int version, RentalSession session, CancellationToken token);
 }
 
 public sealed partial class RentalConfirmationService
@@ -38,6 +39,16 @@ public sealed partial class RentalConfirmationService
 
     public Task<RentalReview> GetReviewAsync(Guid id, RentalSession session, CancellationToken token) =>
         WorkspaceGetAsync<RentalReview>($"{Reviews}/{id:D}", session, token);
+
+    public async Task<byte[]> GetReviewContractAsync(Guid id, int version, RentalSession session, CancellationToken token)
+    {
+        using var request = WorkspaceRequest(HttpMethod.Get,
+            FormattableString.Invariant($"{Reviews}/{id:D}/contract?expectedSubmissionVersion={version}"), session);
+        using var response = await httpClient.SendAsync(request, cancellationToken: token);
+        if (response.StatusCode != HttpStatusCode.OK)
+            throw new RentalRequestException(response.StatusCode);
+        return await response.Content.ReadAsByteArrayAsync(token);
+    }
 
     public async Task<RentalReview> DecideAsync(Guid id, RentalDecision decision, RentalSession session, CancellationToken token)
     {

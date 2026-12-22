@@ -507,4 +507,12 @@
   <data name="Rental_Reject" xml:space="preserve"><value>Từ chối</value></data>
   <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận đã giao phòng</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Chờ phân công bên cho thuê</value></data>
+  <data name="Rental_NoticeVersion" xml:space="preserve"><value>Phiên bản {0}</value></data>
+  <data name="Rental_NoticeOutdated" xml:space="preserve"><value>Thông báo này thuộc phiên bản {0}. Bạn đang xem phiên bản {1}.</value></data>
+  <data name="Rental_ViewContract" xml:space="preserve"><value>Xem hợp đồng</value></data>
+  <data name="Rental_CloseContract" xml:space="preserve"><value>Đóng</value></data>
+  <data name="Rental_PreviousContractPage" xml:space="preserve"><value>Trang trước</value></data>
+  <data name="Rental_NextContractPage" xml:space="preserve"><value>Trang sau</value></data>
+  <data name="Rental_ContractPreviewError" xml:space="preserve"><value>Không mở được hợp đồng. Hãy làm mới hồ sơ rồi thử lại.</value></data>
 </root>

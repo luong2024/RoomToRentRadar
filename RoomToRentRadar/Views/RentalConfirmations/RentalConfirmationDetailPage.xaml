@@ -11,6 +11,7 @@
             <Label Text="{Binding LoadError}" />
             <Button Text="{loc:Translate Rental_Retry}" Command="{Binding RefreshCommand}" IsVisible="{Binding HasLoadError}" />
             <VerticalStackLayout Spacing="8" IsVisible="{Binding HasRequest}">
+                <Label Text="{Binding NoticeText}" />
                 <Label Text="{Binding StatusText}" Style="{StaticResource MainScreenSectionTitle}" />
                 <Label Text="{loc:Translate Rental_RoomLabel}" />
                 <Label Text="{Binding Request.Room.Title}" />

@@ -16,7 +16,7 @@ public sealed record RentalWorkspacePage<T>(IReadOnlyList<T> Items, string? Next
 public sealed record RentalInboxItem(string Id, string Kind, Guid RequestId, int SubmissionVersion,
     DateTimeOffset CreatedAt, DateTimeOffset? ReadAt);
 public sealed record RentalReview(Guid RequestId, RentalRoom Room, DateOnly MoveInDate, DateTimeOffset SubmittedAt,
-    string Status, int SubmissionVersion, string? TenantName);
+    string Status, int SubmissionVersion, string? TenantName, RentalContract? Contract = null);
 public sealed record RentalDecision(int ExpectedSubmissionVersion, string Decision, string? Reason);
 public sealed record RentalUnreadCount(int Count);
 public sealed record RentalUpload(string FileName, string MediaType, byte[] Data)

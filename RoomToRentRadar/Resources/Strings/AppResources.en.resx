@@ -435,4 +435,12 @@
   <data name="Rental_Reject" xml:space="preserve"><value>Reject</value></data>
   <data name="Rental_Confirm" xml:space="preserve"><value>Confirm move-in</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Decision time</value></data>
+  <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Waiting for a rental provider to be assigned</value></data>
+  <data name="Rental_NoticeVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Rental_NoticeOutdated" xml:space="preserve"><value>This notification is for version {0}. You are viewing version {1}.</value></data>
+  <data name="Rental_ViewContract" xml:space="preserve"><value>View agreement</value></data>
+  <data name="Rental_CloseContract" xml:space="preserve"><value>Close</value></data>
+  <data name="Rental_PreviousContractPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="Rental_NextContractPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="Rental_ContractPreviewError" xml:space="preserve"><value>The agreement could not be opened. Refresh the request and try again.</value></data>
 </root>

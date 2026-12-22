@@ -19,6 +19,7 @@ public sealed record RentalHistoryItem(Guid RequestId, string RoomTitle, string 
     public static string StatusText(string status) => RentalScreenViewModel.Text(status switch
     {
         "pendingConfirmation" => "Rental_StatusPending",
+        "awaitingAssignment" => "Rental_StatusAwaitingAssignment",
         "needsMoreInformation" => "Rental_StatusNeedsInfo",
         "confirmed" => "Rental_StatusConfirmed",
         "rejected" => "Rental_StatusRejected",

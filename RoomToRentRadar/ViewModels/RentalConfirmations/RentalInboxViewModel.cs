@@ -9,7 +9,8 @@ using RoomToRentRadar.Services.RentalConfirmations;
 
 namespace RoomToRentRadar.ViewModels.RentalConfirmations;
 
-public sealed record RentalInboxRow(Guid RequestId, string Title, string Subtitle, bool IsUnread, bool IsReview, string? NotificationId);
+public sealed record RentalInboxRow(Guid RequestId, string Title, string Subtitle, bool IsUnread, bool IsReview,
+    string? NotificationId, int SubmissionVersion);
 
 public sealed partial class RentalInboxViewModel(
     IRentalWorkspaceService service, INavigationService navigation, IAuthSessionState session) : RentalScreenViewModel(session)
@@ -62,7 +63,10 @@ public sealed partial class RentalInboxViewModel(
         }
 
         var route = row.IsReview ? AppRoutes.RentalReviewDetail : AppRoutes.RentalConfirmationDetail;
-        await navigation.GoToAsync($"{route}?requestId={row.RequestId:D}");
+        var destination = $"{route}?requestId={row.RequestId:D}";
+        if (row.NotificationId is not null)
+            destination += FormattableString.Invariant($"&notificationVersion={row.SubmissionVersion}");
+        await navigation.GoToAsync(destination);
     }
 
     private Task LoadPageAsync(bool append)
@@ -72,7 +76,7 @@ public sealed partial class RentalInboxViewModel(
         if (IsShowingReviews)
             return LoadAsync(token => service.GetReviewsAsync(cursor, stamp, token), page =>
                 ApplyRows(page.Items.Select(review => new RentalInboxRow(review.RequestId, review.Room.Title,
-                    $"{review.Room.UnitLabel ?? review.Room.RoomId} · {review.MoveInDate:d}", false, true, null)),
+                    $"{review.Room.UnitLabel ?? review.Room.RoomId} · {review.MoveInDate:d}", false, true, null, review.SubmissionVersion)),
                     page.NextCursor, append));
 
         return LoadAsync(async token =>
@@ -87,7 +91,8 @@ public sealed partial class RentalInboxViewModel(
             {
                 var isReview = item.Kind == "rentalReviewRequested";
                 return new RentalInboxRow(item.RequestId, Text(isReview ? "Rental_ReviewNotice" : "Rental_DecisionNotice"),
-                    item.CreatedAt.ToLocalTime().ToString("g"), item.ReadAt is null, isReview, item.Id);
+                    $"{item.CreatedAt.ToLocalTime():g} · {string.Format(Text("Rental_NoticeVersion"), item.SubmissionVersion)}",
+                    item.ReadAt is null, isReview, item.Id, item.SubmissionVersion);
             }), result.page.NextCursor, append);
         });
     }

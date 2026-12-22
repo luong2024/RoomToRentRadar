@@ -16,8 +16,10 @@ public sealed partial class RentalConfirmationDetailViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRequest), nameof(CanResubmit), nameof(StatusText), nameof(ReasonText),
-        nameof(MoveInDateText), nameof(SubmittedAtText), nameof(DecisionAtText), nameof(HasReason), nameof(HasDecision))]
+        nameof(MoveInDateText), nameof(SubmittedAtText), nameof(DecisionAtText), nameof(HasReason), nameof(HasDecision), nameof(NoticeText))]
     private RentalConfirmation? _request;
+    private int? _notificationVersion;
+    public string? NoticeText => RentalVersionNotice.For(_notificationVersion, Request?.SubmissionVersion);
 
     public bool HasRequest => Request is not null;
     public bool CanResubmit => Request?.NeedsMoreInformation == true;
@@ -35,6 +37,11 @@ public sealed partial class RentalConfirmationDetailViewModel(
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         CancelLoad();
+        if (query.ContainsKey("requestId"))
+        {
+            _notificationVersion = RentalVersionNotice.Parse(query);
+            OnPropertyChanged(nameof(NoticeText));
+        }
         if (query.TryGetValue("requestId", out var id))
         {
             var requestedId = Guid.TryParse(id?.ToString(), out var parsed) ? parsed : Guid.Empty;
