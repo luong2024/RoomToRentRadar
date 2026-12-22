@@ -1,6 +1,7 @@
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Moderation;
 using RoomToRentRadar.Application.UseCases.Reports;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -151,6 +152,120 @@ public class ListingReportUseCasesTests
         });
     }
 
+    [Test]
+    public async Task SubmitReport_WhenRoomRemovedConcurrentlyBeforeAddCompletes_ImmediatelyClosesReportAsResolved()
+    {
+        var adminId = Guid.NewGuid();
+        var removedAtUtc = new DateTimeOffset(2026, 5, 10, 9, 0, 0, TimeSpan.Zero);
+        const string removalReason = "Tin đăng giả mạo bị admin gỡ đồng thời";
+
+        var room = new Room
+        {
+            Id = "room-toctou",
+            CampusId = "campus-ictu",
+            Title = "Phòng đang bị báo cáo",
+            LandlordId = Guid.NewGuid(),
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        _roomRepo.Upsert(room);
+
+        _reportRepo.OnBeforeAddAsync = () =>
+        {
+            var concurrent = _roomRepo.GetSnapshot("room-toctou")!;
+            concurrent.RemoveByAdmin(adminId, removalReason, removedAtUtc);
+            _roomRepo.Upsert(concurrent);
+            return Task.CompletedTask;
+        };
+
+        var useCase = CreateSubmitUseCase();
+        var result = await useCase.ExecuteAsync(new SubmitListingReportCommand(
+            "room-toctou",
+            Guid.NewGuid(),
+            ReportReason.SuspectedScam,
+            "Lừa đảo"));
+
+        var saved = await _reportRepo.GetByIdAsync(result.ReportId, "room-toctou");
+        var openReports = await _reportRepo.GetOpenReportsByRoomIdAsync("room-toctou");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(saved.ReviewedByUserId, Is.EqualTo(adminId));
+            Assert.That(saved.ReviewedAtUtc, Is.EqualTo(removedAtUtc));
+            Assert.That(saved.ResolutionNote, Does.Contain(removalReason));
+            Assert.That(openReports, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task SubmitReport_And_RemoveReportedListing_ConcurrentBarrierLoops_NeverLeavesPendingReport()
+    {
+        var adminId = Guid.NewGuid();
+        var submitUseCase = CreateSubmitUseCase();
+        var modRepo = new FakeModerationRepository(_roomRepo);
+        var removeUseCase = new RemoveReportedListingUseCase(
+            modRepo,
+            new NoOpProjectionSynchronizer(),
+            new NoOpCacheInvalidator(),
+            _reportRepo,
+            TimeProvider.System);
+
+        for (var round = 0; round < 20; round++)
+        {
+            var roomId = $"room-concurrent-loop-{round}";
+            _roomRepo.Upsert(new Room
+            {
+                Id = roomId,
+                CampusId = "campus-ictu",
+                Title = $"Phòng race {round}",
+                LandlordId = Guid.NewGuid(),
+                Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+                IsVerified = true,
+                IsPublished = true,
+                ModerationStatus = ModerationStatus.Approved
+            });
+
+            using var barrier = new Barrier(2);
+            var reporterId = Guid.NewGuid();
+
+            var submitTask = Task.Run(async () =>
+            {
+                barrier.SignalAndWait();
+                try
+                {
+                    await submitUseCase.ExecuteAsync(new SubmitListingReportCommand(
+                        roomId,
+                        reporterId,
+                        ReportReason.SuspectedScam,
+                        $"Race round {round}"));
+                }
+                catch (NotFoundException)
+                {
+                    // Expected when removal won before the initial room read.
+                }
+            });
+
+            var removeTask = Task.Run(async () =>
+            {
+                barrier.SignalAndWait();
+                await removeUseCase.ExecuteAsync(new RemoveReportedListingCommand(
+                    roomId,
+                    adminId,
+                    $"Vi phạm nghiêm trọng vòng {round}"));
+            });
+
+            await Task.WhenAll(submitTask, removeTask);
+
+            var openReports = await _reportRepo.GetOpenReportsByRoomIdAsync(roomId);
+            Assert.That(openReports, Is.Empty, $"Round {round} left an open Pending/InReview report on removed room '{roomId}'.");
+        }
+    }
+
     private SubmitListingReportUseCase CreateSubmitUseCase() =>
         new(
             _roomRepo,
@@ -167,44 +282,153 @@ public class ListingReportUseCasesTests
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
+        private readonly object _lock = new();
 
-        public void Upsert(Room room) => _rooms[room.Id] = room;
+        public void Upsert(Room room)
+        {
+            lock (_lock)
+            {
+                _rooms[room.Id] = CloneRoom(room);
+            }
+        }
+
+        public Room? GetSnapshot(string id)
+        {
+            lock (_lock)
+            {
+                return _rooms.TryGetValue(id, out var room) ? CloneRoom(room) : null;
+            }
+        }
 
         public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_rooms.TryGetValue(id, out var room) ? room : null);
+            Task.FromResult(GetSnapshot(id));
 
         public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Room>>([]);
 
         public Task<(IReadOnlyList<Room> Items, int TotalCount)> SearchAsync(SearchRoomsQuery query, CancellationToken ct = default) =>
             Task.FromResult<(IReadOnlyList<Room>, int)>(([], 0));
+
+        private static Room CloneRoom(Room source) =>
+            new()
+            {
+                Id = source.Id,
+                CampusId = source.CampusId,
+                Title = source.Title,
+                LandlordId = source.LandlordId,
+                Status = source.Status,
+                IsVerified = source.IsVerified,
+                IsPublished = source.IsPublished,
+                ModerationStatus = source.ModerationStatus,
+                ModeratedBy = source.ModeratedBy,
+                ModeratedAt = source.ModeratedAt,
+                RejectionReason = source.RejectionReason,
+                RemovalReason = source.RemovalReason,
+                RemovedByAdminId = source.RemovedByAdminId,
+                RemovedAtUtc = source.RemovedAtUtc,
+                ConcurrencyToken = source.ConcurrencyToken,
+                PendingSyncId = source.PendingSyncId
+            };
+    }
+
+    private sealed class FakeModerationRepository : IRoomModerationRepository
+    {
+        private readonly FakeRoomRepository _roomRepo;
+
+        public FakeModerationRepository(FakeRoomRepository roomRepo) => _roomRepo = roomRepo;
+
+        public Task<(IReadOnlyList<Room> Items, int TotalCount)> GetPendingAsync(string? campusId, int page, int pageSize, bool descending, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(IReadOnlyList<Room>, int)>(([], 0));
+
+        public Task<Room?> GetByIdForModerationAsync(string roomId, CancellationToken cancellationToken = default) =>
+            _roomRepo.GetByIdAsync(roomId, cancellationToken);
+
+        public Task SaveModerationAsync(Room room, CancellationToken cancellationToken = default)
+        {
+            room.PendingSyncId = Guid.NewGuid();
+            _roomRepo.Upsert(room);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class NoOpProjectionSynchronizer : IRoomModerationProjectionSynchronizer
+    {
+        public Task<IReadOnlyList<string>> PublishApprovedAsync(Room room, Guid? syncId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<string>> HideRejectedAsync(Room room, Guid? syncId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<string>> HideRemovedAsync(Room room, Guid? syncId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task CompleteSyncAsync(string roomId, Guid? syncId, bool isPublication, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class NoOpCacheInvalidator : IRoomListingCacheInvalidator
+    {
+        public Task InvalidateCampusAsync(string campusId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeListingReportRepository : IListingReportRepository
     {
         private readonly List<ListingReport> _items = [];
+        private readonly object _lock = new();
 
-        public Task<ListingReport?> GetByIdAsync(string reportId, string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_items.FirstOrDefault(r => r.Id == reportId && r.RoomId == roomId));
+        public Func<Task>? OnBeforeAddAsync { get; set; }
 
-        public Task<bool> HasActiveReportByUserAsync(string roomId, Guid reporterUserId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_items.Any(r =>
-                r.RoomId == roomId &&
-                r.ReporterUserId == reporterUserId &&
-                r.Status is ReportStatus.Pending or ReportStatus.InReview));
-
-        public Task AddAsync(ListingReport report, CancellationToken cancellationToken = default)
+        public Task<ListingReport?> GetByIdAsync(string reportId, string roomId, CancellationToken cancellationToken = default)
         {
-            _items.Add(report);
-            return Task.CompletedTask;
+            lock (_lock)
+            {
+                var match = _items.FirstOrDefault(r => r.Id == reportId && r.RoomId == roomId);
+                return Task.FromResult(match is null ? null : CloneReport(match));
+            }
+        }
+
+        public Task<bool> HasActiveReportByUserAsync(string roomId, Guid reporterUserId, CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                return Task.FromResult(_items.Any(r =>
+                    r.RoomId == roomId &&
+                    r.ReporterUserId == reporterUserId &&
+                    r.Status is ReportStatus.Pending or ReportStatus.InReview));
+            }
+        }
+
+        public async Task AddAsync(ListingReport report, CancellationToken cancellationToken = default)
+        {
+            if (OnBeforeAddAsync is not null)
+            {
+                await OnBeforeAddAsync();
+            }
+
+            lock (_lock)
+            {
+                report.UpdateETag(Guid.NewGuid().ToString("N"));
+                _items.Add(CloneReport(report));
+            }
         }
 
         public Task UpdateAsync(ListingReport report, CancellationToken cancellationToken = default)
         {
-            var idx = _items.FindIndex(r => r.Id == report.Id && r.RoomId == report.RoomId);
-            if (idx >= 0)
+            lock (_lock)
             {
-                _items[idx] = report;
+                var idx = _items.FindIndex(r => r.Id == report.Id && r.RoomId == report.RoomId);
+                if (idx >= 0)
+                {
+                    if (!string.IsNullOrEmpty(report.ETag) &&
+                        !string.Equals(_items[idx].ETag, report.ETag, StringComparison.Ordinal))
+                    {
+                        throw new ConcurrencyConflictException("Concurrent report update.");
+                    }
+
+                    report.UpdateETag(Guid.NewGuid().ToString("N"));
+                    _items[idx] = CloneReport(report);
+                }
             }
 
             return Task.CompletedTask;
@@ -216,13 +440,61 @@ public class ListingReportUseCasesTests
             int pageSize,
             CancellationToken cancellationToken = default)
         {
-            var filtered = _items
-                .Where(r => !status.HasValue || r.Status == status.Value)
-                .OrderBy(r => r.CreatedAtUtc)
-                .ToList();
+            lock (_lock)
+            {
+                var filtered = _items
+                    .Where(r => !status.HasValue || r.Status == status.Value)
+                    .OrderBy(r => r.CreatedAtUtc)
+                    .Select(CloneReport)
+                    .ToList();
 
-            var paged = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-            return Task.FromResult<(IReadOnlyList<ListingReport>, int)>((paged, filtered.Count));
+                var paged = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+                return Task.FromResult<(IReadOnlyList<ListingReport>, int)>((paged, filtered.Count));
+            }
         }
+
+        public Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
+            string roomId,
+            CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                IReadOnlyList<ListingReport> open = _items
+                    .Where(r => r.RoomId == roomId && r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                    .Select(CloneReport)
+                    .ToList();
+                return Task.FromResult(open);
+            }
+        }
+
+        public Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                IReadOnlyList<string> roomIds = _items
+                    .Where(r => r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                    .Select(r => r.RoomId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                return Task.FromResult(roomIds);
+            }
+        }
+
+        private static ListingReport CloneReport(ListingReport source) =>
+            ListingReport.Rehydrate(
+                source.Id,
+                source.RoomId,
+                source.RoomTitleSnapshot,
+                source.RoomLandlordId,
+                source.ReporterUserId,
+                source.Reason,
+                source.Note,
+                source.Status,
+                source.CreatedAtUtc,
+                source.UpdatedAtUtc,
+                source.ReviewedByUserId,
+                source.ReviewedAtUtc,
+                source.ResolutionNote,
+                source.ETag);
     }
 }

@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Net;
 using Moq;
 using NUnit.Framework;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
@@ -638,30 +640,121 @@ public class RoomDetailViewModelTests
     [TestCase(null, false)]
     [TestCase(false, false)]
     [TestCase(true, true)]
-    public void LandlordPhone_ShouldBeVisibleOnlyForVerifiedAccounts(bool? isVerified, bool expectedVisible)
+    public void LandlordContact_ShouldBeVisibleOnlyForVerifiedAccounts(bool? isVerified, bool expectedVisible)
     {
         AuthUser? user = isVerified is bool verified
             ? new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = verified }
             : null;
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(user is not null);
         _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(user);
-        _viewModel.Room = new RoomDetailModel { LandlordPhone = "0987654321" };
+        _viewModel.Room = new RoomDetailModel
+        {
+            Status = ListingStatus.Available,
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactPhone = "0987654321",
+                ContactZalo = "0987654321"
+            }
+        };
 
-        Assert.That(_viewModel.HasLandlordContact, Is.EqualTo(expectedVisible));
-        Assert.That(_viewModel.DisplayPhoneNumber == "0987654321", Is.EqualTo(expectedVisible));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLandlordContact, Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.DisplayPhoneNumber == "0987654321", Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.HasLandlordZalo, Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.ShowContactVerificationHint, Is.EqualTo(isVerified == false));
+        });
     }
 
     [Test]
-    public void HasLandlordContact_WhenBackendReturnsMaskedPhone_IsFalse()
+    public void RoomInformation_ShouldRemainVisible_WhenUserIsNotLoggedIn_WhilePhoneRemainsHidden()
     {
+        // Arrange
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _viewModel.Room = new RoomDetailModel
+        {
+            Title = "Phòng trọ gần ICTU",
+            Price = 2_000_000m,
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            AvailableRoomCount = 2,
+            LandlordPhone = "0987654321",
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0987654321",
+                ContactZalo = "0987654321",
+                LandlordType = "Owner"
+            }
+        };
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasRoom, Is.True);
+            Assert.That(_viewModel.HasAvailabilityDetails, Is.True);
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo(LocalizationResourceManager.Instance["Room_ContactSignInRequired"]));
+            Assert.That(_viewModel.DisplayPhoneNumber, Does.Not.Contain("0987654321"));
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+            Assert.That(_viewModel.ShowCallLandlordButton, Is.False);
+            Assert.That(_viewModel.HasLandlordZalo, Is.False);
+        });
+    }
+
+    [Test]
+    public void VerifiedUser_ShouldSeeLandlordPhoneAndZalo_AndEnableCall()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
         _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(
             new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
         _viewModel.Room = new RoomDetailModel
         {
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "0987654321",
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0987654321",
+                ContactZalo = "0987654321",
+                LandlordType = "Owner"
+            }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("0987654321"));
+            Assert.That(_viewModel.HasLandlordContact, Is.True);
+            Assert.That(_viewModel.CanCallLandlord, Is.True);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.False);
+            Assert.That(_viewModel.ShowCallLandlordButton, Is.True);
+            Assert.That(_viewModel.HasLandlordZalo, Is.True);
+            Assert.That(_viewModel.LandlordZaloDisplay, Does.Contain("0987654321"));
+            Assert.That(_viewModel.HasLandlordType, Is.True);
+        });
+    }
+
+    [Test]
+    public void HasLandlordContact_WhenSignedInButBackendReturnsMaskedPhone_IsFalse()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
+        _viewModel.Room = new RoomDetailModel
+        {
+            Status = ListingStatus.Available,
+            IsAvailable = true,
             LandlordPhone = "*** (Authentication required)"
         };
 
-        Assert.That(_viewModel.HasLandlordContact, Is.False);
-        Assert.That(_viewModel.CanCallLandlord, Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo(LocalizationResourceManager.Instance["G4_RoomStatus_15"]));
+        });
     }
 
     [Test]
@@ -1634,5 +1727,424 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.IsReportSubmitting, Is.False);
         });
         feedback.Verify(f => f.ShowMessageAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task SignInToViewContactAsync_WhenGuestOnAvailableRoom_NavigatesToLoginWithReturnUrl()
+    {
+        string? navigatedRoute = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            navigateAsync: route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            })
+        {
+            Room = new RoomDetailModel { Id = "room-1", Status = ListingStatus.Available, IsAvailable = true }
+        };
+
+        await _viewModel.SignInToViewContactCommand.ExecuteAsync(null);
+
+        Assert.That(navigatedRoute, Is.EqualTo(RouteGuardService.BuildLoginRedirectRoute("room-detail?id=room-1")));
+    }
+
+    [Test]
+    public async Task SignInToViewContactAsync_RoundTripThroughRouteGuard_ReturnsToSameRoomDetail()
+    {
+        string? navigatedRoute = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            navigateAsync: route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            })
+        {
+            Room = new RoomDetailModel { Id = "room-abc", Status = ListingStatus.Available, IsAvailable = true }
+        };
+
+        await _viewModel.SignInToViewContactCommand.ExecuteAsync(null);
+
+        Assert.That(navigatedRoute, Is.Not.Null);
+        var queryIndex = navigatedRoute!.IndexOf("returnUrl=", StringComparison.Ordinal);
+        Assert.That(queryIndex, Is.GreaterThanOrEqualTo(0));
+        var encodedReturnUrl = navigatedRoute[(queryIndex + "returnUrl=".Length)..];
+        var decodedReturnUrl = Uri.UnescapeDataString(encodedReturnUrl);
+
+        var guard = new RouteGuardService();
+        var student = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        var postLoginRoute = guard.ResolvePostLoginRedirectRoute(decodedReturnUrl, student);
+
+        Assert.That(postLoginRoute, Is.EqualTo("room-detail?id=room-abc"));
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenUserSignsInWhileGuestRequestInFlight_DiscardsStaleResponseAndReloads()
+    {
+        var isAuthenticated = false;
+        var sessionEpoch = 1L;
+        AuthUser? currentUser = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+
+        var firstCallStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCallTcs = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-race-in", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    firstCallStarted.TrySetResult(true);
+                    return firstCallTcs.Task;
+                }
+
+                return Task.FromResult<RoomDetailModel?>(new RoomDetailModel
+                {
+                    Id = "room-race-in",
+                    Title = "Phòng trọ gần ICTU",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "0912345678",
+                    ContactInformation = new ContactInformationApiDto
+                    {
+                        ContactName = "Cô Lan",
+                        ContactPhone = "0912345678",
+                        ContactZalo = "0912345678",
+                        LandlordType = "Owner"
+                    }
+                });
+            });
+
+        _viewModel.RoomId = "room-race-in";
+        var loadTask = _viewModel.LoadRoomDetailsAsync();
+        await firstCallStarted.Task;
+
+        // Session changes from guest -> signed-in while the initial guest API call is still in flight.
+        isAuthenticated = true;
+        sessionEpoch = 2L;
+        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, currentUser);
+
+        // First (stale guest) request returns masked phone.
+        firstCallTcs.TrySetResult(new RoomDetailModel
+        {
+            Id = "room-race-in",
+            Title = "Phòng trọ gần ICTU",
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+        });
+
+        await loadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("0912345678"));
+            Assert.That(_viewModel.CanCallLandlord, Is.True);
+            Assert.That(_viewModel.HasLandlordZalo, Is.True);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenUserSignsOutWhileSignedInRequestInFlight_DiscardsStalePhoneAndReloadsAsGuest()
+    {
+        var isAuthenticated = true;
+        var sessionEpoch = 1L;
+        AuthUser? currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+
+        var firstCallStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCallTcs = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-race-out", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    firstCallStarted.TrySetResult(true);
+                    return firstCallTcs.Task;
+                }
+
+                return Task.FromResult<RoomDetailModel?>(new RoomDetailModel
+                {
+                    Id = "room-race-out",
+                    Title = "Phòng trọ gần ICTU",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+                });
+            });
+
+        _viewModel.RoomId = "room-race-out";
+        var loadTask = _viewModel.LoadRoomDetailsAsync();
+        await firstCallStarted.Task;
+
+        // User signs out while the authenticated API call is still in flight.
+        isAuthenticated = false;
+        sessionEpoch = 2L;
+        currentUser = null;
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, (AuthUser?)null!);
+
+        // Stale authenticated response returns real phone & Zalo.
+        firstCallTcs.TrySetResult(new RoomDetailModel
+        {
+            Id = "room-race-out",
+            Title = "Phòng trọ gần ICTU",
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "0912345678",
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0912345678",
+                ContactZalo = "0912345678",
+                LandlordType = "Owner"
+            }
+        });
+
+        await loadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.HasLandlordZalo, Is.False);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+            Assert.That(_viewModel.DisplayPhoneNumber, Does.Not.Contain("0912345678"));
+        });
+    }
+
+    [Test]
+    public void SessionSignOut_ImmediatelyScrubsCachedPhoneAndZalo()
+    {
+        var isAuthenticated = true;
+        var user = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => isAuthenticated ? user : null);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => isAuthenticated ? 1L : 2L);
+
+        _viewModel.Room = new RoomDetailModel
+        {
+            Id = "room-1",
+            Status = ListingStatus.Available,
+            IsAvailable = true,
+            LandlordPhone = "0987654321",
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0987654321",
+                ContactZalo = "0987654321",
+                LandlordType = "Owner"
+            }
+        };
+
+        Assert.That(_viewModel.CanCallLandlord, Is.True);
+        Assert.That(_viewModel.HasLandlordZalo, Is.True);
+
+        isAuthenticated = false;
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, (AuthUser?)null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room!.LandlordPhone, Is.Null);
+            Assert.That(_viewModel.Room.ContactInformation!.ContactPhone, Is.Null);
+            Assert.That(_viewModel.Room.ContactInformation.ContactZalo, Is.Null);
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.HasLandlordZalo, Is.False);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task RefreshForSessionChangeIfNeededAsync_WhenUserSignsInAfterGuestLoad_ReloadsRoomAndRevealsPhone()
+    {
+        var isAuthenticated = false;
+        var sessionEpoch = 1L;
+        AuthUser? currentUser = null;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => currentUser);
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => isAuthenticated
+                ? new RoomDetailModel
+                {
+                    Id = "room-1",
+                    Title = "Phòng trọ mới",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "0912345678",
+                    ContactInformation = new ContactInformationApiDto
+                    {
+                        ContactName = "Cô Lan",
+                        ContactPhone = "0912345678",
+                        ContactZalo = "0912345678",
+                        LandlordType = "Owner"
+                    }
+                }
+                : new RoomDetailModel
+                {
+                    Id = "room-1",
+                    Title = "Phòng trọ mới",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+                });
+
+        _viewModel.RoomId = "room-1";
+        await _viewModel.LoadRoomDetailsAsync();
+        Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+        Assert.That(_viewModel.CanCallLandlord, Is.False);
+
+        // User signs in on LoginPage while RoomDetailPage is inactive, then returns to RoomDetailPage.
+        isAuthenticated = true;
+        sessionEpoch = 2L;
+        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
+        _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, currentUser);
+
+        await _viewModel.RefreshForSessionChangeIfNeededAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("0912345678"));
+            Assert.That(_viewModel.CanCallLandlord, Is.True);
+            Assert.That(_viewModel.HasLandlordZalo, Is.True);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenUnauthorizedAfterSessionCleared_RetriesOnceAsGuest()
+    {
+        var isAuthenticated = false;
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        var callCount = 0;
+
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-401", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    return Task.FromException<RoomDetailModel?>(
+                        new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized));
+                }
+
+                return Task.FromResult<RoomDetailModel?>(new RoomDetailModel
+                {
+                    Id = "room-401",
+                    Title = "Phòng trọ gần ICTU",
+                    Status = ListingStatus.Available,
+                    IsAvailable = true,
+                    LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+                });
+            });
+
+        _viewModel.RoomId = "room-401";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.HasRoom, Is.True);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.True);
+        });
+    }
+
+    [Test]
+    public void UnavailableRoom_HidesAddressAndContactAndDisablesSignInPrompt()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _viewModel.Room = new RoomDetailModel
+        {
+            Id = "room-unavailable",
+            Status = ListingStatus.Unavailable,
+            IsAvailable = false,
+            Address = "Should not show"
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.DisplayAddress, Is.EqualTo(LocalizationResourceManager.Instance["Room_AddressHidden"]));
+            Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo(LocalizationResourceManager.Instance["G4_RoomStatus_15"]));
+            Assert.That(_viewModel.HasLandlordContact, Is.False);
+            Assert.That(_viewModel.CanCallLandlord, Is.False);
+            Assert.That(_viewModel.RequiresSignInForContact, Is.False);
+            Assert.That(_viewModel.HasLandlordZalo, Is.False);
+        });
+    }
+
+    [Test]
+    public void StructuredDetailSections_WhenLanguageChanges_UpdateLabelsAndNotify()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var originalCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(CultureInfo.GetCultureInfo("en"));
+            _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+            _viewModel.Room = new RoomDetailModel
+            {
+                Status = ListingStatus.Available,
+                IsAvailable = true,
+                AvailableRoomCount = 1,
+                RentalFees = new RentalFeesApiDto { ElectricityFee = new UtilityFeeApiDto { Amount = 3500, BillingType = "PerKwh" } },
+                Facilities = new RoomFacilitiesApiDto { KitchenType = "Private" },
+                RentalRules = new RentalRulesApiDto { AllowsPets = true },
+                ContactInformation = new ContactInformationApiDto { LandlordType = "Owner" }
+            };
+
+            var changed = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+            resources.SetCulture(CultureInfo.GetCultureInfo("vi"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(_viewModel.AvailabilityItems[0].Label, Is.EqualTo("Số phòng còn trống"));
+                Assert.That(_viewModel.FeeItems[0].Label, Is.EqualTo("Tiền điện"));
+                Assert.That(_viewModel.FacilityItems[0].Label, Is.EqualTo("Bếp"));
+                Assert.That(_viewModel.ExtendedRuleItems[0].Label, Is.EqualTo("Cho phép thú cưng"));
+                Assert.That(_viewModel.LandlordTypeDisplay, Is.EqualTo("Chủ nhà"));
+                Assert.That(_viewModel.DisplayPhoneNumber, Is.EqualTo("Đăng nhập để xem số điện thoại chủ trọ"));
+                Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.AvailabilityItems)));
+                Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.FeeItems)));
+                Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.FacilityItems)));
+                Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.ExtendedRuleItems)));
+                Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.DisplayPhoneNumber)));
+            });
+        }
+        finally
+        {
+            resources.SetCulture(originalCulture);
+        }
     }
 }

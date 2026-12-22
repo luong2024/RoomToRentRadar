@@ -1,17 +1,22 @@
 using System.ComponentModel;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.Models.Deposits;
 using RoomToRentRadar.Models.RoomDetails;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.Services.Deposits;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Services.Viewings;
-using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.Deposits;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
@@ -38,6 +43,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _viewingRequestCts;
     private readonly IViewingAppointmentService? _viewingAppointmentService;
     private readonly IConversationService? _conversationService;
+    private readonly IDepositAttemptStore? _depositAttemptStore;
+    private Guid? _activeDepositTransactionId;
+    private bool _hasActiveDepositAttempt;
 
     public RoomGalleryViewModel Gallery { get; }
 
@@ -50,6 +58,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public string DestinationCoordinates => _travel.DestinationCoordinates;
     public Task SelectDestinationAsync(double latitude, double longitude) => _travel.SelectDestinationAsync(latitude, longitude);
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
+    private (bool IsAuthenticated, long SessionEpoch, Guid? UserId)? _loadedRoomSession;
+    private bool _isPageActive;
+    private bool _pendingSessionReload;
 
     [ObservableProperty]
     public partial string Title { get; set; } = "Room details";
@@ -58,6 +69,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
     [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
+    [NotifyPropertyChangedFor(nameof(CanStartDeposit))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -100,6 +112,24 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(BookButtonText))]
     [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
     [NotifyPropertyChangedFor(nameof(AdditionalDetailsDisplay))]
+    [NotifyPropertyChangedFor(nameof(DisplayAddress))]
+    [NotifyPropertyChangedFor(nameof(AvailabilityItems))]
+    [NotifyPropertyChangedFor(nameof(HasAvailabilityDetails))]
+    [NotifyPropertyChangedFor(nameof(FeeItems))]
+    [NotifyPropertyChangedFor(nameof(HasFeeDetails))]
+    [NotifyPropertyChangedFor(nameof(FacilityItems))]
+    [NotifyPropertyChangedFor(nameof(HasFacilityDetails))]
+    [NotifyPropertyChangedFor(nameof(ExtendedRuleItems))]
+    [NotifyPropertyChangedFor(nameof(HasExtendedRuleDetails))]
+    [NotifyPropertyChangedFor(nameof(LandlordTypeDisplay))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordType))]
+    [NotifyPropertyChangedFor(nameof(LandlordZaloDisplay))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordZalo))]
+    [NotifyPropertyChangedFor(nameof(HasLandlordContact))]
+    [NotifyPropertyChangedFor(nameof(CanCallLandlord))]
+    [NotifyPropertyChangedFor(nameof(RequiresSignInForContact))]
+    [NotifyPropertyChangedFor(nameof(ShowCallLandlordButton))]
+    [NotifyPropertyChangedFor(nameof(DisplayPhoneNumber))]
     [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBedroomsDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBathroomsDisplay))]
@@ -107,6 +137,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(RoomRatingDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomTotalDisplay))]
     [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
+    [NotifyPropertyChangedFor(nameof(ShowDepositAction))]
+    [NotifyPropertyChangedFor(nameof(CanStartDeposit))]
+    [NotifyPropertyChangedFor(nameof(DepositActionButtonText))]
     public partial RoomDetailModel? Room { get; set; }
 
     private string? _comparisonMessageKey;
@@ -164,6 +197,102 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         !IsBusy && Room is { } room && !string.IsNullOrWhiteSpace(room.Id)
             ? NavigateAsync($"{AppRoutes.RentalConfirmationForm}?roomId={Uri.EscapeDataString(room.Id)}")
             : Task.CompletedTask;
+
+    public bool ShowDepositAction =>
+        HasRoom &&
+        (!_sessionService.IsAuthenticated ||
+         string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase));
+
+    public bool HasActiveDepositAttempt => _hasActiveDepositAttempt;
+
+    public bool CanStartDeposit =>
+        HasRoom &&
+        !IsBusy &&
+        ShowDepositAction &&
+        (HasActiveDepositAttempt ||
+         (IsAvailable &&
+          (Room?.AvailableRoomCount is null or > 0) &&
+          Room?.Deposit is decimal deposit &&
+          deposit >= DepositCheckoutSummary.MinSandboxDepositVnd &&
+          deposit <= DepositCheckoutSummary.MaxSandboxDepositVnd &&
+          decimal.Truncate(deposit) == deposit));
+
+    public string DepositActionButtonText =>
+        LocalizationResourceManager.Instance[HasActiveDepositAttempt
+            ? "Deposit_RoomDetail_ResumeAction"
+            : "Deposit_RoomDetail_PayAction"];
+
+    [RelayCommand]
+    private Task OpenDepositCheckoutAsync()
+    {
+        if (!CanStartDeposit || Room is not { } room || string.IsNullOrWhiteSpace(room.Id))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_sessionService.IsAuthenticated &&
+            string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase) &&
+            _activeDepositTransactionId is { } activeTxId &&
+            activeTxId != Guid.Empty)
+        {
+            return NavigateAsync(
+                $"{AppRoutes.DepositPaymentResult}?{DepositNavigationKeys.TransactionIdQueryKey}={activeTxId:D}&{DepositNavigationKeys.TriggerReconcileParameter}=true");
+        }
+
+        return NavigateAsync(
+            $"{AppRoutes.DepositCheckout}?{DepositNavigationKeys.RoomIdQueryKey}={Uri.EscapeDataString(room.Id)}");
+    }
+
+    public async Task RefreshActiveDepositStatusAsync()
+    {
+        var roomId = Room?.Id;
+        var user = _sessionService.CurrentUser;
+        var sessionEpoch = _sessionService.SessionEpoch;
+
+        if (_depositAttemptStore is null ||
+            string.IsNullOrWhiteSpace(roomId) ||
+            !_sessionService.IsAuthenticated ||
+            user is null ||
+            !string.Equals(user.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase))
+        {
+            SetActiveDepositAttemptState(hasActiveAttempt: false, transactionId: null);
+            return;
+        }
+
+        try
+        {
+            var attempt = await _depositAttemptStore.GetActiveAttemptForRoomAsync(user.Id, roomId);
+            if (_sessionService.SessionEpoch != sessionEpoch ||
+                _sessionService.CurrentUser?.Id != user.Id ||
+                !string.Equals(Room?.Id, roomId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            SetActiveDepositAttemptState(
+                hasActiveAttempt: attempt is { IsActive: true },
+                transactionId: attempt is { IsActive: true, HasTransactionId: true, AwaitingAmountReconfirmation: false }
+                    ? attempt.TransactionId
+                    : null);
+        }
+        catch
+        {
+            SetActiveDepositAttemptState(hasActiveAttempt: false, transactionId: null);
+        }
+    }
+
+    private void SetActiveDepositAttemptState(bool hasActiveAttempt, Guid? transactionId)
+    {
+        var changed = _hasActiveDepositAttempt != hasActiveAttempt || _activeDepositTransactionId != transactionId;
+        _hasActiveDepositAttempt = hasActiveAttempt;
+        _activeDepositTransactionId = transactionId;
+        if (changed)
+        {
+            OnPropertyChanged(nameof(HasActiveDepositAttempt));
+            OnPropertyChanged(nameof(CanStartDeposit));
+            OnPropertyChanged(nameof(DepositActionButtonText));
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
@@ -249,16 +378,77 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ? LocalizationResourceManager.Instance["G4_RoomStatus_13"]
         : LocalizationResourceManager.Instance["G4_RoomStatus_14"]);
 
-    public bool CanSeeLandlordContact => _sessionService.CurrentUser?.IsVerified == true;
-    public bool ShowContactVerificationHint => IsAvailable && !CanSeeLandlordContact;
-    public bool HasLandlordContact => CanSeeLandlordContact && !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
-        && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
+    public string DisplayAddress => !IsAvailable
+        ? LocalizationResourceManager.Instance["Room_AddressHidden"]
+        : Room?.FormattedFullAddress ?? string.Empty;
+
+    public IReadOnlyList<RoomDetailFieldItem> AvailabilityItems => Room?.AvailabilityItems ?? [];
+    public bool HasAvailabilityDetails => Room?.HasAvailabilityDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> FeeItems => Room?.FeeItems ?? [];
+    public bool HasFeeDetails => Room?.HasFeeDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> FacilityItems => Room?.FacilityItems ?? [];
+    public bool HasFacilityDetails => Room?.HasFacilityDetails == true;
+    public IReadOnlyList<RoomDetailFieldItem> ExtendedRuleItems => Room?.ExtendedRuleItems ?? [];
+    public bool HasExtendedRuleDetails => Room?.HasExtendedRuleDetails == true;
+
+    public string LandlordTypeDisplay => IsAvailable ? (Room?.LandlordTypeDisplay ?? string.Empty) : string.Empty;
+    public bool HasLandlordType => !string.IsNullOrWhiteSpace(LandlordTypeDisplay);
+    public bool CanSeeLandlordContact => _sessionService.IsAuthenticated && _sessionService.CurrentUser?.IsVerified == true;
+    public bool ShowContactVerificationHint => IsAvailable && _sessionService.IsAuthenticated && !CanSeeLandlordContact;
+    public bool HasLandlordZalo => IsAvailable && CanSeeLandlordContact && !string.IsNullOrWhiteSpace(Room?.ContactInformation?.ContactZalo);
+    public string LandlordZaloDisplay => HasLandlordZalo
+        ? string.Format(LocalizationResourceManager.Instance["Room_ContactZaloFormat"], Room!.ContactInformation!.ContactZalo)
+        : string.Empty;
+
+    private static bool IsMaskedPhone(string? phone) =>
+        string.IsNullOrWhiteSpace(phone) || phone.TrimStart().StartsWith("***", StringComparison.Ordinal);
+
+    private string? EffectiveLandlordPhone
+    {
+        get
+        {
+            if (!IsAvailable || !CanSeeLandlordContact || Room is null)
+            {
+                return null;
+            }
+
+            if (!IsMaskedPhone(Room.LandlordPhone))
+            {
+                return Room.LandlordPhone!.Trim();
+            }
+
+            if (!IsMaskedPhone(Room.ContactInformation?.ContactPhone))
+            {
+                return Room.ContactInformation!.ContactPhone!.Trim();
+            }
+
+            return null;
+        }
+    }
+
+    public bool HasLandlordContact => !string.IsNullOrWhiteSpace(EffectiveLandlordPhone);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
     public bool CanMessageLandlord => IsAvailable && CanSeeLandlordContact && _conversationService is not null &&
         string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase);
-    public string DisplayPhoneNumber => HasLandlordContact
-        ? Room!.LandlordPhone!
-        : LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+    public bool RequiresSignInForContact => IsAvailable && !_sessionService.IsAuthenticated;
+    public bool ShowCallLandlordButton => IsAvailable && CanSeeLandlordContact;
+    public string DisplayPhoneNumber
+    {
+        get
+        {
+            if (!IsAvailable)
+            {
+                return LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+            }
+
+            if (!_sessionService.IsAuthenticated)
+            {
+                return LocalizationResourceManager.Instance["Room_ContactSignInRequired"];
+            }
+
+            return EffectiveLandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+        }
+    }
     public string LandlordNameDisplay => string.IsNullOrWhiteSpace(Room?.LandlordName) || Room.LandlordName == "Landlord information unavailable"
         ? LocalizationResourceManager.Instance["Room_LandlordUnavailable"] : Room.LandlordName;
 
@@ -309,7 +499,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         RoomGalleryViewModel? galleryViewModel = null,
         RoomComparisonSelection? comparisonSelection = null,
         IViewingAppointmentService? viewingAppointmentService = null,
-        IConversationService? conversationService = null)
+        IConversationService? conversationService = null,
+        IDepositAttemptStore? depositAttemptStore = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -325,6 +516,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _comparisonSelection = comparisonSelection;
         _viewingAppointmentService = viewingAppointmentService;
         _conversationService = conversationService;
+        _depositAttemptStore = depositAttemptStore;
         _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
         _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
         _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
@@ -365,6 +557,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(ListingStatusTitle));
                     viewModel.OnPropertyChanged(nameof(ListingStatusMessage));
                     viewModel.OnPropertyChanged(nameof(DisplayPhoneNumber));
+                    viewModel.OnPropertyChanged(nameof(DisplayAddress));
+                    viewModel.OnPropertyChanged(nameof(AvailabilityItems));
+                    viewModel.OnPropertyChanged(nameof(HasAvailabilityDetails));
+                    viewModel.OnPropertyChanged(nameof(FeeItems));
+                    viewModel.OnPropertyChanged(nameof(HasFeeDetails));
+                    viewModel.OnPropertyChanged(nameof(FacilityItems));
+                    viewModel.OnPropertyChanged(nameof(HasFacilityDetails));
+                    viewModel.OnPropertyChanged(nameof(ExtendedRuleItems));
+                    viewModel.OnPropertyChanged(nameof(HasExtendedRuleDetails));
+                    viewModel.OnPropertyChanged(nameof(LandlordTypeDisplay));
+                    viewModel.OnPropertyChanged(nameof(HasLandlordType));
+                    viewModel.OnPropertyChanged(nameof(LandlordZaloDisplay));
+                    viewModel.OnPropertyChanged(nameof(HasLandlordZalo));
                     viewModel.OnPropertyChanged(nameof(BookButtonText));
                     viewModel.OnPropertyChanged(nameof(RoomPriceDisplay));
                     viewModel.OnPropertyChanged(nameof(AdditionalDetailsTitle));
@@ -378,6 +583,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(LandlordNameDisplay));
                     viewModel.OnPropertyChanged(nameof(ViewComparisonText));
                     viewModel.OnPropertyChanged(nameof(ComparisonMessage));
+                    viewModel.OnPropertyChanged(nameof(DepositActionButtonText));
                 }
             }
             else
@@ -397,15 +603,72 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 #endif
+        if (!_sessionService.IsAuthenticated && Room is { } loadedRoom)
+        {
+            loadedRoom.LandlordPhone = null;
+            if (loadedRoom.ContactInformation is { } contact)
+            {
+                contact.ContactPhone = null;
+                contact.ContactZalo = null;
+            }
+        }
+
         OnPropertyChanged(nameof(CanEditHouseRules));
         OnPropertyChanged(nameof(CanSeeLandlordContact));
         OnPropertyChanged(nameof(ShowContactVerificationHint));
+        OnPropertyChanged(nameof(CanMessageLandlord));
+        OnPropertyChanged(nameof(CanToggleFavorite));
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
-        OnPropertyChanged(nameof(CanMessageLandlord));
+        OnPropertyChanged(nameof(RequiresSignInForContact));
+        OnPropertyChanged(nameof(ShowCallLandlordButton));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(HasLandlordZalo));
+        OnPropertyChanged(nameof(LandlordZaloDisplay));
+        OnPropertyChanged(nameof(LandlordTypeDisplay));
+        OnPropertyChanged(nameof(HasLandlordType));
+        OnPropertyChanged(nameof(ShowDepositAction));
+        OnPropertyChanged(nameof(CanStartDeposit));
+        OnPropertyChanged(nameof(DepositActionButtonText));
+        _ = RefreshActiveDepositStatusAsync();
         RefreshComparison();
+
+        if (!string.IsNullOrWhiteSpace(RoomId) && Room is not null && HasSessionChangedSinceLoad())
+        {
+            if (_sessionService.IsAuthenticated)
+            {
+                _pendingSessionReload = true;
+                if (_isPageActive && !IsBusy)
+                {
+                    _ = RefreshForSessionChangeIfNeededAsync();
+                }
+            }
+        }
     }
+
+    public void SetPageActive(bool isActive) => _isPageActive = isActive;
+
+    public async Task RefreshForSessionChangeIfNeededAsync()
+    {
+        if (string.IsNullOrWhiteSpace(RoomId) || IsBusy)
+        {
+            return;
+        }
+
+        if (!_pendingSessionReload && !HasSessionChangedSinceLoad())
+        {
+            return;
+        }
+
+        _pendingSessionReload = false;
+        await LoadRoomDetailsAsync();
+    }
+
+    private (bool IsAuthenticated, long SessionEpoch, Guid? UserId) CaptureSessionStamp() =>
+        (_sessionService.IsAuthenticated, _sessionService.SessionEpoch, _sessionService.CurrentUser?.Id);
+
+    private bool HasSessionChangedSinceLoad() =>
+        _loadedRoomSession is { } loaded && loaded != CaptureSessionStamp();
 
     public void CancelTravelInfo() => _travel.CancelTravelInfo();
     public void PauseTravelInfo() => _travel.PauseTravelInfo();
@@ -483,16 +746,51 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = [];
             NotifyStatusPropertiesChanged();
 
-            var room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+            RoomDetailModel? room = null;
+            (bool IsAuthenticated, long SessionEpoch, Guid? UserId) requestSession = default;
+            var sessionStale = false;
 
-            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
+            for (var attempt = 0; attempt < 2; attempt++)
             {
+                requestSession = CaptureSessionStamp();
+                try
+                {
+                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
+                {
+                    // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
+                    // retry once as an anonymous guest so room details remain viewable with contact info masked.
+                    requestSession = CaptureSessionStamp();
+                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                }
+
+                if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
+                {
+                    return;
+                }
+
+                sessionStale = CaptureSessionStamp() != requestSession;
+                if (!sessionStale)
+                {
+                    break;
+                }
+
+                // Session changed while the request was in flight; discard stale response and re-fetch for the current session.
+                room = null;
+            }
+
+            if (sessionStale)
+            {
+                _loadedRoomSession = null;
+                _pendingSessionReload = true;
                 return;
             }
 
             if (room is null)
             {
                 Room = null;
+                _loadedRoomSession = null;
                 SimilarRooms = [];
                 IsNotFound = true;
                 HasLoadError = false;
@@ -502,10 +800,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             Room = room;
+            _loadedRoomSession = requestSession;
+            _pendingSessionReload = false;
             Title = room.Title;
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
             HasSubmittedReport = false;
+            SetActiveDepositAttemptState(hasActiveAttempt: false, transactionId: null);
+            await RefreshActiveDepositStatusAsync();
             if (_sessionService.IsAuthenticated)
             {
                 var sessionEpoch = _sessionService.SessionEpoch;
@@ -607,13 +909,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         finally
         {
+            var shouldTriggerPendingReload = false;
             if (ReferenceEquals(_loadCts, currentCts))
             {
                 IsBusy = false;
                 _loadCts = null;
+                shouldTriggerPendingReload = _pendingSessionReload && _isPageActive;
             }
 
             currentCts.Dispose();
+
+            if (shouldTriggerPendingReload)
+            {
+                _ = RefreshForSessionChangeIfNeededAsync();
+            }
         }
     }
 
@@ -950,11 +1259,27 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task CallLandlordAsync()
     {
-        var phoneNumber = Room?.LandlordPhone;
+        var phoneNumber = EffectiveLandlordPhone;
         if (CanCallLandlord && !string.IsNullOrWhiteSpace(phoneNumber) && PhoneDialer.Default.IsSupported)
         {
             PhoneDialer.Default.Open(phoneNumber);
         }
+    }
+
+    [RelayCommand]
+    public async Task SignInToViewContactAsync()
+    {
+        if (!RequiresSignInForContact)
+        {
+            return;
+        }
+
+        var targetRoomId = !string.IsNullOrWhiteSpace(Room?.Id) ? Room.Id : RoomId;
+        var loginRoute = !string.IsNullOrWhiteSpace(targetRoomId)
+            ? RouteGuardService.BuildLoginRedirectRoute($"{AppRoutes.RoomDetail}?id={Uri.EscapeDataString(targetRoomId)}")
+            : $"//{AppRoutes.Login}";
+
+        await NavigateAsync(loginRoute);
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -1354,7 +1679,22 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
         OnPropertyChanged(nameof(CanMessageLandlord));
+        OnPropertyChanged(nameof(RequiresSignInForContact));
+        OnPropertyChanged(nameof(ShowCallLandlordButton));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(DisplayAddress));
+        OnPropertyChanged(nameof(AvailabilityItems));
+        OnPropertyChanged(nameof(HasAvailabilityDetails));
+        OnPropertyChanged(nameof(FeeItems));
+        OnPropertyChanged(nameof(HasFeeDetails));
+        OnPropertyChanged(nameof(FacilityItems));
+        OnPropertyChanged(nameof(HasFacilityDetails));
+        OnPropertyChanged(nameof(ExtendedRuleItems));
+        OnPropertyChanged(nameof(HasExtendedRuleDetails));
+        OnPropertyChanged(nameof(LandlordTypeDisplay));
+        OnPropertyChanged(nameof(HasLandlordType));
+        OnPropertyChanged(nameof(LandlordZaloDisplay));
+        OnPropertyChanged(nameof(HasLandlordZalo));
         OnPropertyChanged(nameof(HasStructuredHouseRules));
         OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
         OnPropertyChanged(nameof(ShowEmptyHouseRulesState));
@@ -1364,5 +1704,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(CanEditHouseRules));
         OnPropertyChanged(nameof(HasHouseRulesHistory));
         OnPropertyChanged(nameof(HasHouseRulesEditError));
+        OnPropertyChanged(nameof(ShowDepositAction));
+        OnPropertyChanged(nameof(HasActiveDepositAttempt));
+        OnPropertyChanged(nameof(CanStartDeposit));
+        OnPropertyChanged(nameof(DepositActionButtonText));
     }
 }

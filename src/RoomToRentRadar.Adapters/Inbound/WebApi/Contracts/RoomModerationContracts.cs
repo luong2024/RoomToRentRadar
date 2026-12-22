@@ -21,3 +21,8 @@ public sealed class GetPendingRoomsRequest
 }
 
 public sealed record RejectRoomModerationRequest(string? Reason = null);
+
+public sealed record RemoveReportedListingRequest(
+    string? RemovalReason = null,
+    string? ReportId = null,
+    string? ExpectedReportETag = null);

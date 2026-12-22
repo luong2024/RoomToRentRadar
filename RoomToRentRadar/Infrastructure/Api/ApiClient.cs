@@ -39,6 +39,25 @@ public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient, I
         return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 
+    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, timeoutCts.Token);
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            await ReadValidationFieldsAsync(response.Content, timeoutCts.Token) is { Length: > 0 } fields)
+        {
+            throw new ApiValidationException(fields);
+        }
+
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+        {
+            return default;
+        }
+
+        return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
+    }
+
     public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
@@ -184,18 +203,5 @@ public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient, I
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
         using var response = await _httpClient.DeleteAsync(endpoint, timeoutCts.Token);
         response.EnsureSuccessStatusCode();
-    }
-
-    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
-    {
-        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
-        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, timeoutCts.Token);
-        response.EnsureSuccessStatusCode();
-        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
-        {
-            return default;
-        }
-
-        return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 }

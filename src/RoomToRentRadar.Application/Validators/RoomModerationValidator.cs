@@ -113,4 +113,38 @@ public static class RoomModerationValidator
 
         return (command.RoomId.Trim(), command.ModeratorId, trimmedReason);
     }
+
+    public static (string RoomId, Guid AdminId, string TrimmedReason) ValidateRemoveCommand(RemoveReportedListingCommand? command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        if (string.IsNullOrWhiteSpace(command.RoomId))
+        {
+            errors["id"] = ["Room identifier is required."];
+        }
+
+        if (command.AdminId == Guid.Empty)
+        {
+            errors["adminId"] = ["A valid administrator identifier is required."];
+        }
+
+        var trimmedReason = command.RemovalReason?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+        {
+            errors["removalReason"] = ["Removal reason is required."];
+        }
+        else if (trimmedReason.Length < Room.MinRemovalReasonLength || trimmedReason.Length > Room.MaxRemovalReasonLength)
+        {
+            errors["removalReason"] = [$"Removal reason must be between {Room.MinRemovalReasonLength} and {Room.MaxRemovalReasonLength} characters."];
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new RequestValidationException(errors);
+        }
+
+        return (command.RoomId.Trim(), command.AdminId, trimmedReason);
+    }
 }
