@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Domain.Enums;
 
-/// <summary>Push notification kinds, matching <c>NotificationType</c> in <c>docs/api/openapi.yaml</c>.</summary>
 public enum NotificationType
 {
     NewListingMatch = 1,
@@ -10,5 +9,9 @@ public enum NotificationType
     LandlordApproved = 5,
     ReportResolved = 6,
     NewMessage = 7,
-    LandlordRejected = 8
+    LandlordRejected = 8,
+    DepositPaymentSucceeded = 9,
+    RoomDepositReceived = 10,
+    DepositPaymentRequiresReview = 11,
+    DepositReviewResolved = 12
 }

@@ -72,7 +72,7 @@ public class GatewayRegistrationTests
         services.AddClientAdapters(new ApiOptions());
         using var provider = services.BuildServiceProvider();
 
-        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(13));
+        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(16));
         foreach (var gatewayInterface in FeatureGatewayInterfaces)
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);
@@ -106,12 +106,18 @@ public class GatewayRegistrationTests
         Assert.That(provider.GetRequiredService<ISavedSearchGateway>(), Is.InstanceOf<MockSavedSearchGateway>());
         Assert.That(provider.GetRequiredService<INotificationGateway>(), Is.InstanceOf<MockNotificationGateway>());
         Assert.That(provider.GetRequiredService<IReportGateway>(), Is.InstanceOf<MockReportGateway>());
+        Assert.That(provider.GetRequiredService<IPaymentGateway>(), Is.InstanceOf<MockPaymentGateway>());
+        Assert.That(provider.GetRequiredService<ILandlordPaymentGateway>(), Is.InstanceOf<MockLandlordPaymentGateway>());
+        Assert.That(provider.GetRequiredService<IAdminPaymentGateway>(), Is.InstanceOf<MockAdminPaymentGateway>());
         foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
             t => t != typeof(IRoomGateway)
                 && t != typeof(ICampusGateway)
                 && t != typeof(ISavedSearchGateway)
                 && t != typeof(INotificationGateway)
-                && t != typeof(IReportGateway)))
+                && t != typeof(IReportGateway)
+                && t != typeof(IPaymentGateway)
+                && t != typeof(ILandlordPaymentGateway)
+                && t != typeof(IAdminPaymentGateway)))
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);
         }

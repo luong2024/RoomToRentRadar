@@ -5,10 +5,6 @@ using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Localization;
 
-/// <summary>
-/// Renders server-generated notification titles and bodies in the recipient's <see cref="User.PreferredLanguage"/>
-/// at creation time (BR-I18N-04, <c>docs/system-architecture.md</c> §7.6).
-/// </summary>
 internal static class NotificationTextLocalizer
 {
     private static readonly ResourceManager ResourceManager = new(
@@ -208,6 +204,79 @@ internal static class NotificationTextLocalizer
         return (
             titleTemplate,
             string.Format(culture, bodyTemplate, roomTitle, note));
+    }
+
+    public static (string Title, string Body) FormatDepositPaymentSucceeded(
+        string? preferredLanguage,
+        string roomTitle,
+        long amountVnd)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("DepositPaymentSucceeded_Title", culture)
+            ?? "Room deposit payment successful";
+        var bodyTemplate = ResourceManager.GetString("DepositPaymentSucceeded_Body", culture)
+            ?? "Your deposit of {0} ₫ for \"{1}\" was confirmed and the room is now rented to you.";
+
+        var formattedAmount = amountVnd.ToString("N0", culture);
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, formattedAmount, roomTitle));
+    }
+
+    public static (string Title, string Body) FormatRoomDepositReceived(
+        string? preferredLanguage,
+        string roomTitle,
+        long amountVnd)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("RoomDepositReceived_Title", culture)
+            ?? "Room deposit received";
+        var bodyTemplate = ResourceManager.GetString("RoomDepositReceived_Body", culture)
+            ?? "A student paid the {0} ₫ deposit for \"{1}\" and the room is now rented.";
+
+        var formattedAmount = amountVnd.ToString("N0", culture);
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, formattedAmount, roomTitle));
+    }
+
+    public static (string Title, string Body) FormatDepositPaymentRequiresReview(
+        string? preferredLanguage,
+        string paymentOrderId,
+        string? reasonCode)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("DepositPaymentRequiresReview_Title", culture)
+            ?? "Payment requires review";
+        var bodyTemplate = ResourceManager.GetString("DepositPaymentRequiresReview_Body", culture)
+            ?? "Payment order {0} was flagged for review ({1}).";
+
+        var normalizedReason = string.IsNullOrWhiteSpace(reasonCode)
+            ? "RequiresReview"
+            : reasonCode.Trim();
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, paymentOrderId, normalizedReason));
+    }
+
+    public static (string Title, string Body) FormatDepositReviewResolved(
+        string? preferredLanguage,
+        string paymentOrderId,
+        string resolutionAction)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("DepositReviewResolved_Title", culture)
+            ?? "Payment review resolved";
+        var bodyTemplate = ResourceManager.GetString("DepositReviewResolved_Body", culture)
+            ?? "Payment order {0} was resolved as {1}.";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, paymentOrderId, resolutionAction));
     }
 
     private static CultureInfo ResolveCulture(string? preferredLanguage) =>

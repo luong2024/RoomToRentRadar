@@ -4,8 +4,8 @@
 CONTEXT NOTE (2026-11-12): every E* flow needs a test (AGENTS.md §6). §4 traceability matrix is machine-checked against
 openapi.yaml operationIds, BR-* and SCR-* ids — keep it complete when adding a story (US15 → UC-25, SCR-ACC-03).
 SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by default, changed via SCR-ACC-02).
-- 2026-12-15: US15 §3.6 (UC-53..UC-57) and §4 rows reference the proposed payment contract staged in
-  docs/api/openapi.payment.proposed.yaml (ADR-016).
+- 2026-12-15: US15 §3.6 (UC-53..UC-57) and §4 rows reference the payment contract in docs/api/openapi.yaml
+  (promoted from the T15.1 proposed contract in T15.2, ADR-016).
 -->
 
 | Field | Value |
@@ -363,5 +363,5 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |
 | US20 | UC-42 | SCR-ADM-01, SCR-ADM-03 | `listReports`, `getReportDetail`, `resolveReport`, `reportUser` (optional `conversationId`) |
-| US15 | UC-53, UC-54, UC-55, UC-56, UC-57 | — (MAUI screens tracked in Chặng C) | `createPaymentOrder`, `listMyPaymentOrders`, `getMyPaymentOrder`, `createPaymentAttempt`, `cancelPaymentOrder`, `launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`, `listLandlordDepositReceipts`, `listAdminPaymentOrders`, `getAdminPaymentOrder`, `resolvePaymentOrderReview` (staged in `docs/api/openapi.payment.proposed.yaml`, promoted to `openapi.yaml` in Chặng B per ADR-016) |
+| US15 | UC-53, UC-54, UC-55, UC-56, UC-57 | — (MAUI screens tracked in Chặng C) | `createPaymentOrder`, `listMyPaymentOrders`, `getMyPaymentOrder`, `createPaymentAttempt`, `cancelPaymentOrder`, `launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`, `listLandlordDepositReceipts`, `listAdminPaymentOrders`, `getAdminPaymentOrder`, `resolvePaymentOrderReview` (promoted into `docs/api/openapi.yaml` in T15.2 per ADR-016) |
 | US21 | UC-44 *(+ Admin Dashboard & Campus Master-Data)* | — *(UI in T21.2)* | `getAdminDashboardSummary`, `listAdminCampuses`, `getAdminCampus`, `updateAdminCampus`, `getAuditLogs` |

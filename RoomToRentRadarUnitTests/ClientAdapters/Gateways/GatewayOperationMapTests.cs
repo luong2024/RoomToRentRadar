@@ -4,14 +4,9 @@ using RoomToRentRadarUnitTests.ClientAdapters.Support;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 5 (AC-1): every gateway method maps 1:1 to an operationId in docs/api/openapi.yaml
-/// via [ApiOperation]; 67 operations across 13 feature interfaces (PLAN §5.3 + later feature tasks).
-/// </summary>
 [TestFixture]
 public class GatewayOperationMapTests
 {
-    // IAuthGateway (T00.13) is deliberately not part of this map: the 6 auth operations stay there unchanged (PLAN Q3).
     private static readonly Type[] GatewayInterfaces = typeof(IRoomGateway).Assembly
         .GetTypes()
         .Where(t => t.IsInterface
@@ -24,9 +19,6 @@ public class GatewayOperationMapTests
     private static readonly MethodInfo[] GatewayMethods =
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
-    // Explicit exclusions (PLAN §5.3, Q3): the auth operations already on IAuthGateway (T00.13 + T13.6);
-    // getHealth is a liveness probe, not a feature operation; getAuditLogs is a server-side audit query
-    // outside the client gateway scope.
     private static readonly string[] ExcludedOperationIds =
     [
         "registerUser",
@@ -38,20 +30,20 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
         "deleteRoomReview",
-        // T17.1 AI Assistant operations not yet wired to a MAUI gateway.
         "sendAssistantMessage",
         "listAssistantConversations",
         "getAssistantConversationMessages",
         "confirmAssistantAction",
-        "cancelAssistantAction"
+        "cancelAssistantAction",
+        "launchPaymentCheckout",
+        "handlePaymentReturn",
+        "receiveSepayPaymentNotification"
     ];
 
-    // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),
@@ -66,7 +58,10 @@ public class GatewayOperationMapTests
         ("IMyListingGateway", 13),
         ("IReportGateway", 3),
         ("IAdminGateway", 22),
-        ("IProfileGateway", 1)
+        ("IProfileGateway", 1),
+        ("IPaymentGateway", 5),
+        ("ILandlordPaymentGateway", 1),
+        ("IAdminPaymentGateway", 3)
     ];
 
     private static IEnumerable<TestCaseData> AttributeCases() =>
@@ -163,14 +158,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is73Methods_In13Interfaces()
+    public void GatewayCount_Is82Methods_In16Interfaces()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(13),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4), IRoomReviewGateway (T16.2) and IAddressCatalogGateway (T08.9).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(73),
-                "73 openapi operations belong to the feature gateways (including 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(16),
+                "T00.14 defines 13 feature gateways plus the 3 US15 payment gateways (IPaymentGateway, ILandlordPaymentGateway, IAdminPaymentGateway).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(82),
+                "82 openapi operations belong to the feature gateways (including 9 US15 payment operations wired in T15.2 and 5 US21 admin dashboard, campus & audit operations wired in T21.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;
