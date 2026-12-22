@@ -69,9 +69,11 @@
                         Command="{Binding Source={x:Reference RoomCardRoot}, Path=ToggleFavouriteCommand, x:DataType=controls:RoomCardView}"
                         CommandParameter="{Binding .}" />
                 </Border.GestureRecognizers>
-                <Label Text="{x:Static fonts:FluentUI.bookmark_16_regular}"
+                <Label Text="{x:Static fonts:FluentUI.bookmark_24_regular}"
                        FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                       FontSize="16" TextColor="#475569"
+                       FontSize="18" TextColor="#475569"
+                       HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                       WidthRequest="24" HeightRequest="24"
                        HorizontalOptions="Center"
                        VerticalOptions="Center"
                        InputTransparent="True">
@@ -150,7 +152,7 @@
                     <Label Grid.Column="1"
                            Text="{Binding Address}"
                            FontSize="11"
-                           TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}"
+                           TextColor="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}"
                            MaxLines="1"
                            LineBreakMode="TailTruncation"
                            VerticalOptions="Center" />

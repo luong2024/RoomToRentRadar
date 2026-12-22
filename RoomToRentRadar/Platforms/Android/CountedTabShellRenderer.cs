@@ -63,7 +63,7 @@ internal sealed class CountedTabShellRenderer(Context context) : ShellRenderer(c
                     continue;
 
                 var badge = _bottomNavigation.GetOrCreateBadge(index);
-                badge.BackgroundColor = global::Android.Graphics.Color.ParseColor("#0F172A");
+                badge.BackgroundColor = global::Android.Graphics.Color.ParseColor("#1D4ED8");
                 badge.Number = tab.Count;
             }
         }
