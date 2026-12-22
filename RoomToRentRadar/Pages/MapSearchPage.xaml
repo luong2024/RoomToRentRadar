@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:maps="clr-namespace:Microsoft.Maui.Controls.Maps;assembly=Microsoft.Maui.Controls.Maps"
              xmlns:pages="clr-namespace:RoomToRentRadar.Pages"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:contracts="clr-namespace:RoomToRentRadar.Models.Contracts"
@@ -24,7 +23,7 @@
                 Padding="12,10">
             <VerticalStackLayout Spacing="8">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <Label Text="Bản đồ Radar quanh ICTU"
+                    <Label Text="Bản đồ phòng trọ Thái Nguyên"
                            FontSize="13" FontAttributes="Bold"
                            TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                     <Label Grid.Column="1" Text="{Binding MapPins.Count, StringFormat='{0} ghim'}"
@@ -60,7 +59,6 @@
                     <Button AutomationId="ClearPolygonButton"
                             Text="Xóa vùng"
                             Command="{Binding ClearPolygonCommand}"
-                            Clicked="OnClearPolygonClicked"
                             IsVisible="{Binding HasPolygon}"
                             FontSize="11"
                             FontAttributes="Bold"
@@ -71,6 +69,12 @@
                             Padding="10,6"
                             CornerRadius="5" />
                 </HorizontalStackLayout>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <Label x:Name="MapLoadStatus" FontSize="11" VerticalOptions="Center" />
+                    <Button x:Name="RetryMapButton" Grid.Column="1" AutomationId="RetryLeafletMapButton"
+                            Text="Thử lại bản đồ" Clicked="OnRetryMapClicked" IsVisible="False" FontSize="11" CornerRadius="5" />
+                </Grid>
 
                 <VerticalStackLayout x:Name="SafetyZoneControls" x:DataType="pageModels:SafetyZonesViewModel" Spacing="5">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -105,18 +109,8 @@
 
         <!-- Bản đồ + Lớp GraphicsView thu nét cảm ứng + Ghim, Preview Card & Khu vực đã lưu (T05.3) -->
         <Grid Grid.Row="1">
-            <maps:Map x:Name="CampusMap"
-                      AutomationId="CampusMap"
-                      MapClicked="OnCampusMapClicked"
-                      MapType="Street"
-                      IsShowingUser="False" />
-
-            <GraphicsView x:Name="PolygonCanvas"
-                          AutomationId="PolygonCanvas"
-                          InputTransparent="True"
-                          StartInteraction="OnPolygonCanvasStartInteraction"
-                          DragInteraction="OnPolygonCanvasDragInteraction"
-                          EndInteraction="OnPolygonCanvasEndInteraction" />
+            <WebView x:Name="CampusMap" AutomationId="CampusMap" Navigating="OnMapNavigating" Navigated="OnMapNavigated"
+                     UserAgent="RoomToRentRadar/1.0 (https://github.com/luong2024/RoomToRentRadar)" />
 
             <!-- Cụm điều khiển nổi phía trên & Danh sách khu vực đã lưu -->
             <VerticalStackLayout Margin="12"

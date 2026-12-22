@@ -1,304 +1,223 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
-using Microsoft.Maui.Controls;
-using Microsoft.Maui.Controls.Maps;
-using Microsoft.Maui.Devices.Sensors;
-using Microsoft.Maui.Graphics;
-using Microsoft.Maui.Maps;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.PageModels;
-using RoomToRentRadar.Pages.Controls;
+using RoomToRentRadar.Services;
 using RoomToRentRadar.Shared.Dtos;
-using RoomToRentRadar.Utilities;
-using MapPolygon = Microsoft.Maui.Controls.Maps.Polygon;
 
 namespace RoomToRentRadar.Pages;
 
 public partial class MapSearchPage : ContentPage
 {
-    private static readonly Location IctuCenter = new(21.5850, 105.8066);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const string MapOrigin = "https://github.com/luong2024/RoomToRentRadar/";
     private readonly MapSearchViewModel _viewModel;
     private readonly SafetyZonesViewModel _safetyZones;
-    private readonly PolygonOverlayDrawable _drawable = new();
-    private readonly List<MapPolygon> _safetyPolygons = [];
-    private MapPolygon? _searchPolygon;
+    private readonly MapPlacesService _placesService;
+    private readonly ILogger<MapSearchPage> _logger;
+    private IReadOnlyList<MapPlace> _places = [];
+    private bool _ready;
+    private bool _loading;
+    private bool _hasLoaded;
 
     public MapSearchViewModel ViewModel => _viewModel;
 
-    public MapSearchPage(MapSearchViewModel viewModel, SafetyZonesViewModel safetyZones)
+    public MapSearchPage(MapSearchViewModel viewModel, SafetyZonesViewModel safetyZones,
+        MapPlacesService placesService, ILogger<MapSearchPage> logger)
     {
         _viewModel = viewModel;
         _safetyZones = safetyZones;
-        BindingContext = _viewModel;
+        _placesService = placesService;
+        _logger = logger;
+        BindingContext = viewModel;
         InitializeComponent();
-        SafetyZoneControls.BindingContext = _safetyZones;
-        _safetyZones.PropertyChanged += OnSafetyZonesChanged;
-
-        PolygonCanvas.Drawable = _drawable;
+        SafetyZoneControls.BindingContext = safetyZones;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.MapPinsChanged += OnMapPinsChanged;
         _viewModel.SavedAreaPolygonApplied += OnSavedAreaPolygonApplied;
         _viewModel.RoomDetailNavigationRequested += OnRoomDetailNavigationRequested;
-
-        CenterMapOnIctu();
+        _safetyZones.PropertyChanged += OnSafetyZonesChanged;
     }
 
-    private void OnSafetyZonesChanged(object? sender, PropertyChangedEventArgs e)
+    protected override async void OnAppearing()
     {
-        if (e.PropertyName is not (nameof(SafetyZonesViewModel.IsEnabled) or nameof(SafetyZonesViewModel.Zones)))
-            return;
-
-        foreach (var polygon in _safetyPolygons)
-            CampusMap.MapElements.Remove(polygon);
-        _safetyPolygons.Clear();
-
-        if (!_safetyZones.IsEnabled) return;
-
-        foreach (var zone in _safetyZones.Zones)
-        {
-            var color = Color.FromArgb(SafetyZoneTiers.Get(zone.Properties.Tier.Trim()).ColorHex);
-            var polygon = new MapPolygon
-            {
-                StrokeColor = color,
-                StrokeWidth = 2,
-                FillColor = color.WithAlpha((float)Math.Clamp(zone.Properties.FillOpacity, 0, 1))
-            };
-            foreach (var point in zone.Geometry.Coordinates[0])
-                polygon.Geopath.Add(new Location(point[1], point[0]));
-
-            CampusMap.MapElements.Insert(_safetyPolygons.Count, polygon);
-            _safetyPolygons.Add(polygon);
-        }
+        base.OnAppearing();
+        if (!_hasLoaded) await LoadMapAsync();
     }
 
-    private void OnCampusMapClicked(object? sender, MapClickedEventArgs e)
+    private async Task LoadMapAsync()
     {
-        if (!_viewModel.IsDrawingMode)
-            _safetyZones.SelectZone(e.Location.Latitude, e.Location.Longitude);
-    }
-
-    private void ReplaceSearchPolygon(MapPolygon? polygon = null)
-    {
-        if (_searchPolygon is not null)
-            CampusMap.MapElements.Remove(_searchPolygon);
-
-        _searchPolygon = polygon;
-        if (polygon is not null)
-            CampusMap.MapElements.Add(polygon);
-    }
-
-    private void CenterMapOnIctu()
-    {
+        if (_loading) return;
+        _loading = true;
+        _ready = false;
+        MapLoadStatus.Text = "Đang tải bản đồ...";
+        RetryMapButton.IsVisible = false;
         try
         {
-            CampusMap.MoveToRegion(MapSpan.FromCenterAndRadius(IctuCenter, Distance.FromKilometers(1.2)));
+            using var stream = await FileSystem.OpenAppPackageFileAsync("leaflet-map.html");
+            using var reader = new StreamReader(stream);
+            CampusMap.Source = new HtmlWebViewSource { BaseUrl = MapOrigin, Html = await reader.ReadToEndAsync() };
+            var result = await _placesService.LoadAsync();
+            _places = result.Items;
+            MapLoadStatus.Text = result.IsFromLiveApi
+                ? $"Địa điểm trên bản đồ: {_places.Count}"
+                : "Danh sách địa điểm tạm thời. API địa điểm chưa khả dụng.";
+            _hasLoaded = true;
+            await RenderPlacesAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore map camera errors when running in headless or unsupported preview contexts
+            _logger.LogWarning(ex, "Could not load map.");
+            ShowMapError();
         }
+        finally { _loading = false; }
     }
 
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void ShowMapError()
+    {
+        MapLoadStatus.Text = "Không tải được bản đồ. Vui lòng thử lại.";
+        RetryMapButton.IsVisible = true;
+    }
+
+    private async void OnRetryMapClicked(object? sender, EventArgs e) => await LoadMapAsync();
+
+    private async void OnMapNavigated(object? sender, WebNavigatedEventArgs e)
+    {
+        if (e.Result != WebNavigationResult.Success)
+        {
+            if (!_ready) ShowMapError();
+            return;
+        }
+        // Some WebView implementations complete the document before delivering the bridge navigation.
+        try
+        {
+            var ready = await CampusMap.EvaluateJavaScriptAsync("typeof window.radarMap !== 'undefined'");
+            if (!_ready && ready == "true") await InitializeMapAsync();
+            else if (!_ready) ShowMapError();
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not inspect Leaflet state."); }
+    }
+
+    private async void OnMapNavigating(object? sender, WebNavigatingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Url, UriKind.Absolute, out var uri)) return;
+        if (uri.Scheme != "radar-map" || uri.Host != "event")
+        {
+            if (e.Url != MapOrigin && e.Url != "about:blank" && uri.Scheme is "http" or "https")
+            {
+                e.Cancel = true;
+                if (uri.Host == "www.openstreetmap.org" && uri.AbsolutePath == "/copyright")
+                {
+                    try { await Launcher.Default.OpenAsync(uri); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Could not open map attribution."); }
+                }
+            }
+            return;
+        }
+
+        e.Cancel = true;
+        try
+        {
+            var data = uri.Query.StartsWith("?data=", StringComparison.Ordinal)
+                ? Uri.UnescapeDataString(uri.Query[6..]) : "null";
+            switch (uri.AbsolutePath.Trim('/'))
+            {
+                case "ready":
+                    await InitializeMapAsync();
+                    break;
+                case "error":
+                    ShowMapError();
+                    break;
+                case "pin":
+                    _viewModel.SelectPinById(JsonSerializer.Deserialize<string>(data));
+                    break;
+                case "point":
+                    if (!_viewModel.IsDrawingMode && JsonSerializer.Deserialize<double[]>(data) is { Length: 2 } point)
+                        _safetyZones.SelectZone(point[1], point[0]);
+                    break;
+                case "polygon":
+                    if (!_viewModel.IsDrawingMode || _viewModel.IsSearching) break;
+                    var ring = JsonSerializer.Deserialize<double[][]>(data) ?? [];
+                    if (ring.Length < 4 || ring.Any(p => p.Length != 2 || !double.IsFinite(p[0]) || !double.IsFinite(p[1])
+                        || p[0] is < -180 or > 180 || p[1] is < -90 or > 90))
+                        ring = [];
+                    await _viewModel.ExecuteSpatialSearchAsync(ring);
+                    await RenderSearchAsync();
+                    await RenderRoomsAsync();
+                    break;
+            }
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not process map interaction."); }
+    }
+
+    private async Task InitializeMapAsync()
+    {
+        _ready = true;
+        RetryMapButton.IsVisible = false;
+        await RenderPlacesAsync();
+        await RenderRoomsAsync();
+        await RenderSafetyAsync();
+        await RenderSearchAsync();
+        await RunAsync("setDrawing", _viewModel.IsDrawingMode);
+    }
+
+    private async Task RunAsync(string function, params object?[] args)
+    {
+        if (!_ready) return;
+        try
+        {
+            var parameters = string.Join(",", args.Select(a => JsonSerializer.Serialize(a, JsonOptions)));
+            await CampusMap.EvaluateJavaScriptAsync($"window.radarMap.{function}({parameters})");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not update Leaflet map."); }
+    }
+
+    private Task RenderPlacesAsync() => RunAsync("setPlaces", _places);
+
+    private Task RenderRoomsAsync() => RunAsync("setRooms", _viewModel.MapPins.Select(p => new
+    {
+        p.Id, p.Title, p.Latitude, p.Longitude, Price = p.PriceShortLabel
+    }).ToArray(), _viewModel.SelectedPin?.Id);
+
+    private Task RenderSafetyAsync() => RunAsync("setSafety", (object)(_safetyZones.IsEnabled
+        ? _safetyZones.Zones.Select(z => new
+        {
+            Ring = z.Geometry.Coordinates[0],
+            Color = SafetyZoneTiers.Get(z.Properties.Tier.Trim()).ColorHex,
+            Opacity = Math.Clamp(z.Properties.FillOpacity, 0, 1)
+        }).ToArray() : []));
+
+    private Task RenderSearchAsync(bool fit = false) =>
+        RunAsync("setSearch", _viewModel.CurrentPolygonGeoJson, fit);
+
+    private async void OnSafetyZonesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SafetyZonesViewModel.IsEnabled) or nameof(SafetyZonesViewModel.Zones))
+            await RenderSafetyAsync();
+    }
+
+    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MapSearchViewModel.IsDrawingMode))
-        {
-            bool drawing = _viewModel.IsDrawingMode;
-            // Khóa kéo/zoom Map trên Android khi đang vẽ khu vực
-            CampusMap.IsScrollEnabled = !drawing;
-            CampusMap.IsZoomEnabled = !drawing;
-            PolygonCanvas.InputTransparent = !drawing;
-        }
+            await RunAsync("setDrawing", _viewModel.IsDrawingMode);
+        else if (e.PropertyName == nameof(MapSearchViewModel.SelectedPin))
+            await RenderRoomsAsync();
+        else if (e.PropertyName == nameof(MapSearchViewModel.HasPolygon))
+            await RenderSearchAsync();
     }
 
-    private void OnPolygonCanvasStartInteraction(object? sender, TouchEventArgs e)
-    {
-        if (!_viewModel.IsDrawingMode || e.Touches.Length == 0)
-            return;
-
-        ReplaceSearchPolygon();
-        CampusMap.Pins.Clear();
-        _drawable.Reset(e.Touches[0]);
-        PolygonCanvas.Invalidate();
-    }
-
-    private void OnPolygonCanvasDragInteraction(object? sender, TouchEventArgs e)
-    {
-        if (!_viewModel.IsDrawingMode || e.Touches.Length == 0)
-            return;
-
-        if (_drawable.TryAddPoint(e.Touches[0], minDistancePx: 12f))
-        {
-            PolygonCanvas.Invalidate();
-        }
-    }
-
-    private async void OnPolygonCanvasEndInteraction(object? sender, TouchEventArgs e)
-    {
-        if (!_viewModel.IsDrawingMode)
-            return;
-
-        var screenPoints = _drawable.Points;
-        if (screenPoints.Count < 3 || PolygonCanvas.Width <= 0 || PolygonCanvas.Height <= 0)
-        {
-            _drawable.Clear();
-            PolygonCanvas.Invalidate();
-            await _viewModel.ExecuteSpatialSearchAsync([]);
-            return;
-        }
-
-        var region = CampusMap.VisibleRegion
-            ?? MapSpan.FromCenterAndRadius(IctuCenter, Distance.FromKilometers(1.2));
-
-        var vertices = new List<(double Latitude, double Longitude)>(screenPoints.Count);
-        var mapPolygon = new MapPolygon
-        {
-            StrokeColor = Color.FromArgb("#0284C7"),
-            StrokeWidth = 6,
-            FillColor = Color.FromRgba(2, 132, 199, 51)
-        };
-
-        foreach (var pt in screenPoints)
-        {
-            var (lat, lng) = GeoPolygonHelper.ScreenPointToGeo(
-                pt.X,
-                pt.Y,
-                PolygonCanvas.Width,
-                PolygonCanvas.Height,
-                region.Center.Latitude,
-                region.Center.Longitude,
-                region.LatitudeDegrees,
-                region.LongitudeDegrees);
-
-            vertices.Add((lat, lng));
-            mapPolygon.Geopath.Add(new Location(lat, lng));
-        }
-
-        var closedGeoJsonRing = GeoPolygonHelper.BuildClosedGeoJsonRing(vertices);
-
-        ReplaceSearchPolygon(mapPolygon);
-        _drawable.Clear();
-        PolygonCanvas.Invalidate();
-
-        await _viewModel.ExecuteSpatialSearchAsync(closedGeoJsonRing);
-    }
-
-    private void OnMapPinsChanged()
-    {
-        try
-        {
-            CampusMap.Pins.Clear();
-            foreach (var item in _viewModel.MapPins)
-            {
-                var capturedRoomId = item.Id;
-                var mapPin = new Pin
-                {
-                    Label = $"{item.PriceShortLabel} • {item.Title}",
-                    Address = item.Address,
-                    Type = PinType.Place,
-                    Location = new Location(item.Latitude, item.Longitude)
-                };
-
-                mapPin.MarkerClicked += (_, args) =>
-                {
-                    args.HideInfoWindow = false;
-                    _viewModel.SelectPinById(capturedRoomId);
-                };
-
-                mapPin.InfoWindowClicked += (_, args) =>
-                {
-                    args.HideInfoWindow = true;
-                    _viewModel.SelectPinById(capturedRoomId);
-                    if (_viewModel.OpenSelectedPinDetailCommand.CanExecute(null))
-                    {
-                        _viewModel.OpenSelectedPinDetailCommand.Execute(null);
-                    }
-                };
-
-                CampusMap.Pins.Add(mapPin);
-            }
-        }
-        catch
-        {
-            // Ignore native map pin rendering failures in headless/Windows environments
-        }
-    }
-
-    private void OnSavedAreaPolygonApplied(IReadOnlyList<double[]> ring)
-    {
-        if (ring.Count < 4)
-            return;
-
-        try
-        {
-            var mapPolygon = new MapPolygon
-            {
-                StrokeColor = Color.FromArgb("#0284C7"),
-                StrokeWidth = 6,
-                FillColor = Color.FromRgba(2, 132, 199, 51)
-            };
-
-            double sumLat = 0;
-            double sumLng = 0;
-            int vertexCount = 0;
-
-            foreach (var coord in ring)
-            {
-                if (coord.Length < 2)
-                    continue;
-
-                var loc = new Location(coord[1], coord[0]);
-                mapPolygon.Geopath.Add(loc);
-                sumLat += coord[1];
-                sumLng += coord[0];
-                vertexCount++;
-            }
-
-            ReplaceSearchPolygon(mapPolygon);
-            _drawable.Clear();
-            PolygonCanvas.Invalidate();
-
-            if (vertexCount > 0)
-            {
-                var center = new Location(sumLat / vertexCount, sumLng / vertexCount);
-                CampusMap.MoveToRegion(MapSpan.FromCenterAndRadius(center, Distance.FromKilometers(0.9)));
-            }
-        }
-        catch
-        {
-            // Ignore native map polygon failures in headless/Windows environments
-        }
-    }
+    private async void OnMapPinsChanged() => await RenderRoomsAsync();
+    private async void OnSavedAreaPolygonApplied(IReadOnlyList<double[]> ring) => await RenderSearchAsync(fit: true);
 
     private async void OnRoomDetailNavigationRequested(MapPinItemModel pin)
     {
         try
         {
             if (Shell.Current is not null)
-            {
-                await Shell.Current.GoToAsync("roomdetail", new Dictionary<string, object>
-                {
-                    ["id"] = pin.Id
-                });
-            }
+                await Shell.Current.GoToAsync("roomdetail", new Dictionary<string, object> { ["id"] = pin.Id });
         }
-        catch
-        {
-            // Ignore navigation errors when hosted outside Shell
-        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not open map room."); }
     }
 
-    private void OnClearPolygonClicked(object? sender, EventArgs e)
-    {
-        ReplaceSearchPolygon();
-        CampusMap.Pins.Clear();
-        _drawable.Clear();
-        PolygonCanvas.Invalidate();
-    }
-
-    private void OnCenterIctuTapped(object? sender, TappedEventArgs e)
-    {
-        CenterMapOnIctu();
-    }
+    private async void OnCenterIctuTapped(object? sender, TappedEventArgs e) => await RunAsync("center");
 }

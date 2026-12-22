@@ -49,12 +49,12 @@
             status.textContent = 'Không tải được một số ô bản đồ. Kiểm tra kết nối.';
         });
         tiles.on('load', () => { status.hidden = true; });
-        const places = L.layerGroup().addTo(map);
+        const places = L.featureGroup().addTo(map);
         const rooms = L.layerGroup().addTo(map);
         const safety = L.layerGroup().addTo(map);
         const search = L.layerGroup().addTo(map);
         const draw = document.getElementById('draw');
-        let points = [], pointer = null, stroke = null;
+        let points = [], pointer = null, stroke = null, initialPlacesFit = false;
         const latLngs = ring => ring.map(p => [p[1], p[0]]);
         const label = (text, css) => {
             const element = document.createElement('span');
@@ -72,6 +72,14 @@
                 L.marker([p.latitude, p.longitude], { icon, title: p.name }).addTo(places)
                     .bindPopup(label(p.name, ''));
             }
+            if (!initialPlacesFit && places.getBounds().isValid()) {
+                initialPlacesFit = true;
+                centerMap();
+            }
+        }
+        function centerMap() {
+            if (places.getBounds().isValid()) map.fitBounds(places.getBounds(), { padding: [24, 24], maxZoom: 15 });
+            else map.setView(center, 15);
         }
         function setRooms(items, selected) {
             rooms.clearLayers();
@@ -129,7 +137,7 @@
         });
         draw.addEventListener('pointercancel', cancelDrawing);
         map.on('click', e => bridge('point', [e.latlng.lng, e.latlng.lat]));
-        window.radarMap = { setPlaces, setRooms, setSafety, setSearch, setDrawing, center: () => map.setView(center, 15) };
+        window.radarMap = { setPlaces, setRooms, setSafety, setSearch, setDrawing, center: centerMap };
         status.hidden = true;
         bridge('ready', null);
     })();

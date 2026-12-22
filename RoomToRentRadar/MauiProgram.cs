@@ -17,9 +17,6 @@ namespace RoomToRentRadar
                 .UseMauiApp<App>()
                 .UseMauiCommunityToolkit()
                 .ConfigureSyncfusionToolkit()
-#if ANDROID || IOS || MACCATALYST
-                .UseMauiMaps()
-#endif
                 .ConfigureMauiHandlers(handlers =>
                 {
 #if WINDOWS
@@ -71,6 +68,8 @@ namespace RoomToRentRadar
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page
             builder.Services.AddRadarRefitClient<ISpatialSearchApiService>();
             builder.Services.AddRadarRefitClient<ISafetyZonesApiService>();
+            builder.Services.AddRadarRefitClient<IMapPlacesApiService>();
+            builder.Services.AddSingleton<MapPlacesService>();
             builder.Services.AddTransient<SafetyZonesViewModel>();
             builder.Services.AddSingleton<MockSpatialSearchService>();
             builder.Services.AddSingleton<ISpatialSearchService, SpatialSearchService>();
