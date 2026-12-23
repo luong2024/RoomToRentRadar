@@ -31,6 +31,8 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts { get; }
 
+    ICosmosContainer<InspectionChecklistDocument> InspectionChecklists { get; }
+
     Container? RoomsContainer { get; }
 
     Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default);
