@@ -574,4 +574,64 @@ public sealed class InspectionChecklistViewModelTests
         Assert.That(_vm.HasUnsavedChanges, Is.False);
         Assert.That(_vm.IsSaveAcknowledged, Is.True);
     }
+
+    [Test]
+    public async Task ConflictReload_CanceledThenReactivated_KeepsReloadAvailableAndRecovers()
+    {
+        await _vm.ActivateAsync();
+        _vm.Items[0].Note = "Private draft after conflict";
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Conflict", null, HttpStatusCode.Conflict));
+        await _vm.SaveAsync();
+        Assert.That(_vm.HasConflict, Is.True);
+        var oldResponse = new TaskCompletionSource<InspectionChecklistDto>();
+        CancellationToken reloadToken = default;
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, (Guid UserId, long Epoch) _, CancellationToken token) =>
+            { reloadToken = token; return oldResponse.Task; });
+        var reload = _vm.ReloadAsync();
+        try
+        {
+            Assert.That(_vm.IsLoading, Is.True);
+            _vm.Deactivate();
+            await _vm.ActivateAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(reloadToken.IsCancellationRequested, Is.True);
+                Assert.That(_vm.IsLoading, Is.False);
+                Assert.That(_vm.Items[0].Note, Is.EqualTo("Private draft after conflict"));
+                Assert.That(_vm.HasUnsavedChanges, Is.True);
+                Assert.That(_vm.HasConflict, Is.True);
+                Assert.That(_vm.HasError, Is.True, "The error banner containing Reload must remain visible.");
+                Assert.That(_vm.ErrorMessage, Is.EqualTo(RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["Inspection_Conflict"]));
+                Assert.That(_vm.CanSave, Is.False);
+            });
+            _service.Verify(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+            var fresh = InspectionChecklistServiceTests.Checklist() with
+            { Items = InspectionChecklistServiceTests.Checklist().Items.Select(i => i with { Note = "Fresh server observation" }).ToArray() };
+            _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(fresh);
+
+            await _vm.ReloadAsync();
+
+            Assert.That(_vm.HasConflict, Is.False);
+            Assert.That(_vm.HasError, Is.False);
+            Assert.That(_vm.ErrorMessage, Is.Null);
+            Assert.That(_vm.HasUnsavedChanges, Is.False);
+            Assert.That(_vm.Items[0].Note, Is.EqualTo("Fresh server observation"));
+            _vm.Items[0].Note = "Updated after recovery";
+            Assert.That(_vm.CanSave, Is.True);
+            oldResponse.SetResult(InspectionChecklistServiceTests.Checklist());
+            await reload;
+            Assert.That(_vm.Items[0].Note, Is.EqualTo("Updated after recovery"));
+            Assert.That(_vm.HasConflict, Is.False);
+        }
+        finally
+        {
+            oldResponse.TrySetCanceled();
+            await reload;
+        }
+    }
 }

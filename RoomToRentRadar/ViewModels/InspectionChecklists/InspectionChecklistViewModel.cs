@@ -31,8 +31,9 @@ public sealed partial class InspectionChecklistViewModel(
     [ObservableProperty] private bool _hasConflict;
     private string? _errorResourceKey;
 
-    public string? ErrorMessage => _errorResourceKey is { } key ? Text(key) : null;
-    public bool HasError => _errorResourceKey is not null;
+    public string? ErrorMessage => _errorResourceKey is { } key ? Text(key)
+        : HasConflict ? Text("Inspection_Conflict") : null;
+    public bool HasError => _errorResourceKey is not null || HasConflict;
     public bool HasItems => Items.Count > 0;
     public bool CanEdit => HasItems && !IsLoading && !IsSaving && IsCurrentOwner;
     public bool HasUnsavedChanges => Items.Any(item => item.HasChanges);
