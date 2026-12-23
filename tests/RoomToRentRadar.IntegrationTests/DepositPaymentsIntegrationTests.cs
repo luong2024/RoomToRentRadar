@@ -13,6 +13,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Payments;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -23,6 +26,7 @@ namespace RoomToRentRadar.IntegrationTests;
 [TestFixture]
 public sealed class DepositPaymentsIntegrationTests
 {
+    private const string SandboxQrPayload = "sandbox-qr-payload";
     private const string SandboxPartnerCode = "MOMO_INT_PARTNER";
     private const string SandboxAccessKey = "MOMO_INT_ACCESS_KEY";
     private const string SandboxSecretKey = "MOMO_INT_SECRET_KEY_TEST_ONLY_999";
@@ -35,6 +39,7 @@ public sealed class DepositPaymentsIntegrationTests
 
     private sealed class FakeMoMoSandboxHandler : HttpMessageHandler
     {
+        public string? PaymentQrPayload { get; set; }
         public int CreateRequestCount => _createRequestCount;
         public int QueryRequestCount => _queryRequestCount;
         private int _createRequestCount;
@@ -70,7 +75,8 @@ public sealed class DepositPaymentsIntegrationTests
                     responseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     message = "Successful.",
                     resultCode = 0,
-                    payUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={orderId}"
+                    payUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={orderId}",
+                    qrCodeUrl = PaymentQrPayload
                 });
             }
 
@@ -114,7 +120,8 @@ public sealed class DepositPaymentsIntegrationTests
     private FakeMoMoSandboxHandler _momoHandler = null!;
     private MutableIntegrationClock _clock = null!;
 
-    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true)
+    private void InitFactory(int createPermitLimit = 100, int reconcilePermitLimit = 100, int gatewayTimeoutSeconds = 5, bool depositEnabled = true, bool simulateBank = false,
+        IDepositTransactionsContainerProvider? depositStorage = null)
     {
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
@@ -142,12 +149,21 @@ public sealed class DepositPaymentsIntegrationTests
                     ["DepositPayment:EnableBackgroundReconciliation"] = "false",
                     ["DepositPayment:CreatePermitLimit"] = createPermitLimit.ToString(),
                     ["DepositPayment:ReconcilePermitLimit"] = reconcilePermitLimit.ToString(),
+                    ["DepositPayment:SandboxBankName"] = simulateBank ? "Sandbox Bank" : null,
+                    ["DepositPayment:SandboxBankAccountNumber"] = simulateBank ? "DEMO-ACCOUNT" : null,
+                    ["DepositPayment:SandboxBankAccountHolder"] = simulateBank ? "Demo Landlord" : null,
                     ["DepositPayment:WebhookPermitLimit"] = "200"
                 });
             });
 
             builder.ConfigureServices(services =>
             {
+                if (depositStorage is not null)
+                {
+                    services.RemoveAll<IDepositTransactionsContainerProvider>();
+                    services.AddSingleton(depositStorage);
+                }
+
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(_clock);
 
@@ -250,6 +266,450 @@ public sealed class DepositPaymentsIntegrationTests
         Assert.That(fetched.AmountVnd, Is.EqualTo(2_200_000m));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task PaymentDetails_ReturnsOptionalQrAndSimulatedBankForOwnerUntilExpiry(bool simulateBank)
+    {
+        InitFactory(simulateBank: simulateBank);
+        _momoHandler.PaymentQrPayload = simulateBank ? SandboxQrPayload : null;
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-payment-details", landlord.UserId, deposit: 2_200_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, "room-payment-details", "payment-details");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}/payment-details";
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var details = (await response.Content.ReadFromJsonAsync<DepositPaymentDetailsResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(details.TransactionCode, Is.EqualTo(transaction.TransactionCode));
+            Assert.That(details.AmountVnd, Is.EqualTo(2_200_000m));
+            Assert.That(details.PaymentUrl, Is.EqualTo(transaction.PaymentUrl));
+            Assert.That(details.PaymentQrPayload, Is.EqualTo(_momoHandler.PaymentQrPayload));
+            Assert.That(details.BankDetails, Is.EqualTo(simulateBank
+                ? new SandboxBankDetailsResponse("Sandbox Bank", "DEMO-ACCOUNT", "Demo Landlord")
+                : null));
+        });
+
+        using var stranger = await SendAuthorizedAsync(HttpMethod.Get, route, otherStudent.AccessToken);
+        using var landlordResponse = await SendAuthorizedAsync(HttpMethod.Get, route, landlord.AccessToken);
+        _clock.CurrentUtc = details.ExpiresAtUtc;
+        using var expired = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stranger.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(landlordResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(expired.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+    }
+
+    [TestCase(false, HttpStatusCode.Conflict)]
+    [TestCase(true, HttpStatusCode.OK)]
+    public async Task PaymentDetails_AfterUnknownBecomesPendingRequiresAUsableMethod(bool simulateBank, HttpStatusCode expected)
+    {
+        InitFactory(simulateBank: simulateBank);
+        _momoHandler.OnCreateAsync = (_, _, _) => Task.FromResult(
+            FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-payment-details-recovered", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "payment-details-recovered");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.That(transaction.Status, Is.EqualTo("Unknown"));
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        using var reconcile = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/reconcile", student.AccessToken);
+        Assert.That(reconcile.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var pending = (await reconcile.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.That(pending.Status, Is.EqualTo("Pending"));
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, $"{route}/payment-details", student.AccessToken);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (simulateBank)
+        {
+            var details = (await response.Content.ReadFromJsonAsync<DepositPaymentDetailsResponse>())!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(details.BankDetails?.IsSimulated, Is.True);
+                Assert.That(details.PaymentUrl, Is.Null);
+                Assert.That(details.PaymentQrPayload, Is.Null);
+            });
+        }
+        else
+        {
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("deposit_payment_method_unavailable"));
+        }
+
+        using var persisted = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That((await persisted.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.Status, Is.EqualTo("Pending"));
+    }
+
+    [Test]
+    public async Task DepositHistory_PaginatesTimestampTiesAndExcludesOtherStudents()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var tied = new List<Guid>();
+        for (var index = 0; index < 4; index++)
+        {
+            var room = SeedRoom($"room-history-{index}", landlord.UserId, deposit: 1_500_000m);
+            using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, $"history-{index}");
+            Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            tied.Add((await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.TransactionId);
+        }
+
+        _clock.CurrentUtc = _clock.CurrentUtc.AddSeconds(1);
+        var latestRoom = SeedRoom("room-history-latest", landlord.UserId, deposit: 1_500_000m);
+        using var latest = await SendCreateDepositAsync(student.AccessToken, latestRoom.Id, "history-newest");
+        Assert.That(latest.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var latestId = (await latest.Content.ReadFromJsonAsync<DepositTransactionResponse>())!.TransactionId;
+
+        var otherRoom = SeedRoom("room-history-stranger", landlord.UserId, deposit: 1_500_000m);
+        using var other = await SendCreateDepositAsync(otherStudent.AccessToken, otherRoom.Id, "history-other");
+        Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var seen = new List<Guid>();
+        var route = "/api/v1/deposits/history?pageSize=1";
+        for (var pageNumber = 1; pageNumber <= 5; pageNumber++)
+        {
+            using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var page = (await response.Content.ReadFromJsonAsync<DepositHistoryResponse>())!;
+            seen.Add(page.Items.Single().TransactionId);
+            if (pageNumber == 5)
+            {
+                Assert.That(page.NextCursor, Is.Null);
+                break;
+            }
+
+            Assert.That(page.NextCursor, Is.Not.Null);
+            var cursor = page.NextCursor!;
+            route = $"/api/v1/deposits/history?pageSize=1&beforeCreatedAtUtc={Uri.EscapeDataString(cursor.CreatedAtUtc.ToString("O"))}&beforeTransactionId={cursor.TransactionId}";
+        }
+
+        using var invalidPage = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/deposits/history?pageSize=101", student.AccessToken);
+        using var partialCursor = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/history?beforeTransactionId={latestId}", student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen, Is.EqualTo(tied.Order().Prepend(latestId)));
+            Assert.That(invalidPage.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(partialCursor.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    private sealed class UnavailableDepositStorage : IDepositTransactionsContainerProvider
+    {
+        public ICosmosContainer<DepositTransactionDocument> DepositTransactions { get; } =
+            new InMemoryCosmosContainer<DepositTransactionDocument>();
+
+        public Task EnsureContainerAsync(CancellationToken cancellationToken = default) =>
+            throw new Microsoft.Azure.Cosmos.CosmosException("Private diagnostics",
+                HttpStatusCode.ServiceUnavailable, 1007, "test", 0);
+    }
+
+    [Test]
+    public async Task ActiveDeposit_CosmosUnavailable_ReturnsSafe503WithoutCallingGateway()
+    {
+        InitFactory(depositStorage: new UnavailableDepositStorage());
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Get,
+            "/api/v1/deposits/active?roomId=room-outage", student.AccessToken);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(body, Does.Contain("deposit_storage_unavailable").And.Not.Contain("Private diagnostics"));
+            Assert.That(_momoHandler.CreateRequestCount, Is.Zero);
+            Assert.That(_momoHandler.QueryRequestCount, Is.Zero);
+        });
+    }
+
+    [TestCase(false, "Pending")]
+    [TestCase(true, "Unknown")]
+    public async Task ActiveDeposit_ReturnsOnlyInFlightDepositOfSignedInStudent(bool uncertain, string expectedStatus)
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-active-deposit", landlord.UserId, deposit: 1_500_000m);
+        var route = $"/api/v1/deposits/active?roomId={room.Id}";
+
+        using var missing = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        if (uncertain)
+        {
+            _momoHandler.OnCreateAsync = (_, _, _) => Task.FromResult(
+                FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+        }
+
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "active");
+        Assert.That(created.StatusCode, Is.EqualTo(uncertain ? HttpStatusCode.Accepted : HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var active = (await response.Content.ReadFromJsonAsync<DepositSummaryResponse>())!;
+        using var other = await SendAuthorizedAsync(HttpMethod.Get, route, otherStudent.AccessToken);
+        using var nonStudent = await SendAuthorizedAsync(HttpMethod.Get, route, landlord.AccessToken);
+        using var invalidRoom = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/deposits/active?roomId=%23", student.AccessToken);
+        Assert.Multiple(() =>
+        {
+            Assert.That(active.TransactionId, Is.EqualTo(transaction.TransactionId));
+            Assert.That(active.Status, Is.EqualTo(expectedStatus));
+            Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(nonStudent.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(invalidRoom.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Test]
+    public async Task CancelDeposit_CancelsOnceReleasesSlotAndFlagsLatePaymentForReview()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var otherStudent = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-deposit", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-deposit");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var transactionRoute = $"/api/v1/deposits/{transaction.TransactionId}";
+        var cancelRoute = $"{transactionRoute}/cancel";
+
+        using var stranger = await SendAuthorizedAsync(HttpMethod.Post, cancelRoute, otherStudent.AccessToken);
+        using var nonStudent = await SendAuthorizedAsync(HttpMethod.Post, cancelRoute, landlord.AccessToken);
+        Assert.That(_momoHandler.QueryRequestCount, Is.Zero);
+
+        using var cancelled = await SendAuthorizedAsync(HttpMethod.Post, cancelRoute, student.AccessToken);
+        using var repeated = await SendAuthorizedAsync(HttpMethod.Post, cancelRoute, student.AccessToken);
+        Assert.That(cancelled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(repeated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var summary = (await cancelled.Content.ReadFromJsonAsync<DepositSummaryResponse>())!;
+        var repeatedSummary = await repeated.Content.ReadFromJsonAsync<DepositSummaryResponse>();
+        using var active = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/deposits/active?roomId={room.Id}", student.AccessToken);
+        using var details = await SendAuthorizedAsync(HttpMethod.Get, $"{transactionRoute}/payment-details", student.AccessToken);
+        using var replacement = await SendCreateDepositAsync(otherStudent.AccessToken, room.Id, "replacement-deposit");
+        Assert.Multiple(() =>
+        {
+            Assert.That(stranger.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(nonStudent.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(summary.Status, Is.EqualTo("Failed"));
+            Assert.That(summary.FailureCode, Is.EqualTo("deposit_cancelled_by_student"));
+            Assert.That(repeatedSummary, Is.EqualTo(summary));
+            Assert.That(_momoHandler.QueryRequestCount, Is.EqualTo(1));
+            Assert.That(active.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(details.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(replacement.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        });
+
+        using var webhook = await PostWebhookAsync(
+            BuildSignedMoMoIpnBody(transaction.TransactionCode, 1_500_000L, 791011L, 0, "Paid"));
+        using var get = await SendAuthorizedAsync(HttpMethod.Get, transactionRoute, student.AccessToken);
+        var reviewed = (await get.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(webhook.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(reviewed.Status, Is.EqualTo("RequiresManualReview"));
+            Assert.That(reviewed.ProviderTransactionId, Is.EqualTo("791011"));
+        });
+    }
+
+    [TestCase(0, "Succeeded")]
+    [TestCase(7002, "Pending")]
+    [TestCase(9000, "Pending")]
+    [TestCase(42, "Pending")]
+    public async Task CancelDeposit_PreservesPaymentUnlessProviderConfirmsAwaitingUser(int resultCode, string expectedStatus)
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-provider-result", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-provider-result");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, resultCode));
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/cancel", student.AccessToken);
+        using var get = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        var fetched = (await get.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(fetched.Status, Is.EqualTo(expectedStatus));
+            Assert.That(fetched.FailureCode, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task CancelledDeposit_BackgroundFindsLatePaymentWithoutWebhookAfterRetry()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-follow-up", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-follow-up");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        using var cancelled = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/cancel", student.AccessToken);
+        Assert.That(cancelled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var scope = _factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IDepositTransactionRepository>();
+        var reconciler = scope.ServiceProvider.GetRequiredService<IReconcilePendingDepositsUseCase>();
+        var marked = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        Assert.That(marked.CancellationReconcileUntilUtc, Is.EqualTo(transaction.ExpiresAtUtc.AddHours(24)));
+        Assert.That((await ReadNotificationsAsync(student.AccessToken)).Items, Is.Empty);
+        Assert.That((await ReadNotificationsAsync(landlord.AccessToken)).Items, Is.Empty);
+        _clock.CurrentUtc = _clock.CurrentUtc.AddMinutes(1);
+        _momoHandler.OnQueryAsync = (_, _, _) => Task.FromResult(
+            FakeMoMoSandboxHandler.JsonResponse(new { message = "Unavailable" }, HttpStatusCode.ServiceUnavailable));
+
+        var deferred = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var backedOff = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var beforeRetry = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(deferred.DeferredCount, Is.EqualTo(1));
+            Assert.That(backedOff.Status, Is.EqualTo(DepositTransactionStatus.Failed));
+            Assert.That(backedOff.NextReconcileAtUtc, Is.GreaterThan(_clock.CurrentUtc));
+            Assert.That(beforeRetry.InspectedCount, Is.Zero);
+        });
+
+        _clock.CurrentUtc = backedOff.NextReconcileAtUtc!.Value;
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, resultCode: 0));
+
+        var recovered = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var reviewed = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var afterReview = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        foreach (var token in new[] { student.AccessToken, landlord.AccessToken })
+        {
+            Assert.That((await ReadNotificationsAsync(token)).Items.Single().Status, Is.EqualTo("RequiresManualReview"));
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(recovered.UpdatedCount, Is.EqualTo(1));
+            Assert.That(reviewed.Status, Is.EqualTo(DepositTransactionStatus.RequiresManualReview));
+            Assert.That(reviewed.ProviderTransactionId, Is.EqualTo("791011"));
+            Assert.That(reviewed.IsHoldingRoomCapacity, Is.False);
+            Assert.That(afterReview.InspectedCount, Is.Zero);
+        });
+    }
+
+    [TestCase(1006)]
+    [TestCase(1005)]
+    public async Task CancelledDeposit_BackgroundStopsOnFinalUnpaidProviderResult(int providerCode)
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-final", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-final");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        using var cancelled = await SendAuthorizedAsync(HttpMethod.Post,
+            $"/api/v1/deposits/{transaction.TransactionId}/cancel", student.AccessToken);
+        Assert.That(cancelled.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        _clock.CurrentUtc = _clock.CurrentUtc.AddMinutes(1);
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, providerCode));
+        using var scope = _factory.Services.CreateScope();
+        var reconciler = scope.ServiceProvider.GetRequiredService<IReconcilePendingDepositsUseCase>();
+        var repository = scope.ServiceProvider.GetRequiredService<IDepositTransactionRepository>();
+
+        var completed = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        var final = (await repository.GetByIdAsync(transaction.TransactionId))!;
+        var repeated = await reconciler.ExecuteAsync(10, TimeSpan.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(completed.InspectedCount, Is.EqualTo(1));
+            Assert.That(final.IsCancelledByStudent, Is.True);
+            Assert.That(final.CancellationReconcileUntilUtc, Is.EqualTo(_clock.CurrentUtc));
+            Assert.That(repeated.InspectedCount, Is.Zero);
+            Assert.That(_momoHandler.QueryRequestCount, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task CancelDeposit_TimeoutKeepsPendingDeposit()
+    {
+        InitFactory(gatewayTimeoutSeconds: 1);
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-timeout", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-timeout");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        _momoHandler.OnQueryAsync = async (_, _, token) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new AssertionException("Expected the gateway request to time out.");
+        };
+
+        using var response = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/cancel", student.AccessToken);
+        using var get = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        var fetched = (await get.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.GatewayTimeout));
+            Assert.That(fetched.Status, Is.EqualTo("Pending"));
+            Assert.That(fetched.FailureCode, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task CancelDeposit_ConcurrentPaymentWebhookWinsBeforeCancellationWrite()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"landlord.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var student = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = SeedRoom("room-cancel-concurrent", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(student.AccessToken, room.Id, "cancel-concurrent");
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var transaction = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        var route = $"/api/v1/deposits/{transaction.TransactionId}";
+        _momoHandler.OnQueryAsync = async (doc, _, _) =>
+        {
+            using var webhook = await PostWebhookAsync(
+                BuildSignedMoMoIpnBody(transaction.TransactionCode, 1_500_000L, 791011L, 0, "Paid"));
+            Assert.That(webhook.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            return CreateProviderQueryResponse(doc, resultCode: 1000);
+        };
+
+        using var cancellation = await SendAuthorizedAsync(HttpMethod.Post, $"{route}/cancel", student.AccessToken);
+        using var get = await SendAuthorizedAsync(HttpMethod.Get, route, student.AccessToken);
+        var fetched = (await get.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(cancellation.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(fetched.Status, Is.EqualTo("Succeeded"));
+            Assert.That(fetched.FailureCode, Is.Null);
+            Assert.That(_momoHandler.QueryRequestCount, Is.EqualTo(1));
+        });
+    }
+
+    private static HttpResponseMessage CreateProviderQueryResponse(JsonDocument request, int resultCode) =>
+        FakeMoMoSandboxHandler.JsonResponse(new
+        {
+            partnerCode = SandboxPartnerCode,
+            orderId = request.RootElement.GetProperty("orderId").GetString(),
+            requestId = request.RootElement.GetProperty("requestId").GetString(),
+            amount = resultCode == 0 ? 1_500_000L : 0L,
+            transId = resultCode == 0 ? 791011L : 0L,
+            resultCode,
+            message = "Sandbox query response.",
+            responseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        });
+
     [Test]
     public async Task CreateDeposit_InvalidRoomsAndIdempotencyAndConcurrency_EnforcedEndToEnd()
     {
@@ -295,6 +755,92 @@ public sealed class DepositPaymentsIntegrationTests
             Assert.That(race.Count(r => r.StatusCode == HttpStatusCode.Created), Is.EqualTo(1));
             Assert.That(race.Count(r => r.StatusCode == HttpStatusCode.Conflict), Is.EqualTo(1));
         });
+    }
+
+    private async Task<DepositNotificationsResponse> ReadNotificationsAsync(string token, string query = "")
+    {
+        using var response = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/deposits/notifications" + query, token);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.That(body, Does.Not.Contain("recipientId").And.Not.Contain("landlordId").And.Not.Contain("studentId")
+            .And.Not.Contain("paymentUrl").And.Not.Contain("providerTransactionId").And.Not.Contain("paymentQrPayload"));
+        return (await response.Content.ReadFromJsonAsync<DepositNotificationsResponse>())!;
+    }
+
+    [Test]
+    public async Task Notifications_OnlyParticipantsReceiveOneSuccessDespiteWebhookRetries()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"owner.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var tenant = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var other = await RegisterAndLoginAsync($"other.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        SeedRoom("room-notice", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(tenant.AccessToken, "room-notice", "notice-test");
+        var tx = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        Assert.That((await ReadNotificationsAsync(tenant.AccessToken)).Items, Is.Empty);
+
+        var paid = BuildSignedMoMoIpnBody(tx.TransactionCode, 1_500_000L, 12345L, 0, "Successful.");
+        using var first = await PostWebhookAsync(paid);
+        using var retry = await PostWebhookAsync(paid);
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(retry.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        foreach (var token in new[] { tenant.AccessToken, landlord.AccessToken })
+        {
+            var page = await ReadNotificationsAsync(token);
+            var notice = page.Items.Single();
+            Assert.That(notice.TransactionId, Is.EqualTo(tx.TransactionId));
+            Assert.That(notice.TransactionCode, Is.EqualTo(tx.TransactionCode));
+            Assert.That(notice.RoomTitle, Is.EqualTo(tx.RoomTitle));
+            Assert.That(notice.Status, Is.EqualTo("Succeeded"));
+            Assert.That(page.NextCursor, Is.Null);
+        }
+
+        var unrelated = await ReadNotificationsAsync(other.AccessToken, $"?recipientId={landlord.UserId}");
+        Assert.That(unrelated.Items, Is.Empty);
+        const string path = "/api/v1/deposits/notifications";
+        using var guest = await _client.GetAsync(path);
+        using var admin = await SendAuthorizedAsync(HttpMethod.Get, path, await CreateAdminAccessTokenAsync());
+        using var invalid = await SendAuthorizedAsync(HttpMethod.Get, path + "?before=invalid", tenant.AccessToken);
+        using var oversized = await SendAuthorizedAsync(HttpMethod.Get, path + "?pageSize=101", tenant.AccessToken);
+        using var invalidState = await SendAuthorizedAsync(HttpMethod.Get,
+            $"{path}?before={tx.CreatedAtUtc.UtcTicks:D19}-{tx.TransactionId:N}-4", tenant.AccessToken);
+        Assert.That(guest.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(admin.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(oversized.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(invalidState.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task Notifications_ReconciledExpiryAndLateSuccessRemainSeparateForBothRecipients()
+    {
+        InitFactory();
+        var landlord = await RegisterAndLoginAsync($"owner.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var tenant = await RegisterAndLoginAsync($"student.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        SeedRoom("room-late-notice", landlord.UserId, deposit: 1_500_000m);
+        using var created = await SendCreateDepositAsync(tenant.AccessToken, "room-late-notice", "late-notice");
+        var tx = (await created.Content.ReadFromJsonAsync<DepositTransactionResponse>())!;
+        _clock.CurrentUtc = tx.ExpiresAtUtc.AddMinutes(1);
+        _momoHandler.OnQueryAsync = (doc, _, _) => Task.FromResult(CreateProviderQueryResponse(doc, 1005));
+        using var expiry = await SendAuthorizedAsync(HttpMethod.Post,
+            $"/api/v1/deposits/{tx.TransactionId}/reconcile", tenant.AccessToken);
+        Assert.That(expiry.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var paid = BuildSignedMoMoIpnBody(tx.TransactionCode, 1_500_000L, 23456L, 0, "Successful.");
+        using var late = await PostWebhookAsync(paid);
+        using var retry = await PostWebhookAsync(paid);
+        Assert.That(late.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(retry.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        foreach (var token in new[] { tenant.AccessToken, landlord.AccessToken })
+        {
+            var first = await ReadNotificationsAsync(token, "?pageSize=1");
+            Assert.That(first.Items.Single().Status, Is.EqualTo("RequiresManualReview"));
+            Assert.That(first.NextCursor, Is.Not.Null);
+            var next = await ReadNotificationsAsync(token, $"?pageSize=1&before={first.NextCursor}");
+            Assert.That(next.Items.Single().Status, Is.EqualTo("Expired"));
+            Assert.That(next.Items.Single().CreatedAtUtc, Is.EqualTo(first.Items.Single().CreatedAtUtc));
+            Assert.That(next.NextCursor, Is.Null);
+        }
     }
 
     [Test]

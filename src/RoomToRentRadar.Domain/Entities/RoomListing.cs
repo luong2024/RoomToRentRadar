@@ -243,13 +243,15 @@ public sealed class RoomListing
         {
             ModerationStatus.Approved when room.IsVerified => VerificationStatus.Verified,
             ModerationStatus.Rejected => VerificationStatus.Rejected,
+            ModerationStatus.Removed => VerificationStatus.Rejected,
             ModerationStatus.Unpublished => VerificationStatus.Unverified,
             _ => VerificationStatus.Pending
         };
 
         var isPublished = room.IsDisplayable &&
                           room.ModerationStatus != ModerationStatus.Rejected &&
-                          room.ModerationStatus != ModerationStatus.Unpublished;
+                          room.ModerationStatus != ModerationStatus.Unpublished &&
+                          room.ModerationStatus != ModerationStatus.Removed;
 
         var listingStatus = room.IsDisplayable
             ? ListingRoomStatus.Available

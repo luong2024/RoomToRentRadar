@@ -16,8 +16,10 @@ public sealed partial class RentalConfirmationDetailViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRequest), nameof(CanResubmit), nameof(StatusText), nameof(ReasonText),
-        nameof(MoveInDateText), nameof(SubmittedAtText))]
+        nameof(MoveInDateText), nameof(SubmittedAtText), nameof(DecisionAtText), nameof(HasReason), nameof(HasDecision), nameof(NoticeText))]
     private RentalConfirmation? _request;
+    private int? _notificationVersion;
+    public string? NoticeText => RentalVersionNotice.For(_notificationVersion, Request?.SubmissionVersion);
 
     public bool HasRequest => Request is not null;
     public bool CanResubmit => Request?.NeedsMoreInformation == true;
@@ -25,13 +27,21 @@ public sealed partial class RentalConfirmationDetailViewModel(
     public string? ReasonText => Request is { NeedsMoreInformation: true } request
         ? (string.IsNullOrWhiteSpace(request.NeedsMoreInformationReason)
             ? Text("Rental_ReasonUnavailable") : request.NeedsMoreInformationReason)
-        : null;
+        : Request?.DecisionReason;
+    public bool HasReason => ReasonText is not null;
+    public bool HasDecision => Request?.DecisionAt is not null;
+    public string? DecisionAtText => Request?.DecisionAt?.ToLocalTime().ToString("g");
     public string? MoveInDateText => Request?.MoveInDate.ToString("d");
     public string? SubmittedAtText => Request?.SubmittedAt.ToLocalTime().ToString("g");
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         CancelLoad();
+        if (query.ContainsKey("requestId"))
+        {
+            _notificationVersion = RentalVersionNotice.Parse(query);
+            OnPropertyChanged(nameof(NoticeText));
+        }
         if (query.TryGetValue("requestId", out var id))
         {
             var requestedId = Guid.TryParse(id?.ToString(), out var parsed) ? parsed : Guid.Empty;

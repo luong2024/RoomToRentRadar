@@ -22,7 +22,7 @@ internal static class DepositTransactionMapper
             Environment: transaction.Environment,
             ProviderOrderId: transaction.ProviderOrderId,
             ProviderTransactionId: transaction.ProviderTransactionId,
-            PaymentUrl: transaction.ProviderPayUrl,
+            PaymentUrl: transaction.Provider == "Demo" ? null : transaction.ProviderPayUrl,
             Status: transaction.Status.ToString(),
             FailureCode: transaction.FailureCode,
             FailureReason: transaction.FailureReason,
@@ -32,6 +32,7 @@ internal static class DepositTransactionMapper
             ExpiresAtUtc: transaction.ExpiresAtUtc,
             PaidAtUtc: transaction.PaidAtUtc,
             LastReconciledAtUtc: transaction.LastReconciledAtUtc,
-            ReconciliationAttempts: transaction.ReconciliationAttempts);
+            ReconciliationAttempts: transaction.ReconciliationAttempts,
+            PaymentQrPayload: transaction.PaymentQrPayload);
     }
 }

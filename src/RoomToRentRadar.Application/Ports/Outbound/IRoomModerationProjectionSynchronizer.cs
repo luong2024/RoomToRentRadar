@@ -27,6 +27,16 @@ public interface IRoomModerationProjectionSynchronizer
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Hides any public listing projections for an admin-removed room using durable hide outbox semantics
+    /// and returns affected campus IDs.
+    /// </summary>
+    Task<IReadOnlyList<string>> HideRemovedAsync(
+        Room room,
+        Guid? syncId,
+        CancellationToken cancellationToken = default) =>
+        HideRejectedAsync(room, syncId, cancellationToken);
+
+    /// <summary>
     /// Marks the durable moderation sync intent complete after both projection synchronization
     /// and campus cache invalidation succeed.
     /// </summary>
@@ -35,4 +45,12 @@ public interface IRoomModerationProjectionSynchronizer
         Guid? syncId,
         bool isPublication,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks open listing reports for a removed room as reconciled so background reconciliation can skip already-closed rooms.
+    /// </summary>
+    Task MarkReportsReconciledAsync(
+        string roomId,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }

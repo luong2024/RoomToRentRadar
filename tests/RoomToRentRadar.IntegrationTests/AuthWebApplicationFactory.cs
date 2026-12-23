@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
@@ -104,6 +105,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services
                 .AddControllers()
                 .AddApplicationPart(typeof(RbacProbeController).Assembly);
+
+            services.AddLogging(logging =>
+                logging.ClearProviders().AddConsole());
         });
     }
 
@@ -126,14 +130,25 @@ public sealed class InMemoryRoomListingRepository :
     private readonly InMemoryRoomRepository? _roomRepository;
     private readonly Dictionary<string, RoomListing> _listings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _removedRoomIds = new(StringComparer.Ordinal);
     private readonly object _sync = new();
 
     public Exception? PublishError { get; set; }
     public Exception? HideError { get; set; }
+    public Func<RoomListing, long, Task>? BeforeUpsertHook { get; set; }
+    public Action<RoomListing, long>? AfterUpsertHook { get; set; }
 
     public InMemoryRoomListingRepository(InMemoryRoomRepository? roomRepository = null)
     {
         _roomRepository = roomRepository;
+    }
+
+    public bool IsRemovedTombstone(string roomId)
+    {
+        lock (_sync)
+        {
+            return _removedRoomIds.Contains(roomId);
+        }
     }
 
     public RoomListing? GetById(string roomId)
@@ -163,7 +178,7 @@ public sealed class InMemoryRoomListingRepository :
         return AddAsync(listing, cancellationToken);
     }
 
-    public Task UpsertAsync(RoomListing listing, long projectionVersion, CancellationToken cancellationToken = default)
+    public async Task UpsertAsync(RoomListing listing, long projectionVersion, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (PublishError is not null)
@@ -171,17 +186,25 @@ public sealed class InMemoryRoomListingRepository :
             throw PublishError;
         }
 
+        if (BeforeUpsertHook is not null)
+        {
+            await BeforeUpsertHook(listing, projectionVersion);
+        }
+
         lock (_sync)
         {
-            if (_projectionVersions.TryGetValue(listing.Id, out var current) && projectionVersion < current)
+            if (_removedRoomIds.Contains(listing.Id))
             {
-                return Task.CompletedTask;
+                // Removed tombstones are terminal and must never be overwritten by stale publications.
             }
-
-            _projectionVersions[listing.Id] = projectionVersion;
-            _listings[listing.Id] = listing;
+            else if (!_projectionVersions.TryGetValue(listing.Id, out var current) || projectionVersion > current)
+            {
+                _projectionVersions[listing.Id] = projectionVersion;
+                _listings[listing.Id] = listing;
+            }
         }
-        return Task.CompletedTask;
+
+        AfterUpsertHook?.Invoke(listing, projectionVersion);
     }
 
     public async Task<IReadOnlyList<string>> PublishAsync(Room room, Guid? syncId = null, CancellationToken cancellationToken = default)
@@ -210,6 +233,11 @@ public sealed class InMemoryRoomListingRepository :
         var affected = new HashSet<string>(StringComparer.Ordinal) { listing.CampusId };
         lock (_sync)
         {
+            if (_removedRoomIds.Contains(listing.Id))
+            {
+                return [];
+            }
+
             if (_listings.TryGetValue(current.Id, out var existing))
             {
                 affected.Add(existing.CampusId);
@@ -261,10 +289,70 @@ public sealed class InMemoryRoomListingRepository :
         }
     }
 
+    public Task<IReadOnlyList<string>> HideRemovedAsync(
+        string roomId,
+        string? campusId,
+        long projectionVersion,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (HideError is not null)
+        {
+            throw HideError;
+        }
+
+        lock (_sync)
+        {
+            _removedRoomIds.Add(roomId);
+            var currentVersion = _projectionVersions.TryGetValue(roomId, out var existingVersion) ? existingVersion : 0;
+            _projectionVersions[roomId] = Math.Max(currentVersion, projectionVersion);
+
+            var affected = new HashSet<string>(StringComparer.Ordinal);
+            if (_listings.TryGetValue(roomId, out var listing))
+            {
+                listing.UpdateStatus(ListingRoomStatus.Hidden);
+                listing.UpdateVerificationStatus(VerificationStatus.Unverified);
+                listing.UpdatePublicationState(false);
+                if (!string.IsNullOrWhiteSpace(listing.CampusId))
+                {
+                    affected.Add(listing.CampusId);
+                }
+            }
+            else
+            {
+                var resolvedCampusId = !string.IsNullOrWhiteSpace(campusId) ? campusId.Trim() : "unknown-campus";
+                _listings[roomId] = new RoomListing(
+                    id: roomId,
+                    title: "Removed listing tombstone",
+                    description: string.Empty,
+                    monthlyRent: new Money(1, "VND"),
+                    areaSquareMeters: 1,
+                    address: "Removed",
+                    location: new GeoLocation(0, 0),
+                    status: ListingRoomStatus.Hidden,
+                    verificationStatus: VerificationStatus.Unverified,
+                    campusId: resolvedCampusId,
+                    isPublished: false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(campusId))
+            {
+                affected.Add(campusId.Trim());
+            }
+
+            return Task.FromResult<IReadOnlyList<string>>(affected.ToList());
+        }
+    }
+
     public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)
     {
         lock (_sync)
         {
+            if (_removedRoomIds.Contains(roomListing.Id))
+            {
+                return Task.CompletedTask;
+            }
+
             _listings[roomListing.Id] = roomListing;
         }
         return Task.CompletedTask;

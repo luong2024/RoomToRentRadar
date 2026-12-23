@@ -16,11 +16,36 @@ public interface IGetDepositTransactionUseCase
         CancellationToken cancellationToken = default);
 }
 
+public interface IGetDepositPaymentDetailsUseCase
+{
+    Task<DepositPaymentDetailsDto> ExecuteAsync(
+        Guid transactionId, Guid studentId, CancellationToken cancellationToken = default);
+}
+
+public interface IDepositLookupUseCase
+{
+    Task<DepositNotificationPage> GetNotificationsAsync(
+        Guid recipientId, int pageSize, string? before, CancellationToken cancellationToken = default);
+
+    Task<DepositHistoryPage> GetHistoryAsync(
+        Guid studentId, int pageSize, DateTimeOffset? beforeCreatedAtUtc,
+        Guid? beforeTransactionId, CancellationToken cancellationToken = default);
+
+    Task<DepositTransactionDto?> GetActiveAsync(
+        Guid studentId, string? roomId, CancellationToken cancellationToken = default);
+}
+
 public interface IProcessDepositWebhookUseCase
 {
     Task<ProcessDepositWebhookResult> ExecuteAsync(
         ProcessDepositWebhookCommand command,
         CancellationToken cancellationToken = default);
+}
+
+public interface ICancelDepositTransactionUseCase
+{
+    Task<DepositTransactionDto> ExecuteAsync(
+        Guid transactionId, Guid studentId, CancellationToken cancellationToken = default);
 }
 
 public interface IReconcileDepositTransactionUseCase

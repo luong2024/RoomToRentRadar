@@ -61,6 +61,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
+        existing.EnsureEditableByLandlord();
+
         var normalizedIdempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? null
             : request.IdempotencyKey.Trim();
@@ -89,6 +91,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             {
                 throw new NotFoundException("Listing was not found.");
             }
+
+            existing.EnsureEditableByLandlord();
         }
 
         var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
@@ -905,7 +909,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         Address = room.Address,
         ThumbnailUrl = room.ThumbnailUrl,
         CoverImageId = room.CoverImageId,
-        ImageUrls = room.ImageUrls.ToList(),
+        ImageUrls = room.ImageUrls?.ToList() ?? [],
         IsVerified = room.IsVerified,
         IsPublished = room.IsPublished,
         RequiresAdminApproval = room.RequiresAdminApproval,
@@ -915,6 +919,9 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ModeratedBy = room.ModeratedBy,
         ModeratedAt = room.ModeratedAt,
         RejectionReason = room.RejectionReason,
+        RemovalReason = room.RemovalReason,
+        RemovedByAdminId = room.RemovedByAdminId,
+        RemovedAtUtc = room.RemovedAtUtc,
         Deposit = room.Deposit,
         RoomType = room.RoomType,
         ConcurrencyToken = room.ConcurrencyToken,
@@ -924,8 +931,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         LastWriteOperationId = room.LastWriteOperationId,
         Bedrooms = room.Bedrooms,
         Bathrooms = room.Bathrooms,
-        Amenities = room.Amenities.ToList(),
-        HouseRules = room.HouseRules.ToList(),
+        Amenities = room.Amenities?.ToList() ?? [],
+        HouseRules = room.HouseRules?.ToList() ?? [],
         LandlordPhone = room.LandlordPhone,
         LastUpdatedDate = room.LastUpdatedDate,
         Latitude = room.Latitude,

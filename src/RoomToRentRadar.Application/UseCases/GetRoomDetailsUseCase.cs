@@ -3,6 +3,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 
 using RoomToRentRadar.Application.UseCases.HouseRules;
 using RoomToRentRadar.Application.UseCases.RoomListings;
@@ -44,7 +45,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
 
         var room = await _roomRepository.GetByIdAsync(roomId, cancellationToken);
         if (room is null ||
-            room.ModerationStatus is Domain.Enums.ModerationStatus.Unpublished or Domain.Enums.ModerationStatus.Rejected ||
+            room.ModerationStatus is ModerationStatus.Unpublished or ModerationStatus.Rejected or ModerationStatus.Removed ||
             room.RequiresAdminApproval)
         {
             throw new NotFoundException($"Room '{roomId}' was not found.");

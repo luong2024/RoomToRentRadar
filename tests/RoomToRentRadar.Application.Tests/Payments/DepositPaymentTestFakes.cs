@@ -1,3 +1,4 @@
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -26,13 +27,15 @@ internal sealed class FakeRoomReader : IRoomReader
     }
 }
 
-internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDepositTransactionRepository
+internal sealed class FakeDepositTransactionRepository(
+    TimeProvider clock, DepositCancellationReconciliationPolicy? cancellationPolicy = null) : IDepositTransactionRepository
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, DepositIdempotencyRecord> _idempotency = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, DepositTransaction> _transactions = [];
     private readonly Dictionary<string, Dictionary<string, Guid>> _activeRoomSlots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<Guid>> _succeededRoomSlots = new(StringComparer.Ordinal);
+    private readonly List<(Guid Recipient, DepositSettlementNotification Notice)> _notifications = [];
     private readonly HashSet<string> _webhookEvents = new(StringComparer.Ordinal);
 
     public Func<DepositTransaction, Task>? OnBeforeCreateInitiatingAsync { get; set; }
@@ -272,6 +275,58 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
         }
     }
 
+    public Task<IReadOnlyList<DepositSettlementNotification>> ListNotificationsAsync(
+        Guid recipientId, int limit, string? before, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            return Task.FromResult<IReadOnlyList<DepositSettlementNotification>>(_notifications
+                .Where(n => n.Recipient == recipientId && (before is null || string.CompareOrdinal(n.Notice.OrderKey, before) < 0))
+                .Select(n => n.Notice).OrderByDescending(n => n.OrderKey, StringComparer.Ordinal)
+                .Take(limit).ToArray());
+        }
+    }
+
+    private void RecordSettlement(DepositTransaction transaction)
+    {
+        if (transaction.HasNewSettlement)
+        {
+            var notice = new DepositSettlementNotification(transaction.Id, transaction.TransactionCode,
+                transaction.RoomTitleSnapshot, transaction.Status, transaction.UpdatedAtUtc);
+            _notifications.Add((transaction.StudentId, notice));
+            _notifications.Add((transaction.LandlordId, notice));
+        }
+    }
+
+    public Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
+        Guid studentId, int limit, DepositHistoryCursor? before, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            IReadOnlyList<DepositTransaction> history = _transactions.Values
+                .Where(transaction => transaction.StudentId == studentId &&
+                    (before is null || transaction.CreatedAtUtc < before.CreatedAtUtc ||
+                     (transaction.CreatedAtUtc == before.CreatedAtUtc && transaction.Id.CompareTo(before.TransactionId) > 0)))
+                .OrderByDescending(transaction => transaction.CreatedAtUtc)
+                .ThenBy(transaction => transaction.Id)
+                .Take(limit)
+                .Select(Clone)
+                .ToArray();
+            return Task.FromResult(history);
+        }
+    }
+
+    public Task<DepositTransaction?> GetActiveForStudentAndRoomAsync(
+        Guid studentId, string roomId, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            var transaction = _transactions.Values.SingleOrDefault(transaction =>
+                transaction.StudentId == studentId && transaction.RoomId == roomId && transaction.IsActiveInFlight);
+            return Task.FromResult(transaction is null ? null : Clone(transaction));
+        }
+    }
+
     public Task<bool> TryUpdateTransactionAsync(DepositTransaction transaction, CancellationToken cancellationToken = default)
     {
         lock (_sync)
@@ -287,6 +342,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
                 return Task.FromResult(false);
             }
 
+            RecordSettlement(transaction);
             var stored = Clone(transaction);
             var newEtag = Guid.NewGuid().ToString("N");
             stored.SetConcurrencyToken(newEtag);
@@ -319,6 +375,7 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             }
 
             _webhookEvents.Add(eventId);
+            RecordSettlement(transaction);
             var stored = Clone(transaction);
             var newEtag = Guid.NewGuid().ToString("N");
             stored.SetConcurrencyToken(newEtag);
@@ -346,7 +403,8 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             var nowUtc = clock.GetUtcNow().ToUniversalTime();
             var matches = _transactions.Values
                 .Where(t =>
-                    t.IsActiveInFlight &&
+                    (t.IsActiveInFlight || (t.IsCancelledByStudent &&
+                     t.GetCancellationReconcileDeadline((cancellationPolicy ?? DepositCancellationReconciliationPolicy.Default).Window) > nowUtc)) &&
                     t.UpdatedAtUtc <= staleBeforeUtc.ToUniversalTime() &&
                     (!t.NextReconcileAtUtc.HasValue || t.NextReconcileAtUtc.Value <= nowUtc))
                 .OrderBy(t => t.UpdatedAtUtc)
@@ -411,7 +469,9 @@ internal sealed class FakeDepositTransactionRepository(TimeProvider clock) : IDe
             tx.LastReconciledAtUtc,
             tx.ReconciliationAttempts,
             tx.ConcurrencyToken,
-            tx.NextReconcileAtUtc);
+            tx.NextReconcileAtUtc,
+            paymentQrPayload: tx.PaymentQrPayload,
+            cancellationReconcileUntilUtc: tx.CancellationReconcileUntilUtc);
 }
 
 internal sealed class StubDepositPaymentGateway : IDepositPaymentGateway
@@ -444,7 +504,8 @@ internal sealed class StubDepositPaymentGateway : IDepositPaymentGateway
             "VND",
             null,
             "1000",
-            "Pending."));
+            "Pending.",
+            IsAwaitingUserConfirmation: true));
 
     public Func<GatewayWebhookPayload, GatewayWebhookVerificationResult> OnVerifyWebhook { get; set; } =
         _ => GatewayWebhookVerificationResult.InvalidSignature("No webhook handler configured.");

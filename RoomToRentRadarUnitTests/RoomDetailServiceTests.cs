@@ -189,13 +189,37 @@ public class RoomDetailServiceTests
     }
 
     [Test]
-    public async Task GetRoomDetailAsync_WhenStatusIsAvailable_PrefersStatusOverAvailabilityFlag()
+    public async Task GetRoomDetailAsync_WhenStatusIsAvailableButIsAvailableIsFalse_FailsClosedAsUnavailable()
     {
         var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
         {
             Id = "room-1",
             Status = "Available",
-            IsAvailable = false
+            IsAvailable = false,
+            UnavailableMessage = "Phòng này hiện không khả dụng."
+        }));
+
+        var result = await service.GetRoomDetailAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.Status, Is.EqualTo(ListingStatus.Unavailable));
+            Assert.That(result.IsAvailable, Is.False);
+            Assert.That(result.UnavailableMessage, Is.EqualTo("Phòng này hiện không khả dụng."));
+            Assert.That(result.LandlordPhone, Is.Null);
+            Assert.That(result.ContactInformation, Is.Null);
+            Assert.That(result.AdministrativeAddress, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenStatusIsAvailableAndIsAvailableIsTrue_MapsToAvailable()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-1",
+            Status = "Available",
+            IsAvailable = true
         }));
 
         var result = await service.GetRoomDetailAsync("room-1");
@@ -205,6 +229,192 @@ public class RoomDetailServiceTests
             Assert.That(result!.Status, Is.EqualTo(ListingStatus.Available));
             Assert.That(result.IsAvailable, Is.True);
         });
+    }
+
+    [Test]
+    public void RoomDetailApiDto_WhenBackendReturnsAdministrativeAddress_DeserializesJson()
+    {
+        const string json = """{"id":"room-1","administrativeAddress":{"provinceCode":"19","provinceName":"Thái Nguyên","wardCode":"05437","wardName":"Phường Quyết Thắng","streetAddress":"Số 12 Ngõ 5"}}""";
+        var dto = System.Text.Json.JsonSerializer.Deserialize<RoomDetailApiDto>(json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto!.AdministrativeAddress, Is.Not.Null);
+            Assert.That(dto.AdministrativeAddress!.ProvinceName, Is.EqualTo("Thái Nguyên"));
+            Assert.That(dto.AdministrativeAddress.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(dto.AdministrativeAddress.StreetAddress, Is.EqualTo("Số 12 Ngõ 5"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_MapsStructuredSectionsAndFullAddressAndContactFallback()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-1",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "Fallback Address",
+            AvailableRoomCount = 0,
+            MaxOccupants = 2,
+            AvailableFrom = "2026-12-25",
+            AdministrativeAddress = new AdministrativeAddressApiDto
+            {
+                StreetAddress = "Số 12 Ngõ 5",
+                WardName = "Phường Quyết Thắng",
+                ProvinceName = "Thái Nguyên"
+            },
+            RentalFees = new RentalFeesApiDto
+            {
+                ElectricityFee = new UtilityFeeApiDto { Amount = 3500, BillingType = "PerKwh" },
+                WaterFee = new UtilityFeeApiDto { BillingType = "Free" },
+                OtherFees = [new AdditionalFeeApiDto { Name = "Vệ sinh", Amount = 30000, BillingType = "PerMonth" }]
+            },
+            Facilities = new RoomFacilitiesApiDto
+            {
+                WashingMachineType = "Shared",
+                BathroomType = "Private",
+                KitchenType = "None",
+                ParkingType = "Shared"
+            },
+            RentalRules = new RentalRulesApiDto
+            {
+                AccessHoursType = "Curfew",
+                CurfewTime = "23:00",
+                AllowsPets = false,
+                MinimumLeaseMonths = 6,
+                HasRentalContract = true
+            },
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactName = "Cô Lan",
+                ContactPhone = "0912345678",
+                ContactZalo = "0912345678",
+                LandlordType = "Owner"
+            }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room, Is.Not.Null);
+            Assert.That(room!.FormattedFullAddress, Is.EqualTo("Số 12 Ngõ 5, Phường Quyết Thắng, Thái Nguyên"));
+            Assert.That(room.LandlordPhone, Is.EqualTo("0912345678"));
+            Assert.That(room.LandlordName, Is.EqualTo("Cô Lan"));
+            Assert.That(room.LandlordTypeDisplay, Is.Not.Empty);
+            Assert.That(room.HasAvailabilityDetails, Is.True);
+            Assert.That(room.AvailabilityItems, Has.Count.EqualTo(3));
+            Assert.That(room.AvailabilityItems.Any(i => i.Value == "0"), Is.True);
+            Assert.That(room.AvailabilityItems.Any(i => i.Value == "25/12/2026"), Is.True);
+            Assert.That(room.HasFeeDetails, Is.True);
+            Assert.That(room.FeeItems, Has.Count.EqualTo(3));
+            Assert.That(room.HasFacilityDetails, Is.True);
+            Assert.That(room.FacilityItems, Has.Count.EqualTo(4));
+            Assert.That(room.HasExtendedRuleDetails, Is.True);
+            Assert.That(room.ExtendedRuleItems, Has.Count.EqualTo(5));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenLegacyListingOmitsExtendedFields_AllStructuredSectionsAreEmpty()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-legacy",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "Đường Z115, Thái Nguyên"
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-legacy");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room!.FormattedFullAddress, Is.EqualTo("Đường Z115, Thái Nguyên"));
+            Assert.That(room.HasAvailabilityDetails, Is.False);
+            Assert.That(room.HasFeeDetails, Is.False);
+            Assert.That(room.HasFacilityDetails, Is.False);
+            Assert.That(room.HasExtendedRuleDetails, Is.False);
+            Assert.That(room.LandlordTypeDisplay, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenRented_HidesSensitiveContactAndAddressDetails()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-rented",
+            Status = "Rented",
+            IsAvailable = false,
+            Address = "Private street",
+            Latitude = 21.5852,
+            Longitude = 105.8074,
+            LandlordPhone = "0987654321",
+            AdministrativeAddress = new AdministrativeAddressApiDto { StreetAddress = "Private street", ProvinceName = "Thái Nguyên" },
+            ContactInformation = new ContactInformationApiDto { ContactName = "Anh Nam", ContactPhone = "0987654321", ContactZalo = "0987654321", LandlordType = "Owner" }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-rented");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room!.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(room.IsAvailable, Is.False);
+            Assert.That(room.Address, Is.Empty);
+            Assert.That(room.FormattedFullAddress, Is.Empty);
+            Assert.That(room.Latitude, Is.Null);
+            Assert.That(room.Longitude, Is.Null);
+            Assert.That(room.LandlordPhone, Is.Null);
+            Assert.That(room.ContactInformation, Is.Null);
+            Assert.That(room.AdministrativeAddress, Is.Null);
+            Assert.That(room.LandlordName, Is.EqualTo("Landlord information unavailable"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenAdministrativeAddressIsIncomplete_PrefersFullLegacyAddress()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-partial-admin",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "Số 12, ngõ 5, Quyết Thắng, Thái Nguyên",
+            AdministrativeAddress = new AdministrativeAddressApiDto
+            {
+                StreetAddress = "Số 12, ngõ 5",
+                WardName = "",
+                ProvinceName = ""
+            }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-partial-admin");
+
+        Assert.That(room!.FormattedFullAddress, Is.EqualTo("Số 12, ngõ 5, Quyết Thắng, Thái Nguyên"));
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenLegacyAddressIsEmpty_FallsBackToPartialAdministrativeAddress()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-partial-only",
+            Status = "Available",
+            IsAvailable = true,
+            Address = "",
+            AdministrativeAddress = new AdministrativeAddressApiDto
+            {
+                StreetAddress = "Số 12, ngõ 5",
+                WardName = "",
+                ProvinceName = "Thái Nguyên"
+            }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-partial-only");
+
+        Assert.That(room!.FormattedFullAddress, Is.EqualTo("Số 12, ngõ 5, Thái Nguyên"));
     }
 
     [Test]
