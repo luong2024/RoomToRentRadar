@@ -346,6 +346,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 savedSearchAccessDeniedEx.Message,
                 null),
 
+            RentalCostValidationException rentalCostValidationEx => (
+                StatusCodes.Status400BadRequest,
+                "Validation Failed",
+                rentalCostValidationEx.Message,
+                new Dictionary<string, object?> { ["errors"] = rentalCostValidationEx.Errors }),
+
+            RentalCostEstimateNotFoundException rentalCostNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Rental Cost Estimate Not Found",
+                rentalCostNotFoundEx.Message,
+                null),
+
+            RentalCostEstimateAccessDeniedException rentalCostAccessDeniedEx => (
+                StatusCodes.Status403Forbidden,
+                "Rental Cost Estimate Access Denied",
+                rentalCostAccessDeniedEx.Message,
+                null),
+
             SavedSearchQuotaExceededException savedSearchQuotaEx => (
                 StatusCodes.Status409Conflict,
                 "Saved Search Quota Exceeded",

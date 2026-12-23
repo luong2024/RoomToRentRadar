@@ -91,6 +91,33 @@ public sealed class MyListingsViewModelTests
         _mockNavigation.Verify(n => n.GoToAsync($"{AppRoutes.EditListing}?listingId=room%2F42"), Times.Once);
     }
 
+    [TestCase("Removed")]
+    [TestCase("removed")]
+    public async Task RemovedListing_DisplaysRemovedStatusAndBlocksEditNavigation(string moderationState)
+    {
+        var removed = CreateSummary("listing-removed-1", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = moderationState,
+            ServerCanPublish = null
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.IsRemoved, Is.True);
+            Assert.That(removed.StatusDisplayText, Is.EqualTo("Removed"));
+            Assert.That(removed.StatusDisplayText, Is.Not.EqualTo("Pending"));
+            Assert.That(removed.CanEdit, Is.False);
+            Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.CanUnpublish, Is.False);
+        });
+
+        await _viewModel.EditListingAsync(removed);
+        await _viewModel.EditListingCommand.ExecuteAsync(removed);
+
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+    }
+
     [Test]
     public async Task UnpublishListingAsync_WhenCancelledByConfirmation_DoesNotCallApi()
     {

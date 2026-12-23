@@ -123,23 +123,41 @@ public static class RemovedListingReportCloser
         TimeSpan retryDelay,
         CancellationToken cancellationToken)
     {
-        if (initialReport.Status is not (ReportStatus.Pending or ReportStatus.InReview))
-        {
-            return (initialReport, false);
-        }
-
-        var current = initialReport;
+        ListingReport? current = null;
         for (var attempt = 1; attempt <= attemptsLimit; attempt++)
         {
             try
             {
+                if (current is null)
+                {
+                    var latest = await reportRepository.GetByIdAsync(initialReport.Id, initialReport.RoomId, cancellationToken);
+                    if (latest is null)
+                    {
+                        return (initialReport, false);
+                    }
+
+                    if (latest.Status is not (ReportStatus.Pending or ReportStatus.InReview))
+                    {
+                        return (latest, false);
+                    }
+
+                    current = latest;
+                }
+
                 if (current.Status is ReportStatus.Pending or ReportStatus.InReview)
                 {
+                    var minimumTimestamp = current.UpdatedAtUtc > current.CreatedAtUtc
+                        ? current.UpdatedAtUtc
+                        : current.CreatedAtUtc;
+                    var effectiveReviewedAtUtc = reviewedAtUtc < minimumTimestamp
+                        ? minimumTimestamp
+                        : reviewedAtUtc;
+
                     current.ApplyReviewDecision(
                         ReportStatus.Resolved,
                         adminId,
                         resolutionNote,
-                        reviewedAtUtc);
+                        effectiveReviewedAtUtc);
                 }
 
                 await reportRepository.UpdateAsync(current, cancellationToken);
@@ -148,14 +166,14 @@ public static class RemovedListingReportCloser
             catch (NotFoundException)
             {
                 // Report was deleted concurrently; treat as already handled.
-                return (current, false);
+                return (current ?? initialReport, false);
             }
             catch (ConcurrencyConflictException)
             {
-                var reloaded = await reportRepository.GetByIdAsync(current.Id, current.RoomId, cancellationToken);
+                var reloaded = await reportRepository.GetByIdAsync(initialReport.Id, initialReport.RoomId, cancellationToken);
                 if (reloaded is null)
                 {
-                    return (current, false);
+                    return (current ?? initialReport, false);
                 }
 
                 if (reloaded.Status is ReportStatus.Resolved or ReportStatus.Dismissed)
@@ -183,7 +201,7 @@ public static class RemovedListingReportCloser
             }
         }
 
-        return (current, false);
+        return (current ?? initialReport, false);
     }
 
     private static async Task<IReadOnlyList<ListingReport>> LoadOpenReportsWithRetryAsync(

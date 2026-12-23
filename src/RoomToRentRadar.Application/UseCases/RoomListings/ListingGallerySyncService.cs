@@ -295,7 +295,7 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
                 return new GallerySyncOutcome(false, false, null);
             }
 
-            if (room.ModerationStatus == ModerationStatus.Rejected)
+            if (room.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Removed)
             {
                 return new GallerySyncOutcome(
                     Synced: false,

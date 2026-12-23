@@ -1,0 +1,204 @@
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.RentalCostEstimates;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Exceptions;
+
+namespace RoomToRentRadar.Application.Tests.RentalCostEstimates;
+
+[TestFixture]
+public class RentalCostEstimateUseCaseTests
+{
+    private FakeRentalCostEstimateRepository _repository = null!;
+    private MutableTimeProvider _timeProvider = null!;
+
+    private CalculateRentalCostUseCase _calculateUseCase = null!;
+    private CreateRentalCostEstimateUseCase _createUseCase = null!;
+    private GetMyRentalCostEstimatesUseCase _getMyUseCase = null!;
+    private GetRentalCostEstimateByIdUseCase _getByIdUseCase = null!;
+    private DeleteRentalCostEstimateUseCase _deleteUseCase = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _repository = new FakeRentalCostEstimateRepository();
+        _timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 23, 8, 0, 0, TimeSpan.Zero));
+
+        _calculateUseCase = new CalculateRentalCostUseCase();
+        _createUseCase = new CreateRentalCostEstimateUseCase(_repository, _timeProvider);
+        _getMyUseCase = new GetMyRentalCostEstimatesUseCase(_repository);
+        _getByIdUseCase = new GetRentalCostEstimateByIdUseCase(_repository);
+        _deleteUseCase = new DeleteRentalCostEstimateUseCase(_repository);
+    }
+
+    [Test]
+    public void Calculate_WithOmittedOptionalCosts_NormalizesToZeroAndSeparatesTotals()
+    {
+        var result = _calculateUseCase.Execute(new RentalCostCalculationCommand(
+            MonthlyRent: 2_000_000m,
+            ElectricityCost: 200_000m,
+            SecurityDeposit: 4_000_000m));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.MonthlyRent, Is.EqualTo(2_000_000m));
+            Assert.That(result.ElectricityCost, Is.EqualTo(200_000m));
+            Assert.That(result.WaterCost, Is.EqualTo(0m));
+            Assert.That(result.InternetCost, Is.EqualTo(0m));
+            Assert.That(result.ServiceFee, Is.EqualTo(0m));
+            Assert.That(result.OtherMonthlyFee, Is.EqualTo(0m));
+            Assert.That(result.SecurityDeposit, Is.EqualTo(4_000_000m));
+            Assert.That(result.MovingFee, Is.EqualTo(0m));
+            Assert.That(result.OtherUpfrontFee, Is.EqualTo(0m));
+            Assert.That(result.TotalMonthlyCost, Is.EqualTo(2_200_000m));
+            Assert.That(result.TotalUpfrontCost, Is.EqualTo(4_000_000m));
+            Assert.That(_repository.Items, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Calculate_WithNullCommand_ThrowsRequestValidationException()
+    {
+        var ex = Assert.Throws<RequestValidationException>(() => _calculateUseCase.Execute(null!));
+        Assert.That(ex!.Errors.ContainsKey("request"), Is.True);
+    }
+
+    [Test]
+    public async Task Create_PersistsNormalizedInputsAndTotalsScopedToTenant()
+    {
+        var tenantId = Guid.NewGuid();
+        var created = await _createUseCase.ExecuteAsync(
+            tenantId,
+            new CreateRentalCostEstimateCommand(
+                MonthlyRent: 3_000_000m,
+                ElectricityCost: 300_000m,
+                WaterCost: 100_000m,
+                SecurityDeposit: 3_000_000m,
+                MovingFee: 250_000m,
+                Title: "  Room Near Campus  ",
+                RoomId: "  room-99  "));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.Id, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(created.TenantId, Is.EqualTo(tenantId));
+            Assert.That(created.Title, Is.EqualTo("Room Near Campus"));
+            Assert.That(created.RoomId, Is.EqualTo("room-99"));
+            Assert.That(created.InternetCost, Is.EqualTo(0m));
+            Assert.That(created.ServiceFee, Is.EqualTo(0m));
+            Assert.That(created.OtherMonthlyFee, Is.EqualTo(0m));
+            Assert.That(created.OtherUpfrontFee, Is.EqualTo(0m));
+            Assert.That(created.TotalMonthlyCost, Is.EqualTo(3_400_000m));
+            Assert.That(created.TotalUpfrontCost, Is.EqualTo(3_250_000m));
+            Assert.That(created.CreatedAt, Is.EqualTo(_timeProvider.GetUtcNow()));
+            Assert.That(created.UpdatedAt, Is.EqualTo(_timeProvider.GetUtcNow()));
+            Assert.That(_repository.Items, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetMyEstimates_ReturnsOnlyTenantItemsOrderedByCreatedAtDescending()
+    {
+        var tenantA = Guid.NewGuid();
+        var tenantB = Guid.NewGuid();
+
+        var first = await _createUseCase.ExecuteAsync(
+            tenantA,
+            new CreateRentalCostEstimateCommand(MonthlyRent: 1_500_000m, Title: "First"));
+
+        _timeProvider.Advance(TimeSpan.FromMinutes(10));
+        await _createUseCase.ExecuteAsync(
+            tenantB,
+            new CreateRentalCostEstimateCommand(MonthlyRent: 9_000_000m, Title: "Other Tenant"));
+
+        _timeProvider.Advance(TimeSpan.FromMinutes(10));
+        var second = await _createUseCase.ExecuteAsync(
+            tenantA,
+            new CreateRentalCostEstimateCommand(MonthlyRent: 2_500_000m, Title: "Second"));
+
+        var list = await _getMyUseCase.ExecuteAsync(tenantA);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(list.TotalCount, Is.EqualTo(2));
+            Assert.That(list.Items.Select(i => i.Id), Is.EqualTo(new[] { second.Id, first.Id }));
+        });
+    }
+
+    [Test]
+    public async Task GetByIdAndDelete_EnforcesTenantOwnershipIsolation()
+    {
+        var ownerId = Guid.NewGuid();
+        var otherTenantId = Guid.NewGuid();
+
+        var created = await _createUseCase.ExecuteAsync(
+            ownerId,
+            new CreateRentalCostEstimateCommand(MonthlyRent: 2_200_000m, SecurityDeposit: 2_200_000m));
+
+        Assert.ThrowsAsync<RentalCostEstimateNotFoundException>(() =>
+            _getByIdUseCase.ExecuteAsync(otherTenantId, created.Id.ToString("D")));
+
+        Assert.ThrowsAsync<RentalCostEstimateNotFoundException>(() =>
+            _deleteUseCase.ExecuteAsync(otherTenantId, created.Id.ToString("D")));
+
+        var fetched = await _getByIdUseCase.ExecuteAsync(ownerId, created.Id.ToString("D"));
+        Assert.That(fetched.Id, Is.EqualTo(created.Id));
+
+        await _deleteUseCase.ExecuteAsync(ownerId, created.Id.ToString("D"));
+        Assert.ThrowsAsync<RentalCostEstimateNotFoundException>(() =>
+            _getByIdUseCase.ExecuteAsync(ownerId, created.Id.ToString("D")));
+    }
+
+    [Test]
+    public void GetByIdAndDelete_WhenEstimateIdIsMalformed_ThrowsNotFound()
+    {
+        var tenantId = Guid.NewGuid();
+
+        Assert.Multiple(() =>
+        {
+            Assert.ThrowsAsync<RentalCostEstimateNotFoundException>(() =>
+                _getByIdUseCase.ExecuteAsync(tenantId, "not-a-guid"));
+            Assert.ThrowsAsync<RentalCostEstimateNotFoundException>(() =>
+                _deleteUseCase.ExecuteAsync(tenantId, "not-a-guid"));
+        });
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _currentUtc = initialUtc;
+        public override DateTimeOffset GetUtcNow() => _currentUtc;
+        public void Advance(TimeSpan delta) => _currentUtc = _currentUtc.Add(delta);
+    }
+
+    private sealed class FakeRentalCostEstimateRepository : IRentalCostEstimateRepository
+    {
+        public List<RentalCostEstimate> Items { get; } = [];
+
+        public Task<RentalCostEstimate> CreateAsync(RentalCostEstimate estimate, CancellationToken cancellationToken = default)
+        {
+            Items.Add(estimate);
+            return Task.FromResult(estimate);
+        }
+
+        public Task<IReadOnlyList<RentalCostEstimate>> GetByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<RentalCostEstimate> result = Items
+                .Where(e => e.TenantId == tenantId)
+                .ToList();
+            return Task.FromResult(result);
+        }
+
+        public Task<RentalCostEstimate?> GetByIdAsync(Guid tenantId, Guid estimateId, CancellationToken cancellationToken = default)
+        {
+            var match = Items.FirstOrDefault(e => e.TenantId == tenantId && e.Id == estimateId);
+            return Task.FromResult(match);
+        }
+
+        public Task<bool> DeleteAsync(Guid tenantId, Guid estimateId, CancellationToken cancellationToken = default)
+        {
+            var removed = Items.RemoveAll(e => e.TenantId == tenantId && e.Id == estimateId) > 0;
+            return Task.FromResult(removed);
+        }
+    }
+}

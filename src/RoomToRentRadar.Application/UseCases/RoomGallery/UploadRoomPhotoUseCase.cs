@@ -75,6 +75,11 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
 
         RoomGalleryAuthorization.EnsureCanManageGallery(room, command.UploadedByUserId, command.IsAdmin);
 
+        if (!command.IsAdmin)
+        {
+            room.EnsureEditableByLandlord();
+        }
+
         if (!command.IsAdmin && room.ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -90,6 +95,11 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
             }
 
             RoomGalleryAuthorization.EnsureCanManageGallery(room, command.UploadedByUserId, command.IsAdmin);
+            if (!command.IsAdmin)
+            {
+                room.EnsureEditableByLandlord();
+            }
+
             if (!command.IsAdmin && room.ModerationStatus == ModerationStatus.Rejected)
             {
                 throw new InvalidRoomModerationTransitionException(

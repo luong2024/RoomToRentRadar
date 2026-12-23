@@ -1124,6 +1124,83 @@ public class RoomModerationIntegrationTests
         });
     }
 
+    [Test]
+    public async Task RemoveReportedListing_BlocksLandlordGalleryUploadDeleteAndReorderWith409AndPreservesPhotos()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.gallery.rm@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.gallery.rm@ictu.edu.vn");
+
+        var room = CreatePendingRoom("room-gallery-removed-409", "campus-ictu", landlord.UserId);
+        room.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        _factory.RoomRepository.Upsert(room);
+
+        // Upload 2 photos while room is active so gallery has real photos to preserve.
+        static MultipartFormDataContent CreatePhotoUpload(string fileName)
+        {
+            var form = new MultipartFormDataContent();
+            var content = new ByteArrayContent(OnePixelPng);
+            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(content, "file", fileName);
+            return form;
+        }
+
+        using var uploadForm1 = CreatePhotoUpload("p1.png");
+        using var uploadReq1 = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/rooms/{room.Id}/gallery/photos") { Content = uploadForm1 };
+        uploadReq1.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var uploadRes1 = await _client.SendAsync(uploadReq1);
+        Assert.That(uploadRes1.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var photo1 = (await uploadRes1.Content.ReadFromJsonAsync<RoomPhotoDto>())!;
+
+        using var uploadForm2 = CreatePhotoUpload("p2.png");
+        using var uploadReq2 = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/rooms/{room.Id}/gallery/photos") { Content = uploadForm2 };
+        uploadReq2.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var uploadRes2 = await _client.SendAsync(uploadReq2);
+        Assert.That(uploadRes2.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var photo2 = (await uploadRes2.Content.ReadFromJsonAsync<RoomPhotoDto>())!;
+
+        using var scope = _factory.Services.CreateScope();
+        var photoRepo = scope.ServiceProvider.GetRequiredService<IRoomPhotoRepository>();
+        var photosBefore = await photoRepo.GetByRoomIdAsync(room.Id);
+        var expectedPhotoIds = photosBefore.Select(p => p.Id).ToArray();
+
+        // Admin removes the listing.
+        var removeRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{room.Id}/remove",
+            adminToken,
+            new RemoveReportedListingRequest("Tin đăng vi phạm cần khóa chỉnh sửa ảnh"));
+        Assert.That(removeRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // Landlord attempts Upload, Delete, and Reorder on the Removed listing -> all 3 must return 409 Conflict.
+        using var blockedUploadForm = CreatePhotoUpload("p3.png");
+        using var blockedUploadReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/rooms/{room.Id}/gallery/photos") { Content = blockedUploadForm };
+        blockedUploadReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var blockedUploadRes = await _client.SendAsync(blockedUploadReq);
+
+        var blockedDeleteRes = await SendAuthorizedAsync(
+            HttpMethod.Delete,
+            $"/api/v1/rooms/{room.Id}/gallery/photos/{photo1.Id}",
+            landlord.AccessToken);
+
+        var blockedReorderRes = await SendAuthorizedAsync(
+            HttpMethod.Patch,
+            $"/api/v1/rooms/{room.Id}/gallery/reorder",
+            landlord.AccessToken,
+            new ReorderRoomPhotosRequest(expectedPhotoIds.Reverse().ToArray(), photo2.Id));
+
+        var photosAfter = await photoRepo.GetByRoomIdAsync(room.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blockedUploadRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(blockedDeleteRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(blockedReorderRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(photosAfter.Select(p => p.Id), Is.EqualTo(expectedPhotoIds));
+            Assert.That(photosAfter.Select(p => p.Id), Does.Contain(photo1.Id));
+            Assert.That(photosAfter.Select(p => p.Id), Does.Contain(photo2.Id));
+        });
+    }
+
     private static Room CreatePendingRoom(string id, string campusId, Guid landlordId) =>
         new()
         {

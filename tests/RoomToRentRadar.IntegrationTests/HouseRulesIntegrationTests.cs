@@ -307,6 +307,7 @@ public class HouseRulesIntegrationTests
     }
 
     [Test]
+<<<<<<< HEAD
     public async Task PutHouseRules_WithExpandedStructuredFields_PersistsVersionHistoryAndValidatesCurfew()
     {
         var landlordAuth = await RegisterAndLoginAsync($"landlord.expanded.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
@@ -524,6 +525,66 @@ public class HouseRulesIntegrationTests
             Assert.That(rulesV4!.Version, Is.EqualTo(4));
             Assert.That(rulesV4.GuestPolicy.Length, Is.EqualTo(HouseRulesPolicy.MaxRuleSectionLength));
             Assert.That(rulesV4.VisitorConditions, Is.EqualTo(longConditions));
+=======
+    public async Task AnonymousGetHouseRulesAndVersions_WhenRoomRemovedByAdmin_Return404NotFound()
+    {
+        var landlordAuth = await RegisterAndLoginAsync("landlord.hr.removed@ictu.edu.vn", "LANDLORD");
+        var adminToken = await CreateAdminAccessTokenAsync();
+
+        var room = new Room
+        {
+            Id = "room-hr-removed-anon",
+            CampusId = "campus-ictu",
+            Title = "Phòng có nội quy rồi bị admin gỡ",
+            Price = 2_100_000m,
+            Area = 21,
+            Address = "Đường Z115",
+            LandlordId = landlordAuth.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus.Approved
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var putRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:00 - 06:00",
+                GuestPolicy: "No overnight guests",
+                CookingRules: "Electric cooker allowed",
+                ParkingRules: "Free 1 motorbike",
+                ChangeNote: "Initial rules",
+                ExpectedVersion: 0));
+        Assert.That(putRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // Before removal: anonymous client can read both house rules and version history.
+        var rulesBefore = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules");
+        var versionsBefore = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules/versions");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rulesBefore.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(versionsBefore.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+
+        // Admin removes the listing.
+        var removeRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/rooms/{room.Id}/remove")
+        {
+            Content = JsonContent.Create(new RemoveReportedListingRequest("Tin đăng vi phạm nghiêm trọng"))
+        };
+        removeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var removeRes = await _client.SendAsync(removeRequest);
+        Assert.That(removeRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // After removal: anonymous client receives 404 NotFound for both endpoints.
+        var rulesAfter = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules");
+        var versionsAfter = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules/versions");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rulesAfter.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(versionsAfter.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+>>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
         });
     }
 

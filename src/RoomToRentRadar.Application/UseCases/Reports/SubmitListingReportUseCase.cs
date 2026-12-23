@@ -64,6 +64,7 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
         // Post-write TOCTOU guard: re-read authoritative Room state in case an admin removed
         // (or deleted) the listing concurrently while this report was being validated and persisted.
         var latestRoom = await _roomRepository.GetByIdAsync(room.Id, CancellationToken.None);
+        var effectiveReport = report;
         if (latestRoom is null || latestRoom.ModerationStatus == ModerationStatus.Removed)
         {
             var adminId = latestRoom?.RemovedByAdminId
@@ -73,7 +74,7 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
                 ?? latestRoom?.ModeratedAt
                 ?? _timeProvider.GetUtcNow();
 
-            report = await RemovedListingReportCloser.CloseReportAsync(
+            effectiveReport = await RemovedListingReportCloser.CloseReportAsync(
                 _reportRepository,
                 report,
                 adminId,
@@ -83,9 +84,9 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
         }
 
         return new ListingReportSubmittedDto(
-            report.Id,
-            report.RoomId,
-            report.Status,
-            report.CreatedAtUtc);
+            effectiveReport.Id,
+            effectiveReport.RoomId,
+            effectiveReport.Status,
+            effectiveReport.CreatedAtUtc);
     }
 }

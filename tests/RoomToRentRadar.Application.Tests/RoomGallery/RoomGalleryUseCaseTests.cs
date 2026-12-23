@@ -2,6 +2,7 @@ using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.RoomGallery;
+using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Exceptions;
 
@@ -476,6 +477,98 @@ public class RoomGalleryUseCaseTests
         });
     }
 
+    [Test]
+    public async Task UploadDeleteReorder_WhenRoomIsRemoved_ThrowsInvalidRoomModerationTransitionAndPreservesPhotosAndStorage()
+    {
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compressionService, _storageService);
+        var deleteUseCase = new DeleteRoomPhotoUseCase(_roomRepo, _photoRepo, _storageService);
+        var reorderUseCase = new ReorderRoomPhotosUseCase(_roomRepo, _photoRepo);
+
+        var p1 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "1.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]));
+        var p2 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "2.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]));
+
+        var room = (await _roomRepo.GetByIdAsync("room-001"))!;
+        room.RemoveByAdmin(Guid.NewGuid(), "Vi phạm quy định đăng tin", DateTimeOffset.UtcNow);
+
+        var uploadsBefore = _storageService.UploadAttemptCount;
+        var deletesBefore = _storageService.DeleteAttemptCount;
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => uploadUseCase.ExecuteAsync(
+            new UploadRoomPhotoCommand("room-001", _ownerLandlordId, "3.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF])));
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => deleteUseCase.ExecuteAsync(
+            "room-001", p1.Id, _ownerLandlordId));
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => reorderUseCase.ExecuteAsync(
+            new ReorderRoomPhotosCommand("room-001", _ownerLandlordId, [p2.Id, p1.Id], p2.Id)));
+
+        var photosAfter = await _photoRepo.GetByRoomIdAsync("room-001");
+        Assert.Multiple(() =>
+        {
+            Assert.That(photosAfter.Select(p => p.Id), Is.EqualTo(new[] { p1.Id, p2.Id }));
+            Assert.That(_storageService.UploadAttemptCount, Is.EqualTo(uploadsBefore));
+            Assert.That(_storageService.DeleteAttemptCount, Is.EqualTo(deletesBefore));
+        });
+    }
+
+    [Test]
+    public async Task UploadDeleteReorder_WhenRoomBecomesRemovedDuringPendingGallerySyncReload_ThrowsInvalidRoomModerationTransition()
+    {
+        var room = (await _roomRepo.GetByIdAsync("room-001"))!;
+        room.PendingGallerySync = new PendingGallerySyncState(Guid.NewGuid(), 1, 0, []);
+
+        var removedReloaded = new Room
+        {
+            Id = room.Id,
+            Title = room.Title,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = _ownerLandlordId
+        };
+        removedReloaded.RemoveByAdmin(Guid.NewGuid(), "Gỡ phòng trong lúc reload", DateTimeOffset.UtcNow);
+
+        var syncService = new StubRemovedReloadGallerySyncService(removedReloaded);
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compressionService, _storageService, gallerySyncService: syncService);
+        var deleteUseCase = new DeleteRoomPhotoUseCase(_roomRepo, _photoRepo, _storageService, gallerySyncService: syncService);
+        var reorderUseCase = new ReorderRoomPhotosUseCase(_roomRepo, _photoRepo, gallerySyncService: syncService);
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => uploadUseCase.ExecuteAsync(
+            new UploadRoomPhotoCommand("room-001", _ownerLandlordId, "3.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF])));
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => deleteUseCase.ExecuteAsync(
+            "room-001", "photo-1", _ownerLandlordId));
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => reorderUseCase.ExecuteAsync(
+            new ReorderRoomPhotosCommand("room-001", _ownerLandlordId, ["photo-1"], "photo-1")));
+
+        var photosAfter = await _photoRepo.GetByRoomIdAsync("room-001");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_storageService.UploadAttemptCount, Is.EqualTo(0));
+            Assert.That(_storageService.DeleteAttemptCount, Is.EqualTo(0));
+            Assert.That(photosAfter, Is.Empty);
+        });
+    }
+
+    private sealed class StubRemovedReloadGallerySyncService(Room reloadedRoom) : IListingGallerySyncService
+    {
+        public Task<PendingGallerySyncResult?> CompletePendingGallerySyncAsync(Room room, CancellationToken cancellationToken = default) =>
+            Task.FromResult<PendingGallerySyncResult?>(new PendingGallerySyncResult(
+                new GallerySnapshot([], reloadedRoom.GalleryStateVersion, 0, LegacyUrlsMerged: true),
+                reloadedRoom));
+
+        public Task<IReadOnlyList<RoomPhoto>> ResolveEffectiveGalleryAsync(Room room, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<RoomPhoto>>([]);
+
+        public IReadOnlyList<RoomPhoto> BuildLegacySeedPhotos(Room room) => [];
+
+        public Task<GallerySyncOutcome> SyncRoomFromGalleryAsync(
+            string roomId,
+            bool invalidatesVerification,
+            bool blockIfRejectedForNonAdmin = false,
+            bool throwOnProjectionSyncFailure = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GallerySyncOutcome(Synced: false, WasRejectedByModeration: false, UpdatedRoom: reloadedRoom));
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
@@ -745,6 +838,7 @@ public class RoomGalleryUseCaseTests
         private readonly object _sync = new();
         public List<string> DeletedKeys { get; } = [];
         public int FailDeleteCount { get; set; }
+        public int UploadAttemptCount { get; private set; }
         public int DeleteAttemptCount { get; private set; }
         public Func<Task>? OnUploadAsync { get; set; }
 
@@ -754,6 +848,11 @@ public class RoomGalleryUseCaseTests
             ProcessedImageResult processedImage,
             CancellationToken cancellationToken = default)
         {
+            lock (_sync)
+            {
+                UploadAttemptCount++;
+            }
+
             if (OnUploadAsync is not null)
             {
                 await OnUploadAsync();

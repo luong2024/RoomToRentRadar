@@ -180,7 +180,7 @@ public class ListingReportUseCasesTests
             return Task.CompletedTask;
         };
 
-        var useCase = CreateSubmitUseCase();
+        var useCase = CreateSubmitUseCase(new FixedTimeProvider(removedAtUtc.AddMinutes(-1)));
         var result = await useCase.ExecuteAsync(new SubmitListingReportCommand(
             "room-toctou",
             Guid.NewGuid(),
@@ -199,6 +199,121 @@ public class ListingReportUseCasesTests
             Assert.That(saved.ReviewedAtUtc, Is.EqualTo(removedAtUtc));
             Assert.That(saved.ResolutionNote, Does.Contain(removalReason));
             Assert.That(openReports, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task SubmitReport_WhenAdminDismissesBetweenCreateAndReadBackWhileRoomRemoved_PreservesDismissedDecisionAndMetadata()
+    {
+        var dismissAdminId = Guid.NewGuid();
+        var removeAdminId = Guid.NewGuid();
+        var baseTime = new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
+        const string dismissNote = "Báo cáo không chính xác - Admin đã bác bỏ";
+
+        var room = new Room
+        {
+            Id = "room-dismiss-race",
+            CampusId = "campus-ictu",
+            Title = "Phòng kiểm duyệt đồng thời",
+            LandlordId = Guid.NewGuid(),
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        _roomRepo.Upsert(room);
+
+        // Simulate CosmosListingReportRepository.AddAsync read-back copying the new ETag onto the stale
+        // in-memory Pending report AFTER Admin already transitioned the persisted report to Dismissed
+        // and concurrently removed the room.
+        _reportRepo.OnAfterAddSimulateConcurrentDismissAsync = persisted =>
+        {
+            var dismissed = ListingReport.Rehydrate(
+                persisted.Id,
+                persisted.RoomId,
+                persisted.RoomTitleSnapshot,
+                persisted.RoomLandlordId,
+                persisted.ReporterUserId,
+                persisted.Reason,
+                persisted.Note,
+                ReportStatus.Dismissed,
+                persisted.CreatedAtUtc,
+                baseTime.AddSeconds(5),
+                dismissAdminId,
+                baseTime.AddSeconds(5),
+                dismissNote,
+                "etag-after-admin-dismiss");
+
+            var removedRoom = _roomRepo.GetSnapshot("room-dismiss-race")!;
+            removedRoom.RemoveByAdmin(removeAdminId, "Gỡ tin đăng sau đó", baseTime.AddSeconds(10));
+            _roomRepo.Upsert(removedRoom);
+
+            return Task.FromResult(dismissed);
+        };
+
+        var useCase = CreateSubmitUseCase(new FixedTimeProvider(baseTime));
+        var result = await useCase.ExecuteAsync(new SubmitListingReportCommand(
+            "room-dismiss-race",
+            Guid.NewGuid(),
+            ReportReason.SuspectedScam,
+            "Nghi ngờ lừa đảo"));
+
+        var saved = await _reportRepo.GetByIdAsync(result.ReportId, "room-dismiss-race");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Status, Is.EqualTo(ReportStatus.Dismissed));
+            Assert.That(saved.ReviewedByUserId, Is.EqualTo(dismissAdminId));
+            Assert.That(saved.ResolutionNote, Is.EqualTo(dismissNote));
+        });
+    }
+
+    [Test]
+    public async Task SubmitReport_WhenReportCreatedAfterRoomRemovedAtUtc_ClampsReviewedAtUtcToAtLeastCreatedAndUpdatedAtUtc()
+    {
+        var adminId = Guid.NewGuid();
+        var removedAtUtc = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero);
+        var reportCreatedAtUtc = removedAtUtc.AddMinutes(5);
+
+        var room = new Room
+        {
+            Id = "room-timestamp-clamp",
+            CampusId = "campus-ictu",
+            Title = "Phòng gỡ sớm hơn timestamp report",
+            LandlordId = Guid.NewGuid(),
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        _roomRepo.Upsert(room);
+
+        _reportRepo.OnBeforeAddAsync = () =>
+        {
+            var concurrent = _roomRepo.GetSnapshot("room-timestamp-clamp")!;
+            concurrent.RemoveByAdmin(adminId, "Vi phạm quy định", removedAtUtc);
+            _roomRepo.Upsert(concurrent);
+            return Task.CompletedTask;
+        };
+
+        var useCase = CreateSubmitUseCase(new FixedTimeProvider(reportCreatedAtUtc));
+        var result = await useCase.ExecuteAsync(new SubmitListingReportCommand(
+            "room-timestamp-clamp",
+            Guid.NewGuid(),
+            ReportReason.InaccurateInfo,
+            "Sai thông tin"));
+
+        var saved = await _reportRepo.GetByIdAsync(result.ReportId, "room-timestamp-clamp");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(saved, Is.Not.Null);
+            Assert.That(saved!.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(saved.ReviewedAtUtc, Is.GreaterThanOrEqualTo(saved.CreatedAtUtc));
+            Assert.That(saved.ReviewedAtUtc, Is.EqualTo(reportCreatedAtUtc));
+            Assert.That(saved.UpdatedAtUtc, Is.GreaterThanOrEqualTo(saved.CreatedAtUtc));
+            Assert.That(saved.ReviewedAtUtc, Is.GreaterThanOrEqualTo(saved.UpdatedAtUtc));
         });
     }
 
@@ -266,12 +381,17 @@ public class ListingReportUseCasesTests
         }
     }
 
-    private SubmitListingReportUseCase CreateSubmitUseCase() =>
+    private SubmitListingReportUseCase CreateSubmitUseCase(TimeProvider? timeProvider = null) =>
         new(
             _roomRepo,
             _reportRepo,
             [new PreventSelfReportRule(), new PreventDuplicateActiveReportRule(_reportRepo)],
-            TimeProvider.System);
+            timeProvider ?? TimeProvider.System);
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
 
     private sealed class RejectBlockedReporterRule : IReportSubmissionRule
     {
@@ -378,6 +498,7 @@ public class ListingReportUseCasesTests
         private readonly object _lock = new();
 
         public Func<Task>? OnBeforeAddAsync { get; set; }
+        public Func<ListingReport, Task<ListingReport>>? OnAfterAddSimulateConcurrentDismissAsync { get; set; }
 
         public Task<ListingReport?> GetByIdAsync(string reportId, string roomId, CancellationToken cancellationToken = default)
         {
@@ -410,6 +531,23 @@ public class ListingReportUseCasesTests
             {
                 report.UpdateETag(Guid.NewGuid().ToString("N"));
                 _items.Add(CloneReport(report));
+            }
+
+            if (OnAfterAddSimulateConcurrentDismissAsync is not null)
+            {
+                var concurrentlyUpdated = await OnAfterAddSimulateConcurrentDismissAsync(CloneReport(report));
+                lock (_lock)
+                {
+                    var idx = _items.FindIndex(r => r.Id == report.Id && r.RoomId == report.RoomId);
+                    if (idx >= 0)
+                    {
+                        _items[idx] = CloneReport(concurrentlyUpdated);
+                    }
+                }
+
+                // Mirror CosmosListingReportRepository.AddAsync read-back: copy only the new ETag onto
+                // the stale in-memory Pending report instance.
+                report.UpdateETag(concurrentlyUpdated.ETag);
             }
         }
 

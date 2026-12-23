@@ -1832,7 +1832,8 @@ public class RoomModerationAdaptersTests
             Assert.That(resolved, Is.Not.Null);
             Assert.That(resolved!.Status, Is.EqualTo(ReportStatus.Resolved));
             Assert.That(resolved.ReviewedByUserId, Is.EqualTo(ModeratorId));
-            Assert.That(resolved.ReviewedAtUtc, Is.EqualTo(removedRoomDoc.RemovedAtUtc));
+            Assert.That(resolved.ReviewedAtUtc, Is.EqualTo(lateReport.CreatedAtUtc));
+            Assert.That(resolved.ReviewedAtUtc, Is.GreaterThanOrEqualTo(removedRoomDoc.RemovedAtUtc));
             Assert.That(resolved.ResolutionNote, Does.Contain("Vi phạm nghiêm trọng"));
         });
     }

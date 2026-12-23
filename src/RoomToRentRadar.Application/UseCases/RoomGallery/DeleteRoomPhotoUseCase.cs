@@ -84,6 +84,11 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
 
         RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
 
+        if (!isAdmin)
+        {
+            room.EnsureEditableByLandlord();
+        }
+
         if (!isAdmin && room.ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -99,6 +104,11 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
             }
 
             RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
+            if (!isAdmin)
+            {
+                room.EnsureEditableByLandlord();
+            }
+
             if (!isAdmin && room.ModerationStatus == ModerationStatus.Rejected)
             {
                 throw new InvalidRoomModerationTransitionException(

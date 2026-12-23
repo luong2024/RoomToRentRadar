@@ -47,27 +47,35 @@ public sealed record LandlordListingSummaryModel(
         _ => string.IsNullOrWhiteSpace(RoomType) ? "Room" : RoomType
     };
 
-    public string StatusDisplayText => ModerationState switch
-    {
-        "Verified" when IsPubliclyVisible => "Published & Verified",
-        "Published" => "Published",
-        "Unpublished" => "Hidden / Draft",
-        "PendingReview" => "Pending Review / Hidden",
-        "Rejected" => "Rejected",
-        "Rented" => "Rented",
-        "UnderMaintenance" => "Under Maintenance",
-        _ => Status
-    };
+    [JsonIgnore]
+    public bool IsRemoved => string.Equals(ModerationState, "Removed", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool CanEdit => !IsRemoved;
+
+    public string StatusDisplayText => IsRemoved
+        ? "Removed"
+        : ModerationState switch
+        {
+            "Verified" when IsPubliclyVisible => "Published & Verified",
+            "Published" => "Published",
+            "Unpublished" => "Hidden / Draft",
+            "PendingReview" => "Pending Review / Hidden",
+            "Rejected" => "Rejected",
+            "Rented" => "Rented",
+            "UnderMaintenance" => "Under Maintenance",
+            _ => Status
+        };
 
     public string StatusBadgeBackgroundHex => IsPubliclyVisible
         ? "#DCFCE7"
-        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+        : IsRemoved || string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
             ? "#FEE2E2"
             : "#FEF3C7";
 
     public string StatusBadgeTextHex => IsPubliclyVisible
         ? "#166534"
-        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+        : IsRemoved || string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
             ? "#B91C1C"
             : "#92400E";
 
@@ -77,6 +85,7 @@ public sealed record LandlordListingSummaryModel(
     public bool CanPublish =>
         ServerCanPublish ?? (
             !CanUnpublish &&
+            !IsRemoved &&
             !string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(ModerationState, "PendingReview", StringComparison.OrdinalIgnoreCase));
 

@@ -44,6 +44,11 @@ public sealed class ReorderRoomPhotosUseCase : IReorderRoomPhotosUseCase
 
         RoomGalleryAuthorization.EnsureCanManageGallery(room, command.ActorUserId, command.IsAdmin);
 
+        if (!command.IsAdmin)
+        {
+            room.EnsureEditableByLandlord();
+        }
+
         if (!command.IsAdmin && room.ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -59,6 +64,11 @@ public sealed class ReorderRoomPhotosUseCase : IReorderRoomPhotosUseCase
             }
 
             RoomGalleryAuthorization.EnsureCanManageGallery(room, command.ActorUserId, command.IsAdmin);
+            if (!command.IsAdmin)
+            {
+                room.EnsureEditableByLandlord();
+            }
+
             if (!command.IsAdmin && room.ModerationStatus == ModerationStatus.Rejected)
             {
                 throw new InvalidRoomModerationTransitionException(
