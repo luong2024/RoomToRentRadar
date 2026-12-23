@@ -107,6 +107,30 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
         navigation.Verify(n => n.GoToAsync(AppRoutes.DepositNotifications), Times.Exactly(2));
     }
 
+    [Test]
+    public void DepositNotificationsShortcut_RoleCheckIsCaseInsensitive()
+    {
+        var session = new Mock<IAuthenticationSessionService>();
+        AuthUser? user = null;
+        session.SetupGet(s => s.CurrentUser).Returns(() => user);
+        session.SetupGet(s => s.IsAuthenticated).Returns(() => user is not null);
+        var vm = new RoomToRentRadar.ViewModels.RoomListings.RoomListingsViewModel(
+            Mock.Of<IRoomListingsService>(), Mock.Of<IErrorHandler>(), Mock.Of<INavigationService>(), session.Object,
+            Mock.Of<IFavoriteFeedbackService>(), Mock.Of<IFavouritesCoordinator>(),
+            new FavouritesListStore(Mock.Of<IFavouritesService>(), session.Object, Mock.Of<IFavouritesCoordinator>(), new FavouritesCache()));
+
+        foreach (var (role, expected) in new[]
+        {
+            (UserRoleConstants.Student.ToUpperInvariant(), true),
+            (UserRoleConstants.Landlord.ToUpperInvariant(), true),
+            (UserRoleConstants.Admin.ToUpperInvariant(), false)
+        })
+        {
+            user = new AuthUser(Guid.NewGuid(), "test@example.com", role, "Local", true);
+            Assert.That(vm.CanViewDepositNotifications, Is.EqualTo(expected), role);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task RoomDetailViewModel_DepositEntryPoint_RoutesResumeAccordingToAmountConfirmation(bool requiresReconfirmation)

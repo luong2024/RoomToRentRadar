@@ -51,8 +51,16 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
 
-    public bool CanViewDepositNotifications => _sessionService.IsAuthenticated &&
-        _sessionService.CurrentUser?.Role is UserRoleConstants.Student or UserRoleConstants.Landlord;
+    public bool CanViewDepositNotifications
+    {
+        get
+        {
+            var role = _sessionService.CurrentUser?.Role;
+            return _sessionService.IsAuthenticated &&
+                (string.Equals(role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase));
+        }
+    }
 
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
