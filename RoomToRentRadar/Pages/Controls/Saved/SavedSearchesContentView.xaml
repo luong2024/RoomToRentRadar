@@ -41,14 +41,15 @@
 
         <!-- 3 Alerts/Day Cap Hint (US07 AC4 / BR-ALR-04) -->
         <Border Grid.Row="1"
-                Margin="16,8,16,4"
-                Padding="12,10"
-                MaximumWidthRequest="640"
+                Margin="{StaticResource PaddingDefault}"
+                Padding="{StaticResource PaddingMd}"
                 HorizontalOptions="Fill"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 12"
                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="{StaticResource RadiusLg}" />
+            </Border.StrokeShape>
             <Grid ColumnDefinitions="Auto, *"
                   ColumnSpacing="{StaticResource Space8}">
                 <Label Grid.Column="0"
