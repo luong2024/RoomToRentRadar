@@ -10,7 +10,7 @@ BR-PAY was added as §7.16 on 2026-12-15 (US15) without renumbering existing sec
 |---|---|
 | Status | Draft v1.0 — 2026-11-11 |
 | Owner | Group 2 |
-| Scope | MVP (US01–US15) as defined in [prd.md](prd.md) |
+| Scope | MVP (US01–US21) as defined in [prd.md](prd.md) |
 
 > **For AI agents:** §7 *Business Rules Catalog* is the authoritative list of domain rules. Every rule has a stable ID (`BR-<AREA>-NN`). Code comments, tests and specs must reference these IDs (e.g. `// BR-LST-04`). Never invent a rule that is not here — add it to this file first (via PR) and reference it.
 
@@ -121,7 +121,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | BR-CMP-03 | Every distance, distance filter, distance sort and travel time is relative to the *selected* campus at request time; it is never stored on the listing. |
 | BR-CMP-04 | Running a saved search uses that search's campus for the current list and map without changing the user's selected campus; clearing filters or choosing a campus returns the search to the selected campus. |
 
-### 7.2a Language (`BR-I18N`) — US15
+### 7.2a Language (`BR-I18N`) — NFR-08
 | ID | Rule |
 |---|---|
 | BR-I18N-01 | Supported UI languages: **English (`en`, en-US)** and **Vietnamese (`vi`, vi-VN)**. First launch: Vietnamese when the device UI language is Vietnamese, otherwise English. English is the fallback for any missing string. |
@@ -308,7 +308,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 | Cloud cost | SQLite single datastore ([ADR-002](adr/adr-002-sqlite-single-datastore.md)); free tiers only. |
 | Map/geolocation API limits | Mapsui with OpenStreetMap tiles (no key or billing), tile usage policy followed, no paid geocoding (pin-drop), routing cache ([ADR-006](adr/adr-006-maps-and-spatial-search.md), [ADR-007](adr/adr-007-routing-and-travel-time.md)). |
 | Fake listings & privacy | Mandatory landlord account verification (`BR-AUTH-03`), post-publish report moderation with high-priority scam flagging (`BR-RPT-04..05`), transparent "Not verified" labelling on self-declared safety features (`BR-LST-08`), EXIF stripping, phone gating, minimal data. |
-| Older, non-technical landlords (persona P3) do not read English | Vietnamese UI with in-app switch (US15, BR-I18N-01..04); short labels, icons with text, landlord wizard with examples; Admin can help landlords publish during the pilot. |
+| Older, non-technical landlords (persona P3) do not read English | Vietnamese UI with in-app switch (NFR-08, BR-I18N-01..04); short labels, icons with text, landlord wizard with examples; Admin can help landlords publish during the pilot. |
 | ICTU Google Workspace may block unknown third-party OAuth apps | Test early with one real `DTC…@ictu.edu.vn` account; only if it shows *Access blocked*, ask ICTU IT to trust the team's client ID; email/password sign-in stays the fallback (ADR-005). |
 | Free public map and routing services change or have no guarantee (OpenStreetMap tiles, openrouteservice) | Tile address in one client setting so the provider can change (ADR-006); straight-line fallback for routing; every server-side external service sits behind a port with a Development mock (§10). |
 
@@ -316,7 +316,7 @@ To-be: register as Landlord (phone required) → Admin verifies the landlord acc
 
 | # | Question | Owner | Default if unanswered |
 |---|---|---|---|
-| OQ-1 | Story points for US14 (chat) and US15 (language switch) — not in the plan sheet. | Scrum Team | Estimate at next backlog refinement. |
+| OQ-1 | Story points for US14–US21 (synced with Google Sheet `Sprint` tab: US14=5, US15=8, US16=8, US17=13, US18=5, US19=5, US20=5, US21=5). | Scrum Team | Resolved in `docs/prd.md` §5.1. |
 | OQ-2 | Verify the 7 non-ICTU campus coordinates (seed in [erd.md §4.1](erd.md#41-campuses-reference-seeded)) before the pilot. | Team | Seed as listed; fix the seed file if a pin is off. |
 
 Resolved decisions (2026-11-11):

@@ -33,7 +33,7 @@ Constraints from earlier decisions: SQLite file + local-disk media + in-process 
 ## Consequences
 - Positive: zero cost, zero hosting accounts, no server to patch; demo = the environment the team already uses.
 - Negative: the demo depends on one laptop being online; outside users cannot try the app (accepted — not a course requirement).
-- Upgrade path, only if the instructor later requires an online deployment: multi-stage `Dockerfile` (non-root, `HEALTHCHECK /api/health`) + `docker-compose.yml` with `api` + `caddy`, a free/student Linux VM, a DuckDNS subdomain, nightly `sqlite3 .backup`. Not planned work.
+- Upgrade path, only if the instructor later requires an online deployment: multi-stage `Dockerfile` (non-root, `HEALTHCHECK /api/health`) + `docker-compose.yml` with `api` + `caddy`, a free/student Linux VM, a DuckDNS subdomain, nightly `sqlite3 .backup` (online database provider remains **TBD / Chưa xác định**). Not planned work.
 - Google Play publication remains out of scope (it would require a developer fee, privacy policy, Data safety form and in-app account deletion).
 
 ## Compliance

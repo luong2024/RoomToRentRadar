@@ -1,8 +1,10 @@
 using System.Data.Common;
+using System.Text.Json;
 using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
@@ -178,6 +180,166 @@ public class AdminDashboardAndCampusUseCaseTests
 
         Assert.ThrowsAsync<DomainValidationException>(async () =>
             await sut.ExecuteAsync(new AuditLogQueryRequest(PageSize: 201)));
+    }
+
+    [Test]
+    public async Task UpdateAdminCampusUseCase_WithInvalidCommandInputs_ThrowsDomainValidationException()
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        var writeRepo = Substitute.For<ICampusWriteRepository>();
+        var auditRepo = Substitute.For<IAuditLogRepository>();
+        var clock = Substitute.For<IClock>();
+        var sut = new UpdateAdminCampusUseCase(readRepo, writeRepo, auditRepo, clock);
+
+        var validRequest = new UpdateAdminCampusRequest("ICTU", "ICTU", "Z115", 21.5851, 105.8066, true);
+
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await sut.ExecuteAsync(new UpdateAdminCampusCommand("   ", "ICTU", "\"1\"", validRequest)));
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await sut.ExecuteAsync(new UpdateAdminCampusCommand("admin-1", "  ", "\"1\"", validRequest)));
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await sut.ExecuteAsync(new UpdateAdminCampusCommand("admin-1", "ICTU", "\"1\"", null!)));
+
+        await writeRepo.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default, default);
+        await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+    }
+
+    [TestCase("*")]
+    [TestCase("W/\"1\"")]
+    [TestCase("w/\"1\"")]
+    [TestCase("\"\"")]
+    [TestCase("\"abc\"")]
+    [TestCase("\"0\"")]
+    [TestCase("\"-1\"")]
+    [TestCase("\"+1\"")]
+    public async Task UpdateAdminCampusUseCase_WithWeakOrMalformedIfMatch_ThrowsEtagMismatchException(string ifMatch)
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        var writeRepo = Substitute.For<ICampusWriteRepository>();
+        var auditRepo = Substitute.For<IAuditLogRepository>();
+        var clock = Substitute.For<IClock>();
+        var sut = new UpdateAdminCampusUseCase(readRepo, writeRepo, auditRepo, clock);
+
+        var cmd = new UpdateAdminCampusCommand(
+            "admin-1",
+            "ICTU",
+            ifMatch,
+            new UpdateAdminCampusRequest("ICTU", "ICTU", "Z115", 21.5851, 105.8066, true));
+
+        Assert.ThrowsAsync<EtagMismatchException>(async () => await sut.ExecuteAsync(cmd));
+        await writeRepo.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default, default);
+        await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+    }
+
+    [Test]
+    public async Task UpdateAdminCampusUseCase_WhenWriteThrowsConcurrencyConflict_PropagatesWithoutAuditLog()
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        var writeRepo = Substitute.For<ICampusWriteRepository>();
+        var auditRepo = Substitute.For<IAuditLogRepository>();
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(FixedNow);
+
+        readRepo.GetByIdAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new Campus("ICTU", "ICTU", "ICTU", 21.5851, 105.8066, true, 1, version: 2));
+        writeRepo.UpdateAsync(Arg.Any<Campus>(), 2, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new ConcurrencyConflictException("Concurrent update detected.")));
+
+        var sut = new UpdateAdminCampusUseCase(readRepo, writeRepo, auditRepo, clock);
+        var cmd = new UpdateAdminCampusCommand(
+            "admin-1",
+            "ICTU",
+            "\"2\"",
+            new UpdateAdminCampusRequest("ICTU Updated", "ICTU", "Z115", 21.5852, 105.8067, true));
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await sut.ExecuteAsync(cmd));
+        await auditRepo.DidNotReceiveWithAnyArgs().InsertAsync(default!, default);
+    }
+
+    [Test]
+    public async Task UpdateAdminCampusUseCase_Success_WritesStructuredCampusUpdatedAuditWithoutSecrets()
+    {
+        var readRepo = Substitute.For<ICampusRepository>();
+        var writeRepo = Substitute.For<ICampusWriteRepository>();
+        var auditRepo = Substitute.For<IAuditLogRepository>();
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(FixedNow);
+
+        AuditLogEntry? capturedAudit = null;
+        readRepo.GetByIdAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new Campus("ICTU", "ICTU", "ICTU", 21.5851, 105.8066, true, 1, version: 1));
+        auditRepo.InsertAsync(Arg.Do<AuditLogEntry>(e => capturedAudit = e), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var sut = new UpdateAdminCampusUseCase(readRepo, writeRepo, auditRepo, clock);
+        var cmd = new UpdateAdminCampusCommand(
+            "admin-42",
+            "ICTU",
+            "\"1\"",
+            new UpdateAdminCampusRequest("Trường ĐH CNTT & TT", "ICTU", "Đường Z115", 21.5855, 105.8070, true));
+
+        await sut.ExecuteAsync(cmd);
+
+        Assert.That(capturedAudit, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedAudit!.Action, Is.EqualTo("CAMPUS_UPDATED"));
+            Assert.That(capturedAudit.EntityType, Is.EqualTo("Campus"));
+            Assert.That(capturedAudit.EntityId, Is.EqualTo("ICTU"));
+            Assert.That(capturedAudit.UserId, Is.EqualTo("admin-42"));
+            Assert.That(capturedAudit.DetailsJson, Is.Not.Null.And.Not.Empty);
+        });
+
+        var lowerJson = capturedAudit!.DetailsJson!.ToLowerInvariant();
+        Assert.Multiple(() =>
+        {
+            Assert.That(lowerJson, Does.Not.Contain("password"));
+            Assert.That(lowerJson, Does.Not.Contain("secret"));
+            Assert.That(lowerJson, Does.Not.Contain("token"));
+            Assert.That(lowerJson, Does.Not.Contain("hash"));
+        });
+
+        using var doc = JsonDocument.Parse(capturedAudit.DetailsJson!);
+        var root = doc.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("campusId").GetString(), Is.EqualTo("ICTU"));
+            Assert.That(root.GetProperty("shortName").GetString(), Is.EqualTo("ICTU"));
+            Assert.That(root.GetProperty("isCoordinatesVerified").GetBoolean(), Is.True);
+            Assert.That(root.GetProperty("version").GetInt64(), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task GetAuditLogsUseCase_WithNullRequestAndValidBoundaries_DelegatesToRepository()
+    {
+        var repo = Substitute.For<IAuditLogRepository>();
+        repo.QueryAsync(Arg.Any<AuditLogQueryRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var req = call.Arg<AuditLogQueryRequest>();
+                return new PagedResult<AuditLogEntry>(Array.Empty<AuditLogEntry>(), 0, req.PageNumber, req.PageSize);
+            });
+
+        var sut = new GetAuditLogsUseCase(repo);
+
+        var defaultResult = await sut.ExecuteAsync(null!);
+        var minPageResult = await sut.ExecuteAsync(new AuditLogQueryRequest(
+            FromUtc: FixedNow, ToUtc: FixedNow, PageNumber: 1, PageSize: 1));
+        var maxPageResult = await sut.ExecuteAsync(new AuditLogQueryRequest(
+            FromUtc: FixedNow, ToUtc: FixedNow, PageNumber: 1, PageSize: GetAuditLogsUseCase.MaxPageSize));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultResult.PageNumber, Is.EqualTo(1));
+            Assert.That(minPageResult.PageSize, Is.EqualTo(1));
+            Assert.That(maxPageResult.PageSize, Is.EqualTo(200));
+        });
+
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await sut.ExecuteAsync(new AuditLogQueryRequest(PageNumber: -1)));
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await sut.ExecuteAsync(new AuditLogQueryRequest(PageSize: 0)));
     }
 
     private sealed class FakeDbException : DbException;

@@ -16,7 +16,7 @@ The plan originally named Azure Cosmos DB, and `develop2` contains both `Datasto
 | **SQLite only** | Zero cost, zero setup, file-based, fast for this scale, SQL joins for favourites/compare/chat, same engine already on the device | Single writer (fine at pilot scale); no native spatial index; no horizontal scale-out |
 
 ## Decision
-- The API uses **SQLite only** (`RoomToRentRadar.Datastore.Sqlite`) via `Microsoft.Data.Sqlite` with hand-written SQL (no EF Core — keeps queries explicit and fast, matches existing code).
+- The API uses **SQLite only** (`RoomToRentRadar.Datastore.Sqlite`) for the local datastore via `Microsoft.Data.Sqlite` with hand-written SQL (no EF Core — keeps queries explicit and fast, matches existing code). An online/cloud database for future production deployment is **TBD (Chưa xác định)**; `Azure Cosmos DB` from the initial plan is frozen and not used.
 - `RoomToRentRadar.Datastore.CosmosDb` is **frozen**: no new features; it may be removed later by team decision. `DatabaseProvider` stays `Sqlite`.
 - Pragmas `WAL`, `foreign_keys=ON`, `busy_timeout=5000`. One `SqliteConnection` per operation (pooling on).
 - Schema evolves through ordered migration scripts (`Migrations/NNN_<name>.sql`) applied at startup by a runner using `PRAGMA user_version`; replaces the current `CREATE TABLE IF NOT EXISTS` block.
