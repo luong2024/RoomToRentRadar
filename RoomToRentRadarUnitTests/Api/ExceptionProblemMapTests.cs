@@ -1,4 +1,3 @@
-// ADR-012, system-architecture 7.2: every mapping row R1-R19 has a status + errorCode + title test.
 using System.Runtime.CompilerServices;
 using RoomToRentRadar.Api.Errors;
 using RoomToRentRadar.Domain.Exceptions;
@@ -71,6 +70,21 @@ public class ExceptionProblemMapTests
         yield return new TestCaseData(
             new RateLimitExceededException(),
             429, ProblemCodes.RateLimited, "Too Many Requests").SetName("R21_RateLimitExceeded_429");
+        yield return new TestCaseData(
+            new PaymentConflictException("Invalid payment state."),
+            409, ProblemCodes.PaymentInvalidState, "Conflict").SetName("R28_PaymentConflict_Default_409");
+        yield return new TestCaseData(
+            new PaymentConflictException("Attempt limit reached.", ProblemCodes.PaymentAttemptLimitReached),
+            409, ProblemCodes.PaymentAttemptLimitReached, "Conflict").SetName("R29_PaymentConflict_CustomCode_409");
+        yield return new TestCaseData(
+            new PaymentNotAllowedException(),
+            403, ProblemCodes.PaymentNotAllowed, "Payment Not Allowed").SetName("R30_PaymentNotAllowed_403");
+        yield return new TestCaseData(
+            new PaymentLaunchTokenInvalidException(),
+            404, ProblemCodes.PaymentLaunchTokenInvalid, "Not Found").SetName("R31_PaymentLaunchTokenInvalid_404");
+        yield return new TestCaseData(
+            new PaymentProviderUnavailableException(),
+            503, ProblemCodes.PaymentProviderUnavailable, "Payment Provider Unavailable").SetName("R32_PaymentProviderUnavailable_503");
     }
 
     [TestCaseSource(nameof(MappingRows))]
@@ -224,6 +238,27 @@ public class ExceptionProblemMapTests
         {
             Assert.That(exceptionTypes.Count, Is.GreaterThanOrEqualTo(12));
             Assert.That(missing, Is.Empty, $"Missing rows in ExceptionProblemMap: {string.Join(", ", missing)}");
+        });
+    }
+
+    [TestCase(typeof(PaymentConflictException), 409, ProblemCodes.PaymentInvalidState)]
+    [TestCase(typeof(PaymentNotAllowedException), 403, ProblemCodes.PaymentNotAllowed)]
+    [TestCase(typeof(PaymentLaunchTokenInvalidException), 404, ProblemCodes.PaymentLaunchTokenInvalid)]
+    [TestCase(typeof(PaymentProviderUnavailableException), 503, ProblemCodes.PaymentProviderUnavailable)]
+    public void Resolve_UninitializedPaymentException_DoesNotThrowAndFallsBackToStableCode(
+        Type exceptionType,
+        int expectedStatus,
+        string expectedErrorCode)
+    {
+        var exception = (Exception)RuntimeHelpers.GetUninitializedObject(exceptionType);
+
+        var mapping = ExceptionProblemMap.Resolve(exception);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mapping, Is.Not.Null);
+            Assert.That(mapping!.Status, Is.EqualTo(expectedStatus));
+            Assert.That(mapping.ErrorCode, Is.EqualTo(expectedErrorCode));
         });
     }
 

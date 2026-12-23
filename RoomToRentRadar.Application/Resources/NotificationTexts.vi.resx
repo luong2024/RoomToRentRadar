@@ -118,4 +118,34 @@
   <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
     <value>Một báo cáo liên quan đến tài khoản của bạn đã được xác nhận. Ghi chú: {0}</value>
   </data>
+  <data name="ReportResolved_UserLocked_Title" xml:space="preserve">
+    <value>Tài khoản đã bị khóa</value>
+  </data>
+  <data name="ReportResolved_UserLocked_Body" xml:space="preserve">
+    <value>Tài khoản của bạn đã bị khóa sau khi xem xét báo cáo vi phạm. Lý do: {0}</value>
+  </data>
+  <data name="DepositPaymentSucceeded_Title" xml:space="preserve">
+    <value>Thanh toán tiền cọc thành công</value>
+  </data>
+  <data name="DepositPaymentSucceeded_Body" xml:space="preserve">
+    <value>Tiền cọc {0} ₫ cho "{1}" đã được xác nhận và phòng đã được giữ cho bạn.</value>
+  </data>
+  <data name="RoomDepositReceived_Title" xml:space="preserve">
+    <value>Đã nhận tiền cọc phòng</value>
+  </data>
+  <data name="RoomDepositReceived_Body" xml:space="preserve">
+    <value>Sinh viên đã thanh toán tiền cọc {0} ₫ cho phòng "{1}" và phòng đã được thuê.</value>
+  </data>
+  <data name="DepositPaymentRequiresReview_Title" xml:space="preserve">
+    <value>Thanh toán cần được xem xét</value>
+  </data>
+  <data name="DepositPaymentRequiresReview_Body" xml:space="preserve">
+    <value>Đơn thanh toán {0} đã được đánh dấu cần xem xét ({1}).</value>
+  </data>
+  <data name="DepositReviewResolved_Title" xml:space="preserve">
+    <value>Đã xử lý xem xét thanh toán</value>
+  </data>
+  <data name="DepositReviewResolved_Body" xml:space="preserve">
+    <value>Đơn thanh toán {0} đã được xử lý: {1}.</value>
+  </data>
 </root>

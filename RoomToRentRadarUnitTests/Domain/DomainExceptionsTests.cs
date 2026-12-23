@@ -2,7 +2,6 @@ using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadarUnitTests.Domain;
 
-/// <summary>ADR-012, system-architecture section 7.2: domain exceptions carry stable error codes for the API error contract.</summary>
 [TestFixture]
 public class DomainExceptionsTests
 {
@@ -67,7 +66,7 @@ public class DomainExceptionsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(exceptionTypes, Has.Length.EqualTo(23)); // 18 existing + 5 US13 email verification OTP exceptions
+            Assert.That(exceptionTypes, Has.Length.EqualTo(33));
             Assert.That(exceptionTypes.Select(t => t.Namespace), Is.All.EqualTo("RoomToRentRadar.Domain.Exceptions"));
         });
     }

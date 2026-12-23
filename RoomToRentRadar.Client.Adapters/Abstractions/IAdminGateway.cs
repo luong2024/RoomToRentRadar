@@ -1,8 +1,10 @@
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
@@ -66,8 +68,37 @@ public interface IAdminGateway
         int pageNumber = 1,
         int pageSize = 20,
         ReportTargetType? targetType = null,
+        ReportReason? reason = null,
         CancellationToken ct = default);
 
+    [ApiOperation("getReportDetail")]
+    Task<ReportDetailDto> GetReportDetailAsync(string reportId, CancellationToken ct = default);
+
     [ApiOperation("resolveReport")]
-    Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default);
+    Task<ReportDto> ResolveReportAsync(
+        string reportId,
+        ResolveReportRequest request,
+        long expectedVersion,
+        CancellationToken ct = default);
+
+    [ApiOperation("getAdminDashboardSummary")]
+    Task<AdminDashboardSummaryDto> GetAdminDashboardSummaryAsync(CancellationToken ct = default);
+
+    [ApiOperation("listAdminCampuses")]
+    Task<IReadOnlyList<AdminCampusDto>> ListAdminCampusesAsync(CancellationToken ct = default);
+
+    [ApiOperation("getAdminCampus")]
+    Task<AdminCampusDto> GetAdminCampusAsync(string campusId, CancellationToken ct = default);
+
+    [ApiOperation("updateAdminCampus")]
+    Task<AdminCampusDto> UpdateAdminCampusAsync(
+        string campusId,
+        UpdateAdminCampusRequest request,
+        long expectedVersion,
+        CancellationToken ct = default);
+
+    [ApiOperation("getAuditLogs")]
+    Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(
+        AuditLogQueryRequest request,
+        CancellationToken ct = default);
 }

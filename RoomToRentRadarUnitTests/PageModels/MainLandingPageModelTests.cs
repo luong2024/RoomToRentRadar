@@ -82,6 +82,30 @@ public class MainLandingPageModelTests
         Assert.DoesNotThrow(() => LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN")));
     }
 
+    [Test]
+    public async Task LoadRooms_MapsAverageRatingAndReviewCountOntoRoomCardDisplayModel()
+    {
+        var ratedRoom = Room("rated-1") with
+        {
+            AverageRating = 4.8,
+            ReviewCount = 12,
+            RatingTier = RatingTier.High
+        };
+        GatewayReturnsRooms(ratedRoom);
+        var model = CreateModel();
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Rooms, Has.Count.EqualTo(1));
+            Assert.That(model.Rooms[0].HasRating, Is.True);
+            Assert.That(model.Rooms[0].AverageRating, Is.EqualTo(4.8));
+            Assert.That(model.Rooms[0].TotalReviews, Is.EqualTo(12));
+            Assert.That(model.Rooms[0].RatingBadgeText, Is.EqualTo("4.8 (12)"));
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task CultureChangeToVi_LiveModel_UpdatesExploreTextsAndRemapsError(bool hasError)
@@ -686,6 +710,70 @@ public class MainLandingPageModelTests
         {
             Assert.That(model.State, Is.EqualTo(ViewState.Offline));
             Assert.That(model.Rooms, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task ToggleQuickFilterCommand_AppliesCriteriaToStoreAndReloadsRooms()
+    {
+        var store = new SearchCriteriaStore();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, searchCriteriaStore: store);
+        await model.InitializeAsync();
+        _roomGateway.ClearReceivedCalls();
+
+        var chip = model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Within1Km);
+        model.ToggleQuickFilterCommand.Execute(chip);
+
+        await WaitUntilAsync(() => _roomGateway.ReceivedCalls().Any());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Current.MaxDistanceKm, Is.EqualTo(1.0));
+            Assert.That(model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Within1Km).IsSelected, Is.True);
+        });
+    }
+
+    [Test]
+    public void LanguageSwitch_RefreshesQuickFilterLabels()
+    {
+        var model = CreateModel();
+        var englishLabels = model.QuickFilters.Select(c => c.Label).ToArray();
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        var vietnameseLabels = model.QuickFilters.Select(c => c.Label).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vietnameseLabels, Has.Length.EqualTo(6));
+            Assert.That(vietnameseLabels, Is.Not.EqualTo(englishLabels));
+        });
+    }
+
+    [Test]
+    public void ToggleQuickFilterCommand_PreservesChipInstancesWithoutResettingCollection()
+    {
+        var store = new SearchCriteriaStore();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, searchCriteriaStore: store);
+        var initialChips = model.QuickFilters.ToArray();
+        var collectionChanges = 0;
+        model.QuickFilters.CollectionChanged += (_, _) => collectionChanges++;
+
+        var target = model.QuickFilters.Single(c => c.Kind == ExploreQuickFilterKind.Under2_5M);
+        model.ToggleQuickFilterCommand.Execute(target);
+        model.ToggleQuickFilterCommand.Execute(target);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collectionChanges, Is.EqualTo(0));
+            Assert.That(model.QuickFilters, Has.Count.EqualTo(initialChips.Length));
+            for (var i = 0; i < initialChips.Length; i++)
+            {
+                Assert.That(model.QuickFilters[i], Is.SameAs(initialChips[i]));
+            }
+
+            Assert.That(target.IsSelected, Is.False);
         });
     }
 

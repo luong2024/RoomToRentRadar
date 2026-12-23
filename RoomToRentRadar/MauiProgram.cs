@@ -15,6 +15,7 @@ using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Listings.Core;
+using RoomToRentRadar.Services.Maps;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -42,6 +43,20 @@ namespace RoomToRentRadar
                 .UseSkiaSharp()
                 .ConfigureMauiHandlers(handlers =>
                 {
+#if ANDROID
+                    handlers.AddHandler<Microsoft.Maui.Controls.Border, SafeBorderHandler>();
+                    // Inputs render inside rounded <Border> containers, so strip Android's native EditText underline and 9-patch padding.
+                    Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("BorderlessInput", (handler, _) =>
+                    {
+                        handler.PlatformView.Background = null;
+                        handler.PlatformView.SetPadding(0, 0, 0, 0);
+                    });
+                    Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("BorderlessInput", (handler, _) =>
+                    {
+                        handler.PlatformView.Background = null;
+                        handler.PlatformView.SetPadding(0, 0, 0, 0);
+                    });
+#endif
 #if WINDOWS
     				Microsoft.Maui.Controls.Handlers.Items.CollectionViewHandler.Mapper.AppendToMapping("KeyboardAccessibleCollectionView", (handler, view) =>
     				{
@@ -92,7 +107,18 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ICultureApplier, LocalizedStringsCultureApplier>();
             builder.Services.AddSingleton<ILanguageService, LanguageService>();
             builder.Services.AddSingleton<LanguageSessionBridge>();
+            builder.Services.AddSingleton<IThemeApplier, MauiThemeApplier>();
+            builder.Services.AddSingleton<IThemeService, ThemeService>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
+            // One tile cache and one download client for every map (ADR-014).
+            builder.Services.AddSingleton(_ => MapTileOptions.ForAppCache(FileSystem.CacheDirectory));
+            builder.Services.AddSingleton(sp =>
+            {
+                var tiles = sp.GetRequiredService<MapTileOptions>();
+                return new BoundedFileTileCache(tiles.CacheDirectory, tiles.CacheAge, tiles.MaxCacheBytes);
+            });
+            builder.Services.AddSingleton<IMapTileSourceFactory, MapTileSourceFactory>();
+            builder.Services.AddSingleton<IMapFocusStore, MapFocusStore>();
             builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
             builder.Services.AddSingleton<IPushTokenProvider, MauiPushTokenProvider>();
             builder.Services.AddSingleton<INotificationBadgeService, NotificationBadgeService>();

@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Converters;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
@@ -10,7 +11,6 @@ using RoomToRentRadar.Services.Maps.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>What lies over the map: nothing, the card of a tapped pin, its sheet or the result list.</summary>
 public enum MapPanel
 {
     None,
@@ -20,16 +20,13 @@ public enum MapPanel
     List
 }
 
-// UC-06 steps 5-6 (US05 AC3): price pins, the preview card, the room sheet and the list view.
 public partial class MapPageModel
 {
-    // How far above the middle of the screen a room chosen from the list is placed, clear of the sheet.
     private const double AboveSheetShare = 0.25;
 
     private IReadOnlyList<RoomCardDto> _results = [];
     private string _resultSort = "distance";
     private RoomCardDto? _selected;
-    // The rooms of a tapped bubble; null lists every result.
     private IReadOnlySet<string>? _listOnly;
 
     [ObservableProperty]
@@ -37,11 +34,9 @@ public partial class MapPageModel
     [NotifyPropertyChangedFor(nameof(ShowPreview), nameof(ShowDetails), nameof(ShowFullDetails), nameof(ShowList))]
     public partial MapPanel Panel { get; set; }
 
-    /// <summary>The tapped room as the search returned it; no further request is needed (BR-SRCH-07).</summary>
     [ObservableProperty]
     public partial RoomCardDisplayModel? SelectedRoom { get; set; }
 
-    /// <summary>The room's details, shared with the sections of the room detail screen (UC-03).</summary>
     [ObservableProperty]
     public partial RoomDetailPageModel? Detail { get; set; }
 
@@ -65,7 +60,6 @@ public partial class MapPageModel
 
     public bool ShowList => !IsDirecting && Panel == MapPanel.List;
 
-    /// <summary>The campus chip and its buttons stay above the preview card.</summary>
     public bool ShowTopRow => ShowControls && Panel is MapPanel.None or MapPanel.Preview;
 
     public bool ShowMapBackButton => ShowDetails;
@@ -76,16 +70,12 @@ public partial class MapPageModel
 
     public bool ShowListTruncated => IsTruncated && _listOnly is null;
 
-    /// <summary>Nothing was searched because the view is too large, which is not "no rooms" (BR-SRCH-10).</summary>
     private bool CannotSearchThisView =>
         _listOnly is null && _resultCount is null && !CanSearchThisArea && Mode == MapMode.Browse;
 
     public string ListEmptyText => AppResources.GetString(
         CannotSearchThisView ? "Map_ZoomToSearch" : "Map_NoResults");
 
-    /// <summary>
-    /// The Back button: closes the top layer. False means nothing was open, so the app handles it.
-    /// </summary>
     public bool HandleBack()
     {
         if (Detail is { IsHouseRulesSheetOpen: true })
@@ -146,7 +136,6 @@ public partial class MapPageModel
         }
         else
         {
-            // Zooming cannot pull rooms of one place apart, so they are listed instead.
             CloseRoom();
             OpenList(cluster.Pins.Select(p => p.RoomId).ToHashSet(StringComparer.Ordinal));
         }
@@ -173,9 +162,16 @@ public partial class MapPageModel
         detail.RoomId = room.Id;
         detail.CampusId = _campusId;
         detail.CampusName = CampusName;
+        detail.ShowOnMap = ShowRoomBehindSheetAsync;
         Detail = detail;
-        // The page model reports its own loading and failures.
         return detail.InitializeAsync();
+    }
+
+    private Task ShowRoomBehindSheetAsync(GeoPoint position)
+    {
+        Panel = MapPanel.Preview;
+        MoveCamera(position, IMapFocusStore.RoomViewWidthMeters);
+        return Task.CompletedTask;
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -282,14 +278,10 @@ public partial class MapPageModel
             return Task.CompletedTask;
         }
 
-        // The loaded room knows its address; until then the card's own facts are shared. Shared text
-        // leaves the app, so it carries the full amount.
         var place = Detail?.Room?.Id == room.Id ? Detail.AddressFormatted : card.DistanceText;
-        var price = CultureFormatting.FormatCurrency(room.MonthlyRentVnd, TextCulture);
+        var price = CultureFormatting.FormatCurrency(room.MonthlyRentVnd, AppCulture.Current);
         return _share.ShareAsync(room.Title, $"{room.Title} - {price} ({place})");
     }
-
-    private static CultureInfo TextCulture => AppResources.Culture ?? CultureInfo.CurrentCulture;
 
     private bool Select(string roomId)
     {
@@ -330,7 +322,6 @@ public partial class MapPageModel
             new(room.Latitude - height * AboveSheetShare, room.Longitude), MapGeometry.WidthMeters(screen));
     }
 
-    /// <summary>Shows the rooms of the answer that just arrived.</summary>
     private void ShowRooms(IReadOnlyList<RoomCardDto> rooms)
     {
         _results = rooms;
@@ -349,7 +340,6 @@ public partial class MapPageModel
         RefreshRooms();
     }
 
-    /// <summary>Closes the open room without closing the list.</summary>
     private void DropSelection()
     {
         var listing = Panel == MapPanel.List;
@@ -367,7 +357,6 @@ public partial class MapPageModel
         RefreshList();
     }
 
-    // Texts depend on the language, so pins, card and list are rebuilt when it changes (US15).
     private void RefreshRooms()
     {
         Scene = Scene with
@@ -376,7 +365,7 @@ public partial class MapPageModel
                 .Select(room => new MapPin(
                     room.Id,
                     new(room.Latitude, room.Longitude),
-                    CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, TextCulture),
+                    CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, AppCulture.Current),
                     room.RatingTier))
                 .ToArray(),
             SelectedRoomId = _selected?.Id
@@ -427,7 +416,7 @@ public partial class MapPageModel
             IsBookmarked = isBookmarked,
             RoomType = room.RoomType,
             CampusName = CampusName,
-            Language = TextCulture.Name
+            Language = AppCulture.Current.Name
         };
     }
 

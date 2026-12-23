@@ -118,4 +118,34 @@
   <data name="ReportResolved_UserWarning_Body" xml:space="preserve">
     <value>A report regarding your account was upheld. Note: {0}</value>
   </data>
+  <data name="ReportResolved_UserLocked_Title" xml:space="preserve">
+    <value>Account locked</value>
+  </data>
+  <data name="ReportResolved_UserLocked_Body" xml:space="preserve">
+    <value>Your account was locked following a moderation report. Reason: {0}</value>
+  </data>
+  <data name="DepositPaymentSucceeded_Title" xml:space="preserve">
+    <value>Room deposit payment successful</value>
+  </data>
+  <data name="DepositPaymentSucceeded_Body" xml:space="preserve">
+    <value>Your deposit of {0} ₫ for "{1}" was confirmed and the room is now rented to you.</value>
+  </data>
+  <data name="RoomDepositReceived_Title" xml:space="preserve">
+    <value>Room deposit received</value>
+  </data>
+  <data name="RoomDepositReceived_Body" xml:space="preserve">
+    <value>A student paid the {0} ₫ deposit for "{1}" and the room is now rented.</value>
+  </data>
+  <data name="DepositPaymentRequiresReview_Title" xml:space="preserve">
+    <value>Payment requires review</value>
+  </data>
+  <data name="DepositPaymentRequiresReview_Body" xml:space="preserve">
+    <value>Payment order {0} was flagged for review ({1}).</value>
+  </data>
+  <data name="DepositReviewResolved_Title" xml:space="preserve">
+    <value>Payment review resolved</value>
+  </data>
+  <data name="DepositReviewResolved_Body" xml:space="preserve">
+    <value>Payment order {0} was resolved as {1}.</value>
+  </data>
 </root>

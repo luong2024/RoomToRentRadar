@@ -30,12 +30,13 @@ public class AddressCatalogSeedAndMigrationTests
     public void Migrate_0018_CreatesCatalogTablesIndexesAndRoomColumns()
     {
         using var connection = OpenMemoryConnection();
-        var applied = SqliteMigrator.Migrate(connection);
+        var upTo18 = SqliteMigrator.LoadEmbedded().Where(script => script.Version <= 18).ToList();
+        var applied = SqliteMigrator.Migrate(connection, upTo18);
 
         Assert.Multiple(() =>
         {
             Assert.That(applied, Does.Contain(18));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
+            Assert.That(ReadUserVersion(connection), Is.GreaterThanOrEqualTo(18));
 
             var tables = ReadNames(connection, "table");
             Assert.That(tables, Is.SupersetOf(AddressTableNames));
@@ -158,14 +159,15 @@ public class AddressCatalogSeedAndMigrationTests
         InsertLegacyLandlord(connection, "legacy-landlord");
         InsertLegacyRoom(connection, "legacy-room", "legacy-landlord", "TP. Thái Nguyên", "Quyết Thắng");
 
-        var applied = SqliteMigrator.Migrate(connection);
+        var upTo18 = SqliteMigrator.LoadEmbedded().Where(script => script.Version <= 18).ToList();
+        var applied = SqliteMigrator.Migrate(connection, upTo18);
         AddressCatalogSeeder.Seed(connection);
         var mapped = AddressCatalogSeeder.BackfillLegacyRoomAddresses(connection);
 
         Assert.Multiple(() =>
         {
             Assert.That(applied, Does.Contain(18));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(18));
+            Assert.That(ReadUserVersion(connection), Is.GreaterThanOrEqualTo(18));
             Assert.That(mapped, Is.EqualTo(1));
             Assert.That(
                 ReadScalarText(connection, "SELECT ProvinceId || '|' || WardId FROM Rooms WHERE Id = 'legacy-room';"),

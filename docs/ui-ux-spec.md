@@ -77,31 +77,31 @@ References: Airbnb/Rightmove (location chip at the top of results). UniHomes/Stu
 
 ## 3. Design tokens (`Resources/Styles/Colors.xaml`, `Styles.xaml`)
 
-Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The palette is the team's **"Navy Blue + Ocean Blue + Teal"** design system implemented in PR #22 (`Resources/Styles/Colors.xaml`, plan `.agents/plans/UI_DESIGN_SYSTEM_PLAN.md`). This document is the single source for *which pairs are allowed*; the XAML files are the single source for the values. If the two disagree, fix the XAML or open a docs PR — do not invent colours.
+Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The palette is **"Warm Campus Trust"** (Deep Forest Teal + Warm Terracotta on Warm Linen / Deep Pine-Charcoal surfaces) implemented in `Resources/Styles/Colors.xaml`. This document is the single source for *which pairs are allowed*; the XAML files are the single source for the values. If the two disagree, fix the XAML or open a docs PR — do not invent colours.
 
 ### 3.1 Colour (light / dark) — values from `Colors.xaml`
 | Token (XAML key) | Light | Dark | Use |
 |---|---|---|---|
-| `ActionPrimary` | `#163A5F` (Navy) | `#3572A5` | primary buttons, active tab |
-| `ActionSecondary` | `#256D85` (Ocean) | `#256D85` | secondary buttons, focus ring (`BorderFocus`) |
-| `ActionAccent` | `#4CB5AE` (Teal) | `#5CE1D6` | highlights, badges, selected chips, illustrations |
-| `ActionAccentSubtle` | `#E6F6F5` | `#15333A` | active filter chip fill (text: `TextBrand`) |
-| `ActionDisabled` | `#E2E8F0` | `#1E293B` | disabled map button fill (text/icon: `TextSecondary`) |
-| `TextBrand` | `#163A5F` | `#5CE1D6` | links, brand text |
-| `SurfaceCanvas` | `#F4F7FA` | `#0B131E` | page background |
-| `SurfaceCard` | `#FFFFFF` | `#162234` | cards |
-| `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
-| `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
-| `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
-| `OverlayScrimDark` | — | `#B80B131E` | scrim over full-screen media in both themes (SCR-ROOM-02/03 hint card; text stays `TextPrimaryDark`) |
-| `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
-| `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
-| `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |
-| `TextSecondary` | `#475569` | `#CBD5E1` | secondary text |
-| `TextMuted` | `#94A3B8` | `#64748B` | **non-essential** hints and disabled only |
-| `TextInverse` | `#FFFFFF` | `#0B131E` | text on primary/secondary |
-| `BorderSubtle` | `#E2E8F0` | `#273B55` | borders, dividers |
-| `StatusSuccess` | `#16A34A` | `#4CB5AE` | verified badge (icon + text) |
+| `ActionPrimary` | `#134E4A` (Deep Forest Teal) | `#2DD4BF` (Bright Mint-Teal) | primary buttons, active controls |
+| `ActionSecondary` | `#1D6A63` | `#246B64` | secondary buttons |
+| `ActionAccent` | `#C24A28` (Warm Terracotta) | `#F07855` (Soft Coral) | accent CTAs, highlights |
+| `ActionAccentSubtle` | `#E6F4F1` | `#153531` | active filter chip fill (text: `TextBrand`) |
+| `ActionDisabled` | `#E7E2DA` | `#242D2A` | disabled button fill (text/icon: `TextSecondary`) |
+| `TextBrand` | `#134E4A` | `#2DD4BF` | links, brand text, active tabs |
+| `SurfaceCanvas` | `#FAF8F5` (Warm Linen) | `#111614` (Deep Pine-Charcoal) | page background |
+| `SurfaceCard` | `#FFFFFF` | `#1A221F` | cards |
+| `SurfaceElevated` | `#FFFFFF` | `#232E2A` | sheets, dialogs, Dark Mode hero cards |
+| `SurfaceSubtle` | `#F1ECE4` | `#202A26` | chips, input fill |
+| `SurfaceSelected` | `#E6F4F1` | `#1B3430` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
+| `OverlayScrimDark` | — | `#B8111614` | scrim over full-screen media in both themes (SCR-ROOM-01/02/03; text stays `TextPrimaryDark`) |
+| `BorderInput` | `#CFC7BA` | `#3D504A` | outlined input and search field border |
+| `TextPlaceholder` | `#635D56` | `#9CA8A1` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
+| `TextPrimary` | `#1C1917` | `#F5F3EF` | body text, **prices** (bold) |
+| `TextSecondary` | `#57534E` | `#CBD5CE` | secondary text |
+| `TextMuted` | `#5C564F` | `#9CA8A1` | secondary metadata and hints (WCAG AA compliant) |
+| `TextInverse` | `#FFFFFF` | `#0F1715` | text on primary and accent filled surfaces |
+| `BorderSubtle` | `#E6E0D6` | `#2B3A35` | borders, dividers |
+| `StatusSuccess` | `#16A34A` | `#34D399` | verified badge (icon + text) |
 | `StatusWarning` | `#D97706` | `#F59E0B` | pending/unavailable banners |
 | `StatusDanger` | `#DC2626` | `#EF4444` | errors, destructive |
 | `StatusWarningSubtle` | `#FEF3C7` | `#3B2A0A` | offline/warning banner fill (text: `StatusWarningText`) |
@@ -109,27 +109,26 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `StatusInfo` | `#0284C7` | `#38BDF8` | info |
 | `Favourite` *(to add)* | `#DC2626` | `#EF4444` | filled heart (reuse danger red) |
 
-### 3.1.1 Allowed text/background pairs (WCAG 2.2 AA — contrast measured 2026-11-11)
+### 3.1.1 Allowed text/background pairs (WCAG 2.2 AA — verified by `ContrastTokenTests`)
 | Pair | Ratio | Rule |
 |---|---|---|
-| `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 13.6 : 1 | ✅ default body text |
-| `TextSecondary` on white | 7.6 : 1 | ✅ |
-| `TextSecondary` on `ActionDisabled` | 6.15 : 1 (light) / 9.85 : 1 (dark) | ✅ disabled map buttons |
-| `TextInverse` on `ActionPrimary` (light) | 11.6 : 1 | ✅ primary button |
-| `TextInverse` on `ActionSecondary` | 5.8 : 1 | ✅ secondary button |
-| **`ActionPrimary` (Navy) text on `ActionAccent` (Teal)** | 4.7 : 1 | ✅ **accent button/badge text must be Navy** |
-| ~~White on `ActionAccent` (light)~~ | 2.5 : 1 | ❌ **forbidden** (PR #22 `AccentButton` currently violates this) |
-| ~~`ActionAccent` Teal used as text on white/canvas~~ | 2.3–2.5 : 1 | ❌ forbidden — Teal is a fill colour, not a text colour in light mode |
-| `TextMuted` on white (light) | 2.6 : 1 | ⚠️ only for non-essential decoration; never for price, status, form errors or required info |
-| `StatusSuccess`/`StatusWarning` as **text** on white | 3.3 / 3.2 : 1 | ⚠️ large text/icons only. For small text use darker variants `#15803D` (5.0 : 1) and `#B45309` (5.0 : 1) — add as `StatusSuccessText`/`StatusWarningText` |
+| `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 16.50 : 1 / 17.49 : 1 | ✅ default body text |
+| `TextSecondary` on `SurfaceCard` | 7.63 : 1 (light) / 10.79 : 1 (dark) | ✅ |
+| `TextSecondary` on `ActionDisabled` | 5.92 : 1 (light) / 9.40 : 1 (dark) | ✅ disabled map buttons |
+| `TextMuted` on `SurfaceCard` / `SurfaceCanvas` | 7.24 : 1 / 6.83 : 1 (light) · 6.60 : 1 / 7.43 : 1 (dark) | ✅ WCAG AA compliant |
+| `TextPlaceholder` on `SurfaceCard` | 6.50 : 1 (light) / 6.60 : 1 (dark) | ✅ |
+| `TextInverseLight` on `ActionPrimaryLight` | 9.48 : 1 | ✅ primary button (light) |
+| `TextInverseDark` on `ActionPrimaryDark` | 9.78 : 1 | ✅ primary button (dark — never white on `#2DD4BF`) |
+| `TextInverseLight` on `ActionSecondary` | 6.38 : 1 (light) / 6.25 : 1 (dark) | ✅ secondary button |
+| `TextInverseLight` on `ActionAccentLight` | 4.88 : 1 | ✅ accent CTA (light) |
+| `TextInverseDark` on `ActionAccentDark` | 6.52 : 1 | ✅ accent CTA (dark) |
+| `StatusSuccessText` / `StatusWarningText` on white | 5.0 : 1 | ✅ small status text |
 | `StatusDanger` text on white | 4.8 : 1 | ✅ |
-| Dark: `TextPrimary` on `SurfaceCanvas` | 17.3 : 1 | ✅ |
-| Dark: `TextSecondary` on `SurfaceCard` | 10.8 : 1 | ✅ |
-| Dark: `TextInverse` on `ActionAccent` | 11.7 : 1 | ✅ |
-| Dark: `TextMuted` on `SurfaceCard` | 3.4 : 1 | ⚠️ non-essential only |
-| Dark: `StatusDanger` on `SurfaceCard` | 4.3 : 1 | ⚠️ use for icons/large text, or lighten to ≥ `#F87171` for small text |
+| Dark: `TextPrimaryDark` on `SurfaceCanvasDark` / `SurfaceCardDark` | 16.50 : 1 / 14.66 : 1 | ✅ |
+| Dark: `TextBrandDark` on `SurfaceCardDark` | 8.73 : 1 | ✅ |
+| Dark: `StatusDangerTextDark` on `SurfaceCardDark` | 5.87 : 1 | ✅ |
 
-Icons and large text (≥ 18 pt or 14 pt bold) need ≥ 3 : 1. No gradients, no neon.
+Icons and large text (≥ 18 pt or 14 pt bold) need ≥ 3 : 1. No neon.
 
 ### 3.2 Typography (bundled Open Sans — full Vietnamese diacritics)
 | Token | Size / weight | Use |
@@ -259,7 +258,7 @@ Order (inverted pyramid, US11 AC2 rules before contact):
 6. Amenities (grid, first 8 + *See all*).
 7. **Safety**: Safety Score `4/5 · Verified` + checklist.
 8. **House rules** (quiet hours, guests, cooking, parking, other) — always expanded summary (US11).
-9. Location: static map + address; **Getting to ICTU**: [motorbike] 8 mins · [bus] ~19 mins (est.) · [walk] 25 mins; fallback text (US09).
+9. Location: a read-only OpenStreetMap preview (`RoomMap` `Preview` mode, ADR-014) with the room's price pin and *© OpenStreetMap contributors* always visible, above the address. A vertical swipe on it scrolls the page; a tap opens the Map tab at the room (guests see the sign-in sheet; inside the Map tab's room sheet it returns to the map and the room's card). **Getting to ICTU**: [motorbike] 8 mins · [bus] ~19 mins (est.) · [walk] 25 mins; fallback text (US09).
 10. Landlord block: name, *Verified*, member since, and *Report landlord* action (hidden for the listing's own landlord; also shown beside *Report this listing* when unavailable — US18 AC1–AC2).
 11. If unavailable: **Similar rooms** carousel (US02 AC3).
 12. `StickyContactBar` (disabled when unavailable).
@@ -269,7 +268,7 @@ States: header renders from card data instantly; sections skeleton; 404 → "Lis
 Full-screen viewer that follows the app light/dark theme, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
 
 ### SCR-ROOM-04 Report sheet
-Dual-mode sheet for reporting a **listing** (`report?roomId=`, US12) or a **user** (`report-user?targetType=User&userId=`, US18). User mode displays a compact target summary card (initials, name, role when supplied), user-scoped reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*, confirmation state "Thank you…" with *View my reports* CTA (`my-reports?reportId=`) and *Done*, guest sign-in prompt with return route (BR-AUTH-07), and self-report guard (BR-RPT-06). API: `reportRoom`, `reportUser`. US12, US18.
+Dual-mode sheet for reporting a **listing** (`report?roomId=`, US12) or a **user** (`report-user?targetType=User&userId=&conversationId=`, US18, US20). User mode displays a compact target summary card (initials, name, role when supplied), a transparent chat-context notice when opened from a conversation (`BR-CHT-02`, up to 10 recent messages attached via `conversationId`), user-scoped reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*, confirmation state "Thank you…" with *View my reports* CTA (`my-reports?reportId=`) and *Done*, guest sign-in prompt with return route (BR-AUTH-07), and self-report guard (BR-RPT-06). API: `reportRoom`, `reportUser`. US12, US18, US20.
 
 ### SCR-FAV-01 Saved › Rooms
 Segmented control *Rooms | Searches*. Cards show current price & availability (unavailable greyed with label). Swipe or [heart] to remove → snackbar *Removed from saved · Undo* (5 s). Empty: "Tap the heart icon to save rooms you like". API: `listMyFavourites`, `removeFavourite`. US06.
@@ -281,10 +280,10 @@ Row: name, summary ("< 3M · Boarding room · ≤ 2 km · Drawn area"), alert sw
 List grouped *Today / Earlier*; unread dot; tap deep-links; *Mark all as read*. API: `listMyNotifications`, `markNotificationsRead`. US07.
 
 ### SCR-CMP-01 Compare
-Horizontal table, sticky first column (row labels), up to 3 columns with cover + title; rows BR-CPR-02; best value cell highlighted (Verified colour + "Best Value"); *Remove* per column; primary *Share as image*. Empty (<2 rooms): "Add at least 2 rooms to compare". API: `compareRooms`. US10.
+Pinned sticky room header (up to 3 rooms with cover, title, unavailable badge, and 48 dp *Remove* hit target; 2 rooms fit screen without horizontal scroll, 3 rooms scroll horizontally in sync with the matrix), top *Key differences* real-value insights card (per-available-room factual strengths: monthly cost/rent, cost per m², move-in cost, distance to campus, area, exclusive/extra amenities, verified safety + incomplete-utility caution), *Differences only* toggle chip, sectioned matrix (`BR-CPR-02` + `BR-CPR-04` value metrics, collapsible utility cost breakdown, inline `+/−` deltas, differing amenities sorted ahead of shared amenities, `SubText` and *Best Value* rendered independently without masking each other), and primary *Share as image* exporting the full table + insights as PNG (`BR-CPR-03`). Empty (<2 rooms): "Add at least 2 rooms to compare". API: `compareRooms`. US10.
 
 ### SCR-CHAT-01 Conversations · SCR-CHAT-02 Conversation
-List: listing thumb, other party name, last message, time, unread badge. Conversation: header with back, avatar, name/role, and a top-right flag button to report the other participant (hidden for self or Admin, opens SCR-ROOM-04 user mode — US18 AC1–AC2), pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14, US18.
+List: listing thumb, other party name, last message, time, unread badge. Conversation: header with back, avatar, name/role, and a top-right flag button to report the other participant (hidden for self or Admin, opens SCR-ROOM-04 user mode with `conversationId` attached — US18 AC1–AC2, US20 AC2, BR-CHT-02), pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14, US18, US20.
 
 ### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language · SCR-ACC-04 My Reports
 Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), *Personal details*, *Saved searches*, *Notifications*, *My reports* (signed-in only, opens `SCR-ACC-04`), *Help, terms & privacy* (opens SCR-AUTH-03 in read-only mode), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus*, *Language* and *Help, terms & privacy* rows. API: `getCurrentUser`, `updateMyProfile`. US13, US18.
@@ -295,13 +294,19 @@ My Reports (SCR-ACC-04, route `my-reports` / `my-reports?reportId=`): signed-in 
 Header counts/filter chips use the effective statuses: *Available*, *Rented*, *Unpublished*, *Suspended*. Card shows status badge, views placeholder (post-MVP), and actions per state (`BR-LST-04`): *Edit*, *Mark rented*/*Mark available*, *Unpublish*/*Republish*; no *Resubmit* action. The suspended reason (`StatusReason`) is visible on the card. Legacy `PendingReview`/`Rejected` rows become *Unpublished* after the T08.11 migration (not auto-published). Unverified landlord: banner + disabled *Post listing*. Primary FAB-style *+ Post listing*. API: `listMyListings` + transitions. US08.
 
 ### SCR-LL-02 Listing editor (wizard, 4 steps + review)
-Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (address fields + draggable pin, starts at campus) → **Amenities & safety** (chips, utilities) → **Review** → primary *Publish listing* (Vietnamese: *Đăng tin*). Completion shows the listing is published publicly (not submitted for review). Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
+Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, mark 360°, min 3 indicator) → **Details** (numeric keypad for money with live "2,500,000 ₫" formatting) → **Location** (searchable Province → Ward → optional Hamlet/Street selectors plus the free address detail and the map; `RoomMap` `PinPicker` mode: a gesture that starts on the map never scrolls the form, and the tile credit stays visible; tap, drag or center the pin (starting at campus), and the pin camera/selection survives Back/Edit, language switch and draft restore) → **Amenities & safety** (chips, utilities) → **Review** → primary *Publish listing* (Vietnamese: *Đăng tin*). Completion shows the listing is published publicly (not submitted for review). Sticky *Continue* in thumb zone; draft autosave on device. Validation inline per BR-LST-01. API: `uploadPhoto`, `createListing`/`updateListing`. US08.
 
 ### SCR-LL-03 House rules editor
 Time pickers (quiet hours, curfew), policy segmented controls, parking text, flags, other rules; *Save* creates a version; *History* list. API: `updateHouseRules`, `listHouseRulesVersions`. US11 AC3.
 
 ### SCR-ADM-01 Moderation hub · SCR-ADM-03 Report detail
-Hub segmented *Users · Reports (n)* (listing approval queues *Listings* / *Changes* and *SCR-ADM-02* are retired; verified landlords publish directly and moderation happens post-publish via *Reports*). **Users** merges pending-landlord verification (*UC-40*) and user account management (*UC-45*): search, role/status filters (including *Pending landlord*), inline *Call* / *Approve* / *Reject* (reason required) on pending landlords, and tap to open *Admin User Detail* (`admin/user`) for full inspection and *Lock* / *Unlock*. **Reports** (*UC-42*): open reports queue (`listReports?status=Open`), high-priority pinned first, tap → *SCR-ADM-03* (`admin/report`) showing listing summary, all reports, *Dismiss* / *Take action* (+ suspend toggle, note). API: admin ops. US12, US13, US19.
+Hub segmented *Users · Reports (n)* (listing approval queues *Listings* / *Changes* and *SCR-ADM-02* are retired; verified landlords publish directly and moderation happens post-publish via *Reports*). **Users** merges pending-landlord verification (*UC-40*) and user account management (*UC-45*): search, role/status filters (including *Pending landlord*), inline *Call* / *Approve* / *Reject* (reason required) on pending landlords, and tap to open *Admin User Detail* (`admin/user`) for full inspection and *Lock* / *Unlock*. **Reports** (*UC-42*, US20 AC1): unified Listing & User reports queue (`listReports`) with 3 horizontal 48 dp filter chip rows — *Status* (default *Open*, plus *Action taken*, *Dismissed*, *All* + *Reset*), *Target type* (*All · Listing · User*), and target-scoped *Reason* — while the header KPI tile always reflects the global open-report count; high-priority pinned first; cards show target type, status, reason, chat-context and enforcement pills; tap → *SCR-ADM-03* (`admin/report?reportId=`). **Report detail (`SCR-ADM-03`, US20 AC2–AC4)** loads `getReportDetail` (strong `ETag`) with `openReportsCount`, account-wide `violationHistoryCount`, full Listing + Landlord or Target User context (drill-down to `RoomDetail` / `AdminUserDetail` and quick *Call*), reporter note, chronological `chatSnippet` (distinguishing reported user vs reporter, with room link), read-only *Resolution summary* for resolved reports, and for `Open` reports: *Dismiss* (optional note) or *Take action* with target-scoped enforcement (*Suspend listing* [≥ 5 chars, `BR-LST-04`] / *Warn landlord* on Listing; *Warn user* / *Lock user account* on User), inline destructive impact warning + destructive CTA button, `412`/`409` concurrency banner with auto-reload, and post-resolve toast + back navigation. API: admin ops. US12, US13, US19, US20.
+
+### SCR-AI-01 Role-Aware AI Assistant (US17)
+- **Persistent entry point (AC1):** Floating Action Button (≥ 48 dp, Fluent System Icons glyph, zero emoji) positioned above `BottomNavBarControl` (bottom-right, safe-area inset) on primary tabs; opens dedicated Shell route `AppRoutes.Assistant`.
+- **Header:** Back button, title (*AI Assistant* / *Trợ lý AI*), role pill (`Guest` / `Student` / `Landlord` / `Admin`), and *New chat* action (for signed-in users with SQLite history).
+- **Body:** Scrollable message stream (`x:DataType` DataTemplates) supporting user bubbles, assistant bubbles, **Quick-prompt chips** tailored to the current role, and inline **Confirmation Cards** (AC5: action title, target summary, field-level `old → new` preview, status badge `Pending`/`Confirmed`/`Cancelled`/`Expired`, ≥ 48 dp *Confirm* and *Cancel* buttons disabled while submitting).
+- **States:** Loading typing indicator, Empty welcome with role quick-prompts, Offline banner (`IConnectivity`), and graceful LLM fallback banner (`AI_PROVIDER_UNAVAILABLE` / `AI_QUOTA_EXCEEDED`), all localized in `AppResources.resx` and `AppResources.vi.resx` (US15) using light/dark design tokens. API: `sendAssistantMessage`, `listAssistantConversations`, `getAssistantConversationMessages`, `confirmAssistantAction`, `cancelAssistantAction`. US17.
 
 ## 6. Content & formatting rules (en-US, vi-VN)
 

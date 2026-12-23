@@ -38,6 +38,8 @@ public class NotificationsPageModelTests
         LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
     }
 
+    private static DateTime StableTodayUtc => DateTime.Today.AddHours(12).ToUniversalTime();
+
     private static NotificationDto MakeDto(
         string id,
         DateTime createdAtUtc,
@@ -57,8 +59,8 @@ public class NotificationsPageModelTests
     [Test]
     public async Task AppearAsync_GroupsTodayAndEarlierUpdatesBadgeAndContentState()
     {
-        var todayUtc = DateTime.UtcNow;
-        var earlierUtc = DateTime.UtcNow.AddDays(-2);
+        var todayUtc = StableTodayUtc;
+        var earlierUtc = StableTodayUtc.AddDays(-2);
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n-today", todayUtc, isRead: false), MakeDto("n-old", earlierUtc, isRead: true)],
@@ -102,7 +104,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task LoadMoreAndRetryLoadMore_AppendsPageTwo()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc)], TotalCount: 2, PageNumber: 1, PageSize: 20, UnreadCount: 2));
         _gateway.ListMyNotificationsAsync(2, 20, Arg.Any<CancellationToken>())
@@ -128,7 +130,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OpenNotification_MarksUnreadAsReadAndDeepLinksByTargetType()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [
@@ -170,7 +172,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task MarkAllRead_MarksEveryItemAndClearsUnreadCount()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n1", todayUtc, isRead: false), MakeDto("n2", todayUtc.AddDays(-2), isRead: false)],
@@ -199,7 +201,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OnLanguageChanged_UpdatesGroupTitlesAndLabels()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc)], 1, 1, 20, 1));
         var vm = BuildVm();
@@ -218,7 +220,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task MarkAllRead_OfflineOrApiError_ShowsBannerAndKeepsUnreadState()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications([MakeDto("n1", todayUtc, isRead: false)], 1, 1, 20, 1));
         var vm = BuildVm();
@@ -251,7 +253,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task OpenNotification_WhenMarkReadFails_StillNavigatesToTarget()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n-room", todayUtc, isRead: false, NotificationTargetType.Room, "room-77")],
@@ -270,7 +272,7 @@ public class NotificationsPageModelTests
     [Test]
     public async Task LoadMore_PreservesExistingGroupInstancesWhileAppendingItems()
     {
-        var todayUtc = DateTime.UtcNow;
+        var todayUtc = StableTodayUtc;
         _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedNotifications(
                 [MakeDto("n1", todayUtc)],
@@ -299,6 +301,61 @@ public class NotificationsPageModelTests
             Assert.That(vm.Groups[0].Select(x => x.Id), Is.EqualTo(new[] { "n1", "n2" }));
             Assert.That(vm.Groups[1].Select(x => x.Id), Is.EqualTo(new[] { "n3" }));
         });
+    }
+
+
+    [Test]
+    public async Task OpenNotification_ReportResolvedWithReportTarget_MarksReadAndDeepLinksToMyReports_AndWarningWithNullTargetDoesNotNavigate()
+    {
+        var todayUtc = StableTodayUtc;
+        var reporterNotif = new NotificationDto(
+            Id: "n-rpt-resolved",
+            Type: NotificationType.ReportResolved,
+            Title: "Report reviewed",
+            Body: "Your report against \"Landlord A\" has been reviewed and action was taken.",
+            TargetType: NotificationTargetType.Report,
+            TargetId: "rep-42",
+            IsRead: false,
+            CreatedAtUtc: todayUtc);
+
+        var warningNotif = new NotificationDto(
+            Id: "n-rpt-warning",
+            Type: NotificationType.ReportResolved,
+            Title: "Account moderation notice",
+            Body: "A report regarding your account was upheld. Note: Please follow guidelines.",
+            TargetType: null,
+            TargetId: null,
+            IsRead: false,
+            CreatedAtUtc: todayUtc.AddMinutes(-5));
+
+        _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications([reporterNotif, warningNotif], TotalCount: 2, PageNumber: 1, PageSize: 20, UnreadCount: 2));
+
+        var vm = BuildVm();
+        await vm.AppearAsync();
+
+        var reporterRow = vm.Groups[0][0];
+        var warningRow = vm.Groups[0][1];
+
+        await vm.OpenNotificationCommand.ExecuteAsync(reporterRow);
+        Assert.Multiple(() =>
+        {
+            Assert.That(reporterRow.IsRead, Is.True);
+            Assert.That(vm.UnreadCount, Is.EqualTo(1));
+        });
+        await _gateway.Received(1).MarkNotificationsReadAsync(
+            Arg.Is<MarkNotificationsReadRequest>(r => !r.All && r.Ids != null && r.Ids.SequenceEqual(new[] { "n-rpt-resolved" })),
+            Arg.Any<CancellationToken>());
+        await _navigation.Received(1).GoToAsync("my-reports?reportId=rep-42", null);
+
+        await vm.OpenNotificationCommand.ExecuteAsync(warningRow);
+        Assert.Multiple(() =>
+        {
+            Assert.That(warningRow.IsRead, Is.True);
+            Assert.That(vm.UnreadCount, Is.EqualTo(0));
+        });
+        _badgeService.Received(2).DecrementUnreadCount();
+        await _navigation.Received(1).GoToAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object>?>());
     }
 
     private NotificationsPageModel BuildVm() =>

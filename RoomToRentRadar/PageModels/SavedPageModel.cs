@@ -66,13 +66,12 @@ public partial class SavedPageModel : BasePageModel
     public bool HasCompareSelection => CompareCount > 0;
 
     public string CompareCountText => string.Format(
-        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppCulture.Current,
         AppResources.GetString("Explore_CompareCount"),
         CompareCount);
 
     public string CompareNowText => AppResources.GetString("Explore_CompareNow");
 
-    // BR-AUTH-07: guests see an in-place sign-in invitation instead of saved content (T00.15).
     public bool IsPromptVisible => IsGuest && !IsPromptDismissed;
     public bool IsContentVisible => !IsPromptVisible;
 
@@ -82,6 +81,7 @@ public partial class SavedPageModel : BasePageModel
     public string SearchesTabText => AppResources.GetString("Saved_Tab_Searches");
     public string EmptyTitle => AppResources.GetString("Saved_EmptyTitle");
     public string EmptyMessage => AppResources.GetString("Saved_EmptyMessage");
+    public string EmptyActionText => AppResources.GetString("Saved_EmptyAction");
     public string PromptTitle => AppResources.GetString("Prompt_SignIn_Title");
     public string PromptMessage => AppResources.GetString("Prompt_SignIn_SavedMessage");
     public string PromptSignInText => AppResources.GetString("Prompt_SignIn_Button");
@@ -215,7 +215,6 @@ public partial class SavedPageModel : BasePageModel
         _lastRefreshWasNetworkError = false;
         await RunAsync(LoadFirstPageWithNetworkTrackingAsync, isRefresh: true);
 
-        // Still no network while showing the cache (even an empty one): stay Offline rather than Error.
         if (wasOffline && State == ViewState.Error && _lastRefreshWasNetworkError)
         {
             State = ViewState.Offline;
@@ -339,6 +338,10 @@ public partial class SavedPageModel : BasePageModel
         _navigation.GoToAsync(AppRoutes.Compare);
 
     [RelayCommand]
+    private Task ExploreAsync() =>
+        _navigation.GoToTabAsync(AppRoutes.Explore);
+
+    [RelayCommand]
     private Task SignInAsync() =>
         _navigation.RequireSignInAsync("//" + AppRoutes.Saved);
 
@@ -363,6 +366,7 @@ public partial class SavedPageModel : BasePageModel
         OnPropertyChanged(nameof(SearchesTabText));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(EmptyActionText));
         OnPropertyChanged(nameof(PromptTitle));
         OnPropertyChanged(nameof(PromptMessage));
         OnPropertyChanged(nameof(PromptSignInText));
@@ -658,7 +662,6 @@ public partial class SavedPageModel : BasePageModel
     {
         HasContent = Favourites.Count > 0;
 
-        // Keep the offline banner while the list is still served from the offline cache (NFR-07).
         if (State == ViewState.Offline)
         {
             return;

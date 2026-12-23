@@ -3,6 +3,7 @@
 - **Status:** Accepted (revised 2026-11-29: map library changed from .NET MAUI Maps)
 - **Date:** 2026-11-11
 - **Related:** US05, US08 (pin drop), BR-SRCH-03, BR-SRCH-07, BR-SRCH-09, BR-SRCH-10, BR-LOC-01, BR-LOC-02, ADR-002, ADR-007
+- **Extended by:** [ADR-014](adr-014-unified-openstreetmap-architecture.md) (2026-12-14): shared tile cache, map modes, lifecycle and tile credit of `RoomMap` on every screen
 
 ## Context
 US05 needs pins, preview cards and polygon drawing; US08 needs the landlord to place a pin; US01/US04 need distance to campus. Budget prefers free tools; the server datastore is SQLite (no native spatial index).
@@ -27,6 +28,7 @@ The first version of this ADR chose .NET MAUI Maps (Google Maps on Android). On 
 - Client map: **Mapsui** (`Mapsui.Maui` 5.2.0, drawn with SkiaSharp) showing raster tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Checked on an Android 16 emulator on 2026-11-29: tiles, dashed polygon, label pin, tap coordinates, cached tiles without a network.
 - Tile usage rules ([OSMF tile usage policy](https://operations.osmfoundation.org/policies/tiles/)): send a User-Agent that names the app; keep "© OpenStreetMap contributors" visible, never under a sheet or button; cache tiles on the device for 7 days; no bulk download, prefetch or offline packs. The tile address, User-Agent and cache age live in one client setting so the provider can be changed (the server may be slow or block access).
 - Every page uses one wrapper control `Pages/Controls/RoomMap` (campus marker, pins, polygon, circle, user position, map tap, visible bounds); only that control knows the map library. The US08 pin drop reuses it.
+- **Implementation note (T08.9, folded in by T05.6):** the Android `MapTouchGuard` that stopped the listing editor's parent `ScrollView` from intercepting map gestures was replaced by `RoomMap`'s `InteractionMode` (`PinPicker`, `Preview`) and `MapTouchInterceptor` (ADR-014), so every page that embeds the map behaves the same.
 - **Drawing UX:** tap to add 3–20 vertices with a live polygon; tap the first point or *Show rooms* to finish; *Undo* and *Clear*. Only a single tap adds a point and map rotation is locked. A point can be dragged to move it, also after the area was searched; a touch that starts on a point moves that point and not the map. No freehand drawing, which conflicts with panning.
 - **Quick radius** (BR-SRCH-09) and **Search this area** (BR-SRCH-10) are sent as polygons to `searchRoomsInArea`; no new endpoint.
 - **Location** (BR-LOC-01..02): Android "while in use" permission, asked when a signed-in user first opens the map, used to centre the map and for directions (ADR-007), never stored.

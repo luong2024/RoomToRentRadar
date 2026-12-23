@@ -1,6 +1,5 @@
 namespace RoomToRentRadar.Ports.Contracts.Common;
 
-/// <summary>Stable UPPER_SNAKE ProblemDetails error codes (ADR-012, docs/api/openapi.yaml); the last four are generic fallbacks.</summary>
 public static class ProblemCodes
 {
     public const string ValidationFailed = "VALIDATION_FAILED";
@@ -34,6 +33,24 @@ public static class ProblemCodes
     public const string RateLimited = "RATE_LIMITED";
     public const string InvalidAddressSelection = "INVALID_ADDRESS_SELECTION";
     public const string UnsupportedListingProvince = "UNSUPPORTED_LISTING_PROVINCE";
+    public const string AiToolForbidden = "AI_TOOL_FORBIDDEN";
+    public const string AiProviderUnavailable = "AI_PROVIDER_UNAVAILABLE";
+    public const string AiQuotaExceeded = "AI_QUOTA_EXCEEDED";
+    public const string AiActionNotFound = "AI_ACTION_NOT_FOUND";
+    public const string AiActionExpired = "AI_ACTION_EXPIRED";
+    public const string AiActionAlreadyResolved = "AI_ACTION_ALREADY_RESOLVED";
+
+    public const string RoomNotDepositable = "ROOM_NOT_DEPOSITABLE";
+    public const string RoomDepositInProgress = "ROOM_DEPOSIT_IN_PROGRESS";
+    public const string ActivePaymentOrderExists = "ACTIVE_PAYMENT_ORDER_EXISTS";
+    public const string PaymentIdempotencyConflict = "PAYMENT_IDEMPOTENCY_CONFLICT";
+    public const string PaymentInvalidPurpose = "PAYMENT_INVALID_PURPOSE";
+    public const string PaymentNotAllowed = "PAYMENT_NOT_ALLOWED";
+    public const string PaymentInvalidState = "PAYMENT_INVALID_STATE";
+    public const string PaymentAttemptLimitReached = "PAYMENT_ATTEMPT_LIMIT_REACHED";
+    public const string PaymentProviderUnavailable = "PAYMENT_PROVIDER_UNAVAILABLE";
+    public const string PaymentLaunchTokenInvalid = "PAYMENT_LAUNCH_TOKEN_INVALID";
+
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string Unauthorized = "UNAUTHORIZED";
@@ -72,6 +89,22 @@ public static class ProblemCodes
         RateLimited,
         InvalidAddressSelection,
         UnsupportedListingProvince,
+        AiToolForbidden,
+        AiProviderUnavailable,
+        AiQuotaExceeded,
+        AiActionNotFound,
+        AiActionExpired,
+        AiActionAlreadyResolved,
+        RoomNotDepositable,
+        RoomDepositInProgress,
+        ActivePaymentOrderExists,
+        PaymentIdempotencyConflict,
+        PaymentInvalidPurpose,
+        PaymentNotAllowed,
+        PaymentInvalidState,
+        PaymentAttemptLimitReached,
+        PaymentProviderUnavailable,
+        PaymentLaunchTokenInvalid,
         NotFound,
         Forbidden,
         Unauthorized,

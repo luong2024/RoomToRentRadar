@@ -8,6 +8,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -17,6 +18,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
+using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -1855,6 +1857,73 @@ public class RoomDetailPageModelTests
         });
         await _roomDetailGateway.Received(1).GetRoomDetailAsync("room-test-1", "TNUS");
         await _roomTravelTimesGateway.Received(1).GetRoomTravelTimesAsync("room-test-1", "TNUS");
+    }
+
+    // ----------------------------------------------------------------- map preview (T05.6)
+
+    private static RoomDetailDto PreviewRoom() => CreateSampleRoom(
+        ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.2, null);
+
+    [Test]
+    public async Task LoadRoom_PopulatesLocationPreviewSceneWithRoomPinAndCameraCenteredOnRoom()
+    {
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(PreviewRoom());
+
+        await _sut.InitializeAsync();
+
+        var room = new GeoPoint(21.585, 105.808);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.LocationPreviewScene.Pins, Has.Count.EqualTo(1));
+            Assert.That(_sut.LocationPreviewScene.Pins[0].Position, Is.EqualTo(room));
+            Assert.That(_sut.LocationPreviewScene.Pins[0].Label, Is.EqualTo(_sut.PriceFormatted));
+            Assert.That(_sut.LocationPreviewCamera!.Center, Is.EqualTo(room));
+            Assert.That(_sut.LocationPreviewCamera.WidthMeters, Is.EqualTo(IMapFocusStore.RoomViewWidthMeters));
+        });
+    }
+
+    [Test]
+    public async Task OpenLocationOnMapCommand_NavigatesToMapWithRoomCoordinates()
+    {
+        var focus = new MapFocusStore();
+        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, mapFocus: focus)
+        {
+            RoomId = "room-test-1",
+            CampusId = "ictu"
+        };
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(PreviewRoom());
+        await sut.InitializeAsync();
+
+        await sut.OpenLocationOnMapCommand.ExecuteAsync(null);
+
+        Assert.That(focus.Consume(), Is.EqualTo(new GeoPoint(21.585, 105.808)));
+        await _navigation.Received(1).GoToTabAsync(AppRoutes.Map);
+    }
+
+    [Test]
+    public async Task OpenLocationOnMapCommand_WhenAlreadyOverTheMap_UsesTheMapAndDoesNotNavigate()
+    {
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(PreviewRoom());
+        GeoPoint? shown = null;
+        _sut.ShowOnMap = point =>
+        {
+            shown = point;
+            return Task.CompletedTask;
+        };
+        await _sut.InitializeAsync();
+
+        await _sut.OpenLocationOnMapCommand.ExecuteAsync(null);
+
+        Assert.That(shown, Is.EqualTo(new GeoPoint(21.585, 105.808)));
+        await _navigation.DidNotReceive().GoToTabAsync(Arg.Any<string>());
+    }
+
+    [Test]
+    public async Task OpenLocationOnMapCommand_BeforeTheRoomLoads_DoesNothing()
+    {
+        await _sut.OpenLocationOnMapCommand.ExecuteAsync(null);
+
+        await _navigation.DidNotReceive().GoToTabAsync(Arg.Any<string>());
     }
 
     private static TravelTimesDto CreateSampleTravelTimes(string campusId, double straightLineKm) => new(

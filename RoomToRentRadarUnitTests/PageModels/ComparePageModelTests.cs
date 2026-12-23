@@ -13,6 +13,7 @@ using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadarUnitTests.Compare.Fixtures;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
@@ -63,12 +64,18 @@ public class ComparePageModelTests
     [TearDown]
     public void TearDown() => AppResources.Culture = CultureInfo.GetCultureInfo("en-US");
 
-    private static ComparisonDto SampleComparison(params string[] ids) => new(
+    private static ComparisonDto SampleComparison(params string[] ids) =>
+        SampleComparisonWithValueMetrics(firstRoomValueMetrics: null, ids: ids);
+
+    private static ComparisonDto SampleComparisonWithValueMetrics(
+        CompareRoomValueMetricsDto? firstRoomValueMetrics,
+        params string[] ids) => new(
         "ICTU",
         ids.Select((id, idx) => new CompareRoomDto(
             id, $"Room {idx + 1}", null, ListingStatus.Available,
             1_800_000 + idx * 300_000, 1_800_000, 20 + idx * 4, RoomType.BoardingRoom,
-            0.8 + idx * 0.5, [Amenity.Wifi], 3 + idx, true, 2_300_000 + idx * 300_000)).ToList());
+            0.8 + idx * 0.5, [Amenity.Wifi], 3 + idx, true, 2_300_000 + idx * 300_000,
+            idx == 0 ? firstRoomValueMetrics : null)).ToList());
 
     [Test]
     public async Task InitializeAsync_WithOneRoomInTray_ShowsEmptyStateWithoutCallingGateway()
@@ -237,6 +244,142 @@ public class ComparePageModelTests
         {
             LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
         }
+    }
+
+    [Test]
+    public async Task ToggleDifferencesOnlyAndCostBreakdown_FilterVisibleRowsWhileShareStillExportsFullTable()
+    {
+        await _trayService.ToggleAsync("r1", "Room 1");
+        await _trayService.ToggleAsync("r2", "Room 2");
+
+        var m1 = RoomToRentRadar.Domain.Services.RoomValueMetricsCalculator.Calculate(
+            1_800_000, 1_800_000, 20, 3_500, 50_000, WaterPriceUnit.PerPerson, 100_000, 0, null);
+        var m2 = RoomToRentRadar.Domain.Services.RoomValueMetricsCalculator.Calculate(
+            2_400_000, 1_800_000, 28, 3_500, 50_000, WaterPriceUnit.PerPerson, 100_000, 50_000, null);
+
+        static CompareRoomValueMetricsDto ToDto(RoomToRentRadar.Domain.ValueObjects.RoomValueMetrics m) =>
+            new(m.RentPerM2Vnd, m.EstimatedMonthlyCostPerM2Vnd, m.EstimatedMoveInCostVnd,
+                new MonthlyCostBreakdownDto(
+                    m.MonthlyCostBreakdown.MonthlyRentVnd, m.MonthlyCostBreakdown.ElectricityPriceVndPerKwh,
+                    m.MonthlyCostBreakdown.AssumedElectricityKwh, m.MonthlyCostBreakdown.EstimatedElectricityVnd,
+                    m.MonthlyCostBreakdown.WaterPriceVnd, m.MonthlyCostBreakdown.WaterPriceUnit,
+                    m.MonthlyCostBreakdown.AssumedWaterCubicMeters, m.MonthlyCostBreakdown.EstimatedWaterVnd,
+                    m.MonthlyCostBreakdown.InternetFeeVnd, m.MonthlyCostBreakdown.ParkingFeeVnd,
+                    m.MonthlyCostBreakdown.OtherFeesNote, m.MonthlyCostBreakdown.HasOtherFeesNote,
+                    m.MonthlyCostBreakdown.IsUtilityPricingComplete, m.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd));
+
+        _gateway.CompareRoomsAsync(Arg.Any<IReadOnlyList<string>>(), "ICTU", Arg.Any<CancellationToken>())
+            .Returns(new ComparisonDto("ICTU",
+            [
+                new CompareRoomDto("r1", "Room 1", null, ListingStatus.Available, 1_800_000, 1_800_000, 20,
+                    RoomType.BoardingRoom, 1.4, [Amenity.Wifi, Amenity.WashingMachine], 3, true,
+                    m1.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, ToDto(m1)),
+                new CompareRoomDto("r2", "Room 2", null, ListingStatus.Available, 2_400_000, 1_800_000, 28,
+                    RoomType.BoardingRoom, 0.7, [Amenity.Wifi, Amenity.AirConditioner], 5, true,
+                    m2.MonthlyCostBreakdown.EstimatedMonthlyTotalVnd, ToDto(m2))
+            ]));
+
+        ComparisonExportDocument? exportedDoc = null;
+        var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        _renderer.RenderPngAsync(Arg.Do<ComparisonExportDocument>(d => exportedDoc = d), Arg.Any<CancellationToken>())
+            .Returns(fakePng);
+        _fileService.SavePngAsync(fakePng, Arg.Any<CancellationToken>())
+            .Returns("/cache/compare-exports/room-comparison.png");
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasInsightsBanner, Is.True);
+            Assert.That(_sut.Insights.RoomInsights, Has.Count.EqualTo(2));
+            Assert.That(_sut.IsCostBreakdownExpanded, Is.False);
+            Assert.That(_sut.VisibleRows.Any(r => r.IsBreakdownRow), Is.False);
+            Assert.That(_sut.VisibleRows.Any(r => r.Kind == ComparisonRowKind.RoomType), Is.True);
+        });
+
+        _sut.ToggleCostBreakdownCommand.Execute(null);
+        Assert.That(_sut.IsCostBreakdownExpanded, Is.True);
+        Assert.That(_sut.VisibleRows.Any(r => r.IsBreakdownRow), Is.True);
+
+        _sut.ToggleDifferencesOnlyCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ShowDifferencesOnly, Is.True);
+            Assert.That(_sut.HasFilteredRowsEmpty, Is.False);
+            Assert.That(_sut.VisibleRows.Any(r => r.Kind == ComparisonRowKind.Deposit), Is.False);
+            Assert.That(_sut.VisibleRows.Any(r => r.Kind == ComparisonRowKind.RoomType), Is.False);
+            Assert.That(_sut.VisibleRows.Any(r => r.Kind == ComparisonRowKind.Rent), Is.True);
+        });
+
+        // Share must always export the FULL comparison table even when ShowDifferencesOnly is enabled!
+        await _sut.ShareAsImageCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exportedDoc, Is.Not.Null);
+            Assert.That(exportedDoc!.Table.Rows.Any(r => r.Kind == ComparisonRowKind.Deposit), Is.True);
+            Assert.That(exportedDoc.Table.Rows.Any(r => r.Kind == ComparisonRowKind.RoomType), Is.True);
+            Assert.That(exportedDoc.Table.EffectiveInsights.HasInsights, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAndShare_WithMixedNullValueMetrics_LoadsContentSwitchesLanguageAndShares()
+    {
+        // BR-CPR-04 client null-compatibility: one room carries a populated value-metrics block, the other
+        // has ValueMetrics = null; build, language switch and PNG share must all succeed untouched.
+        await _trayService.ToggleAsync("r1", "Room 1");
+        await _trayService.ToggleAsync("r2", "Room 2");
+
+        var populatedMetrics = CompareOracle.CalculateValueMetrics(
+            monthlyRentVnd: 2_100_000,
+            depositVnd: 1_800_000,
+            areaM2: 24.0,
+            electricityPriceVndPerKwh: 3_500,
+            waterPriceVnd: 50_000,
+            waterPriceUnit: WaterPriceUnit.PerPerson,
+            internetFeeVnd: 100_000,
+            parkingFeeVnd: 50_000,
+            otherFeesNote: null);
+
+        _gateway.CompareRoomsAsync(Arg.Any<IReadOnlyList<string>>(), "ICTU", Arg.Any<CancellationToken>())
+            .Returns(SampleComparisonWithValueMetrics(populatedMetrics, "r1", "r2"));
+
+        var fakePng = PngTestData.CreateValidPng(2, 1);
+        _renderer.RenderPngAsync(Arg.Any<ComparisonExportDocument>(), Arg.Any<CancellationToken>())
+            .Returns(fakePng);
+        _fileService.SavePngAsync(fakePng, Arg.Any<CancellationToken>())
+            .Returns("/cache/compare-exports/mixed-metrics.png");
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.Columns.Select(c => c.RoomId), Is.EqualTo(new[] { "r1", "r2" }));
+            Assert.That(_sut.Rows, Is.Not.Empty);
+        });
+
+        LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+        try
+        {
+            Assert.That(_sut.PageTitleText, Is.EqualTo("So sánh phòng"));
+        }
+        finally
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+        }
+
+        await _sut.ShareAsImageCommand.ExecuteAsync(null);
+
+        await _renderer.Received(1).RenderPngAsync(
+            Arg.Is<ComparisonExportDocument>(d => d.Table.Columns.Count == 2),
+            Arg.Any<CancellationToken>());
+        await _fileService.Received(1).SavePngAsync(fakePng, Arg.Any<CancellationToken>());
+        await _shareService.Received(1).ShareFileAsync(
+            Arg.Any<string>(),
+            "/cache/compare-exports/mixed-metrics.png",
+            "image/png");
+        Assert.That(_sut.IsSharing, Is.False);
     }
 
     private sealed class InMemoryStore : ICompareTrayStore

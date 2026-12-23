@@ -8,21 +8,26 @@ using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Chat;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
+using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Addresses;
+using RoomToRentRadar.Ports.Contracts.Responses.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
+using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Reviews;
@@ -31,11 +36,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
-/// <summary>
-/// T00.14 Phase 7 (AC-3): the not-yet-implemented gateway operations are Http stubs returning a
-/// faulted task with NotImplementedException("Txx.y: operationId ..."); the operations listed in
-/// <c>RealOperationIds</c> are real. Task-id families are cross-checked against docs/use-cases.md §4 (PLAN §5.4).
-/// </summary>
 [TestFixture]
 public class HttpGatewayStubsTests
 {
@@ -54,7 +54,7 @@ public class HttpGatewayStubsTests
     private static readonly string[] RealOperationIds =
     [
         "searchRooms", "searchRoomsInArea", "compareRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
-        "getRoomDirections", "updateMyProfile", "reportRoom", "reportUser", "listMyReports", "listReports", "resolveReport",
+        "getRoomDirections", "updateMyProfile", "reportRoom", "reportUser", "listMyReports", "listReports", "getReportDetail", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
@@ -65,7 +65,11 @@ public class HttpGatewayStubsTests
         "updateHouseRules", "listHouseRulesVersions",
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead",
         "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser",
-        "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview"
+        "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview",
+        "listAddressProvinces", "listAddressWards", "listAddressHamlets", "getAddressCatalogVersion",
+        "createPaymentOrder", "listMyPaymentOrders", "getMyPaymentOrder", "createPaymentAttempt", "cancelPaymentOrder",
+        "listLandlordDepositReceipts", "listAdminPaymentOrders", "getAdminPaymentOrder", "resolvePaymentOrderReview",
+        "getAdminDashboardSummary", "listAdminCampuses", "getAdminCampus", "updateAdminCampus", "getAuditLogs"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -88,7 +92,6 @@ public class HttpGatewayStubsTests
     [TestCaseSource(nameof(StubCases))]
     public void Stub_ReturnsFaultedTask_NotSynchronousThrow(MethodInfo method)
     {
-        // Invoke must return normally: a synchronous throw would surface as TargetInvocationException here.
         var task = InvokeWithDefaultArgs(method);
 
         Assert.Multiple(() =>
@@ -103,8 +106,9 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(63));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(82));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
+        Assert.That(OperationId(stubMethods[0]), Is.EqualTo("approveLandlord"));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -112,7 +116,6 @@ public class HttpGatewayStubsTests
             Assert.That(task.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
         }
 
-        // The real operations complete an actual HTTP round-trip instead of throwing NotImplementedException.
         var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/rooms" => Json(new PagedResult<RoomCardDto>([], 0, 1, 20)),
@@ -157,12 +160,19 @@ public class HttpGatewayStubsTests
                 "2")),
             "/api/rooms/room-1/reviews/rev-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
+            "/api/admin/reports/rpt-1" => Json(new ReportDetailDto(
+                "rpt-1", ReportTargetType.Listing, ReportReason.Scam, null, ReportStatus.Open, true, 1, 2,
+                new ReportReporterContextDto("u-1", "Reporter", "u1@example.com", UserRole.Student),
+                new ReportListingContextDto("room-1", "Room", ListingStatus.Available, 2_000_000, "12 Z115", null, "ll-1", "Landlord", "ll@example.com", "0912345678", true, false),
+                null, null, null, null, null, null,
+                new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc), null, 1)),
             "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
                 "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
                 ReportReason.Scam, null, ReportStatus.ActionTaken, true,
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc),
-                "Suspended")),
+                "Suspended", ReportTargetType.Listing, null, null, null,
+                ReportEnforcementAction.SuspendListing, null, 2)),
             "/api/landlord/photos" => Json(SamplePhotoUpload(), HttpStatusCode.Created),
             "/api/landlord/photos/photo-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/landlord/rooms" when request.Method == HttpMethod.Get => Json(
@@ -189,6 +199,28 @@ public class HttpGatewayStubsTests
             "/api/admin/users/u-1" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/lock" => Json(SampleAdminUserDetail()),
             "/api/admin/users/u-1/unlock" => Json(SampleAdminUserDetail()),
+            "/api/me/payment-orders" when request.Method == HttpMethod.Get => Json(new PagedResult<PaymentOrderSummaryDto>([], 0, 1, 20)),
+            "/api/me/payment-orders" => Json(SamplePaymentOrderDetail(), HttpStatusCode.Created),
+            "/api/me/payment-orders/po-1" => Json(SamplePaymentOrderDetail()),
+            "/api/me/payment-orders/po-1/attempts" => Json(SamplePaymentOrderDetail()),
+            "/api/me/payment-orders/po-1/cancel" => Json(SamplePaymentOrderDetail()),
+            "/api/landlord/payment-orders" => Json(new PagedResult<LandlordDepositReceiptDto>([], 0, 1, 20)),
+            "/api/admin/payment-orders" => Json(new PagedResult<AdminPaymentOrderSummaryDto>([], 0, 1, 20)),
+            "/api/admin/payment-orders/po-1" => Json(SampleAdminPaymentOrderDetail()),
+            "/api/admin/payment-orders/po-1/resolve-review" => Json(SampleAdminPaymentOrderDetail()),
+            "/api/admin/dashboard/summary" => Json(new AdminDashboardSummaryDto(
+                new AdminUsersByRoleCountDto(10, 2, 1, 13), 1,
+                new AdminListingsSummaryCountDto(5, 0, 0), 2,
+                new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc))),
+            "/api/admin/campuses" => Json(Array.Empty<AdminCampusDto>()),
+            "/api/admin/campuses/ictu" => Json(new AdminCampusDto(
+                "ictu", "ICTU", "ICTU", "Z115", 21.5851, 105.8066, true, true, 1,
+                new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc), 1)),
+            "/api/admin/audit-logs" => Json(new PagedResult<AuditLogDto>([], 0, 1, 20)),
+            "/api/addresses/provinces" => Json(Array.Empty<AddressProvinceDto>()),
+            "/api/addresses/wards" => Json(Array.Empty<AddressWardDto>()),
+            "/api/addresses/hamlets" => Json(Array.Empty<AddressHamletDto>()),
+            "/api/addresses/catalog-version" => Json(new AddressCatalogVersionDto("2025-07-01", new DateOnly(2025, 7, 1), "test", 34, 0, 0)),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -220,9 +252,11 @@ public class HttpGatewayStubsTests
         var myReports = await reportGateway.ListMyReportsAsync();
         var adminGateway = new HttpAdminGateway(client);
         var adminReports = await adminGateway.ListReportsAsync();
+        var adminReportDetail = await adminGateway.GetReportDetailAsync("rpt-1");
         var resolvedReport = await adminGateway.ResolveReportAsync(
             "rpt-1",
-            new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
+            new ResolveReportRequest(ReportResolution.ActionTaken, ReportEnforcementAction.SuspendListing, "Suspended"),
+            1);
         var pendingLandlords = await adminGateway.ListPendingLandlordsAsync();
         var approvedLandlord = await adminGateway.ApproveLandlordAdminAsync("u-1", 1);
         var rejectedLandlord = await adminGateway.RejectLandlordAsync("u-1", new ReasonRequest("Invalid"), 1);
@@ -267,10 +301,56 @@ public class HttpGatewayStubsTests
         var createdReview = await reviewGateway.CreateReviewAsync("room-1", new CreateRoomReviewRequest(5, "Great"));
         var updatedReview = await reviewGateway.UpdateReviewAsync("room-1", "rev-1", "1", new UpdateRoomReviewRequest(4, "Updated"));
         await reviewGateway.DeleteReviewAsync("room-1", "rev-1");
+        var addressGateway = new HttpAddressCatalogGateway(client);
+        var provinces = await addressGateway.ListProvincesAsync(true);
+        var wards = await addressGateway.ListWardsAsync("19");
+        var hamlets = await addressGateway.ListHamletsAsync("00019", null);
+        var catalogVersion = await addressGateway.GetCatalogVersionAsync();
+        var paymentGateway = new HttpPaymentGateway(client);
+        var createdPaymentOrder = await paymentGateway.CreatePaymentOrderAsync(
+            new CreatePaymentOrderRequest("RoomDeposit", "room-1"), "payment-idem-1");
+        var myPaymentOrders = await paymentGateway.ListMyPaymentOrdersAsync();
+        var paymentOrder = await paymentGateway.GetMyPaymentOrderAsync("po-1");
+        var paymentAttempt = await paymentGateway.CreatePaymentAttemptAsync("po-1", 1);
+        var cancelledPaymentOrder = await paymentGateway.CancelPaymentOrderAsync("po-1", 1);
+        var landlordReceipts = await new HttpLandlordPaymentGateway(client).ListLandlordDepositReceiptsAsync();
+        var adminPaymentGateway = new HttpAdminPaymentGateway(client);
+        var adminPaymentOrders = await adminPaymentGateway.ListAdminPaymentOrdersAsync(PaymentOrderStatus.RequiresReview);
+        var adminPaymentOrder = await adminPaymentGateway.GetAdminPaymentOrderAsync("po-1");
+        var resolvedPaymentOrder = await adminPaymentGateway.ResolvePaymentOrderReviewAsync(
+            "po-1",
+            new ResolvePaymentReviewRequest(PaymentReviewResolutionAction.ResolveOffline, "Manual refund"),
+            1);
+        var us21AdminGateway = new HttpAdminGateway(client);
+        var dashSummary = await us21AdminGateway.GetAdminDashboardSummaryAsync();
+        var adminCampuses = await us21AdminGateway.ListAdminCampusesAsync();
+        var adminCampus = await us21AdminGateway.GetAdminCampusAsync("ictu");
+        var updatedCampus = await us21AdminGateway.UpdateAdminCampusAsync("ictu",
+            new UpdateAdminCampusRequest("ICTU", "ICTU", "Z115", 21.5851, 105.8066, true), 1);
+        var auditLogs = await us21AdminGateway.GetAuditLogsAsync(new AuditLogQueryRequest());
+
+        Assert.That(dashSummary.UsersByRole.TotalUsers, Is.EqualTo(13));
+        Assert.That(adminCampuses, Is.Empty);
+        Assert.That(adminCampus.Id, Is.EqualTo("ictu"));
+        Assert.That(updatedCampus.Id, Is.EqualTo("ictu"));
+        Assert.That(auditLogs.TotalCount, Is.EqualTo(0));
 
         Assert.That(reviewsPage.Summary.TotalReviews, Is.EqualTo(0));
         Assert.That(createdReview.Id, Is.EqualTo("rev-1"));
         Assert.That(updatedReview.ConcurrencyToken, Is.EqualTo("2"));
+        Assert.That(createdPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(myPaymentOrders.TotalCount, Is.EqualTo(0));
+        Assert.That(paymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(paymentAttempt.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(cancelledPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(landlordReceipts.TotalCount, Is.EqualTo(0));
+        Assert.That(adminPaymentOrders.TotalCount, Is.EqualTo(0));
+        Assert.That(adminPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(resolvedPaymentOrder.PaymentOrderId, Is.EqualTo("po-1"));
+        Assert.That(provinces, Is.Empty);
+        Assert.That(wards, Is.Empty);
+        Assert.That(hamlets, Is.Empty);
+        Assert.That(catalogVersion.Version, Is.EqualTo("2025-07-01"));
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -289,6 +369,7 @@ public class HttpGatewayStubsTests
         Assert.That(userReport.Id, Is.EqualTo("rpt-u1"));
         Assert.That(myReports.TotalCount, Is.EqualTo(0));
         Assert.That(adminReports.TotalCount, Is.EqualTo(0));
+        Assert.That(adminReportDetail.Id, Is.EqualTo("rpt-1"));
         Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(pendingLandlords.TotalCount, Is.EqualTo(0));
         Assert.That(approvedLandlord.Id, Is.EqualTo("u-1"));
@@ -349,6 +430,18 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/messages"), Is.EqualTo(2));
         Assert.That(stub.CountForPath("/api/conversations/conv-1/read"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders"), Is.EqualTo(2));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1/attempts"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/payment-orders/po-1/cancel"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/payment-orders"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders/po-1"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/payment-orders/po-1/resolve-review"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/provinces"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/wards"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/hamlets"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/addresses/catalog-version"), Is.EqualTo(1));
     }
 
     [Test]
@@ -548,4 +641,62 @@ public class HttpGatewayStubsTests
         "11111111-1111-1111-1111-111111111111",
         "Hello",
         new DateTime(2026, 11, 15, 0, 1, 0, DateTimeKind.Utc));
+
+    private static PaymentOrderDetailDto SamplePaymentOrderDetail() => new(
+        "po-1",
+        "room-1",
+        PaymentPurposeType.RoomDeposit,
+        500_000,
+        PaymentCurrency.VND,
+        PaymentProvider.Mock,
+        PaymentOrderStatus.Created,
+        1,
+        new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 15, 0, DateTimeKind.Utc),
+        null,
+        null,
+        null,
+        null,
+        null,
+        new PaymentCheckoutActionDto(
+            "ServerLandingPage",
+            "https://payments.example.test/api/payments/checkout/token",
+            new DateTime(2026, 12, 10, 8, 5, 0, DateTimeKind.Utc)));
+
+    private static AdminPaymentOrderDetailDto SampleAdminPaymentOrderDetail() => new(
+        "po-1",
+        "payer-1",
+        "room-1",
+        PaymentPurposeType.RoomDeposit,
+        500_000,
+        PaymentCurrency.VND,
+        PaymentProvider.Mock,
+        PaymentOrderStatus.RequiresReview,
+        1,
+        new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 1, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 10, 8, 15, 0, DateTimeKind.Utc),
+        null,
+        null,
+        null,
+        null,
+        PaymentReviewReasonCode.AmountMismatch,
+        null,
+        null,
+        null,
+        [
+            new AdminPaymentAttemptDto(
+                "attempt-1",
+                1,
+                PaymentProvider.Mock,
+                "RTR-payment-1",
+                null,
+                null,
+                PaymentAttemptStatus.Initiated,
+                null,
+                null,
+                null,
+                new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc))
+        ],
+        []);
 }

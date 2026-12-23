@@ -19,9 +19,6 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// SCR-CMP-01 side-by-side room comparison screen (US10 AC1–AC3, UC-13, UC-14, BR-CPR-01..03).
-/// </summary>
 public partial class ComparePageModel : BasePageModel
 {
     private readonly IRoomComparisonGateway _comparisonGateway;
@@ -40,6 +37,8 @@ public partial class ComparePageModel : BasePageModel
     public ObservableCollection<ComparisonColumnModel> Columns { get; } = [];
 
     public ObservableCollection<ComparisonRowModel> Rows { get; } = [];
+
+    public ObservableCollection<ComparisonRowModel> VisibleRows { get; } = [];
 
     public ObservableCollection<CompareTrayItem> TrayItems { get; } = [];
 
@@ -60,7 +59,23 @@ public partial class ComparePageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanShare))]
     [NotifyPropertyChangedFor(nameof(IsTableVisible))]
+    [NotifyPropertyChangedFor(nameof(HasCostBreakdown))]
+    [NotifyPropertyChangedFor(nameof(HasIncompleteUtilities))]
     public partial ComparisonTableModel? CurrentTable { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowDifferencesOnly { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BreakdownToggleText))]
+    public partial bool IsCostBreakdownExpanded { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInsightsBanner))]
+    public partial ComparisonInsightsSummaryModel Insights { get; set; } = ComparisonInsightsSummaryModel.Empty;
+
+    [ObservableProperty]
+    public partial bool HasFilteredRowsEmpty { get; set; }
 
     public bool HasSingleTrayItem => TrayItems.Count == 1;
 
@@ -78,10 +93,16 @@ public partial class ComparePageModel : BasePageModel
 
     public bool CanShare => IsTableVisible && !IsSharing;
 
+    public bool HasInsightsBanner => Insights.HasAnyContent;
+
+    public bool HasCostBreakdown => CurrentTable?.HasCostBreakdown == true;
+
+    public bool HasIncompleteUtilities => CurrentTable?.HasIncompleteUtilities == true;
+
     public string PageTitleText => AppResources.GetString("Compare_Title");
 
     public string PageSubtitleText => string.Format(
-        Culture,
+        AppCulture.Current,
         AppResources.GetString("Compare_SubtitleCampus"),
         CampusName);
 
@@ -92,7 +113,7 @@ public partial class ComparePageModel : BasePageModel
     public string EmptyActionText => AppResources.GetString("Compare_Empty_Action");
 
     public string SelectedSectionTitleText => string.Format(
-        Culture,
+        AppCulture.Current,
         AppResources.GetString("Compare_SelectedSectionTitle"),
         TrayItems.Count);
 
@@ -108,7 +129,23 @@ public partial class ComparePageModel : BasePageModel
 
     public string RetryText => AppResources.GetString("State_Retry");
 
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
+    public string InsightsTitleText => AppResources.GetString("Compare_Insights_Title");
+
+    public string DifferencesOnlyText => AppResources.GetString("Compare_Filter_DifferencesOnly");
+
+    public string AllIdenticalTitleText => AppResources.GetString("Compare_Filter_AllIdenticalTitle");
+
+    public string ShowAllRowsText => AppResources.GetString("Compare_Filter_ShowAll");
+
+    public string BreakdownToggleText => AppResources.GetString(
+        IsCostBreakdownExpanded ? "Compare_Breakdown_ToggleHide" : "Compare_Breakdown_ToggleShow");
+
+    public string IncompleteBadgeText => AppResources.GetString("Compare_Breakdown_IncompleteBadge");
+
+    public string CriteriaHeaderText => AppResources.GetString("Compare_Header_LabelColumn");
+
+    public IReadOnlyDictionary<ComparisonSectionKind, string> SectionTitles =>
+        ComparisonTableBuilder.BuildSectionTitles(AppCulture.Current);
 
     public ComparePageModel(
         IRoomComparisonGateway comparisonGateway,
@@ -148,6 +185,34 @@ public partial class ComparePageModel : BasePageModel
     }
 
     [RelayCommand]
+    private void ToggleDifferencesOnly()
+    {
+        var next = !ShowDifferencesOnly;
+        RefreshVisibleRows(CurrentTable, next, IsCostBreakdownExpanded);
+        ShowDifferencesOnly = next;
+    }
+
+    [RelayCommand]
+    private void ShowAllRows()
+    {
+        if (!ShowDifferencesOnly)
+        {
+            return;
+        }
+
+        RefreshVisibleRows(CurrentTable, showDifferencesOnly: false, IsCostBreakdownExpanded);
+        ShowDifferencesOnly = false;
+    }
+
+    [RelayCommand]
+    private void ToggleCostBreakdown()
+    {
+        var next = !IsCostBreakdownExpanded;
+        RefreshVisibleRows(CurrentTable, ShowDifferencesOnly, next);
+        IsCostBreakdownExpanded = next;
+    }
+
+    [RelayCommand]
     private Task GoBackAsync() => _navigation.GoBackAsync();
 
     [RelayCommand]
@@ -174,21 +239,20 @@ public partial class ComparePageModel : BasePageModel
         IsSharing = true;
         try
         {
-            var document = ComparisonTableBuilder.BuildExportDocument(CurrentTable, _localNow(), Culture);
+            var document = ComparisonTableBuilder.BuildExportDocument(CurrentTable, _localNow(), AppCulture.Current);
             var pngBytes = await _imageRenderer.RenderPngAsync(document);
             var filePath = await _exportFileService.SavePngAsync(pngBytes);
-            var shareTitle = AppResources.GetString("Compare_ShareSheetTitle", Culture);
+            var shareTitle = AppResources.GetString("Compare_ShareSheetTitle", AppCulture.Current);
             await _shareService.ShareFileAsync(shareTitle, filePath, "image/png");
         }
         catch (OperationCanceledException)
         {
-            // User or navigation cancelled the export.
         }
         catch (Exception)
         {
             if (_deviceActions is not null)
             {
-                await _deviceActions.DisplayToastAsync(AppResources.GetString("Compare_ShareFailed", Culture));
+                await _deviceActions.DisplayToastAsync(AppResources.GetString("Compare_ShareFailed", AppCulture.Current));
             }
         }
         finally
@@ -254,6 +318,14 @@ public partial class ComparePageModel : BasePageModel
         OnPropertyChanged(nameof(NotFoundMessageText));
         OnPropertyChanged(nameof(NotFoundActionText));
         OnPropertyChanged(nameof(RetryText));
+        OnPropertyChanged(nameof(InsightsTitleText));
+        OnPropertyChanged(nameof(DifferencesOnlyText));
+        OnPropertyChanged(nameof(AllIdenticalTitleText));
+        OnPropertyChanged(nameof(ShowAllRowsText));
+        OnPropertyChanged(nameof(BreakdownToggleText));
+        OnPropertyChanged(nameof(IncompleteBadgeText));
+        OnPropertyChanged(nameof(CriteriaHeaderText));
+        OnPropertyChanged(nameof(SectionTitles));
 
         if (_lastComparison is not null)
         {
@@ -294,7 +366,7 @@ public partial class ComparePageModel : BasePageModel
 
     private void ApplyComparison(ComparisonDto comparison)
     {
-        var table = ComparisonTableBuilder.Build(comparison, CampusName, Culture);
+        var table = ComparisonTableBuilder.Build(comparison, CampusName, AppCulture.Current);
         Columns.Clear();
         foreach (var col in table.Columns)
         {
@@ -307,7 +379,27 @@ public partial class ComparePageModel : BasePageModel
             Rows.Add(row);
         }
 
+        Insights = table.EffectiveInsights;
+        RefreshVisibleRows(table, ShowDifferencesOnly, IsCostBreakdownExpanded);
         CurrentTable = table;
+    }
+
+    private void RefreshVisibleRows(ComparisonTableModel? table, bool showDifferencesOnly, bool isBreakdownExpanded)
+    {
+        VisibleRows.Clear();
+        if (table is null)
+        {
+            HasFilteredRowsEmpty = false;
+            return;
+        }
+
+        var filtered = ComparisonTableBuilder.FilterRows(table, showDifferencesOnly, isBreakdownExpanded);
+        foreach (var row in filtered)
+        {
+            VisibleRows.Add(row);
+        }
+
+        HasFilteredRowsEmpty = showDifferencesOnly && VisibleRows.Count == 0;
     }
 
     private void ClearTable()
@@ -315,6 +407,9 @@ public partial class ComparePageModel : BasePageModel
         _lastComparison = null;
         Columns.Clear();
         Rows.Clear();
+        VisibleRows.Clear();
+        Insights = ComparisonInsightsSummaryModel.Empty;
+        HasFilteredRowsEmpty = false;
         CurrentTable = null;
     }
 

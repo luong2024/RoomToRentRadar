@@ -6,8 +6,10 @@ using RoomToRentRadar.Client.Adapters.Utilities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Audit;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
@@ -227,12 +229,13 @@ public sealed class HttpAdminGateway : IAdminGateway
         int pageNumber = 1,
         int pageSize = 20,
         ReportTargetType? targetType = null,
+        ReportReason? reason = null,
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-        var queryParts = new List<string>(4);
+        var queryParts = new List<string>(5);
         if (status.HasValue)
         {
             queryParts.Add($"status={Uri.EscapeDataString(status.Value.ToString())}");
@@ -243,6 +246,11 @@ public sealed class HttpAdminGateway : IAdminGateway
             queryParts.Add($"targetType={Uri.EscapeDataString(targetType.Value.ToString())}");
         }
 
+        if (reason.HasValue)
+        {
+            queryParts.Add($"reason={Uri.EscapeDataString(reason.Value.ToString())}");
+        }
+
         queryParts.Add($"pageNumber={pageNumber}");
         queryParts.Add($"pageSize={pageSize}");
 
@@ -251,13 +259,51 @@ public sealed class HttpAdminGateway : IAdminGateway
         return await ApiResponseReader.ReadAsync<PagedResult<ReportDto>>(response, _logger, ct);
     }
 
-    public async Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default)
+    public async Task<ReportDetailDto> GetReportDetailAsync(string reportId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
+
+        var url = $"/api/admin/reports/{Uri.EscapeDataString(reportId.Trim())}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        var detail = await ApiResponseReader.ReadAsync<ReportDetailDto>(response, _logger, ct);
+        if (detail.Listing is null)
+        {
+            return detail;
+        }
+
+        return detail with
+        {
+            Listing = detail.Listing with
+            {
+                CoverThumbUrl = Rewrite(detail.Listing.CoverThumbUrl)
+            }
+        };
+    }
+
+    public async Task<ReportDto> ResolveReportAsync(
+        string reportId,
+        ResolveReportRequest request,
+        long expectedVersion,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
         ArgumentNullException.ThrowIfNull(request);
+        if (expectedVersion < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(expectedVersion),
+                expectedVersion,
+                "Expected version must be a positive concurrency version.");
+        }
 
         var url = $"/api/admin/reports/{Uri.EscapeDataString(reportId.Trim())}/resolve";
-        using var response = await _httpClient.PostAsJsonAsync(url, request, ApiResponseReader.JsonOptions, ct);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
+        httpRequest.Headers.TryAddWithoutValidation(
+            IfMatchHeaderName,
+            $"\"{expectedVersion.ToString(CultureInfo.InvariantCulture)}\"");
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
         return await ApiResponseReader.ReadAsync<ReportDto>(response, _logger, ct);
     }
 
@@ -331,4 +377,95 @@ public sealed class HttpAdminGateway : IAdminGateway
         }).ToList();
 
     private string? Rewrite(string? url) => MediaUrlRewriter.Rewrite(url, _httpClient.BaseAddress);
+
+    // ---------------------------------------------------------------- US21 dashboard, campuses & audit logs (T21.2)
+
+    public async Task<AdminDashboardSummaryDto> GetAdminDashboardSummaryAsync(CancellationToken ct = default)
+    {
+        using var response = await _httpClient.GetAsync("/api/admin/dashboard/summary", ct);
+        return await ApiResponseReader.ReadAsync<AdminDashboardSummaryDto>(response, _logger, ct);
+    }
+
+    public async Task<IReadOnlyList<AdminCampusDto>> ListAdminCampusesAsync(CancellationToken ct = default)
+    {
+        using var response = await _httpClient.GetAsync("/api/admin/campuses", ct);
+        return await ApiResponseReader.ReadAsync<IReadOnlyList<AdminCampusDto>>(response, _logger, ct);
+    }
+
+    public async Task<AdminCampusDto> GetAdminCampusAsync(string campusId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(campusId);
+
+        var url = $"/api/admin/campuses/{Uri.EscapeDataString(campusId.Trim())}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<AdminCampusDto>(response, _logger, ct);
+    }
+
+    public async Task<AdminCampusDto> UpdateAdminCampusAsync(
+        string campusId,
+        UpdateAdminCampusRequest request,
+        long expectedVersion,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(campusId);
+        ArgumentNullException.ThrowIfNull(request);
+        if (expectedVersion < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(expectedVersion),
+                expectedVersion,
+                "Expected version must be a positive concurrency version.");
+        }
+
+        using var httpRequest = new HttpRequestMessage(
+            HttpMethod.Put,
+            $"/api/admin/campuses/{Uri.EscapeDataString(campusId.Trim())}");
+        httpRequest.Headers.TryAddWithoutValidation(
+            IfMatchHeaderName,
+            $"\"{expectedVersion.ToString(CultureInfo.InvariantCulture)}\"");
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
+        return await ApiResponseReader.ReadAsync<AdminCampusDto>(response, _logger, ct);
+    }
+
+    public async Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(
+        AuditLogQueryRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.PageNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.PageSize, 1);
+
+        var queryParts = new List<string>(8);
+        AddOptionalQueryParam(queryParts, "userId", request.UserId);
+        AddOptionalQueryParam(queryParts, "actor", request.Actor);
+        AddOptionalQueryParam(queryParts, "action", request.Action);
+        AddOptionalQueryParam(queryParts, "entityType", request.EntityType);
+
+        if (request.FromUtc.HasValue)
+        {
+            queryParts.Add($"fromUtc={Uri.EscapeDataString(request.FromUtc.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+        }
+
+        if (request.ToUtc.HasValue)
+        {
+            queryParts.Add($"toUtc={Uri.EscapeDataString(request.ToUtc.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+        }
+
+        queryParts.Add($"pageNumber={request.PageNumber.ToString(CultureInfo.InvariantCulture)}");
+        queryParts.Add($"pageSize={request.PageSize.ToString(CultureInfo.InvariantCulture)}");
+
+        var url = $"/api/admin/audit-logs?{string.Join("&", queryParts)}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<PagedResult<AuditLogDto>>(response, _logger, ct);
+    }
+
+    private static void AddOptionalQueryParam(List<string> queryParts, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            queryParts.Add($"{name}={Uri.EscapeDataString(value.Trim())}");
+        }
+    }
 }

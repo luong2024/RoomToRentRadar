@@ -4,6 +4,8 @@
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:models="clr-namespace:RoomToRentRadar.Pages.Controls.RoomDetail.Models"
              xmlns:fonts="clr-namespace:Fonts"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
              x:Class="RoomToRentRadar.Pages.Controls.RoomDetail.LocationTravelTimesControl"
              x:DataType="vm:RoomDetailPageModel">
 
@@ -14,40 +16,14 @@
             Shadow="{StaticResource Elevation1Shadow}"
             Padding="0">
         <VerticalStackLayout Spacing="0">
-            <!-- 1. Map Illustration / Preview Banner -->
-            <Grid HeightRequest="130" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                <!-- Map Street Grid Simulation Lines -->
-                <BoxView WidthRequest="3"
-                         HeightRequest="130"
-                         Color="{StaticResource White}"
-                         HorizontalOptions="Center" />
-                <BoxView HeightRequest="3"
-                         HorizontalOptions="Fill"
-                         Color="{StaticResource White}"
-                         VerticalOptions="Center" />
-
-                <!-- Location Map Pin Circle -->
-                <Border StrokeShape="RoundRectangle 9999"
-                        StrokeThickness="0"
-                        WidthRequest="40"
-                        HeightRequest="40"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionSecondaryDark}}"
-                        HorizontalOptions="Center"
-                        VerticalOptions="Center"
-                        Shadow="{StaticResource Elevation1Shadow}">
-                    <Image WidthRequest="20"
-                           HeightRequest="20"
-                           HorizontalOptions="Center"
-                           VerticalOptions="Center">
-                        <Image.Source>
-                            <FontImageSource Glyph="{x:Static fonts:FluentUI.location_20_regular}"
-                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Size="20"
-                                             Color="White" />
-                        </Image.Source>
-                    </Image>
-                </Border>
-            </Grid>
+            <!-- 1. Read-only map of the room (T05.6): a drag scrolls the page, a tap opens the map tab -->
+            <controls:RoomMap AutomationId="RoomDetailPreviewMap"
+                              InteractionMode="Preview"
+                              Scene="{Binding LocationPreviewScene}"
+                              Camera="{Binding LocationPreviewCamera}"
+                              TapCommand="{Binding OpenLocationOnMapCommand}"
+                              HeightRequest="160"
+                              SemanticProperties.Description="{strings:LocalizedStrings Key=RoomDetail_MapPreview_A11y}" />
 
             <!-- 2. Address & Commute Details Content -->
             <VerticalStackLayout Padding="16" Spacing="8">

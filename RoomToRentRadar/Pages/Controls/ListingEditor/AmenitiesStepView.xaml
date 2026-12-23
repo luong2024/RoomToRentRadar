@@ -194,7 +194,7 @@
                                            FontSize="14"
                                            HorizontalOptions="Center"
                                            VerticalTextAlignment="Center"
-                                           TextColor="{StaticResource White}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                 </Border>
                                 <Label Grid.Column="1"
                                        Text="{Binding Label}"

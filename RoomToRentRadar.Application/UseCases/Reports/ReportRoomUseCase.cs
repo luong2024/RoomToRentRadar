@@ -61,6 +61,13 @@ public sealed class ReportRoomUseCase : IReportRoomUseCase
             throw new DomainValidationException("Report request body is required.", ProblemCodes.ValidationFailed);
         }
 
+        if (!string.IsNullOrWhiteSpace(command.Request.ConversationId))
+        {
+            throw new DomainValidationException(
+                "Conversation id is only allowed for user reports.",
+                ProblemCodes.ValidationFailed);
+        }
+
         var now = _clock.UtcNow;
 
         // Validate reason and note invariants upfront before touching persistence (BR-RPT-01).

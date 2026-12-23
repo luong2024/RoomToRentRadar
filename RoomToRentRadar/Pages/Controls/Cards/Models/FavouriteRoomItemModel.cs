@@ -4,10 +4,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Pages.Controls.Cards.Models;
 
-/// <summary>
-/// Display model for a saved room on SCR-FAV-01 (US06 AC3, BR-FAV-04).
-/// Wraps <see cref="RoomCardDisplayModel"/> with current availability state and localization.
-/// </summary>
 public sealed record FavouriteRoomItemModel
 {
     public RoomCardDisplayModel Card { get; init; } = new();
@@ -42,8 +38,12 @@ public sealed record FavouriteRoomItemModel
         }
     }
 
+    public string AccessibilityText => IsUnavailable && !string.IsNullOrWhiteSpace(AvailabilityBadgeText)
+        ? $"{AvailabilityBadgeText}. {Card.AccessibilityText}"
+        : Card.AccessibilityText;
+
     public string RemoveDescription => string.Format(
-        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppCulture.Current,
         AppResources.GetString("Fav_RemoveDescription"),
         Card.Title);
 }

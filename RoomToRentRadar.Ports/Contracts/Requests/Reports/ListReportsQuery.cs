@@ -5,4 +5,5 @@ public sealed record ListReportsQuery(
     string? Status,
     int PageNumber = 1,
     int PageSize = 20,
-    string? TargetType = null);
+    string? TargetType = null,
+    string? Reason = null);

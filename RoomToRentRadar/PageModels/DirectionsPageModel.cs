@@ -32,15 +32,10 @@ public sealed record DirectionStepItem(
     string DurationText,
     bool IsLast);
 
-/// <summary>
-/// SCR-MAP-02 / UC-18 (T05.4): state and commands for route preview, active turn-by-turn guidance,
-/// off-route rerouting, arrival, coarse-location fallback, and offline/rate-limit recovery.
-/// </summary>
 public partial class DirectionsPageModel : ObservableObject
 {
     private const string LocationAskedKey = "map.locationAsked";
     private const double MinBearingStepMeters = 3.0;
-    // Shown on a travel mode that has no route.
     private const string NoDuration = "–";
 
     private readonly IDirectionsGateway _gateway;
@@ -218,12 +213,11 @@ public partial class DirectionsPageModel : ObservableObject
 
     public bool HasError => State == DirectionsState.Error;
 
-    /// <summary>The from/to bar gives way to the turn banner while guidance runs.</summary>
     public bool ShowTripCard => IsLoading || IsPreview || HasError;
 
-    public string MotorbikeChipDescription => $"{AppResources.GetString("Dir_Motorbike", Culture)}, {MotorbikeDurationText}";
+    public string MotorbikeChipDescription => $"{AppResources.GetString("Dir_Motorbike", AppCulture.Current)}, {MotorbikeDurationText}";
 
-    public string WalkingChipDescription => $"{AppResources.GetString("Dir_Walking", Culture)}, {WalkingDurationText}";
+    public string WalkingChipDescription => $"{AppResources.GetString("Dir_Walking", AppCulture.Current)}, {WalkingDurationText}";
 
     public string NextTurnDescription => $"{DistanceToTurnText}, {NextTurnInstruction}";
 
@@ -233,10 +227,8 @@ public partial class DirectionsPageModel : ObservableObject
 
     public bool NeedsPreciseLocation => IsPreview && !HasPreciseLocation;
 
-    /// <summary>Guidance needs a real route and the user's precise position (BR-DIR-02, UC-18 A1).</summary>
     public bool CanStart => IsPreview && HasPreciseLocation && IsDrivable(_activeRoute);
 
-    /// <summary>Duration, distance, summary and steps exist only for a real route (UC-18 E1).</summary>
     public bool ShowRouteDetails => IsPreview && IsDrivable(_activeRoute);
 
     public bool ShowEstimateNote => ShowRouteDetails && SelectedMode == TravelMode.Motorbike;
@@ -270,7 +262,6 @@ public partial class DirectionsPageModel : ObservableObject
         DestinationText = roomTitle;
         _rerouteFailedNotice = false;
         RouteBannerText = string.Empty;
-        // Nothing of an earlier visit may show while the new routes are loading.
         OriginIsUserLocation = false;
         HasPreciseLocation = false;
         IsFallback = false;
@@ -310,7 +301,6 @@ public partial class DirectionsPageModel : ObservableObject
         }
 
         if ((IsPreview || HasError) && !HasPreciseLocation && await _location.IsPreciseGrantedAsync() &&
-            // Asking takes a moment, in which the screen may have been closed.
             (IsPreview || HasError))
         {
             await LoadRoutesFromBestOriginAsync();
@@ -402,7 +392,6 @@ public partial class DirectionsPageModel : ObservableObject
             return null;
         }
 
-        // A fallback has no route, only the straight line; nothing is drawn while loading.
         GeoPoint[] path = _activeRoute switch
         {
             null => [],
@@ -454,7 +443,6 @@ public partial class DirectionsPageModel : ObservableObject
         _tracker = new RouteTracker(route, _destination);
         _lastProgress = _tracker.Update(_currentPosition ?? _originPoint);
         _previousMovementPoint = _currentPosition ?? _originPoint;
-        // Until the user has moved, the arrow points along the first stretch of the route.
         HeadingDegrees = ComputeBearingDegrees(
             new(route.Path[0].Latitude, route.Path[0].Longitude),
             new(route.Path[1].Latitude, route.Path[1].Longitude));
@@ -488,7 +476,6 @@ public partial class DirectionsPageModel : ObservableObject
     [RelayCommand]
     private void CloseSteps() => IsStepsOpen = false;
 
-    /// <summary>The arrow of the from/to bar does what the Back button does.</summary>
     [RelayCommand]
     private void Back() => HandleBack();
 
@@ -539,7 +526,6 @@ public partial class DirectionsPageModel : ObservableObject
         _preferences.SetString(LocationAskedKey, "1");
         await _location.RequestAsync();
         var precise = await _location.IsPreciseGrantedAsync();
-        // Closed meanwhile, or already reloading because the app came back with the permission.
         if (!NeedsPreciseLocation)
         {
             return;
@@ -551,8 +537,6 @@ public partial class DirectionsPageModel : ObservableObject
             return;
         }
 
-        // BR-LOC-01: only when the system showed no dialog can the settings still change the answer; a
-        // user who has just said no is left where they are.
         if (LocationPermissionFlow.NeedsSettings(askedBefore, rationaleBefore, _location.ShouldShowRationale()))
         {
             _location.OpenSettings(deviceLocation: false);
@@ -561,7 +545,6 @@ public partial class DirectionsPageModel : ObservableObject
 
     private void ReturnToPreview()
     {
-        // A new route still on its way belongs to the guidance that just ended.
         _loadEpoch++;
         StopGuidanceWatching();
         _screen.SetKeepScreenOn(false);
@@ -655,7 +638,7 @@ public partial class DirectionsPageModel : ObservableObject
         {
             _loadError = (SelectedMode == TravelMode.Motorbike ? motoError : walkError) ?? motoError ?? walkError;
             IsOffline = _loadError is ApiException { IsNetworkError: true };
-            ErrorText = ErrorMessageMapper.Map(_loadError, Culture);
+            ErrorText = ErrorMessageMapper.Map(_loadError, AppCulture.Current);
             State = DirectionsState.Error;
             _onSceneInvalidated();
             return;
@@ -694,7 +677,6 @@ public partial class DirectionsPageModel : ObservableObject
         }
 
         UpdatePreviewTexts(route);
-        // The route is not an observable property, so what depends on it is announced here.
         NotifyRouteProperties();
         _onSceneInvalidated();
     }
@@ -772,8 +754,6 @@ public partial class DirectionsPageModel : ObservableObject
         _onSceneInvalidated();
     }
 
-    // The direction actually travelled. The platform's course stays at zero on some devices, and
-    // means nothing while the user stands still; short jitters are ignored.
     private void TurnTheArrow(GeoPoint position)
     {
         if (_previousMovementPoint is not { } previous)
@@ -793,7 +773,7 @@ public partial class DirectionsPageModel : ObservableObject
         _lastRerouteAt = _clock();
         _rerouteFailedNotice = false;
         State = DirectionsState.Rerouting;
-        RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", Culture);
+        RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", AppCulture.Current);
         _onSceneInvalidated();
 
         try
@@ -807,10 +787,9 @@ public partial class DirectionsPageModel : ObservableObject
                 return;
             }
 
-            // UC-18 A2: a straight line is no route to follow, so the old one stays.
             if (!IsDrivable(newRoute))
             {
-                KeepRouteAfterFailedReroute(AppResources.GetString("Dir_RerouteFailed", Culture));
+                KeepRouteAfterFailedReroute(AppResources.GetString("Dir_RerouteFailed", AppCulture.Current));
                 return;
             }
 
@@ -847,8 +826,8 @@ public partial class DirectionsPageModel : ObservableObject
             }
 
             KeepRouteAfterFailedReroute(ex is ApiException { ErrorCode: ProblemCodes.RateLimited }
-                ? ErrorMessageMapper.Map(ex, Culture)
-                : AppResources.GetString("Dir_RerouteFailed", Culture));
+                ? ErrorMessageMapper.Map(ex, AppCulture.Current)
+                : AppResources.GetString("Dir_RerouteFailed", AppCulture.Current));
         }
         finally
         {
@@ -856,7 +835,6 @@ public partial class DirectionsPageModel : ObservableObject
         }
     }
 
-    // UC-18 A2: keep the existing route on screen and show a non-blocking status message.
     private void KeepRouteAfterFailedReroute(string message)
     {
         _rerouteFailedNotice = true;
@@ -892,11 +870,11 @@ public partial class DirectionsPageModel : ObservableObject
 
         if (IsRerouting)
         {
-            RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", Culture);
+            RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", AppCulture.Current);
         }
         else if (_rerouteFailedNotice)
         {
-            RouteBannerText = AppResources.GetString("Dir_RerouteFailed", Culture);
+            RouteBannerText = AppResources.GetString("Dir_RerouteFailed", AppCulture.Current);
         }
 
         if (IsArrived)
@@ -906,21 +884,21 @@ public partial class DirectionsPageModel : ObservableObject
 
         if (HasError && _loadError is not null)
         {
-            ErrorText = ErrorMessageMapper.Map(_loadError, Culture);
+            ErrorText = ErrorMessageMapper.Map(_loadError, AppCulture.Current);
         }
     }
 
     private void UpdateOriginAndDestinationTexts()
     {
         OriginText = OriginIsUserLocation
-            ? AppResources.GetString("Dir_YourLocation", Culture)
+            ? AppResources.GetString("Dir_YourLocation", AppCulture.Current)
             : _campusName;
         DestinationText = _roomTitle;
     }
 
     private void UpdatePreviewTexts(DirectionsDto route)
     {
-        var culture = Culture;
+        var culture = AppCulture.Current;
         MotorbikeDurationText = IsDrivable(_motorbikeRoute)
             ? DirectionTexts.FormatDuration(_motorbikeRoute!.DurationSeconds, culture)
             : NoDuration;
@@ -953,7 +931,7 @@ public partial class DirectionsPageModel : ObservableObject
 
     private void UpdateActiveTexts(RouteProgress progress)
     {
-        var culture = Culture;
+        var culture = AppCulture.Current;
         RemainingDurationText = DirectionTexts.FormatDuration(progress.RemainingDurationSeconds, culture);
         var eta = DirectionTexts.FormatArrivalTime(_clock().ToLocalTime(), progress.RemainingDurationSeconds, culture);
         var left = string.Format(
@@ -967,7 +945,6 @@ public partial class DirectionsPageModel : ObservableObject
         if (progress.CurrentTurnStep is { } nextStep)
         {
             NextTurnManeuver = nextStep.Maneuver;
-            // Still some way off, the last step is not "you have arrived" yet.
             NextTurnInstruction = nextStep.Maneuver == ManeuverType.Arrive
                 ? AppResources.GetString("Dir_Step_ArriveAhead", culture)
                 : DirectionTexts.FormatStepInstruction(nextStep, culture);
@@ -989,14 +966,12 @@ public partial class DirectionsPageModel : ObservableObject
 
     private void UpdateArrivedTexts()
     {
-        ArrivedText = AppResources.GetString("Dir_ArrivedTitle", Culture);
-        ArrivedSubtitleText = AppResources.GetString("Dir_ArrivedSubtitle", Culture);
+        ArrivedText = AppResources.GetString("Dir_ArrivedTitle", AppCulture.Current);
+        ArrivedSubtitleText = AppResources.GetString("Dir_ArrivedSubtitle", AppCulture.Current);
     }
 
     private static bool IsUnauthorized(Exception? ex) =>
         ex is ApiException { StatusCode: HttpStatusCode.Unauthorized };
-
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
 
     private static double ComputeBearingDegrees(GeoPoint from, GeoPoint to)
     {

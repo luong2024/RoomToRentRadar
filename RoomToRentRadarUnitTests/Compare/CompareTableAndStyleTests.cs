@@ -37,7 +37,8 @@ public class CompareTableAndStyleTests
         bool isSafetyVerified = true,
         long estimatedTotal = 3_000_000,
         RoomType roomType = RoomType.BoardingRoom,
-        IReadOnlyList<Amenity>? amenities = null) =>
+        IReadOnlyList<Amenity>? amenities = null,
+        CompareRoomValueMetricsDto? valueMetrics = null) =>
         new(
             Id: id,
             Title: $"Room {id}",
@@ -51,7 +52,8 @@ public class CompareTableAndStyleTests
             Amenities: amenities ?? [Amenity.Wifi],
             SafetyScore: safetyScore,
             IsSafetyVerified: isSafetyVerified,
-            EstimatedMonthlyTotalVnd: estimatedTotal);
+            EstimatedMonthlyTotalVnd: estimatedTotal,
+            ValueMetrics: valueMetrics);
 
     private static void AssertMatchesOracleBestValue(ComparisonTableModel table, IReadOnlyList<CompareRoomDto> rooms)
     {
@@ -60,10 +62,13 @@ public class CompareTableAndStyleTests
         {
             (ComparisonRowKind.Rent, CompareBestValueRow.MonthlyRent),
             (ComparisonRowKind.Deposit, CompareBestValueRow.Deposit),
+            (ComparisonRowKind.EstimatedMoveInCost, CompareBestValueRow.EstimatedMoveInCost),
+            (ComparisonRowKind.RentPerM2, CompareBestValueRow.RentPerM2),
             (ComparisonRowKind.Area, CompareBestValueRow.Area),
             (ComparisonRowKind.Distance, CompareBestValueRow.Distance),
             (ComparisonRowKind.SafetyScore, CompareBestValueRow.SafetyScore),
-            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal)
+            (ComparisonRowKind.EstimatedMonthlyCost, CompareBestValueRow.EstimatedMonthlyTotal),
+            (ComparisonRowKind.EstimatedMonthlyCostPerM2, CompareBestValueRow.EstimatedMonthlyCostPerM2)
         };
 
         Assert.Multiple(() =>
@@ -116,6 +121,66 @@ public class CompareTableAndStyleTests
         var table = ComparisonTableBuilder.Build(new ComparisonDto("ICTU", rooms), "ICTU", En);
 
         AssertMatchesOracleBestValue(table, rooms);
+    }
+
+    [Test]
+    public void Build_MixedNullAndPopulatedValueMetrics_BuildsLocalizedTablesAndExportDocument()
+    {
+        // BR-CPR-04 additivity: a populated ValueMetrics block must not break the legacy 6 numeric rows,
+        // RoomType/Amenity rows, Best Value highlighting or the BR-CPR-03 export document in either culture.
+        var populatedMetrics = CompareOracle.CalculateValueMetrics(
+            monthlyRentVnd: 2_000_000,
+            depositVnd: 1_000_000,
+            areaM2: 20.0,
+            electricityPriceVndPerKwh: 3_000,
+            waterPriceVnd: 20_000,
+            waterPriceUnit: WaterPriceUnit.PerCubicMeter,
+            internetFeeVnd: 100_000,
+            parkingFeeVnd: 50_000,
+            otherFeesNote: "Phí rác");
+
+        var rooms = new[]
+        {
+            MakeRoom("null-first", rent: 1_800_000, deposit: 1_800_000, area: 16.0, distance: 2.8, safetyScore: 1, estimatedTotal: 2_310_000),
+            MakeRoom("populated", rent: 2_000_000, deposit: 1_000_000, area: 20.0, distance: 0.8, safetyScore: 4, estimatedTotal: 2_530_000, valueMetrics: populatedMetrics),
+            MakeRoom("null-last", rent: 3_800_000, deposit: 3_800_000, area: 36.0, distance: 1.5, safetyScore: 5, estimatedTotal: 4_150_000,
+                amenities: [Amenity.Wifi, Amenity.AirConditioner], valueMetrics: null)
+        };
+
+        var tableEn = ComparisonTableBuilder.Build(new ComparisonDto("ICTU", rooms), "ICTU", En);
+        var tableVi = ComparisonTableBuilder.Build(new ComparisonDto("ICTU", rooms), "ICTU", Vi);
+        var date = new DateTime(2026, 12, 2);
+        var docEn = ComparisonTableBuilder.BuildExportDocument(tableEn, date, En);
+        var docVi = ComparisonTableBuilder.BuildExportDocument(tableVi, date, Vi);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tableEn.Columns.Select(c => c.RoomId), Is.EqualTo(new[] { "null-first", "populated", "null-last" }));
+            Assert.That(tableVi.Columns.Select(c => c.RoomId), Is.EqualTo(new[] { "null-first", "populated", "null-last" }));
+
+            foreach (var table in new[] { tableEn, tableVi })
+            {
+                var kinds = table.Rows.Select(r => r.Kind).ToList();
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.Rent));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.Deposit));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.EstimatedMonthlyCost));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.Area));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.Distance));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.SafetyScore));
+                Assert.That(kinds, Does.Contain(ComparisonRowKind.RoomType));
+                Assert.That(kinds.Any(kind => kind is ComparisonRowKind.Amenity or ComparisonRowKind.AmenityEmpty), Is.True);
+            }
+
+            Assert.That(docEn.Title, Is.Not.Null.And.Not.Empty);
+            Assert.That(docEn.FooterText, Is.Not.Null.And.Not.Empty);
+            Assert.That(docEn.Table.Columns, Has.Count.EqualTo(3));
+            Assert.That(docVi.Title, Is.Not.Null.And.Not.Empty);
+            Assert.That(docVi.FooterText, Is.Not.Null.And.Not.Empty);
+            Assert.That(docVi.Table.Columns, Has.Count.EqualTo(3));
+        });
+
+        AssertMatchesOracleBestValue(tableEn, rooms);
+        AssertMatchesOracleBestValue(tableVi, rooms);
     }
 
     [Test]
@@ -233,10 +298,12 @@ public class CompareTableAndStyleTests
         var repoRoot = FindRepoRoot();
         var xamlPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "ComparePage.xaml");
         var codeBehindPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "ComparePage.xaml.cs");
+        var matrixBuilderPath = Path.Combine(repoRoot, "RoomToRentRadar", "Pages", "CompareMatrixViewBuilder.cs");
         var pageModelPath = Path.Combine(repoRoot, "RoomToRentRadar", "PageModels", "ComparePageModel.cs");
 
         var xaml = File.ReadAllText(xamlPath);
         var codeBehind = File.ReadAllText(codeBehindPath);
+        var matrixBuilder = File.ReadAllText(matrixBuilderPath);
         var pageModel = File.ReadAllText(pageModelPath);
 
         var doc = XDocument.Parse(xaml);
@@ -259,14 +326,19 @@ public class CompareTableAndStyleTests
 
             Assert.That(bannedEmojiPattern.IsMatch(xaml), Is.False, "ComparePage.xaml must not contain emoji icons.");
             Assert.That(bannedEmojiPattern.IsMatch(codeBehind), Is.False, "ComparePage.xaml.cs must not contain emoji icons.");
+            Assert.That(bannedEmojiPattern.IsMatch(matrixBuilder), Is.False, "CompareMatrixViewBuilder.cs must not contain emoji icons.");
             Assert.That(bannedEmojiPattern.IsMatch(pageModel), Is.False, "ComparePageModel.cs must not contain emoji icons.");
 
             // Touch targets >= 48 dp (ui-ux-spec §7, AGENTS.md §6)
             Assert.That(xaml, Does.Contain("WidthRequest=\"48\""));
             Assert.That(xaml, Does.Contain("HeightRequest=\"48\""));
             Assert.That(xaml, Does.Contain("ButtonHeight=\"48\""));
-            Assert.That(codeBehind, Does.Contain("WidthRequest = 48"));
-            Assert.That(codeBehind, Does.Contain("HeightRequest = 48"));
+            Assert.That(matrixBuilder, Does.Contain("WidthRequest = 48"));
+            Assert.That(matrixBuilder, Does.Contain("HeightRequest = 48"));
+
+            // Sprint 2 Defect D6: lifecycle uses OnAppearing/OnDisappearing instead of Unloaded detaching forever
+            Assert.That(codeBehind, Does.Contain("OnDisappearing"));
+            Assert.That(codeBehind, Does.Not.Contain("Unloaded += OnPageUnloaded"));
         });
     }
 

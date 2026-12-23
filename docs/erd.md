@@ -1,9 +1,10 @@
 # Entity-Relationship Design (ERD) — RoomToRentRadar
 
 <!--
-CONTEXT NOTE (2026-11-12): tables that exist in code today = Users, UserRefreshTokens, AuditLogs (RoomToRentRadar.Datastore.Sqlite/Tables).
+CONTEXT NOTE (2026-11-12, updated 2026-12-15): tables that exist in code today = Users, UserRefreshTokens, AuditLogs (RoomToRentRadar.Datastore.Sqlite/Tables).
 All other tables and every column marked **new** are the target design, still to be migrated. Users gets 3 new columns:
-SelectedCampusId, PreferredLanguage, Version. Changing a table here is a contract change: ask the team first (AGENTS.md §8).
+SelectedCampusId, PreferredLanguage, Version. PaymentOrders, PaymentAttempts and PaymentWebhookEvents added for US15/T15.1
+(ADR-016) are target design too (not migrated yet). Changing a table here is a contract change: ask the team first (AGENTS.md §8).
 -->
 
 | Field | Value |
@@ -69,6 +70,74 @@ erDiagram
   AddressProvinces ||--o{ Rooms : "catalog province (optional)"
   AddressWards ||--o{ Rooms : "catalog ward (optional)"
   AddressHamlets ||--o{ Rooms : "catalog hamlet (optional)"
+  Users ||--o{ PaymentOrders : "pays (payer)"
+  Users |o--o{ PaymentOrders : "reviews (optional)"
+  Rooms ||--o{ PaymentOrders : "held for"
+  PaymentOrders ||--o{ PaymentAttempts : contains
+  PaymentOrders |o--o{ PaymentWebhookEvents : correlates
+  PaymentAttempts |o--o{ PaymentWebhookEvents : "matched by"
+
+  PaymentOrders {
+    text Id PK
+    text PayerUserId FK
+    text RoomId FK
+    text PurposeType
+    integer AmountVnd
+    text Currency
+    text Provider
+    text Status
+    text IdempotencyKey
+    text RequestFingerprint
+    integer AttemptCount
+    text ExpiresAtUtc
+    text SucceededAtUtc
+    text CancelledAtUtc
+    text ExpiredAtUtc
+    text FailedAtUtc
+    text ReviewReasonCode
+    text ReviewedByUserId FK
+    text ReviewedAtUtc
+    text ReviewResolutionNote
+    text CreatedAtUtc
+    text UpdatedAtUtc
+    integer Version
+  }
+  PaymentAttempts {
+    text Id PK
+    text PaymentOrderId FK
+    integer AttemptNumber
+    text Provider
+    text ProviderOrderRef
+    text ProviderInternalOrderId
+    text ProviderTransactionRef
+    text Status
+    text LaunchTokenHash
+    text LaunchTokenExpiresAtUtc
+    text LaunchedAtUtc
+    text CompletedAtUtc
+    text FailureCode
+    text CreatedAtUtc
+  }
+  PaymentWebhookEvents {
+    text Id PK
+    text Provider
+    text ProviderEventKey
+    text PayloadSha256
+    text PaymentOrderId FK
+    text PaymentAttemptId FK
+    text AuthenticationResult
+    text ProcessingStatus
+    text ProviderNotificationType
+    text ProviderOrderInvoiceNumber
+    text ProviderTransactionRef
+    text ProviderOrderStatus
+    text ProviderTransactionStatus
+    text ReportedAmountRaw
+    text ReportedCurrency
+    text NoteCode
+    text ReceivedAtUtc
+    text ProcessedAtUtc
+  }
 ```
 
 ## 3. Aggregates (domain ↔ tables)
@@ -82,6 +151,7 @@ erDiagram
 | `SavedSearch` | `SearchCriteria` VO, `GeoPolygon` VO | `SavedSearches` | US05, US07 |
 | `ListingReport` | — | `ListingReports` | US12 |
 | `RoomReview` | `RoomRatingSummary`, `StarBreakdown`, `RatingTier` | `RoomReviews` | US16 |
+| `PaymentOrder` | `PaymentAttempt` (owned entity) | `PaymentOrders`, `PaymentAttempts` | US15 |
 
 **Entities** — `RoomToRentRadar.Domain/Entities/`, no `Version` (append-only, idempotent, owned by one writer, or system-written); still validate invariants in constructors:
 
@@ -98,21 +168,26 @@ erDiagram
 | `Campus` | reference data | `Campuses` | US01, US09 |
 | `AddressProvince` / `AddressWard` / `AddressHamlet` | read-only reference data | `AddressProvinces` / `AddressWards` / `AddressHamlets` | US08 |
 | `AuditLogEntry` *(exists)* | append-only | `AuditLogs` | cross-cutting |
+| `PaymentWebhookEvent` | append-only audit, no `Version`, zero PII | `PaymentWebhookEvents` | US15 |
 
 ## 4. Tables
 
 `PK` primary key · `FK` foreign key · `UQ` unique · `NN` not null · `IX` index.
 
-### 4.1 `Campuses` (reference, seeded)
+### 4.1 `Campuses` (reference, seeded, Admin-editable)
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | Short code, e.g. `ICTU`. |
 | Name | TEXT | NN | "Trường ĐH Công nghệ Thông tin và Truyền thông" |
 | ShortName | TEXT | NN | "ICTU" |
+| Address | TEXT | NULL | Street/campus address (added in migration `0020`, US21 AC2) |
 | Latitude | REAL | NN | ICTU = 21.5851 |
 | Longitude | REAL | NN | ICTU = 105.8066 |
+| IsCoordinatesVerified | INTEGER | NN DEFAULT 0 | `1` when Admin verified coordinates (migration `0020`, US21 AC2) |
 | IsDefault | INTEGER | NN | exactly one row = 1 (BR-CMP-01) |
 | SortOrder | INTEGER | NN | |
+| UpdatedAtUtc | TEXT | NULL | Last Admin update timestamp UTC (migration `0020`) |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` for Admin updates (migration `0020`, ADR-012) |
 
 **Seed data** (coordinates from OpenStreetMap/Nominatim, collected 2026-11-11; `ICTU` keeps the project baseline from `AGENTS.md` — OSM gives `21.58602, 105.80664`, a ~100 m difference). Coordinates are the main campus building; the team should verify them on a map before the pilot and correct the seed file if needed. All are in Thái Nguyên city, so no extra rules apply.
 
@@ -388,10 +463,10 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 |---|---|---|---|
 | Id | TEXT | PK | |
 | UserId | TEXT | FK→Users ON DELETE CASCADE, NN | |
-| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
+| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage`; *Chặng B (US15/ADR-016) appends `DepositPaymentSucceeded`, `RoomDepositReceived`, `DepositPaymentRequiresReview`, `DepositReviewResolved`* |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report` |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report`; *Chặng B (US15/ADR-016) adds `PaymentOrder`* |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -410,12 +485,14 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | Note | TEXT | | ≤ 500; required for `Other` |
 | Status | TEXT | NN | `Open`·`Dismissed`·`ActionTaken` |
 | ResolvedByUserId | TEXT | FK→Users | |
-| ResolutionNote | TEXT | | |
+| EnforcementAction | TEXT | NULL | `SuspendListing`·`WarnUser`·`LockUser` (migration 0019, US20; NULL when `Open`/`Dismissed`) |
+| ResolutionNote | TEXT | | optional ≤ 500 when `Dismissed`; required when `ActionTaken` |
+| ConversationId | TEXT | FK→Conversations, NULL | optional chat context on `TargetType = 'User'` reports (migration 0019, US20, BR-CHT-02) |
 | CreatedAtUtc | TEXT | NN | |
 | ResolvedAtUtc | TEXT | | |
 | Version | INTEGER | NN | |
 
-CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`.
+CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`, CHECK `(ConversationId IS NULL OR TargetType = 'User')`, CHECK `(EnforcementAction IS NULL OR Status = 'ActionTaken')`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(Reason, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`, `(ConversationId) WHERE ConversationId IS NOT NULL`.
 
 ### 4.15 `TravelTimeEstimates` (cache)
 | Column | Type | Constraints | Notes |
@@ -479,6 +556,162 @@ See `RoomToRentRadar.Datastore.Sqlite/Context/SqliteDbContext.cs`. IX on `Timest
 
 IX `(RoomId, CreatedAtUtc DESC, Id DESC)` (newest-first paging); IX `(StudentId)`.
 
+### 4.21 `AssistantConversations` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID |
+| UserId | TEXT | FK→Users ON DELETE CASCADE, NN | Owner (anti-IDOR; Guests are not persisted) |
+| Title | TEXT | NN, CHECK(length ≤ 120) | Derived from first user message |
+| CreatedAtUtc | TEXT | NN | |
+| UpdatedAtUtc | TEXT | NN | |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` |
+
+IX `(UserId, UpdatedAtUtc DESC)`.
+
+### 4.22 `AssistantMessages` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID |
+| ConversationId | TEXT | FK→AssistantConversations ON DELETE CASCADE, NN | |
+| Sender | TEXT | NN, CHECK IN (`User`, `Assistant`) | |
+| Content | TEXT | NN, CHECK(length ≤ 4000) | |
+| ClientActionsJson | TEXT | NULL | Serialized `AssistantClientActionDto[]` |
+| PendingActionId | TEXT | FK→AssistantPendingActions ON DELETE SET NULL, NULL | Links message to its Confirmation Card |
+| CreatedAtUtc | TEXT | NN | |
+
+IX `(ConversationId, CreatedAtUtc ASC, Id ASC)`.
+
+### 4.23 `AssistantPendingActions` *(planned migration 0021, US17)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | `actionId` GUID |
+| ConversationId | TEXT | FK→AssistantConversations ON DELETE CASCADE, NN | |
+| UserId | TEXT | FK→Users ON DELETE CASCADE, NN | Only creator may confirm/cancel (`BR-AI-02`) |
+| EffectiveRole | TEXT | NN, CHECK IN (`Student`, `Landlord`, `Admin`) | Role snapshot at propose time |
+| ToolName | TEXT | NN | e.g. `change_listing_status` |
+| ArgumentsJson | TEXT | NN | Validated tool arguments |
+| PreviewTitle | TEXT | NN | Card heading |
+| PreviewSummary | TEXT | NN | Human-readable summary |
+| ChangesJson | TEXT | NN | Serialized `AssistantChangePreviewDto[]` |
+| TargetEntityId | TEXT | NN | e.g. `roomId` |
+| TargetConcurrencyToken | TEXT | NULL | `If-Match` / version snapshot (`BR-AI-03`) |
+| Status | TEXT | NN, CHECK IN (`Pending`, `Confirmed`, `Cancelled`, `Expired`) | |
+| ExpiresAtUtc | TEXT | NN | CreatedAt + 5 min (`BR-AI-02`) |
+| ResolvedAtUtc | TEXT | NULL | |
+| CreatedAtUtc | TEXT | NN | |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` (atomic single-use) |
+
+IX `(UserId, Status, ExpiresAtUtc)`; IX `(ConversationId)`.
+
+### 4.24 `PaymentOrders` (aggregate root — US15, ADR-016)
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID (`N`, 32 lowercase hex) |
+| PayerUserId | TEXT | NN, FK→Users.Id ON DELETE RESTRICT | JWT `sub` owner (anti-IDOR) |
+| RoomId | TEXT | NN, FK→Rooms.Id ON DELETE RESTRICT | room held by this order |
+| PurposeType | TEXT | NN, CHECK IN (`'RoomDeposit'`) | `PaymentPurposeType`; only purpose in scope |
+| AmountVnd | INTEGER | NN, CHECK (AmountVnd > 0) | server snapshot of `Rooms.DepositVnd` (never client-supplied) |
+| Currency | TEXT | NN, CHECK IN (`'VND'`) | |
+| Provider | TEXT | NN, CHECK IN (`'SepayGateway'`, `'Mock'`) | `PaymentProvider`; Mock only Development/CI |
+| Status | TEXT | NN, CHECK IN (`'Created'`, `'Pending'`, `'Succeeded'`, `'Failed'`, `'Cancelled'`, `'Expired'`, `'RequiresReview'`, `'ResolvedOffline'`) | `PaymentOrderStatus`; active = `Created`, `Pending` |
+| IdempotencyKey | TEXT | NN | 1–64 chars, scoped per `PayerUserId` |
+| RequestFingerprint | TEXT | NN | SHA-256 hex of canonical `purposeType` + `roomId` |
+| AttemptCount | INTEGER | NN, DEFAULT 1, CHECK (AttemptCount BETWEEN 1 AND 3) | attempts created for this order |
+| ExpiresAtUtc | TEXT | NN | `CreatedAtUtc + 15 min` exclusive room hold |
+| SucceededAtUtc | TEXT | | set once on verified success |
+| CancelledAtUtc | TEXT | | |
+| ExpiredAtUtc | TEXT | | |
+| FailedAtUtc | TEXT | | set only on order-level `Failed` (verified order-level terminal provider failure or final allowed attempt #3 failure); an attempt-level failure does not set it or fail the order while attempts/time remain |
+| ReviewReasonCode | TEXT | CHECK (ReviewReasonCode IS NULL OR ReviewReasonCode IN ('AmountMismatch','CurrencyMismatch','LatePayment','RoomUnavailable','TransactionVoid','UnmatchedReference','ContradictoryEvidence')) | nullable; whitelist `AmountMismatch`·`CurrencyMismatch`·`LatePayment`·`RoomUnavailable`·`TransactionVoid`·`UnmatchedReference`·`ContradictoryEvidence` |
+| ReviewedByUserId | TEXT | FK→Users.Id ON DELETE RESTRICT | nullable; Admin who resolved a review |
+| ReviewedAtUtc | TEXT | | nullable |
+| ReviewResolutionNote | TEXT | | ≤ 500; trimmed 5–500 required when `Status = 'ResolvedOffline'` |
+| CreatedAtUtc | TEXT | NN | ISO-8601 UTC |
+| UpdatedAtUtc | TEXT | NN | ISO-8601 UTC |
+| Version | INTEGER | NN, DEFAULT 1 | optimistic concurrency (`ConcurrencyToken`, ETag/If-Match) |
+
+Indexes:
+
+- Partial unique `UX_PaymentOrders_ActiveRoomHold ON PaymentOrders(RoomId) WHERE Status IN ('Created','Pending')` — at most one active order per room (BR-PAY-02).
+- Partial unique `UX_PaymentOrders_ActivePayerHold ON PaymentOrders(PayerUserId) WHERE Status IN ('Created','Pending')` — at most one active order per payer (BR-PAY-03).
+- Unique `UX_PaymentOrders_Payer_IdempotencyKey (PayerUserId, IdempotencyKey)` — idempotent create scope (BR-PAY-04).
+- `IX_PaymentOrders_PayerUserId_CreatedAtUtc (PayerUserId, CreatedAtUtc DESC, Id DESC)` — student history paging.
+- `IX_PaymentOrders_RoomId_Status (RoomId, Status)` — room hold/receipt lookup.
+- `IX_PaymentOrders_Status_ExpiresAtUtc (Status, ExpiresAtUtc)` — expiry/reconciliation job.
+
+### 4.25 `PaymentAttempts` (owned entity of `PaymentOrder`)
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID (`N`) |
+| PaymentOrderId | TEXT | NN, FK→PaymentOrders.Id ON DELETE RESTRICT | aggregate owner |
+| AttemptNumber | INTEGER | NN, CHECK (AttemptNumber BETWEEN 1 AND 3) | max 3 attempts per order in the 15-min window |
+| Provider | TEXT | NN, CHECK IN (`'SepayGateway'`, `'Mock'`) | `PaymentProvider` |
+| ProviderOrderRef | TEXT | NN | `RTR-{first 12 chars of PaymentOrder.Id}-A{attemptNumber}` (provider `order_invoice_number`) |
+| ProviderInternalOrderId | TEXT | | nullable; provider-assigned order id |
+| ProviderTransactionRef | TEXT | | nullable; provider transaction reference, unique per provider when present |
+| Status | TEXT | NN, CHECK IN (`'Initiated'`, `'Launched'`, `'Succeeded'`, `'Failed'`, `'Expired'`) | `PaymentAttemptStatus` |
+| LaunchTokenHash | TEXT | | nullable; SHA-256 hex of launch token (raw 256-bit base64url token never stored) |
+| LaunchTokenExpiresAtUtc | TEXT | | nullable; launch-link TTL `min(5 min, Order.ExpiresAtUtc)`; expires only the launcher URL, not an already-launched attempt while order active |
+| LaunchedAtUtc | TEXT | | nullable |
+| CompletedAtUtc | TEXT | | nullable |
+| FailureCode | TEXT | | nullable; normalized code, no raw provider error or PII |
+| CreatedAtUtc | TEXT | NN | ISO-8601 UTC |
+
+Indexes:
+
+- Unique `UX_PaymentAttempts_Order_Attempt (PaymentOrderId, AttemptNumber)`.
+- Unique `UX_PaymentAttempts_Provider_OrderRef (Provider, ProviderOrderRef)`.
+- Partial unique `UX_PaymentAttempts_Provider_TransactionRef (Provider, ProviderTransactionRef) WHERE ProviderTransactionRef IS NOT NULL` — one provider transaction never binds to two orders.
+- Unique `UX_PaymentAttempts_LaunchTokenHash (LaunchTokenHash)`.
+
+`LaunchTokenExpiresAtUtc` expiry only invalidates the `GET /api/payments/checkout/{launchToken}` launcher URL; it does not mark an already-launched attempt `Expired` while the order is active. Verified success for an active order (`Created`/`Pending`) can match any attempt's `ProviderOrderRef` (matched attempt `Initiated`/`Launched` → `Succeeded`, other non-terminal attempts → `Expired`). New attempts do not invalidate earlier provider checkout pages.
+
+A verified terminal failure for this attempt moves only this attempt `Initiated`/`Launched` → `Failed`; other attempts stay unchanged, the order remains `Created`/`Pending` (hold continues) while `AttemptCount < 3` and before `ExpiresAtUtc`, and the student may retry via `createPaymentAttempt`. The order becomes `Failed` only when the provider reports a verified terminal failure for the order itself, or when the final allowed attempt (`AttemptNumber = 3`) fails and no attempts remain; then `FailedAtUtc` is set, the failed attempt is `Failed`, other non-terminal attempts (`Initiated`/`Launched`) become `Expired`, the hold is released and no further attempts are allowed. Timeouts never mark an attempt or the order `Failed`. Only SHA-256 `LaunchTokenHash` is stored: the raw launch URL is returned once in the `201 createPaymentOrder` (attempt #1) / `200 createPaymentAttempt` response and never persisted; `getMyPaymentOrder`, `200` create replay, and `cancelPaymentOrder` return `checkoutAction = null` (recovery is via `createPaymentAttempt`).
+
+### 4.26 `PaymentWebhookEvents` (append-only audit, no `Version` — US15, ADR-016)
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID (`N`) |
+| Provider | TEXT | NN, CHECK IN (`'SepayGateway'`, `'Mock'`) | `PaymentProvider` |
+| ProviderEventKey | TEXT | | nullable; normalized provider event key for accepted events; may be NULL on `Rejected`/`RejectedAuth` rows when an unauthenticated payload has no parseable event id; partial unique dedupe applies only to `Accepted` rows |
+| PayloadSha256 | TEXT | NN | SHA-256 hex of the normalized payload (or of the raw body for rejected-auth rows, where no normalized payload exists); raw body is never stored |
+| PaymentOrderId | TEXT | FK→PaymentOrders.Id ON DELETE RESTRICT | nullable until correlated |
+| PaymentAttemptId | TEXT | FK→PaymentAttempts.Id ON DELETE RESTRICT | nullable until matched |
+| AuthenticationResult | TEXT | NN, CHECK IN (`'Accepted'`, `'Rejected'`) | IPN `X-Secret-Key` check outcome |
+| ProcessingStatus | TEXT | NN, CHECK IN (`'Received'`, `'Applied'`, `'DuplicateIgnored'`, `'NeedsReview'`, `'RejectedAuth'`, `'UnmatchedOrder'`) | processing outcome |
+| ProviderNotificationType | TEXT | | whitelisted provider notification type |
+| ProviderOrderInvoiceNumber | TEXT | | provider order reference (`order_invoice_number`) |
+| ProviderTransactionRef | TEXT | | provider transaction reference |
+| ProviderOrderStatus | TEXT | | normalized provider order status |
+| ProviderTransactionStatus | TEXT | | normalized provider transaction status |
+| ReportedAmountRaw | TEXT | | raw reported amount string (not trusted; compared server-side) |
+| ReportedCurrency | TEXT | | reported currency |
+| NoteCode | TEXT | | normalized internal note/reason code |
+| ReceivedAtUtc | TEXT | NN | ISO-8601 UTC |
+| ProcessedAtUtc | TEXT | | nullable ISO-8601 UTC |
+
+Indexes:
+
+- Partial unique `UX_PaymentWebhookEvents_Provider_EventKey (Provider, ProviderEventKey) WHERE AuthenticationResult = 'Accepted'` — accepted events are deduplicated; duplicate IPN returns 200 ack with `DuplicateIgnored` and no effect; rejected-auth events may repeat (and may have `ProviderEventKey = NULL` when no parseable event id exists; the partial index applies only to `Accepted` rows).
+- `IX_PaymentWebhookEvents_PaymentOrderId_ReceivedAtUtc (PaymentOrderId, ReceivedAtUtc)` — order audit timeline.
+- `IX_PaymentWebhookEvents_ProcessingStatus_ReceivedAtUtc (ProcessingStatus, ReceivedAtUtc)` — review/ops queries.
+
+**Zero PII rule:** `PaymentWebhookEvents` stores only whitelisted normalized fields plus `PayloadSha256`. Never store the raw JSON body, HTTP headers, secrets, `card_number`, or `card_holder_name`. Rejected-auth rows record `AuthenticationResult = 'Rejected'`, `ProcessingStatus = 'RejectedAuth'` and `PayloadSha256` without raw payload/headers; `ProviderEventKey` may be `NULL` when an unauthenticated payload has no parseable event id.
+
+**Wire vs normalized (BR-PAY-09):** the webhook receives SePay Payment Gateway's raw snake_case wire JSON (`notification_type`, `order.order_invoice_number`, `order.order_amount`, `order.order_currency`, `order.order_status`, `transaction.transaction_id`, `transaction.transaction_status`, `transaction.transaction_amount`, `transaction.transaction_currency`, plus provider fields such as `card_number`/`card_holder_name` that are discarded). The controller reads the raw body and verifies `X-Secret-Key` with `FixedTimeEquals` before any parsing/model binding, so missing/invalid credentials always return `401` (`Rejected`/`RejectedAuth`) even for empty or malformed bodies. Only after authentication are whitelisted fields normalized into the internal camelCase `SepayIpnRequest` that populates the normalized columns above (e.g. `ProviderOrderInvoiceNumber` ← `order.order_invoice_number`, `ProviderTransactionRef` ← `transaction.transaction_id`); `ProviderEventKey` is derived from the wire identifiers because the provider payload has no top-level event id.
+
+**Unknown-order rows:** when an accepted IPN's provider order reference/transaction matches no `PaymentOrder`/`PaymentAttempt`, append an accepted `PaymentWebhookEvents` row with `PaymentOrderId = NULL`, `PaymentAttemptId = NULL`, `ProcessingStatus = 'UnmatchedOrder'`, normalized fields + `PayloadSha256` only, and `NoteCode = 'UnmatchedReference'`; return `200` ack `received: true`, `processingStatus: UnmatchedOrder`, `paymentOrderId: null`; make no `PaymentOrder`/`Room`/`Notification` mutation and retain the evidence. `RequiresReview` + `ReviewReasonCode = 'UnmatchedReference'` is reserved for a correlated known order whose evidence conflicts with its known attempt/order references (or conflicting transaction reference).
+
+### 4.27 Payment transaction boundaries (SQLite `BEGIN IMMEDIATE`)
+
+Every payment write path uses `BEGIN IMMEDIATE` so the single SQLite writer serializes concurrent payment writes; `Version` checks, accepted-event unique keys and partial unique indexes remain the final guards. The three numbered items below are the main multi-aggregate transaction boundaries; create attempt, launcher state update, cancel, expiry sweep, attempt-level failure and order-level failure are also atomic payment writes.
+
+1. **Create order + attempt #1:** after JWT `PaymentPayerPolicy` authentication (role-agnostic, not role-filtering `StudentPolicy`; anonymous → `401 UNAUTHORIZED` at authentication), inside one `BEGIN IMMEDIATE` transaction validate active payer eligibility (active `Student`/`Admin` allowed; `Landlord` → `403 PAYMENT_NOT_ALLOWED`; locked → `403 ACCOUNT_LOCKED`), room (`Available`, `DepositVnd > 0`, verified non-locked owner), idempotency key/fingerprint and holds, snapshot `AmountVnd`/`Currency`, insert `PaymentOrders` (`Created`, `Version = 1`, `AttemptCount = 1`), and insert `PaymentAttempts` #1 (`Initiated`, `ProviderOrderRef = RTR-{OrderId12}-A1`, hashed launch token). No outbound provider call: checkout form signing material is created locally and auto-submitted by the browser. `201` returns the raw short-lived `checkoutAction.launchUrl` once (only SHA-256 `LaunchTokenHash` is stored); `200` idempotent replay returns `checkoutAction: null` with no new hold/attempt. The partial unique holds `UX_PaymentOrders_ActiveRoomHold` / `UX_PaymentOrders_ActivePayerHold` and unique `UX_PaymentOrders_Payer_IdempotencyKey` reject conflicting concurrent creates; the loser maps to `ROOM_DEPOSIT_IN_PROGRESS`, `ACTIVE_PAYMENT_ORDER_EXISTS`, or idempotent replay.
+2. **Verified success (IPN or reconciliation):** inside one `BEGIN IMMEDIATE` transaction, insert the accepted `PaymentWebhookEvents` row (unique accepted event key dedupes), update `PaymentOrders → Succeeded` with `SucceededAtUtc` and `Version++` for an active order (`Created`/`Pending`) matching any attempt's `ProviderOrderRef`, update the matched `PaymentAttempts → Succeeded` (`CompletedAtUtc`, `ProviderTransactionRef`; from `Initiated`/`Launched`), mark other non-terminal attempts (`Initiated`/`Launched`) `Expired`, update `Rooms` `Available → Rented` (`Version++`), and insert `Notifications` (`DepositPaymentSucceeded` for the Student, `RoomDepositReceived` for the Landlord, `targetType = PaymentOrder`). Post-commit FCM pushes and auxiliary audit writes are best-effort and never roll back the payment; duplicate IPN/reconcile calls are idempotent via the accepted event unique key and the order status/version guard. If the room is no longer `Available`, the same transaction records `RequiresReview` (`RoomUnavailable`) instead of `Succeeded`. Unknown-order evidence follows the §4.26 `UnmatchedOrder` append-only path with null order/attempt and no order/room/notification mutation.
+3. **Admin review resolution:** inside one `BEGIN IMMEDIATE` transaction, update `PaymentOrders` with the resolved status (`Succeeded` for `ConfirmSucceeded`, `ResolvedOffline` for `ResolveOffline`), `ReviewedByUserId`, `ReviewedAtUtc`, `ReviewResolutionNote`, and `Version++`. `ConfirmSucceeded` is allowed only when amount/currency match, `ReviewReasonCode != TransactionVoid`, the room is still `Available`, AND no other active (`Created`/`Pending`) `PaymentOrder` exists for the same `RoomId` (all checked inside this same transaction; else `409 PAYMENT_INVALID_STATE`; a `TransactionVoid` review is rejected even if the room later becomes `Available` through normal landlord/room moderation flow); it also applies the same atomic success effects: matched attempt `Succeeded` (including from `Expired`/`Failed` when review was triggered by late/contradictory evidence), other non-terminal attempts `Expired`, room `Available → Rented` + `Version++`, notifications. `ResolveOffline` leaves attempts unchanged and performs no room mutation; after `TRANSACTION_VOID` following `Succeeded` the room remains `Rented` (no automatic revert) and only `ResolveOffline` resolves the review. After commit, write a resilient `AuditLogs` entry (failure never breaks the business operation, BR-AUD-01) and send the `DepositReviewResolved` notification.
+
+Other atomic payment writes (each one `BEGIN IMMEDIATE` transaction with `Version`/unique guards): `createPaymentAttempt` increments `AttemptCount`, inserts the new `Initiated` attempt with new `ProviderOrderRef` and hashed `LaunchTokenHash`, advances `Created → Pending` (keeps `Pending`), and increments `Version` (new ETag); launcher state update marks the attempt `Launched` and order `Pending`; `cancelPaymentOrder` updates order `Cancelled`, marks non-terminal attempts `Expired`, releases the hold, and increments `Version`; expiry sweep updates order `Expired` and non-terminal attempts `Expired` when provider healthy; an attempt-level terminal failure updates only the matched `PaymentAttempt` to `Failed` (`CompletedAtUtc`, normalized `FailureCode`) and leaves the order row/hold unchanged; order-level `Failed` (verified order-level terminal failure or final allowed attempt #3 failure) sets `FailedAtUtc`, marks the failed attempt `Failed`, marks other non-terminal attempts (`Initiated`/`Launched`) `Expired`, releases the hold, and increments `Version`.
+
 ## 5. Client-side cache (SQLite on device)
 
 Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; schema owned by the client adapters project ([ADR-004](adr/adr-004-client-offline-cache.md)). Contains **no** secrets (tokens live in `SecureStorage`).
@@ -528,6 +761,10 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0016 | `0016_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
 | 0017 | `0017_direct_publish_legacy_backfill.sql` | `Rooms`: legacy `PendingReview`/`Rejected` → `Unpublished`, `NeedsReReview = 0`; published rows untouched | T08.11 | Hieu |
 | 0018 | `0018_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
+| 0019 | `0019_report_moderation_context.sql` | `ListingReports.EnforcementAction`, `ListingReports.ConversationId`, CHECK constraints + reason/conversation indexes | T20.1 | Thien |
+| 0020 | `0020_campus_master_data.sql` | `Campuses.Address`, `IsCoordinatesVerified`, `UpdatedAtUtc`, `Version` | T21.1 | Duyen |
+| 0021 | `0021_ai_assistant.sql` | `AssistantConversations`, `AssistantMessages`, `AssistantPendingActions` + indexes | T17.2 | — |
+| 0022 | `0022_payment_orders.sql` | `PaymentOrders`, `PaymentAttempts`, `PaymentWebhookEvents` + indexes | T15.2 | Hieu |
 
 Rules:
 

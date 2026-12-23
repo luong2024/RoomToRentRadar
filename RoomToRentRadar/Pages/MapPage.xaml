@@ -25,7 +25,7 @@
                 <Setter Property="Shadow" Value="{StaticResource Elevation2Shadow}" />
             </Style>
             <Style x:Key="MapNavyCard" TargetType="Border" BasedOn="{StaticResource MapCard}">
-                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource SurfaceElevatedDark}}" />
             </Style>
             <!-- Rounded button floating over the map. -->
             <Style x:Key="MapPillButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
@@ -65,14 +65,14 @@
             </Style>
             <Style x:Key="MapPrimaryPillButton" TargetType="Button" BasedOn="{StaticResource MapPillButton}">
                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                <Setter Property="TextColor" Value="{StaticResource White}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                 <Setter Property="VisualStateManager.VisualStateGroups">
                     <VisualStateGroupList>
                         <VisualStateGroup x:Name="CommonStates">
                             <VisualState x:Name="Normal">
                                 <VisualState.Setters>
                                     <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                    <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
                                     <Setter Property="Opacity" Value="1" />
                                 </VisualState.Setters>
@@ -101,7 +101,7 @@
                             <VisualState x:Name="Normal">
                                 <VisualState.Setters>
                                     <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
-                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                     <Setter Property="Shadow" Value="{x:Null}" />
                                     <Setter Property="Opacity" Value="1" />
                                 </VisualState.Setters>
@@ -157,6 +157,8 @@
     <Grid RowDefinitions="*, Auto">
         <controls:RoomMap x:Name="Map"
                           Grid.Row="0"
+                          InteractionMode="Interactive"
+                          AutomationId="ExploreMap"
                           Scene="{Binding Scene}"
                           Camera="{Binding Camera}"
                           TapCommand="{Binding TapMapCommand}"
@@ -164,7 +166,14 @@
                           PinCommand="{Binding TapPinCommand}"
                           ViewportCommand="{Binding ViewportChangedCommand}"
                           UserMoveCommand="{Binding MapMovedByUserCommand}"
-                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
+                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}">
+            <controls:RoomMap.Triggers>
+                <!-- The guest sheet covers the map and shows the credit itself. -->
+                <DataTrigger TargetType="controls:RoomMap" Binding="{Binding IsGuest}" Value="True">
+                    <Setter Property="AttributionMode" Value="Hidden" />
+                </DataTrigger>
+            </controls:RoomMap.Triggers>
+        </controls:RoomMap>
 
         <!-- Top controls. Empty parts of the overlay let touches reach the map. -->
         <VerticalStackLayout Grid.Row="0"
@@ -224,7 +233,7 @@
                             SemanticProperties.Description="{Binding FiltersDescription}">
                         <Button.ImageSource>
                             <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Glyph="{x:Static fonts:FluentUI.options_20_regular}"
+                                             Glyph="{x:Static fonts:FluentUI.filter_20_regular}"
                                              Size="20"
                                              Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                         </Button.ImageSource>
@@ -246,7 +255,7 @@
                                HorizontalTextAlignment="Center"
                                VerticalTextAlignment="Center"
                                AutomationProperties.IsInAccessibleTree="False"
-                               TextColor="{StaticResource Slate950}" />
+                               TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                     </Border>
                 </Grid>
 
@@ -303,12 +312,12 @@
                                         <Button.Triggers>
                                             <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
                                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
-                                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 <Setter Property="ImageSource">
                                                     <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                                      Glyph="{x:Static fonts:FluentUI.dismiss_16_regular}"
                                                                      Size="14"
-                                                                     Color="{StaticResource White}" />
+                                                                     Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                                                 </Setter>
                                             </DataTrigger>
                                         </Button.Triggers>
@@ -324,17 +333,16 @@
                     <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
                         <Label Style="{StaticResource MapIcon}"
                                Text="{x:Static fonts:FluentUI.edit_20_regular}"
-                               TextColor="{StaticResource Teal400}" />
+                               TextColor="{StaticResource TextBrandDark}" />
                         <VerticalStackLayout Grid.Column="1">
                             <Label Text="{Binding DrawTitleText}"
                                    Style="{StaticResource MapStrongText}"
-                                   TextColor="{StaticResource White}"
+                                   TextColor="{StaticResource TextPrimaryDark}"
                                    SemanticProperties.HeadingLevel="Level1" />
                             <Label Text="{Binding DrawHintText}"
                                    Style="{StaticResource MapText}"
-                                   TextColor="{StaticResource White}" />
+                                   TextColor="{StaticResource TextPrimaryDark}" />
                         </VerticalStackLayout>
-                        <!-- Editing is left with its own Cancel button, below. -->
                         <Button Grid.Column="2"
                                 Style="{StaticResource GhostButton}"
                                 WidthRequest="{StaticResource Space48}"
@@ -347,7 +355,7 @@
                                 <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
                                                  Size="20"
-                                                 Color="{StaticResource White}" />
+                                                 Color="{StaticResource TextPrimaryDark}" />
                             </Button.ImageSource>
                         </Button>
                     </Grid>
@@ -387,7 +395,7 @@
                         <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                          Glyph="{x:Static fonts:FluentUI.search_20_regular}"
                                          Size="18"
-                                         Color="{StaticResource White}" />
+                                         Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                     </Button.ImageSource>
                     <Button.Triggers>
                         <Trigger TargetType="Button" Property="IsEnabled" Value="False">
@@ -407,10 +415,10 @@
                     <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
                         <Label Style="{StaticResource MapIcon}"
                                Text="{x:Static fonts:FluentUI.info_20_regular}"
-                               TextColor="{StaticResource Teal400}" />
+                               TextColor="{StaticResource TextBrandDark}" />
                         <Label Grid.Column="1"
                                Style="{StaticResource MapText}"
-                               TextColor="{StaticResource White}"
+                               TextColor="{StaticResource TextPrimaryDark}"
                                Text="{strings:LocalizedStrings Key=Map_Truncated}" />
                     </Grid>
                 </Border>
@@ -447,10 +455,10 @@
             </Border>
         </VerticalStackLayout>
 
-        <!-- Bottom cards. The padding below them keeps the map attribution visible (ADR-006). -->
+        <!-- Bottom cards. The padding below them keeps the map attribution tap target clear (ADR-014). -->
         <VerticalStackLayout Grid.Row="0"
                              VerticalOptions="End"
-                             Padding="12,0,12,28"
+                             Padding="12,0,12,60"
                              Spacing="{StaticResource Space8}"
                              IsVisible="{Binding IsNoPanel}"
                              InputTransparent="True"
@@ -522,7 +530,7 @@
                             <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                              Glyph="{x:Static fonts:FluentUI.hat_graduation_20_regular}"
                                              Size="18"
-                                             Color="{StaticResource Teal400}" />
+                                             Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                         </Button.ImageSource>
                     </Button>
                     <Button Style="{StaticResource GhostButton}"
@@ -582,7 +590,7 @@
                                 <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                  Glyph="{x:Static fonts:FluentUI.save_search_20_regular}"
                                                  Size="18"
-                                                 Color="{StaticResource TextInverseLight}" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                             </Button.ImageSource>
                         </Button>
                     </Grid>
@@ -647,7 +655,7 @@
                         <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                          Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
                                          Size="18"
-                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                                         Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                     </Button.ImageSource>
                     <Button.Triggers>
                         <Trigger TargetType="Button" Property="IsEnabled" Value="False">
@@ -666,9 +674,10 @@
         <!-- UC-06 steps 5-6: the card of a tapped pin, its sheet and the list. The card keeps the map
              attribution visible below it; the sheet moves the attribution above itself (ADR-006). -->
         <panels:LazyView x:Name="PreviewPanel"
+                         AutomationId="MapPreviewCard"
                          Grid.Row="0"
                          VerticalOptions="End"
-                         Margin="12,0,12,28"
+                         Margin="12,0,12,60"
                          IsActive="{Binding ShowPreview}">
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">
@@ -750,7 +759,7 @@
                         <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                          Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
                                          Size="18"
-                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                                         Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                     </Button.ImageSource>
                     <Button.Triggers>
                         <Trigger TargetType="Button" Property="IsEnabled" Value="False">

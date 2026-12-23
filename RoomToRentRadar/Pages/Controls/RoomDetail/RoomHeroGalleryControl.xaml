@@ -59,11 +59,6 @@
                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
         </VerticalStackLayout>
 
-        <!-- Top Scrim Gradient for button contrast -->
-        <BoxView HeightRequest="80"
-                 VerticalOptions="Start"
-                 Color="#33000000" />
-
         <!-- 2. Top Navigation Bar: Back, Share, Favourite -->
         <Grid Padding="16,16,16,0"
               VerticalOptions="Start">
@@ -240,11 +235,10 @@
         <Grid IsVisible="{Binding IsAvailable}"
               Padding="16,0,16,16"
               VerticalOptions="End">
-            <!-- 360° View Button Pill -->
             <Border IsVisible="{Binding Is360Available}"
                     StrokeShape="RoundRectangle 9999"
                     StrokeThickness="0"
-                    BackgroundColor="#DD1E293B"
+                    BackgroundColor="{StaticResource OverlayScrimDark}"
                     Padding="14,8"
                     MinimumHeightRequest="48"
                     SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_360View}"
@@ -261,23 +255,22 @@
                             <FontImageSource Glyph="{x:Static fonts:FluentUI.arrow_rotate_clockwise_24_regular}"
                                              FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                              Size="16"
-                                             Color="White" />
+                                             Color="{StaticResource TextPrimaryDark}" />
                         </Image.Source>
                     </Image>
                     <Label Text="{loc:LocalizedStrings RoomDetail_360View}"
                            FontFamily="{StaticResource FontFamilySemibold}"
                            FontSize="{StaticResource FontSizeBadge}"
                            FontAttributes="Bold"
-                           TextColor="White"
+                           TextColor="{StaticResource TextPrimaryDark}"
                            VerticalTextAlignment="Center" />
                 </HorizontalStackLayout>
             </Border>
 
-            <!-- Photo Counter Badge (e.g. "1 / 12"; hidden when no photos exist) -->
             <Border IsVisible="{Binding HasPhotos}"
                     StrokeShape="RoundRectangle 9999"
                     StrokeThickness="0"
-                    BackgroundColor="#B3000000"
+                    BackgroundColor="{StaticResource OverlayScrimDark}"
                     Padding="10,4"
                     HorizontalOptions="End"
                     VerticalOptions="End">
@@ -285,7 +278,7 @@
                        FontFamily="{StaticResource FontFamilySemibold}"
                        FontSize="{StaticResource FontSizeBadge}"
                        FontAttributes="Bold"
-                       TextColor="White"
+                       TextColor="{StaticResource TextPrimaryDark}"
                        VerticalTextAlignment="Center" />
             </Border>
         </Grid>

@@ -174,13 +174,13 @@ public sealed class MauiFavouriteFeedbackService : IFavouriteFeedbackService, ID
         {
             BackgroundColor = ResolveColor(
                 isDark ? "SurfaceElevatedDark" : "ActionPrimaryLight",
-                isDark ? "#22334B" : "#163A5F"),
+                isDark ? "#232E2A" : "#134E4A"),
             TextColor = ResolveColor(
                 isDark ? "TextPrimaryDark" : "TextInverseLight",
-                isDark ? "#F4F7FA" : "#FFFFFF"),
+                isDark ? "#F5F3EF" : "#FFFFFF"),
             ActionButtonTextColor = ResolveColor(
-                isDark ? "ActionAccentDark" : "ActionAccentLight",
-                isDark ? "#5CE1D6" : "#4CB5AE"),
+                "TextBrandDark",
+                "#2DD4BF"),
             CornerRadius = new CornerRadius(12),
             Font = Font.SystemFontOfSize(14),
             ActionButtonFont = Font.SystemFontOfSize(14, FontWeight.Semibold)
