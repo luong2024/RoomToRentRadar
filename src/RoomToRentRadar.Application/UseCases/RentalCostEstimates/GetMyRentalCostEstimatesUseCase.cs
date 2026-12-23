@@ -52,7 +52,7 @@ public sealed class GetMyRentalCostEstimatesUseCase : IGetMyRentalCostEstimatesU
 
         return new RentalCostEstimateListResultDto(
             Items: items,
-            TotalCount: items.Count,
+            TotalCount: page.TotalCount,
             ContinuationToken: page.ContinuationToken,
             HasMore: page.HasMore);
     }

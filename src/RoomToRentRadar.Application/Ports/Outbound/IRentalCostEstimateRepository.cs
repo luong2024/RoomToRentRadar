@@ -4,6 +4,7 @@ namespace RoomToRentRadar.Application.Ports.Outbound;
 
 public sealed record RentalCostEstimatePage(
     IReadOnlyList<RentalCostEstimate> Items,
+    int TotalCount,
     string? ContinuationToken,
     bool HasMore);
 
@@ -11,6 +12,11 @@ public interface IRentalCostEstimateRepository
 {
     Task<RentalCostEstimate> CreateAsync(
         RentalCostEstimate estimate,
+        CancellationToken cancellationToken = default);
+
+    Task<RentalCostEstimate> CreateWithQuotaAsync(
+        RentalCostEstimate estimate,
+        int maxEstimatesPerTenant,
         CancellationToken cancellationToken = default);
 
     Task<int> CountByTenantIdAsync(

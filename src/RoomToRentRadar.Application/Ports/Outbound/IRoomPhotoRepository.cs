@@ -72,24 +72,6 @@ public interface IRoomPhotoRepository
         string roomId,
         CancellationToken cancellationToken = default);
 
-    async Task RestorePendingDeletionAsync(
-        string roomId,
-        string photoId,
-        bool restoreAsCover,
-        CancellationToken cancellationToken = default)
-    {
-        var pending = await GetPendingDeletionAsync(roomId, cancellationToken);
-        var target = pending.FirstOrDefault(p => string.Equals(p.Id, photoId, StringComparison.Ordinal));
-        if (target is null)
-        {
-            return;
-        }
-
-        await DeleteAsync(roomId, photoId, cancellationToken);
-        target.SetAsCover(restoreAsCover && !target.Is360);
-        await AddAsync(target, cancellationToken);
-    }
-
     Task UpdateAsync(RoomPhoto photo, CancellationToken cancellationToken = default);
 
     Task DeleteAsync(string roomId, string photoId, CancellationToken cancellationToken = default);

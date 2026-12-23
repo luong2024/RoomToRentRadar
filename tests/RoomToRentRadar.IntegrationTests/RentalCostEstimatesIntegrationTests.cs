@@ -338,20 +338,164 @@ public class RentalCostEstimatesIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(p1.Items, Has.Count.EqualTo(2));
+            Assert.That(p1.TotalCount, Is.EqualTo(5));
             Assert.That(p1.HasMore, Is.True);
             Assert.That(p1.ContinuationToken, Is.Not.Null.And.Not.Empty);
 
             Assert.That(p2.Items, Has.Count.EqualTo(2));
+            Assert.That(p2.TotalCount, Is.EqualTo(5));
             Assert.That(p2.HasMore, Is.True);
             Assert.That(p2.ContinuationToken, Is.Not.Null.And.Not.Empty);
 
             Assert.That(p3.Items, Has.Count.EqualTo(1));
+            Assert.That(p3.TotalCount, Is.EqualTo(5));
             Assert.That(p3.HasMore, Is.False);
             Assert.That(p3.ContinuationToken, Is.Null);
 
             Assert.That(actualOrder, Is.EqualTo(expectedOrder));
             Assert.That(badSizeRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(badTokenRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Test]
+    public async Task Pagination_With45EstimatesAndPageSize20_ReturnsTotalCount45OnEveryPage()
+    {
+        using var highLimitFactory = CreateHighRateLimitFactory();
+        using var client = highLimitFactory.CreateClient();
+        var student = await RegisterAndLoginAsync(client, $"student.page45.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        for (var i = 0; i < 45; i++)
+        {
+            using var createReq = CreateAuthorizedJsonRequest(
+                HttpMethod.Post,
+                "/api/v1/rental-cost-estimates",
+                student.AccessToken,
+                new { title = $"Estimate {i}", monthlyRent = 1_500_000m + i * 1_000m });
+            var res = await client.SendAsync(createReq);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        using var p1Req = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/rental-cost-estimates?pageSize=20", student.AccessToken);
+        var p1Res = await client.SendAsync(p1Req);
+        Assert.That(p1Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var p1 = (await p1Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        using var p2Req = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/rental-cost-estimates?pageSize=20&continuationToken={Uri.EscapeDataString(p1.ContinuationToken!)}",
+            student.AccessToken);
+        var p2Res = await client.SendAsync(p2Req);
+        Assert.That(p2Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var p2 = (await p2Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        using var p3Req = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/rental-cost-estimates?pageSize=20&continuationToken={Uri.EscapeDataString(p2.ContinuationToken!)}",
+            student.AccessToken);
+        var p3Res = await client.SendAsync(p3Req);
+        Assert.That(p3Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var p3 = (await p3Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p1.Items, Has.Count.EqualTo(20));
+            Assert.That(p1.TotalCount, Is.EqualTo(45));
+            Assert.That(p1.HasMore, Is.True);
+
+            Assert.That(p2.Items, Has.Count.EqualTo(20));
+            Assert.That(p2.TotalCount, Is.EqualTo(45));
+            Assert.That(p2.HasMore, Is.True);
+
+            Assert.That(p3.Items, Has.Count.EqualTo(5));
+            Assert.That(p3.TotalCount, Is.EqualTo(45));
+            Assert.That(p3.HasMore, Is.False);
+            Assert.That(p3.ContinuationToken, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task Quota_ConcurrentRequestsAt49Estimates_ReturnsOne201AndOne409AndDeleteFreesSlot()
+    {
+        using var highLimitFactory = CreateHighRateLimitFactory();
+        using var client = highLimitFactory.CreateClient();
+        var student = await RegisterAndLoginAsync(client, $"student.concurrent.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        Guid? firstCreatedId = null;
+        for (var i = 0; i < RentalCostEstimate.MaxEstimatesPerTenant - 1; i++)
+        {
+            using var createReq = CreateAuthorizedJsonRequest(
+                HttpMethod.Post,
+                "/api/v1/rental-cost-estimates",
+                student.AccessToken,
+                new { title = $"Seed {i}", monthlyRent = 1_500_000m + i * 1_000m });
+            var res = await client.SendAsync(createReq);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            if (firstCreatedId is null)
+            {
+                var dto = (await res.Content.ReadFromJsonAsync<RentalCostEstimateDto>())!;
+                firstCreatedId = dto.Id;
+            }
+        }
+
+        using var concurrentReqA = CreateAuthorizedJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/rental-cost-estimates",
+            student.AccessToken,
+            new { title = "Concurrent A", monthlyRent = 2_000_000m });
+        using var concurrentReqB = CreateAuthorizedJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/rental-cost-estimates",
+            student.AccessToken,
+            new { title = "Concurrent B", monthlyRent = 2_100_000m });
+
+        var responses = await Task.WhenAll(
+            client.SendAsync(concurrentReqA),
+            client.SendAsync(concurrentReqB));
+
+        var statusCodes = responses.Select(r => r.StatusCode).ToArray();
+
+        using var listAfterConcurrentReq = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            "/api/v1/rental-cost-estimates?pageSize=50",
+            student.AccessToken);
+        var listAfterConcurrentRes = await client.SendAsync(listAfterConcurrentReq);
+        var listAfterConcurrent = (await listAfterConcurrentRes.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(statusCodes.Count(s => s == HttpStatusCode.Created), Is.EqualTo(1));
+            Assert.That(statusCodes.Count(s => s == HttpStatusCode.Conflict), Is.EqualTo(1));
+            Assert.That(listAfterConcurrent.TotalCount, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(listAfterConcurrent.Items, Has.Count.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+        });
+
+        using var deleteReq = CreateAuthorizedRequest(
+            HttpMethod.Delete,
+            $"/api/v1/rental-cost-estimates/{firstCreatedId!.Value}",
+            student.AccessToken);
+        var deleteRes = await client.SendAsync(deleteReq);
+        Assert.That(deleteRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        using var create50thAgainReq = CreateAuthorizedJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/rental-cost-estimates",
+            student.AccessToken,
+            new { title = "Replacement 50th", monthlyRent = 2_200_000m });
+        var create50thAgainRes = await client.SendAsync(create50thAgainReq);
+
+        using var listFinalReq = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            "/api/v1/rental-cost-estimates?pageSize=50",
+            student.AccessToken);
+        var listFinalRes = await client.SendAsync(listFinalReq);
+        var listFinal = (await listFinalRes.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(create50thAgainRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            Assert.That(listFinal.TotalCount, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(listFinal.Items, Has.Count.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
         });
     }
 
@@ -443,16 +587,35 @@ public class RentalCostEstimatesIntegrationTests
         });
     }
 
-    private async Task<(Guid UserId, string AccessToken)> RegisterAndLoginAsync(string email, string role)
+    private Task<(Guid UserId, string AccessToken)> RegisterAndLoginAsync(string email, string role) =>
+        RegisterAndLoginAsync(_client, email, role);
+
+    private static async Task<(Guid UserId, string AccessToken)> RegisterAndLoginAsync(
+        HttpClient client,
+        string email,
+        string role)
     {
-        var registerRes = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", role));
+        var registerRes = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", role));
         Assert.That(registerRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
+        var loginRes = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
         Assert.That(loginRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
         return (session.UserId, session.AccessToken);
     }
+
+    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> CreateHighRateLimitFactory() =>
+        _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["RateLimiting:RentalCostEstimatePermitLimit"] = "200",
+                    ["RateLimiting:RentalCostEstimateWindowSeconds"] = "60"
+                });
+            });
+        });
 
     private static HttpRequestMessage CreateAuthorizedRequest(HttpMethod method, string uri, string token)
     {

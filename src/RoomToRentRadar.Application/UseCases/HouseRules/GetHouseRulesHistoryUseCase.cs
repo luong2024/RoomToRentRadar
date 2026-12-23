@@ -26,11 +26,8 @@ public sealed class GetHouseRulesHistoryUseCase : IGetHouseRulesHistoryUseCase
         }
 
         var trimmedRoomId = roomId.Trim();
-        var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken);
-        if (room is null || room.IsRemoved)
-        {
-            throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
-        }
+        var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken)
+            ?? throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
 
         var revisions = await _houseRulesRepository.GetRevisionsByRoomIdAsync(room.Id, cancellationToken);
         return revisions

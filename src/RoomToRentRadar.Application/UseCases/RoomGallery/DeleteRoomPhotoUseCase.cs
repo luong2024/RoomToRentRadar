@@ -84,11 +84,6 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
 
         RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
 
-        if (!isAdmin)
-        {
-            room.EnsureEditableByLandlord();
-        }
-
         if (!isAdmin && room.ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(
@@ -104,11 +99,6 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
             }
 
             RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
-            if (!isAdmin)
-            {
-                room.EnsureEditableByLandlord();
-            }
-
             if (!isAdmin && room.ModerationStatus == ModerationStatus.Rejected)
             {
                 throw new InvalidRoomModerationTransitionException(
@@ -144,63 +134,18 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
 
         if (_gallerySyncService is not null)
         {
-            var syncOutcome = await _gallerySyncService.SyncRoomFromGalleryAsync(
+            await _gallerySyncService.SyncRoomFromGalleryAsync(
                 canonicalRoomId,
                 invalidatesVerification: true,
-                blockIfRejectedForNonAdmin: !isAdmin,
+                blockIfRejectedForNonAdmin: false,
                 throwOnProjectionSyncFailure: false,
                 cancellationToken);
-
-            if (!isAdmin &&
-                (syncOutcome.WasRejectedByModeration ||
-                 syncOutcome.UpdatedRoom?.ModerationStatus is ModerationStatus.Removed or ModerationStatus.Rejected))
-            {
-                await RollbackPendingDeletionBestEffortAsync(canonicalRoomId, targetPhoto);
-                ThrowModerationBlockedException(syncOutcome.UpdatedRoom);
-            }
-        }
-        else if (!isAdmin)
-        {
-            var latestRoom = await _roomRepository.GetByIdAsync(canonicalRoomId, cancellationToken);
-            if (latestRoom is not null &&
-                latestRoom.ModerationStatus is ModerationStatus.Removed or ModerationStatus.Rejected)
-            {
-                await RollbackPendingDeletionBestEffortAsync(canonicalRoomId, targetPhoto);
-                ThrowModerationBlockedException(latestRoom);
-            }
         }
 
         // Phase 2 (Storage + Hard-delete): Delete backing objects according to photo storage provider;
         // external legacy URLs are never deleted from third-party hosts.
         await DeletePhotoStorageWithRetryAsync(targetPhoto, cancellationToken);
         await _photoRepository.DeleteAsync(canonicalRoomId, normalizedPhotoId, CancellationToken.None);
-    }
-
-    private async Task RollbackPendingDeletionBestEffortAsync(string roomId, RoomPhoto targetPhoto)
-    {
-        try
-        {
-            await _photoRepository.RestorePendingDeletionAsync(
-                roomId,
-                targetPhoto.Id,
-                targetPhoto.IsCover,
-                CancellationToken.None);
-        }
-        catch
-        {
-            // Preserve the moderation/removal error even if rollback cleanup fails transiently.
-        }
-    }
-
-    private static void ThrowModerationBlockedException(Room? latestRoom)
-    {
-        if (latestRoom?.ModerationStatus == ModerationStatus.Removed)
-        {
-            latestRoom.EnsureEditableByLandlord();
-        }
-
-        throw new InvalidRoomModerationTransitionException(
-            "Rejected listings cannot be modified by the landlord.");
     }
 
     public async Task<int> CleanupPendingDeletionsAsync(

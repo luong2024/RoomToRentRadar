@@ -418,9 +418,6 @@
                                                             <DataTrigger TargetType="Border" Binding="{Binding IsPubliclyVisible}" Value="True">
                                                                 <Setter Property="BackgroundColor" Value="#DCFCE7" />
                                                             </DataTrigger>
-                                                            <DataTrigger TargetType="Border" Binding="{Binding IsRemoved}" Value="True">
-                                                                <Setter Property="BackgroundColor" Value="#FEE2E2" />
-                                                            </DataTrigger>
                                                         </Border.Triggers>
                                                         <HorizontalStackLayout Spacing="5" VerticalOptions="Center">
                                                             <Label
@@ -434,9 +431,6 @@
                                                                         <Setter Property="Text" Value="{x:Static f:FluentUI.shield_checkmark_16_regular}" />
                                                                         <Setter Property="TextColor" Value="#166534" />
                                                                     </DataTrigger>
-                                                                    <DataTrigger TargetType="Label" Binding="{Binding IsRemoved}" Value="True">
-                                                                        <Setter Property="TextColor" Value="#B91C1C" />
-                                                                    </DataTrigger>
                                                                 </Label.Triggers>
                                                             </Label>
                                                             <Label
@@ -449,9 +443,6 @@
                                                                 <Label.Triggers>
                                                                     <DataTrigger TargetType="Label" Binding="{Binding IsPubliclyVisible}" Value="True">
                                                                         <Setter Property="TextColor" Value="#166534" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger TargetType="Label" Binding="{Binding IsRemoved}" Value="True">
-                                                                        <Setter Property="TextColor" Value="#B91C1C" />
                                                                     </DataTrigger>
                                                                 </Label.Triggers>
                                                             </Label>
@@ -598,8 +589,6 @@
                                                     Grid.Column="0"
                                                     Padding="12,10"
                                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
-                                                    IsEnabled="{Binding CanEdit}"
-                                                    IsVisible="{Binding CanEdit}"
                                                     MinimumHeightRequest="42"
                                                     Stroke="{AppThemeBinding Light=#BFDBFE, Dark=#1E40AF}"
                                                     StrokeShape="RoundRectangle 12"

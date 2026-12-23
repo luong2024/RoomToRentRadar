@@ -179,7 +179,7 @@ public partial class MyListingsViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task EditListingAsync(LandlordListingSummaryModel? listing)
     {
-        if (listing is null || !listing.CanEdit || IsUnpublishing || IsPublishing || string.IsNullOrWhiteSpace(listing.ListingId))
+        if (listing is null || IsUnpublishing || IsPublishing || string.IsNullOrWhiteSpace(listing.ListingId))
         {
             return;
         }

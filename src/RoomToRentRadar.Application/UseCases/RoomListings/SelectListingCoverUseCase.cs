@@ -50,7 +50,11 @@ public sealed class SelectListingCoverUseCase : ISelectListingCoverUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
-        room.EnsureEditableByLandlord();
+        if (room.ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Removed listings cannot be modified by the landlord.");
+        }
 
         if (room.ModerationStatus == ModerationStatus.Rejected)
         {
@@ -71,7 +75,11 @@ public sealed class SelectListingCoverUseCase : ISelectListingCoverUseCase
                 throw new NotFoundException("Listing was not found.");
             }
 
-            room.EnsureEditableByLandlord();
+            if (room.ModerationStatus == ModerationStatus.Removed)
+            {
+                throw new InvalidRoomModerationTransitionException(
+                    "Removed listings cannot be modified by the landlord.");
+            }
 
             if (room.ModerationStatus == ModerationStatus.Rejected)
             {

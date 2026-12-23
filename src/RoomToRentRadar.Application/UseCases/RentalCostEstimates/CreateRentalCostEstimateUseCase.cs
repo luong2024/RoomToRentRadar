@@ -3,7 +3,6 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Application.UseCases.RentalCostEstimates;
 
@@ -50,13 +49,10 @@ public sealed class CreateRentalCostEstimateUseCase : ICreateRentalCostEstimateU
             roomId: command.RoomId,
             nowUtc: _timeProvider.GetUtcNow());
 
-        var existingCount = await _repository.CountByTenantIdAsync(tenantId, cancellationToken);
-        if (existingCount >= RentalCostEstimate.MaxEstimatesPerTenant)
-        {
-            throw new RentalCostEstimateQuotaExceededException(RentalCostEstimate.MaxEstimatesPerTenant);
-        }
-
-        var created = await _repository.CreateAsync(estimate, cancellationToken);
+        var created = await _repository.CreateWithQuotaAsync(
+            estimate,
+            RentalCostEstimate.MaxEstimatesPerTenant,
+            cancellationToken);
         return RentalCostEstimateMapper.ToDto(created);
     }
 }

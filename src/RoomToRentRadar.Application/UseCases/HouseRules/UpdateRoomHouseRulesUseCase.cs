@@ -42,14 +42,9 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken)
             ?? throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
 
-        var isAdmin = string.Equals(command.ActorRole, UserRoleExtensions.AdminRoleName, StringComparison.OrdinalIgnoreCase);
-        if (!isAdmin)
-        {
-            room.EnsureEditableByLandlord();
-        }
-
         var parsedCurfewTime = ParseCurfewTime(command.CurfewTime);
 
+        var isAdmin = string.Equals(command.ActorRole, UserRoleExtensions.AdminRoleName, StringComparison.OrdinalIgnoreCase);
         var utcNow = _timeProvider.GetUtcNow();
 
         var existing = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
@@ -100,7 +95,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                     expectedRentalRules,
                     modifiedMask,
                     existing.CurrentVersion,
-                    isAdmin,
                     cancellationToken);
 
                 return existing.ToDto(room.LandlordId);
@@ -116,7 +110,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                         expectedRentalRules,
                         modifiedMask,
                         existing.CurrentVersion,
-                        isAdmin,
                         cancellationToken);
                 }
 
@@ -143,7 +136,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                 nextRentalRules,
                 modifiedMask,
                 updatedRules.CurrentVersion,
-                isAdmin,
                 cancellationToken);
         }
 
@@ -271,7 +263,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         RentalRules? nextRentalRules,
         RentalRuleFieldMask modifiedMask,
         int syncedHouseRulesVersion,
-        bool isAdmin,
         CancellationToken cancellationToken)
     {
         var currentRoom = initialRoom;
@@ -298,10 +289,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
                 }
 
                 currentRoom = reloaded;
-                if (!isAdmin)
-                {
-                    currentRoom.EnsureEditableByLandlord();
-                }
             }
 
             if (Equals(currentRoom.RentalRules, targetRentalRules))

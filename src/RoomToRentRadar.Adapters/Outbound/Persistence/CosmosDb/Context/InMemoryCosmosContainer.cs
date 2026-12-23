@@ -182,15 +182,17 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                         }
 
                         var newEtag = Guid.NewGuid().ToString("N");
-                        SetItemETag(item, newEtag);
-                        staged[id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
+                        var clone = Clone(item);
+                        SetItemETag(clone, newEtag);
+                        staged[id] = new StoredEntry(JsonConvert.SerializeObject(clone), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
                     case CosmosBatchOperationType.Replace:
                     {
                         var item = op.Item ?? throw new ArgumentException($"Replace operation for '{op.Id}' requires an item.");
-                        if (!staged.TryGetValue(op.Id, out var existing))
+                        if (!staged.TryGetValue(op.Id, out var existing) ||
+                            (existing.PartitionKey is not null && !string.Equals(existing.PartitionKey, partitionKey, StringComparison.Ordinal)))
                         {
                             throw new CosmosException(
                                 $"Document with id '{op.Id}' was not found.",
@@ -211,14 +213,16 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                         }
 
                         var newEtag = Guid.NewGuid().ToString("N");
-                        SetItemETag(item, newEtag);
-                        staged[op.Id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
+                        var clone = Clone(item);
+                        SetItemETag(clone, newEtag);
+                        staged[op.Id] = new StoredEntry(JsonConvert.SerializeObject(clone), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
                     case CosmosBatchOperationType.Delete:
                     {
-                        if (!staged.TryGetValue(op.Id, out var existing))
+                        if (!staged.TryGetValue(op.Id, out var existing) ||
+                            (existing.PartitionKey is not null && !string.Equals(existing.PartitionKey, partitionKey, StringComparison.Ordinal)))
                         {
                             throw new CosmosException(
                                 $"Document with id '{op.Id}' was not found.",
@@ -251,6 +255,11 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             foreach (var kvp in staged)
             {
                 _storage[kvp.Key] = kvp.Value;
+            }
+
+            foreach (var (item, etag) in stagedItemsToUpdateETag)
+            {
+                SetItemETag(item, etag);
             }
         }
     }

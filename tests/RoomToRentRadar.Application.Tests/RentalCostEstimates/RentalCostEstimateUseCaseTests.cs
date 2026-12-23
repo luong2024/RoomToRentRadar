@@ -205,18 +205,111 @@ public class RentalCostEstimateUseCaseTests
         Assert.Multiple(() =>
         {
             Assert.That(page1.Items, Has.Count.EqualTo(2));
+            Assert.That(page1.TotalCount, Is.EqualTo(5));
             Assert.That(page1.HasMore, Is.True);
             Assert.That(page1.ContinuationToken, Is.Not.Null.And.Not.Empty);
 
             Assert.That(page2.Items, Has.Count.EqualTo(2));
+            Assert.That(page2.TotalCount, Is.EqualTo(5));
             Assert.That(page2.HasMore, Is.True);
             Assert.That(page2.ContinuationToken, Is.Not.Null.And.Not.Empty);
 
             Assert.That(page3.Items, Has.Count.EqualTo(1));
+            Assert.That(page3.TotalCount, Is.EqualTo(5));
             Assert.That(page3.HasMore, Is.False);
             Assert.That(page3.ContinuationToken, Is.Null);
 
             Assert.That(actualOrder, Is.EqualTo(expectedOrder));
+        });
+    }
+
+    [Test]
+    public async Task Create_ConcurrentRequestsAt49Estimates_AllowsOnlyOneAndDeleteFreesSlot()
+    {
+        var tenantId = Guid.NewGuid();
+        Guid? firstCreatedId = null;
+
+        for (var i = 0; i < RentalCostEstimate.MaxEstimatesPerTenant - 1; i++)
+        {
+            var created = await _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 1_500_000m + i, Title: $"Seed {i}"));
+            firstCreatedId ??= created.Id;
+        }
+
+        var tasks = new[]
+        {
+            Task.Run(() => _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 2_000_000m, Title: "Concurrent A"))),
+            Task.Run(() => _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 2_100_000m, Title: "Concurrent B")))
+        };
+
+        var outcomes = await Task.WhenAll(tasks.Select(async t =>
+        {
+            try
+            {
+                var dto = await t;
+                return (Succeeded: true, Exception: (Exception?)null, Dto: (RentalCostEstimateDto?)dto);
+            }
+            catch (Exception ex)
+            {
+                return (Succeeded: false, Exception: (Exception?)ex, Dto: (RentalCostEstimateDto?)null);
+            }
+        }));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcomes.Count(o => o.Succeeded), Is.EqualTo(1));
+            Assert.That(outcomes.Count(o => o.Exception is RentalCostEstimateQuotaExceededException), Is.EqualTo(1));
+            Assert.That(_repository.Items.Count(e => e.TenantId == tenantId), Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+        });
+
+        await _deleteUseCase.ExecuteAsync(tenantId, firstCreatedId!.Value.ToString("D"));
+
+        var replacement = await _createUseCase.ExecuteAsync(
+            tenantId,
+            new CreateRentalCostEstimateCommand(MonthlyRent: 2_200_000m, Title: "Replacement 50th"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replacement.Id, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(_repository.Items.Count(e => e.TenantId == tenantId), Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+        });
+    }
+
+    [Test]
+    public async Task GetMyEstimates_With45EstimatesAndPageSize20_ReturnsTotalCount45OnEveryPage()
+    {
+        var tenantId = Guid.NewGuid();
+        for (var i = 0; i < 45; i++)
+        {
+            await _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 1_500_000m + i * 1_000m, Title: $"Item {i}"));
+            _timeProvider.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var page1 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 20);
+        var page2 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 20, continuationToken: page1.ContinuationToken);
+        var page3 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 20, continuationToken: page2.ContinuationToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1.Items, Has.Count.EqualTo(20));
+            Assert.That(page1.TotalCount, Is.EqualTo(45));
+            Assert.That(page1.HasMore, Is.True);
+
+            Assert.That(page2.Items, Has.Count.EqualTo(20));
+            Assert.That(page2.TotalCount, Is.EqualTo(45));
+            Assert.That(page2.HasMore, Is.True);
+
+            Assert.That(page3.Items, Has.Count.EqualTo(5));
+            Assert.That(page3.TotalCount, Is.EqualTo(45));
+            Assert.That(page3.HasMore, Is.False);
+            Assert.That(page3.ContinuationToken, Is.Null);
         });
     }
 
@@ -240,25 +333,55 @@ public class RentalCostEstimateUseCaseTests
 
     private sealed class FakeRentalCostEstimateRepository : IRentalCostEstimateRepository
     {
+        private readonly object _syncRoot = new();
+
         public List<RentalCostEstimate> Items { get; } = [];
 
         public Task<RentalCostEstimate> CreateAsync(RentalCostEstimate estimate, CancellationToken cancellationToken = default)
         {
-            Items.Add(estimate);
-            return Task.FromResult(estimate);
+            lock (_syncRoot)
+            {
+                Items.Add(estimate);
+                return Task.FromResult(estimate);
+            }
         }
 
-        public Task<int> CountByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Items.Count(e => e.TenantId == tenantId));
+        public Task<RentalCostEstimate> CreateWithQuotaAsync(
+            RentalCostEstimate estimate,
+            int maxEstimatesPerTenant,
+            CancellationToken cancellationToken = default)
+        {
+            lock (_syncRoot)
+            {
+                if (Items.Count(e => e.TenantId == estimate.TenantId) >= maxEstimatesPerTenant)
+                {
+                    throw new RentalCostEstimateQuotaExceededException(maxEstimatesPerTenant);
+                }
+
+                Items.Add(estimate);
+                return Task.FromResult(estimate);
+            }
+        }
+
+        public Task<int> CountByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        {
+            lock (_syncRoot)
+            {
+                return Task.FromResult(Items.Count(e => e.TenantId == tenantId));
+            }
+        }
 
         public Task<IReadOnlyList<RentalCostEstimate>> GetByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<RentalCostEstimate> result = Items
-                .Where(e => e.TenantId == tenantId)
-                .OrderByDescending(e => e.CreatedAt)
-                .ThenBy(e => e.Id)
-                .ToList();
-            return Task.FromResult(result);
+            lock (_syncRoot)
+            {
+                IReadOnlyList<RentalCostEstimate> result = Items
+                    .Where(e => e.TenantId == tenantId)
+                    .OrderByDescending(e => e.CreatedAt)
+                    .ThenBy(e => e.Id)
+                    .ToList();
+                return Task.FromResult(result);
+            }
         }
 
         public Task<RentalCostEstimatePage> GetPageByTenantIdAsync(
@@ -267,11 +390,15 @@ public class RentalCostEstimateUseCaseTests
             string? continuationToken = null,
             CancellationToken cancellationToken = default)
         {
-            var ordered = Items
-                .Where(e => e.TenantId == tenantId)
-                .OrderByDescending(e => e.CreatedAt)
-                .ThenBy(e => e.Id)
-                .ToList();
+            List<RentalCostEstimate> ordered;
+            lock (_syncRoot)
+            {
+                ordered = Items
+                    .Where(e => e.TenantId == tenantId)
+                    .OrderByDescending(e => e.CreatedAt)
+                    .ThenBy(e => e.Id)
+                    .ToList();
+            }
 
             var offset = 0;
             if (!string.IsNullOrWhiteSpace(continuationToken))
@@ -287,19 +414,25 @@ public class RentalCostEstimateUseCaseTests
             var hasMore = nextOffset < ordered.Count;
             var nextToken = hasMore ? nextOffset.ToString() : null;
 
-            return Task.FromResult(new RentalCostEstimatePage(pageItems, nextToken, hasMore));
+            return Task.FromResult(new RentalCostEstimatePage(pageItems, ordered.Count, nextToken, hasMore));
         }
 
         public Task<RentalCostEstimate?> GetByIdAsync(Guid tenantId, Guid estimateId, CancellationToken cancellationToken = default)
         {
-            var match = Items.FirstOrDefault(e => e.TenantId == tenantId && e.Id == estimateId);
-            return Task.FromResult(match);
+            lock (_syncRoot)
+            {
+                var match = Items.FirstOrDefault(e => e.TenantId == tenantId && e.Id == estimateId);
+                return Task.FromResult(match);
+            }
         }
 
         public Task<bool> DeleteAsync(Guid tenantId, Guid estimateId, CancellationToken cancellationToken = default)
         {
-            var removed = Items.RemoveAll(e => e.TenantId == tenantId && e.Id == estimateId) > 0;
-            return Task.FromResult(removed);
+            lock (_syncRoot)
+            {
+                var removed = Items.RemoveAll(e => e.TenantId == tenantId && e.Id == estimateId) > 0;
+                return Task.FromResult(removed);
+            }
         }
     }
 }

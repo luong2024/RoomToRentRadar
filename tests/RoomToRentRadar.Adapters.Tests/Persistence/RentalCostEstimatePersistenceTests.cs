@@ -1,7 +1,12 @@
+using System.Net;
+using Microsoft.Azure.Cosmos;
+using Moq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Tests.Persistence;
@@ -188,11 +193,14 @@ public class RentalCostEstimatePersistenceTests
         {
             Assert.That(count, Is.EqualTo(5));
             Assert.That(page1.Items, Has.Count.EqualTo(2));
+            Assert.That(page1.TotalCount, Is.EqualTo(5));
             Assert.That(page1.HasMore, Is.True);
             Assert.That(page1.ContinuationToken, Is.Not.Null.And.Not.Empty);
             Assert.That(page2.Items, Has.Count.EqualTo(2));
+            Assert.That(page2.TotalCount, Is.EqualTo(5));
             Assert.That(page2.HasMore, Is.True);
             Assert.That(page3.Items, Has.Count.EqualTo(1));
+            Assert.That(page3.TotalCount, Is.EqualTo(5));
             Assert.That(page3.HasMore, Is.False);
             Assert.That(page3.ContinuationToken, Is.Null);
             Assert.That(actual, Is.EqualTo(expected));
@@ -201,5 +209,218 @@ public class RentalCostEstimatePersistenceTests
         var invalidEx = Assert.ThrowsAsync<RequestValidationException>(() =>
             _repository.GetPageByTenantIdAsync(tenantId, pageSize: 2, continuationToken: "!!!invalid-token!!!"));
         Assert.That(invalidEx!.Errors.ContainsKey("continuationToken"), Is.True);
+    }
+
+    [Test]
+    public async Task CreateWithQuotaAsync_ConcurrentRequestsAt49Estimates_EnforcesAtomicQuotaAndDeleteFreesSlot()
+    {
+        var tenantId = Guid.NewGuid();
+        Guid? firstCreatedId = null;
+
+        for (var i = 0; i < RentalCostEstimate.MaxEstimatesPerTenant - 1; i++)
+        {
+            var est = RentalCostEstimate.Create(
+                tenantId: tenantId,
+                monthlyRent: 1_500_000m + i * 1_000m,
+                title: $"Seed {i}");
+            await _repository.CreateWithQuotaAsync(est, RentalCostEstimate.MaxEstimatesPerTenant);
+            firstCreatedId ??= est.Id;
+        }
+
+        // Deterministically align both concurrent creates on the same quota ETag before entering the batch lock.
+        var inMemoryContainer = (InMemoryCosmosContainer<RentalCostEstimateDocument>)_dbContext.RentalCostEstimates;
+        var arrivedCount = 0;
+        var bothArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        inMemoryContainer.OnBeforeBatchAsync = async _ =>
+        {
+            var current = Interlocked.Increment(ref arrivedCount);
+            if (current <= 2)
+            {
+                if (current == 2)
+                {
+                    bothArrived.TrySetResult();
+                }
+
+                await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        };
+
+        var candidateA = RentalCostEstimate.Create(tenantId: tenantId, monthlyRent: 2_000_000m, title: "Concurrent A");
+        var candidateB = RentalCostEstimate.Create(tenantId: tenantId, monthlyRent: 2_100_000m, title: "Concurrent B");
+
+        try
+        {
+            var outcomes = await Task.WhenAll(
+                TryCreateWithQuotaAsync(candidateA),
+                TryCreateWithQuotaAsync(candidateB));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcomes.Count(o => o.Succeeded), Is.EqualTo(1));
+                Assert.That(outcomes.Count(o => o.Exception is RentalCostEstimateQuotaExceededException), Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            inMemoryContainer.OnBeforeBatchAsync = null;
+        }
+
+        var countAfterConcurrent = await _repository.CountByTenantIdAsync(tenantId);
+        var allItems = await _repository.GetByTenantIdAsync(tenantId);
+        var firstPage = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(countAfterConcurrent, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(allItems, Has.Count.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(firstPage.Items, Has.Count.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(firstPage.TotalCount, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+            Assert.That(firstPage.HasMore, Is.False);
+        });
+
+        var deleted = await _repository.DeleteAsync(tenantId, firstCreatedId!.Value);
+        var countAfterDelete = await _repository.CountByTenantIdAsync(tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted, Is.True);
+            Assert.That(countAfterDelete, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant - 1));
+        });
+
+        var replacement = RentalCostEstimate.Create(tenantId: tenantId, monthlyRent: 2_200_000m, title: "Replacement 50th");
+        var savedReplacement = await _repository.CreateWithQuotaAsync(replacement, RentalCostEstimate.MaxEstimatesPerTenant);
+        var finalCount = await _repository.CountByTenantIdAsync(tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedReplacement.Id, Is.EqualTo(replacement.Id));
+            Assert.That(finalCount, Is.EqualTo(RentalCostEstimate.MaxEstimatesPerTenant));
+        });
+    }
+
+    [Test]
+    public async Task GetPageByTenantIdAsync_With45EstimatesAndPageSize20_ReturnsTotalCount45OnEveryPage()
+    {
+        var tenantId = Guid.NewGuid();
+        var baseTime = new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+
+        for (var i = 0; i < 45; i++)
+        {
+            var est = RentalCostEstimate.Create(
+                tenantId: tenantId,
+                monthlyRent: 1_500_000m + i * 1_000m,
+                title: $"Est {i}",
+                nowUtc: baseTime.AddSeconds(i));
+            await _repository.CreateWithQuotaAsync(est, RentalCostEstimate.MaxEstimatesPerTenant);
+        }
+
+        var page1 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 20);
+        var page2 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 20, continuationToken: page1.ContinuationToken);
+        var page3 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 20, continuationToken: page2.ContinuationToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1.Items, Has.Count.EqualTo(20));
+            Assert.That(page1.TotalCount, Is.EqualTo(45));
+            Assert.That(page1.HasMore, Is.True);
+
+            Assert.That(page2.Items, Has.Count.EqualTo(20));
+            Assert.That(page2.TotalCount, Is.EqualTo(45));
+            Assert.That(page2.HasMore, Is.True);
+
+            Assert.That(page3.Items, Has.Count.EqualTo(5));
+            Assert.That(page3.TotalCount, Is.EqualTo(45));
+            Assert.That(page3.HasMore, Is.False);
+            Assert.That(page3.ContinuationToken, Is.Null);
+        });
+    }
+
+    [Test]
+    public void GetPageByTenantIdAsync_WhenSuppliedTokenTriggersContinuationBadRequest_ThrowsRequestValidationException()
+    {
+        var tenantId = Guid.NewGuid();
+        var repository = CreateRepositoryWithFaultingQueryPage(
+            new CosmosException(
+                "The continuation token specified in the request is malformed.",
+                HttpStatusCode.BadRequest,
+                0,
+                Guid.NewGuid().ToString("N"),
+                1.0));
+
+        var ex = Assert.ThrowsAsync<RequestValidationException>(() =>
+            repository.GetPageByTenantIdAsync(tenantId, pageSize: 20, continuationToken: "malformed-token"));
+
+        Assert.That(ex!.Errors.ContainsKey("continuationToken"), Is.True);
+    }
+
+    [Test]
+    public void GetPageByTenantIdAsync_WhenNoTokenSuppliedAndCosmosThrowsBadRequest_RethrowsCosmosException()
+    {
+        var tenantId = Guid.NewGuid();
+        var repository = CreateRepositoryWithFaultingQueryPage(
+            new CosmosException(
+                "The order by query does not have a corresponding composite index that it can be served from.",
+                HttpStatusCode.BadRequest,
+                0,
+                Guid.NewGuid().ToString("N"),
+                1.0));
+
+        var ex = Assert.ThrowsAsync<CosmosException>(() =>
+            repository.GetPageByTenantIdAsync(tenantId, pageSize: 20, continuationToken: null));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public void GetPageByTenantIdAsync_WhenTokenSuppliedButCosmosBadRequestIsUnrelated_RethrowsCosmosException()
+    {
+        var tenantId = Guid.NewGuid();
+        var repository = CreateRepositoryWithFaultingQueryPage(
+            new CosmosException(
+                "The order by query does not have a corresponding composite index that it can be served from.",
+                HttpStatusCode.BadRequest,
+                0,
+                Guid.NewGuid().ToString("N"),
+                1.0));
+
+        var ex = Assert.ThrowsAsync<CosmosException>(() =>
+            repository.GetPageByTenantIdAsync(tenantId, pageSize: 20, continuationToken: "valid-token"));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    private async Task<(bool Succeeded, Exception? Exception)> TryCreateWithQuotaAsync(RentalCostEstimate estimate)
+    {
+        try
+        {
+            await _repository.CreateWithQuotaAsync(estimate, RentalCostEstimate.MaxEstimatesPerTenant);
+            return (true, null);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex);
+        }
+    }
+
+    private static CosmosRentalCostEstimateRepository CreateRepositoryWithFaultingQueryPage(CosmosException exception)
+    {
+        var containerMock = new Mock<ICosmosContainer<RentalCostEstimateDocument>>();
+        containerMock
+            .Setup(c => c.QueryPageAsync(
+                It.IsAny<CosmosReadQuery<RentalCostEstimateDocument>>(),
+                It.IsAny<int>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(exception);
+
+        var providerMock = new Mock<IRentalCostEstimatesContainerProvider>();
+        providerMock
+            .Setup(p => p.EnsureRentalCostEstimatesContainerAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        providerMock
+            .SetupGet(p => p.RentalCostEstimates)
+            .Returns(containerMock.Object);
+
+        return new CosmosRentalCostEstimateRepository(providerMock.Object);
     }
 }

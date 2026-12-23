@@ -5,11 +5,20 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 public sealed class RentalCostEstimateDocument
 {
+    public const string EstimateDocumentType = "estimate";
+    public const string QuotaStateDocumentType = "quotaState";
+
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
 
     [JsonProperty("tenantId")]
     public string TenantId { get; set; } = string.Empty;
+
+    [JsonProperty("documentType")]
+    public string DocumentType { get; set; } = EstimateDocumentType;
+
+    [JsonProperty("quotaCount", NullValueHandling = NullValueHandling.Ignore)]
+    public int? QuotaCount { get; set; }
 
     [JsonProperty("title", NullValueHandling = NullValueHandling.Ignore)]
     public string? Title { get; set; }
@@ -59,6 +68,32 @@ public sealed class RentalCostEstimateDocument
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)]
     public string? ETag { get; set; }
 
+    [JsonIgnore]
+    public bool IsQuotaState =>
+        string.Equals(DocumentType, QuotaStateDocumentType, StringComparison.Ordinal) ||
+        QuotaCount.HasValue;
+
+    public static string BuildQuotaStateId(string tenantId) => $"quota:{tenantId}";
+
+    public static RentalCostEstimateDocument CreateQuotaState(
+        string tenantId,
+        int count,
+        DateTimeOffset updatedAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+
+        return new RentalCostEstimateDocument
+        {
+            Id = BuildQuotaStateId(tenantId),
+            TenantId = tenantId,
+            DocumentType = QuotaStateDocumentType,
+            QuotaCount = count,
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            UpdatedAt = updatedAt
+        };
+    }
+
     public static RentalCostEstimateDocument FromDomain(RentalCostEstimate estimate)
     {
         ArgumentNullException.ThrowIfNull(estimate);
@@ -67,6 +102,7 @@ public sealed class RentalCostEstimateDocument
         {
             Id = estimate.Id.ToString("D"),
             TenantId = estimate.TenantId.ToString("D"),
+            DocumentType = EstimateDocumentType,
             Title = estimate.Title,
             RoomId = estimate.RoomId,
             MonthlyRent = estimate.MonthlyRent,
