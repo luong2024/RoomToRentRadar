@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddRadarPersistence()
     .AddRadarApplicationServices(builder.Configuration)
+    .AddRadarAuth(builder.Configuration)
     .AddRadarApiDocs();
 
 var app = builder.Build();
@@ -18,6 +19,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.Run();
 
