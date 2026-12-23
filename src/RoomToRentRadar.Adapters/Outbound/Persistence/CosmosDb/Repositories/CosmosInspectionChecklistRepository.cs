@@ -1,5 +1,8 @@
+using System.Net;
+using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
@@ -41,11 +44,32 @@ public sealed class CosmosInspectionChecklistRepository : IInspectionChecklistRe
         ArgumentNullException.ThrowIfNull(checklist);
 
         var document = InspectionChecklistDocument.FromDomain(checklist);
-        var saved = await _dbContext.InspectionChecklists.UpsertItemAsync(
-            document,
-            checklist.TenantId.ToString("D"),
-            cancellationToken);
+        var partitionKey = checklist.TenantId.ToString("D");
+        var expectedETag = checklist.ETag;
+        document.ETag = null;
 
-        return saved.ToDomain();
+        try
+        {
+            var saved = string.IsNullOrWhiteSpace(expectedETag)
+                ? await _dbContext.InspectionChecklists.CreateItemAsync(
+                    document,
+                    partitionKey,
+                    cancellationToken)
+                : await _dbContext.InspectionChecklists.ReplaceItemAsync(
+                    document,
+                    checklist.Id,
+                    partitionKey,
+                    expectedETag,
+                    cancellationToken);
+
+            return saved.ToDomain();
+        }
+        catch (CosmosException ex)
+            when (ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+        {
+            throw new ConcurrencyConflictException(
+                $"Inspection checklist for room '{checklist.RoomId}' was modified concurrently. Reload and retry.",
+                ex);
+        }
     }
 }
