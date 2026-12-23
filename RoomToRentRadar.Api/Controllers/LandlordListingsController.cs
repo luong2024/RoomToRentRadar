@@ -28,7 +28,7 @@ public sealed class LandlordListingsController(IListingModerationService moderat
         [FromQuery] string? moderationStatus = null,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }
@@ -50,7 +50,7 @@ public sealed class LandlordListingsController(IListingModerationService moderat
         [FromBody] UpdateListingAvailabilityRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }
@@ -86,7 +86,7 @@ public sealed class LandlordListingsController(IListingModerationService moderat
         string listingId,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }
@@ -133,7 +133,7 @@ public sealed class LandlordListingsController(IListingModerationService moderat
         [FromServices] ILandlordListingService landlordListingService,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }
@@ -175,7 +175,7 @@ public sealed class LandlordListingsController(IListingModerationService moderat
         [FromServices] ILandlordListingService landlordListingService,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }

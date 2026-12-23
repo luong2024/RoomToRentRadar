@@ -49,7 +49,7 @@ public sealed class HouseRulesController(IHouseRulesService houseRulesService) :
         [FromBody] UpdateHouseRulesRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        if (!ControllerIdentityHelper.TryResolveUserId(this, out var landlordId, out var authError))
+        if (!ControllerIdentityHelper.TryResolveLandlord(this, out var landlordId, out var authError))
         {
             return authError!;
         }

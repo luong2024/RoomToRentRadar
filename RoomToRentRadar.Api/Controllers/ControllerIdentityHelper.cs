@@ -59,6 +59,51 @@ public static class ControllerIdentityHelper
         return services.GetService<IConfiguration>()?["DevAuth:FallbackUserId"];
     }
 
+    public static string? GetExplicitRole(ControllerBase controller)
+    {
+        var claimRole = controller.User?.FindFirstValue(ClaimTypes.Role)
+            ?? controller.User?.FindFirstValue("role");
+        var raw = !string.IsNullOrWhiteSpace(claimRole)
+            ? claimRole
+            : controller.Request?.Headers[UserRoleHeader].FirstOrDefault();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
+
+    /// <summary>
+    /// Xác thực chủ trọ (US08/US11). Nếu có role tường minh (JWT hoặc header <see cref="UserRoleHeader"/>)
+    /// mà không phải Landlord/Admin/Moderator thì chặn 403 Forbidden.
+    /// </summary>
+    public static bool TryResolveLandlord(
+        ControllerBase controller,
+        out string landlordId,
+        out ActionResult? errorResult)
+    {
+        if (!TryResolveUserId(controller, out landlordId, out errorResult))
+        {
+            return false;
+        }
+
+        var explicitRole = GetExplicitRole(controller);
+        if (!string.IsNullOrWhiteSpace(explicitRole))
+        {
+            bool allowed = string.Equals(explicitRole, "Landlord", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(explicitRole, "Admin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(explicitRole, "Moderator", StringComparison.OrdinalIgnoreCase);
+
+            if (!allowed)
+            {
+                errorResult = controller.Problem(
+                    detail: "Chỉ tài khoản vai trò Chủ trọ (Landlord) mới được đăng hoặc chỉnh sửa tin phòng.",
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Không có quyền chủ trọ");
+                return false;
+            }
+        }
+
+        errorResult = null;
+        return true;
+    }
+
     public static bool TryResolveModerator(
         ControllerBase controller,
         out string moderatorId,
