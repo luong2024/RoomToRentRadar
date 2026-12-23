@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
@@ -104,6 +105,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services
                 .AddControllers()
                 .AddApplicationPart(typeof(RbacProbeController).Assembly);
+
+            services.AddLogging(logging =>
+                logging.ClearProviders().AddConsole());
         });
     }
 
