@@ -27,7 +27,8 @@ public static class ListingFormValidator
 {
     public const long MaxPhotoSizeBytes = 10L * 1024 * 1024;
     public const int MinPhotosCount = 3;
-    public const int MaxPhotosCount = 20;
+    public const int MaxPhotosCount = 12;
+    public const int MaxPanoramaPhotosCount = 3;
 
     public static ListingFormValidationResult Validate(
         string? title,
@@ -83,9 +84,9 @@ public static class ListingFormValidator
         {
             addressError = "Please enter the room address.";
         }
-        else if (address.Trim().Length > 200)
+        else if (address.Trim().Length > 500)
         {
-            addressError = "Address cannot exceed 200 characters.";
+            addressError = "Address cannot exceed 500 characters.";
         }
 
         string? priceError = null;
@@ -205,21 +206,8 @@ public static class ListingFormValidator
         return null;
     }
 
-    public static bool TryParseWholeAmount(string? input, out decimal result)
-    {
-        result = 0;
-        if (string.IsNullOrWhiteSpace(input))
-        {
-            return false;
-        }
-
-        var cleaned = input
-            .Replace(".", string.Empty, StringComparison.Ordinal)
-            .Replace(",", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Trim();
-        return decimal.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-    }
+    public static bool TryParseWholeAmount(string? input, out decimal result) =>
+        ListingExtendedFormValidator.TryParseWholeVndAmount(input, out result, allowSignedOrMultiComma: true);
 
     public static bool TryParseArea(string? input, out double result)
     {

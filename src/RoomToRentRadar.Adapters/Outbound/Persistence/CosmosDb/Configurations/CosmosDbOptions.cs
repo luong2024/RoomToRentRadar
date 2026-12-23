@@ -34,6 +34,8 @@ public sealed class CosmosDbOptions
 
     public string FavouritesContainerName { get; set; } = "Favourites";
 
+    public string RentalConfirmationsContainerName { get; set; } = "RentalConfirmations";
+
     public string HouseRulesContainerName { get; set; } = "RoomHouseRules";
 
     public string ListingReportsContainerName { get; set; } = "ListingReports";
@@ -49,6 +51,10 @@ public sealed class CosmosDbOptions
     public string PushDevicesContainerName { get; set; } = "PushDevices";
 
     public string UserNotificationSettingsContainerName { get; set; } = "UserNotificationSettings";
+
+    public string ViewingAppointmentsContainerName { get; set; } = "ViewingAppointments";
+
+    public string InspectionChecklistsContainerName { get; set; } = "InspectionChecklists";
 
     private string _roomsContainerName = "Rooms";
     private string? _containerName;

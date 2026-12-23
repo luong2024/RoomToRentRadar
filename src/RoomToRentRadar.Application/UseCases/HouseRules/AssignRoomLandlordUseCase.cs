@@ -12,13 +12,16 @@ public sealed class AssignRoomLandlordUseCase : IAssignRoomLandlordUseCase
 {
     private readonly IRoomRepository _roomRepository;
     private readonly IUserRepository _userRepository;
+    private readonly IViewingAppointmentRepository _viewingAppointmentRepository;
 
     public AssignRoomLandlordUseCase(
         IRoomRepository roomRepository,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        IViewingAppointmentRepository viewingAppointmentRepository)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
+        _viewingAppointmentRepository = viewingAppointmentRepository ?? throw new ArgumentNullException(nameof(viewingAppointmentRepository));
     }
 
     public async Task ExecuteAsync(AssignRoomLandlordCommand command, CancellationToken cancellationToken = default)
@@ -49,5 +52,10 @@ public sealed class AssignRoomLandlordUseCase : IAssignRoomLandlordUseCase
         {
             throw new NotFoundException($"Room '{trimmedRoomId}' was not found.");
         }
+
+        await _viewingAppointmentRepository.ReassignPendingLandlordForRoomAsync(
+            trimmedRoomId,
+            command.LandlordId,
+            cancellationToken);
     }
 }

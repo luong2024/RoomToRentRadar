@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Viewings.ViewingAppointmentsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.Viewings"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Viewings"
+    Title="{Binding PageTitle}"
+    x:DataType="vm:ViewingAppointmentsViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Padding="16">
+
+        <!-- Status Filter Chips -->
+        <ScrollView Grid.Row="0" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Spacing="8">
+                <Button Command="{Binding SelectFilterCommand}" CommandParameter="ALL" Text="All" CornerRadius="16" HeightRequest="36" Padding="14,0" FontSize="13">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedFilterKey}" Value="ALL">
+                            <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Command="{Binding SelectFilterCommand}" CommandParameter="PENDING" Text="Pending" CornerRadius="16" HeightRequest="36" Padding="14,0" FontSize="13">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedFilterKey}" Value="PENDING">
+                            <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Command="{Binding SelectFilterCommand}" CommandParameter="CONFIRMED" Text="Confirmed" CornerRadius="16" HeightRequest="36" Padding="14,0" FontSize="13">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedFilterKey}" Value="CONFIRMED">
+                            <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Command="{Binding SelectFilterCommand}" CommandParameter="DECLINED" Text="Declined" CornerRadius="16" HeightRequest="36" Padding="14,0" FontSize="13">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedFilterKey}" Value="DECLINED">
+                            <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Command="{Binding SelectFilterCommand}" CommandParameter="CANCELLED" Text="Cancelled" CornerRadius="16" HeightRequest="36" Padding="14,0" FontSize="13">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedFilterKey}" Value="CANCELLED">
+                            <Setter Property="BackgroundColor" Value="{StaticResource PrimaryBrand}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
+        </ScrollView>
+
+        <!-- Error Banner -->
+        <Border
+            Grid.Row="1"
+            IsVisible="{Binding HasError}"
+            Padding="12,8"
+            BackgroundColor="#FEF2F2"
+            Stroke="#FCA5A5"
+            StrokeShape="RoundRectangle 10"
+            StrokeThickness="1">
+            <Label FontSize="13" Text="{Binding ErrorMessage}" TextColor="#B91C1C" />
+        </Border>
+
+        <!-- Appointment List -->
+        <RefreshView
+            Grid.Row="2"
+            Command="{Binding RefreshCommand}"
+            IsRefreshing="{Binding IsRefreshing}">
+            <CollectionView
+                ItemsSource="{Binding Appointments}"
+                SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="8" Padding="24">
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="16"
+                            HorizontalTextAlignment="Center"
+                            Text="{Binding EmptyStateMessage}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ViewingAppointmentItem">
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="14"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="1">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Label
+                                        Grid.Column="0"
+                                        FontAttributes="Bold"
+                                        FontSize="15"
+                                        LineBreakMode="TailTruncation"
+                                        MaxLines="2"
+                                        Text="{Binding RoomTitle}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                                    <Border
+                                        Grid.Column="1"
+                                        Padding="8,4"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                        StrokeShape="RoundRectangle 8"
+                                        StrokeThickness="0"
+                                        VerticalOptions="Start">
+                                        <Label
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            Text="{Binding StatusDisplayText}"
+                                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                    </Border>
+                                </Grid>
+
+                                <Label
+                                    FontSize="13"
+                                    Text="{Binding LocalDateText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="13.5"
+                                    Text="{Binding LocalTimeRangeText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                                <Label
+                                    FontSize="12.5"
+                                    IsVisible="{Binding HasNote}"
+                                    Text="{Binding Note, StringFormat='Note: {0}'}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+
+                                <Label
+                                    FontSize="12.5"
+                                    IsVisible="{Binding HasDeclineReason}"
+                                    Text="{Binding DeclineReason, StringFormat='Decline reason: {0}'}"
+                                    TextColor="#DC2626" />
+
+                                <!-- Tenant Cancel Action -->
+                                <Grid IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=IsTenantMode}">
+                                    <Button
+                                        BackgroundColor="#DC2626"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=CancelAppointmentCommand}"
+                                        CommandParameter="{Binding .}"
+                                        CornerRadius="10"
+                                        FontAttributes="Bold"
+                                        FontSize="13"
+                                        HeightRequest="38"
+                                        IsVisible="{Binding CanTenantCancel}"
+                                        Text="Cancel Appointment"
+                                        TextColor="White" />
+                                </Grid>
+
+                                <!-- Landlord Confirm / Decline Actions -->
+                                <Grid
+                                    ColumnDefinitions="*,*"
+                                    ColumnSpacing="10"
+                                    IsVisible="{Binding CanLandlordAct}">
+                                    <Button
+                                        Grid.Column="0"
+                                        BackgroundColor="#DC2626"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=DeclineAppointmentCommand}"
+                                        CommandParameter="{Binding .}"
+                                        CornerRadius="10"
+                                        FontAttributes="Bold"
+                                        FontSize="13"
+                                        HeightRequest="38"
+                                        IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=IsLandlordMode}"
+                                        Text="Decline"
+                                        TextColor="White" />
+                                    <Button
+                                        Grid.Column="1"
+                                        BackgroundColor="{StaticResource PrimaryBrand}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=ConfirmAppointmentCommand}"
+                                        CommandParameter="{Binding .}"
+                                        CornerRadius="10"
+                                        FontAttributes="Bold"
+                                        FontSize="13"
+                                        HeightRequest="38"
+                                        IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:ViewingAppointmentsViewModel}}, Path=IsLandlordMode}"
+                                        Text="Confirm"
+                                        TextColor="White" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+
+        <!-- Load More / Busy Footer -->
+        <VerticalStackLayout Grid.Row="3" Spacing="6">
+            <ActivityIndicator
+                HorizontalOptions="Center"
+                IsRunning="{Binding IsBusy}"
+                IsVisible="{Binding IsBusy}" />
+            <Button
+                Command="{Binding LoadMoreCommand}"
+                CornerRadius="10"
+                IsVisible="{Binding CanLoadMore}"
+                Text="Load More" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

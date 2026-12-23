@@ -7,10 +7,17 @@ using RoomToRentRadar.Application.Ports.Outbound;
 public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailUseCase
 {
     private readonly IRoomReader _roomReader;
+    private readonly IAdministrativeDivisionCatalog _divisionCatalog;
+    private readonly IListingGallerySyncService? _gallerySyncService;
 
-    public GetLandlordListingDetailUseCase(IRoomReader roomReader)
+    public GetLandlordListingDetailUseCase(
+        IRoomReader roomReader,
+        IAdministrativeDivisionCatalog divisionCatalog,
+        IListingGallerySyncService? gallerySyncService = null)
     {
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
+        _gallerySyncService = gallerySyncService;
     }
 
     public async Task<LandlordListingDetail> ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default)
@@ -31,6 +38,10 @@ public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailU
             throw new NotFoundException("Listing was not found.");
         }
 
-        return LandlordListingMapper.ToDetail(room);
+        var galleryPhotos = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : null;
+
+        return LandlordListingMapper.ToDetail(room, _divisionCatalog, galleryPhotos);
     }
 }

@@ -69,6 +69,31 @@ public class RouteGuardService : IRouteGuardService
             [],
             IsRelativeStackRoute: true),
         new(
+            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail,
+                AppRoutes.InspectionChecklist],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.RentalInbox, AppRoutes.DepositNotifications],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.RentalReviewDetail],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.DepositCheckout, AppRoutes.DepositPaymentResult, AppRoutes.DepositHistory],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student],
+            IsRelativeStackRoute: true),
+        new(
             [AppRoutes.CreateListing],
             [],
             RouteRequirement.Roles,
@@ -96,10 +121,26 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Roles,
             [UserRoleConstants.Student, UserRoleConstants.Admin]),
         new(
+            [AppRoutes.AdminModeration],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Admin],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.AdminModerationShell],
+            ["admin-moderation/", "admin/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Admin]),
+        new(
             [AppRoutes.Booking, AppRoutes.Profile, AppRoutes.AlertSettings],
             ["booking/", "profile/", "alert-settings/"],
             RouteRequirement.Authenticated,
-            [])
+            []),
+        new(
+            [AppRoutes.ViewingAppointments],
+            ["viewings/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord])
     ];
 
     private readonly IAuthSessionState? _sessionState;
@@ -204,31 +245,39 @@ public class RouteGuardService : IRouteGuardService
 
     public string ResolvePostLoginRedirectRoute(string? returnUrl, AuthUser? authenticatedUser)
     {
+        var defaultRoute = GetDefaultPostLoginRoute(authenticatedUser);
+
         if (string.IsNullOrWhiteSpace(returnUrl) || authenticatedUser is null)
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var candidate = returnUrl.Trim();
         if (string.IsNullOrWhiteSpace(candidate) || IsExternalOrInvalidUri(candidate))
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var normalizedBase = NormalizeRoute(candidate);
         if (string.IsNullOrEmpty(normalizedBase) || IsGuestOnlyRoute(normalizedBase))
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var accessStatus = EvaluateRouteAccess(candidate, authenticatedUser);
         if (accessStatus != RouteAccessStatus.Allowed)
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         return FormatInternalNavigationRoute(candidate, normalizedBase);
     }
+
+    private static string GetDefaultPostLoginRoute(AuthUser? authenticatedUser) =>
+        authenticatedUser is not null &&
+        string.Equals(authenticatedUser.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase)
+            ? $"//{AppRoutes.AdminModerationShell}"
+            : AppRoutes.Explore;
 
     string IRouteGuardService.BuildLoginRedirectRoute(string? targetRouteUri) =>
         BuildLoginRedirectRoute(targetRouteUri);

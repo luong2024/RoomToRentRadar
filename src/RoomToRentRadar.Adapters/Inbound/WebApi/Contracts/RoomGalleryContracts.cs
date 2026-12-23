@@ -11,6 +11,8 @@ public sealed class UploadRoomPhotoFormRequest
     public bool IsCover { get; set; }
 
     public string? Caption { get; set; }
+
+    public string? ClientUploadId { get; set; }
 }
 
 public sealed record ReorderRoomPhotosRequest(

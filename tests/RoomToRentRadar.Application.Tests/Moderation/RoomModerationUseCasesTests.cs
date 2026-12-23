@@ -73,7 +73,9 @@ public class RoomModerationUseCasesTests
     {
         public List<(Room Room, Guid? SyncId, CancellationToken Token)> PublishedCalls { get; } = [];
         public List<(Room Room, Guid? SyncId, CancellationToken Token)> HiddenCalls { get; } = [];
+        public List<(Room Room, Guid? SyncId, CancellationToken Token)> RemovedHiddenCalls { get; } = [];
         public List<(string RoomId, Guid? SyncId, bool IsPublication)> CompletedSyncs { get; } = [];
+        public List<string> MarkedReportsReconciledRooms { get; } = [];
         public IReadOnlyList<string>? PublishCampusesOverride { get; set; }
         public IReadOnlyList<string> HideCampuses { get; set; } = [];
         public Exception? ExceptionOnPublish { get; set; }
@@ -111,6 +113,16 @@ public class RoomModerationUseCasesTests
             return Task.FromResult(HideCampuses);
         }
 
+        public Task<IReadOnlyList<string>> HideRemovedAsync(
+            Room room,
+            Guid? syncId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RemovedHiddenCalls.Add((room, syncId, cancellationToken));
+            return Task.FromResult(HideCampuses);
+        }
+
         public Task CompleteSyncAsync(
             string roomId,
             Guid? syncId,
@@ -120,6 +132,107 @@ public class RoomModerationUseCasesTests
             cancellationToken.ThrowIfCancellationRequested();
             CompletedSyncs.Add((roomId, syncId, isPublication));
             return Task.CompletedTask;
+        }
+
+        public Task MarkReportsReconciledAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            MarkedReportsReconciledRooms.Add(roomId);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeReportRepository : IListingReportRepository
+    {
+        public List<ListingReport> Reports { get; } = [];
+        public List<CancellationToken> OpenQueryTokens { get; } = [];
+        public List<CancellationToken> UpdateTokens { get; } = [];
+        public int TransientUpdateFailuresRemaining { get; set; }
+        public int ConcurrencyFailuresRemaining { get; set; }
+        public Action<ListingReport>? OnUpdate { get; set; }
+
+        public Task<ListingReport?> GetByIdAsync(string reportId, string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Reports.FirstOrDefault(r => r.Id == reportId && r.RoomId == roomId));
+
+        public Task<bool> HasActiveReportByUserAsync(string roomId, Guid reporterUserId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Reports.Any(r => r.RoomId == roomId && r.ReporterUserId == reporterUserId && r.Status is ReportStatus.Pending or ReportStatus.InReview));
+
+        public Task AddAsync(ListingReport report, CancellationToken cancellationToken = default)
+        {
+            Reports.Add(report);
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateAsync(ListingReport report, CancellationToken cancellationToken = default)
+        {
+            UpdateTokens.Add(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (TransientUpdateFailuresRemaining > 0)
+            {
+                TransientUpdateFailuresRemaining--;
+                throw new IOException("Transient network error while updating report.");
+            }
+
+            if (ConcurrencyFailuresRemaining > 0)
+            {
+                ConcurrencyFailuresRemaining--;
+                var fresh = ListingReport.Rehydrate(
+                    report.Id,
+                    report.RoomId,
+                    report.RoomTitleSnapshot,
+                    report.RoomLandlordId,
+                    report.ReporterUserId,
+                    report.Reason,
+                    report.Note,
+                    ReportStatus.InReview,
+                    report.CreatedAtUtc,
+                    report.UpdatedAtUtc,
+                    null,
+                    null,
+                    null,
+                    "etag-fresh");
+                var idx = Reports.FindIndex(r => r.Id == report.Id);
+                if (idx >= 0)
+                {
+                    Reports[idx] = fresh;
+                }
+
+                throw new ConcurrencyConflictException("Concurrent report update.");
+            }
+
+            var existingIndex = Reports.FindIndex(r => r.Id == report.Id && r.RoomId == report.RoomId);
+            if (existingIndex >= 0)
+            {
+                Reports[existingIndex] = report;
+            }
+
+            OnUpdate?.Invoke(report);
+            return Task.CompletedTask;
+        }
+
+        public Task<(IReadOnlyList<ListingReport> Items, int TotalCount)> GetModerationQueueAsync(
+            ReportStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(IReadOnlyList<ListingReport>, int)>((Reports, Reports.Count));
+
+        public Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            OpenQueryTokens.Add(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<ListingReport> open = Reports
+                .Where(r => r.RoomId == roomId && r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                .ToList();
+            return Task.FromResult(open);
+        }
+
+        public Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<string> roomIds = Reports
+                .Where(r => r.Status is ReportStatus.Pending or ReportStatus.InReview)
+                .Select(r => r.RoomId)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            return Task.FromResult(roomIds);
         }
     }
 
@@ -588,5 +701,471 @@ public class RoomModerationUseCasesTests
 
         Assert.ThrowsAsync<NotFoundException>(() =>
             useCase.ExecuteAsync(new RejectRoomModerationCommand("missing", ModeratorId, "Thông tin liên hệ giả mạo")));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("abcd")]
+    [TestCase("too-long")]
+    public void RoomModerationValidator_ValidateRemoveCommand_RejectsMissingShortAndTooLongReasons(string? reasonCase)
+    {
+        var reason = reasonCase == "too-long" ? new string('x', 501) : reasonCase;
+        var command = new RemoveReportedListingCommand("room-1", ModeratorId, reason);
+
+        var ex = Assert.Throws<RequestValidationException>(() => RoomModerationValidator.ValidateRemoveCommand(command));
+
+        Assert.That(ex!.Errors.ContainsKey("removalReason"), Is.True);
+    }
+
+    [Test]
+    public async Task RemoveReportedListingUseCase_Success_SavesHidesInvalidatesCacheCompletesSyncAndClosesOpenReportsIncluding500CharReason()
+    {
+        var maxLengthReason = new string('V', 500);
+        var room = new Room
+        {
+            Id = "room-remove-ok",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ vi phạm",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer { HideCampuses = ["campus-ictu", "campus-secondary"] };
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+
+        var pendingReport = ListingReport.Create(room.Id, room.Title, LandlordId, Guid.NewGuid(), ReportReason.SuspectedScam, "Nghi lừa đảo", FixedNow.AddHours(-2));
+        var inReviewReport = ListingReport.Create(room.Id, room.Title, LandlordId, Guid.NewGuid(), ReportReason.InaccurateInfo, "Sai giá", FixedNow.AddHours(-1));
+        inReviewReport.ApplyReviewDecision(ReportStatus.InReview, ModeratorId, "Đang kiểm tra", FixedNow.AddMinutes(-30));
+        var alreadyDismissed = ListingReport.Create(room.Id, room.Title, LandlordId, Guid.NewGuid(), ReportReason.AlreadyRented, null, FixedNow.AddDays(-1));
+        alreadyDismissed.ApplyReviewDecision(ReportStatus.Dismissed, ModeratorId, "Không đủ bằng chứng", FixedNow.AddHours(-12));
+
+        reportRepo.Reports.AddRange([pendingReport, inReviewReport, alreadyDismissed]);
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        var result = await useCase.ExecuteAsync(new RemoveReportedListingCommand(room.Id, ModeratorId, $"  {maxLengthReason}  "));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.RoomId, Is.EqualTo(room.Id));
+            Assert.That(result.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(result.IsVerified, Is.False);
+            Assert.That(result.IsPublished, Is.False);
+            Assert.That(result.RemovalReason, Is.EqualTo(maxLengthReason));
+            Assert.That(result.RemovedByAdminId, Is.EqualTo(ModeratorId));
+            Assert.That(result.RemovedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(result.ResolvedReportsCount, Is.EqualTo(2));
+
+            Assert.That(moderationRepo.SavedRooms, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.RemovedHiddenCalls, Has.Count.EqualTo(1));
+            Assert.That(cacheInvalidator.InvalidatedCampuses, Is.EquivalentTo(new[] { "campus-ictu", "campus-secondary" }));
+            Assert.That(synchronizer.CompletedSyncs, Is.EqualTo(new[] { (room.Id, room.PendingSyncId, false) }));
+            Assert.That(synchronizer.MarkedReportsReconciledRooms, Is.EqualTo(new[] { room.Id }));
+
+            Assert.That(pendingReport.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(pendingReport.ReviewedByUserId, Is.EqualTo(ModeratorId));
+            Assert.That(pendingReport.ReviewedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(pendingReport.ResolutionNote, Is.EqualTo(maxLengthReason));
+
+            Assert.That(inReviewReport.Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(alreadyDismissed.Status, Is.EqualTo(ReportStatus.Dismissed));
+        });
+    }
+
+    [Test]
+    public async Task RemoveReportedListingUseCase_CallerCancelledAfterSave_CompletesHideCacheAndReportClosingWithNoneToken()
+    {
+        using var cts = new CancellationTokenSource();
+        var room = new Room
+        {
+            Id = "room-remove-cancel",
+            CampusId = "campus-ictu",
+            Title = "Phòng cần gỡ",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var moderationRepo = new FakeModerationRepository { OnSave = _ => cts.Cancel() };
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+        var report = ListingReport.Create(room.Id, room.Title, LandlordId, Guid.NewGuid(), ReportReason.SuspectedScam, "Lừa đảo", FixedNow.AddHours(-1));
+        reportRepo.Reports.Add(report);
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        var result = await useCase.ExecuteAsync(
+            new RemoveReportedListingCommand(room.Id, ModeratorId, "Vi phạm nghiêm trọng"),
+            cts.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(result.ResolvedReportsCount, Is.EqualTo(1));
+            Assert.That(synchronizer.RemovedHiddenCalls[0].Token, Is.EqualTo(CancellationToken.None));
+            Assert.That(cacheInvalidator.InvalidatedCampuses, Is.EqualTo(new[] { "campus-ictu" }));
+            Assert.That(reportRepo.OpenQueryTokens, Is.All.EqualTo(CancellationToken.None));
+            Assert.That(reportRepo.UpdateTokens, Is.All.EqualTo(CancellationToken.None));
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.Resolved));
+        });
+    }
+
+    [Test]
+    public async Task RemoveReportedListingUseCase_TransientAndConcurrencyReportFailures_RetriesAndSucceeds()
+    {
+        var room = new Room
+        {
+            Id = "room-remove-retry",
+            CampusId = "campus-ictu",
+            Title = "Phòng retry",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository
+        {
+            TransientUpdateFailuresRemaining = 1,
+            ConcurrencyFailuresRemaining = 1
+        };
+        var report = ListingReport.Create(room.Id, room.Title, LandlordId, Guid.NewGuid(), ReportReason.InaccurateInfo, null, FixedNow.AddHours(-1));
+        reportRepo.Reports.Add(report);
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        var result = await useCase.ExecuteAsync(new RemoveReportedListingCommand(room.Id, ModeratorId, "Thông tin giả mạo"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ResolvedReportsCount, Is.EqualTo(1));
+            Assert.That(reportRepo.Reports[0].Status, Is.EqualTo(ReportStatus.Resolved));
+            Assert.That(reportRepo.Reports[0].ResolutionNote, Does.Contain("Thông tin giả mạo"));
+            Assert.That(reportRepo.UpdateTokens, Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void RemoveReportedListingUseCase_CacheInvalidationFails_LeavesSyncUncompletedForReconciliation()
+    {
+        var room = new Room
+        {
+            Id = "room-remove-partial",
+            CampusId = "campus-ictu",
+            Title = "Phòng lỗi cache",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator { ExceptionToThrow = new IOException("Cache outage") };
+        var reportRepo = new FakeReportRepository();
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        Assert.ThrowsAsync<IOException>(() =>
+            useCase.ExecuteAsync(new RemoveReportedListingCommand(room.Id, ModeratorId, "Vi phạm quy định")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(room.PendingSyncId, Is.Not.Null);
+            Assert.That(synchronizer.CompletedSyncs, Is.Empty);
+            Assert.That(synchronizer.MarkedReportsReconciledRooms, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void RemoveReportedListingUseCase_InvalidReasonMissingRoomAndAlreadyRemoved_ThrowExpectedExceptions()
+    {
+        var alreadyRemoved = new Room
+        {
+            Id = "room-already-removed",
+            CampusId = "campus-ictu",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Removed,
+            RemovalReason = "Đã gỡ trước đó",
+            RemovedByAdminId = ModeratorId,
+            RemovedAtUtc = FixedNow.AddHours(-1)
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[alreadyRemoved.Id] = alreadyRemoved;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        Assert.Multiple(() =>
+        {
+            Assert.ThrowsAsync<RequestValidationException>(() =>
+                useCase.ExecuteAsync(new RemoveReportedListingCommand("room-1", ModeratorId, "  ")));
+            Assert.ThrowsAsync<NotFoundException>(() =>
+                useCase.ExecuteAsync(new RemoveReportedListingCommand("missing", ModeratorId, "Lý do hợp lệ")));
+            Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() =>
+                useCase.ExecuteAsync(new RemoveReportedListingCommand(alreadyRemoved.Id, ModeratorId, "Gỡ lặp lại")));
+            Assert.That(moderationRepo.SavedRooms, Is.Empty);
+            Assert.That(cacheInvalidator.InvalidatedCampuses, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void RemoveReportedListingUseCase_WhenSaveModerationFailsWithConflictAfterReportClaim_CompensatesReportBackToOpenState()
+    {
+        var room = new Room
+        {
+            Id = "room-conflict-comp",
+            CampusId = "campus-ictu",
+            Title = "Phòng bị chủ trọ cập nhật đồng thời",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var report = ListingReport.Create(
+            room.Id,
+            room.Title,
+            LandlordId,
+            Guid.NewGuid(),
+            ReportReason.SuspectedScam,
+            "Nghi lừa đảo",
+            FixedNow.AddHours(-1));
+        report.UpdateETag("\"etag-initial\"");
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        moderationRepo.OnSave = _ =>
+        {
+            // Simulate persistence rejecting the write: stored room remains Approved with a newer ETag
+            moderationRepo.Rooms[room.Id] = new Room
+            {
+                Id = room.Id,
+                CampusId = room.CampusId,
+                Title = room.Title,
+                Status = DetailRoomStatus.Available,
+                IsVerified = true,
+                IsPublished = true,
+                ModerationStatus = ModerationStatus.Approved
+            };
+            throw new ConcurrencyConflictException("Room ETag mismatch due to concurrent landlord edit.");
+        };
+
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+        reportRepo.Reports.Add(report);
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+            useCase.ExecuteAsync(new RemoveReportedListingCommand(
+                room.Id,
+                ModeratorId,
+                "Vi phạm chính sách lừa đảo",
+                report.Id,
+                report.ETag)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.Pending));
+            Assert.That(report.ResolutionNote, Is.Null);
+            Assert.That(report.ReviewedByUserId, Is.Null);
+            Assert.That(report.ReviewedAtUtc, Is.Null);
+            Assert.That(reportRepo.UpdateTokens, Has.Count.EqualTo(2));
+            Assert.That(reportRepo.UpdateTokens[1], Is.EqualTo(CancellationToken.None));
+            Assert.That(synchronizer.RemovedHiddenCalls, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void RemoveReportedListingUseCase_WhenCancelledAfterReportClaim_CompensatesReportBackToInReviewUsingNoneToken()
+    {
+        var room = new Room
+        {
+            Id = "room-cancel-comp",
+            CampusId = "campus-ictu",
+            Title = "Phòng bị hủy request giữa chừng",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var priorReviewerId = Guid.NewGuid();
+        var priorReviewedAt = FixedNow.AddMinutes(-20);
+        var report = ListingReport.Create(
+            room.Id,
+            room.Title,
+            LandlordId,
+            Guid.NewGuid(),
+            ReportReason.InaccurateInfo,
+            "Sai giá",
+            FixedNow.AddHours(-1));
+        report.ApplyReviewDecision(ReportStatus.InReview, priorReviewerId, null, priorReviewedAt);
+        report.UpdateETag("\"etag-inreview\"");
+
+        using var cts = new CancellationTokenSource();
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+        reportRepo.Reports.Add(report);
+        reportRepo.OnUpdate = updated =>
+        {
+            if (updated.Status == ReportStatus.Resolved)
+            {
+                cts.Cancel();
+            }
+        };
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            useCase.ExecuteAsync(
+                new RemoveReportedListingCommand(
+                    room.Id,
+                    ModeratorId,
+                    "Vi phạm chính sách",
+                    report.Id,
+                    report.ETag),
+                cts.Token));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.InReview));
+            Assert.That(report.ReviewedByUserId, Is.EqualTo(priorReviewerId));
+            Assert.That(report.ReviewedAtUtc, Is.EqualTo(priorReviewedAt));
+            Assert.That(report.ResolutionNote, Is.Null);
+            Assert.That(reportRepo.UpdateTokens, Has.Count.EqualTo(2));
+            Assert.That(reportRepo.UpdateTokens[1], Is.EqualTo(CancellationToken.None));
+            Assert.That(moderationRepo.SavedRooms, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task RemoveReportedListingUseCase_WhenSaveModerationHasTransientRoomConflictOnce_RetriesAndSucceeds()
+    {
+        var freshRoom = new Room
+        {
+            Id = "room-retry-once",
+            CampusId = "campus-ictu",
+            Title = "Phòng vừa cập nhật giá",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        var report = ListingReport.Create(
+            freshRoom.Id,
+            freshRoom.Title,
+            LandlordId,
+            Guid.NewGuid(),
+            ReportReason.SuspectedScam,
+            "Nghi lừa đảo",
+            FixedNow.AddHours(-1));
+        report.UpdateETag("\"etag-r1\"");
+
+        var saveAttempts = 0;
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[freshRoom.Id] = freshRoom;
+        moderationRepo.OnSave = _ =>
+        {
+            saveAttempts++;
+            if (saveAttempts == 1)
+            {
+                moderationRepo.Rooms[freshRoom.Id] = new Room
+                {
+                    Id = freshRoom.Id,
+                    CampusId = freshRoom.CampusId,
+                    Title = "Phòng vừa cập nhật giá (v2)",
+                    Status = DetailRoomStatus.Available,
+                    IsVerified = true,
+                    IsPublished = true,
+                    ModerationStatus = ModerationStatus.Approved
+                };
+                throw new ConcurrencyConflictException("Room ETag changed by landlord.");
+            }
+        };
+
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var reportRepo = new FakeReportRepository();
+        reportRepo.Reports.Add(report);
+
+        var useCase = new RemoveReportedListingUseCase(
+            moderationRepo,
+            synchronizer,
+            cacheInvalidator,
+            reportRepo,
+            new FixedTimeProvider(FixedNow));
+
+        var result = await useCase.ExecuteAsync(new RemoveReportedListingCommand(
+            freshRoom.Id,
+            ModeratorId,
+            "Xác nhận tin giả mạo",
+            report.Id,
+            report.ETag));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saveAttempts, Is.EqualTo(2));
+            Assert.That(result.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(result.ResolvedReportsCount, Is.EqualTo(1));
+            Assert.That(report.Status, Is.EqualTo(ReportStatus.Resolved));
+        });
     }
 }

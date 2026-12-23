@@ -101,3 +101,4 @@ firebase-service-account*.json
 README.md
 CI-CD.md
 **/CI-CD.md
+docs/US21_Deposit_Payment_API_Contract.md

@@ -1,12 +1,15 @@
 namespace RoomToRentRadar.Application.Tests.RoomListings;
 
+using RoomToRentRadar.Application.Common;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 using VerificationStatus = RoomToRentRadar.Domain.Enums.VerificationStatus;
 
@@ -17,6 +20,7 @@ public sealed class ListingUseCasesTests
     private FakeImageStorage _storage = null!;
     private FakeRoomListingRepository _listingRepository = null!;
     private FakeCacheInvalidator _cacheInvalidator = null!;
+    private ExtendedListingUseCasesTests.StubAdministrativeCatalog _catalog = null!;
     private UpdateListingUseCase _updateListing = null!;
 
     [SetUp]
@@ -26,30 +30,33 @@ public sealed class ListingUseCasesTests
         _storage = new FakeImageStorage();
         _listingRepository = new FakeRoomListingRepository();
         _cacheInvalidator = new FakeCacheInvalidator();
-        _updateListing = new UpdateListingUseCase(_repository, _storage, _listingRepository, _cacheInvalidator);
+        _catalog = new ExtendedListingUseCasesTests.StubAdministrativeCatalog();
+        _updateListing = new UpdateListingUseCase(_repository, _storage, _listingRepository, _cacheInvalidator, _catalog);
     }
 
     [Test]
-    public async Task CreateListing_ValidRequest_SetsTrustedOwnerAndPendingReview()
+    public async Task CreateListing_ValidRequest_SetsTrustedOwnerAndPublishesDirectlyWithoutVerification()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(3));
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(3));
         var created = await _repository.GetByIdAsync(result.ListingId);
 
         Assert.Multiple(() =>
         {
             Assert.That(created, Is.Not.Null);
             Assert.That(created!.LandlordId, Is.EqualTo(OwnerId));
-            Assert.That(created.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(created.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(created.IsPublished, Is.True);
             Assert.That(created.IsVerified, Is.False);
+            Assert.That(created.IsDisplayable, Is.True);
             Assert.That(created.Deposit, Is.Zero);
             Assert.That(created.ImageUrls, Has.Count.EqualTo(3));
         });
     }
 
     [Test]
-    public async Task CreateListing_WithCoordinates_PersistsValidatedPairAndPendingStatus()
+    public async Task CreateListing_WithCoordinates_PersistsValidatedPairAndPublishesDirectly()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(
             OwnerId, ValidRequest(3) with { Latitude = 21.5944123456789, Longitude = 105.8482123456789 });
 
         var room = await _repository.GetByIdAsync(result.ListingId);
@@ -57,7 +64,9 @@ public sealed class ListingUseCasesTests
         {
             Assert.That(result.Location, Is.EqualTo(new GeoLocation(21.5944123456789, 105.8482123456789)));
             Assert.That(room!.GetLocation(), Is.EqualTo(result.Location));
-            Assert.That(room.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(room.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(room.IsPublished, Is.True);
+            Assert.That(room.IsVerified, Is.False);
         });
     }
 
@@ -74,7 +83,7 @@ public sealed class ListingUseCasesTests
         var request = ValidRequest(3) with { Latitude = latitude, Longitude = longitude };
 
         var createError = Assert.ThrowsAsync<RequestValidationException>(
-            () => new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, request));
+            () => new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, request));
         var updateError = Assert.ThrowsAsync<RequestValidationException>(
             () => _updateListing.ExecuteAsync(OwnerId, room.Id, request));
         var saved = await _repository.GetByIdAsync(room.Id);
@@ -110,7 +119,7 @@ public sealed class ListingUseCasesTests
     [Test]
     public async Task CreateListing_MoreThanThreePhotos_PersistsAllValidPhotos()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(5));
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(5));
 
         Assert.That((await _repository.GetByIdAsync(result.ListingId))!.ImageUrls, Has.Count.EqualTo(5));
     }
@@ -121,7 +130,7 @@ public sealed class ListingUseCasesTests
         _storage.FailOnStoreCall = 2;
 
         Assert.ThrowsAsync<IOException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(3)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(3)));
 
         Assert.Multiple(() =>
         {
@@ -132,7 +141,7 @@ public sealed class ListingUseCasesTests
     }
 
     [TestCase("title")]
-    [TestCase("address")]
+    [TestCase("streetAddress")]
     [TestCase("monthlyRentVnd")]
     [TestCase("depositVnd")]
     [TestCase("areaM2")]
@@ -143,7 +152,7 @@ public sealed class ListingUseCasesTests
         request = field switch
         {
             "title" => request with { Title = "  " },
-            "address" => request with { Address = null },
+            "streetAddress" => request with { Address = null, StreetAddress = OptionalField<string?>.ExplicitNull },
             "monthlyRentVnd" => request with { MonthlyRentVnd = 0 },
             "depositVnd" => request with { DepositVnd = -1 },
             "areaM2" => request with { AreaM2 = 0 },
@@ -151,7 +160,7 @@ public sealed class ListingUseCasesTests
         };
 
         var exception = Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, request));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, request));
         Assert.That(exception!.Errors.ContainsKey(field), Is.True);
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
@@ -162,15 +171,15 @@ public sealed class ListingUseCasesTests
     public void CreateListing_FewerThanThreePhotos_IsRejectedBeforeStorage(int count)
     {
         Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(count)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(count)));
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
 
     [Test]
-    public void CreateListing_MoreThanTwentyPhotos_IsRejectedBeforeStorage()
+    public void CreateListing_MoreThanTwelvePhotos_IsRejectedBeforeStorage()
     {
         Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(21)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(ListingPhotoLimits.MaxCount + 1)));
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
 
@@ -291,24 +300,52 @@ public sealed class ListingUseCasesTests
     }
 
     [Test]
-    public async Task UpdateListing_WithMultiplePublicProjections_HidesAndInvalidatesEveryCampus()
+    public async Task UpdateListing_WithMultiplePublicProjections_KeepsPublishedResetsVerificationAndInvalidatesEveryCampus()
     {
         var listing = ExistingListing(OwnerId, ["one", "two", "three"]);
         listing.Status = RoomStatus.Available;
         listing.IsVerified = true;
+        listing.SetLocation(new GeoLocation(21.5944, 105.8482));
         await _repository.CreateAsync(listing);
         var first = CreatePublicProjection(listing.Id, "campus-ictu");
         var second = CreatePublicProjection(listing.Id, "campus-second");
         await _listingRepository.AddAsync(first);
         await _listingRepository.AddAsync(second);
 
-        await _updateListing.ExecuteAsync(OwnerId, listing.Id, ValidRequest(0));
+        await _updateListing.ExecuteAsync(OwnerId, listing.Id, ValidRequest(0) with { Latitude = 21.5944, Longitude = 105.8482 });
+
+        var updated = await _repository.GetByIdAsync(listing.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated!.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(updated.IsPublished, Is.True);
+            Assert.That(updated.IsVerified, Is.False);
+            Assert.That(first.IsDisplayable, Is.True);
+            Assert.That(_cacheInvalidator.CampusIds, Is.EquivalentTo(new[] { "campus-ictu", "campus-second" }));
+        });
+    }
+
+    [Test]
+    public async Task UnpublishListing_WithMultiplePublicProjections_HidesAndInvalidatesEveryCampus()
+    {
+        var listing = ExistingListing(OwnerId, ["one", "two", "three"]);
+        listing.Status = RoomStatus.Available;
+        listing.IsVerified = true;
+        listing.IsPublished = true;
+        await _repository.CreateAsync(listing);
+        var first = CreatePublicProjection(listing.Id, "campus-ictu");
+        var second = CreatePublicProjection(listing.Id, "campus-second");
+        await _listingRepository.AddAsync(first);
+        await _listingRepository.AddAsync(second);
+        var unpublish = new UnpublishListingUseCase(_repository, _listingRepository, _cacheInvalidator);
+
+        await unpublish.ExecuteAsync(OwnerId, listing.Id);
 
         Assert.Multiple(() =>
         {
             Assert.That(new[] { first.Status, second.Status }, Is.All.EqualTo(ListingRoomStatus.Hidden));
             Assert.That(new[] { first.VerificationStatus, second.VerificationStatus }, Is.All.EqualTo(VerificationStatus.Unverified));
-            Assert.That(_cacheInvalidator.CampusIds, Is.EquivalentTo(new[] { first.CampusId, second.CampusId }));
+            Assert.That(_cacheInvalidator.CampusIds, Is.EquivalentTo(new[] { "campus-ictu", "campus-second" }));
         });
     }
 
@@ -321,27 +358,40 @@ public sealed class ListingUseCasesTests
         await _repository.CreateAsync(listing);
         var projection = CreatePublicProjection(listing.Id);
         await _listingRepository.AddAsync(projection);
-        _listingRepository.HideError = new IOException("Projection storage unavailable.");
+        _listingRepository.PublishError = new IOException("Projection storage unavailable.");
 
         var location = new GeoLocation(21.5944, 105.8482);
         var update = ValidRequest(3) with { ImageUrlsToRetain = [], Latitude = location.Latitude, Longitude = location.Longitude };
-        Assert.ThrowsAsync<IOException>(() => _updateListing.ExecuteAsync(OwnerId, listing.Id, update));
+        var syncEx = Assert.ThrowsAsync<ListingPublicationSyncException>(() => _updateListing.ExecuteAsync(OwnerId, listing.Id, update));
 
         var saved = await _repository.GetByIdAsync(listing.Id);
         Assert.Multiple(() =>
         {
-            Assert.That(saved!.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(syncEx!.InnerException, Is.InstanceOf<IOException>());
+            Assert.That(saved!.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(saved.IsPublished, Is.True);
+            Assert.That(saved.IsVerified, Is.False);
             Assert.That(saved.ImageUrls, Is.EqualTo(_storage.StoredUrls));
             Assert.That(saved.GetLocation(), Is.EqualTo(location));
             Assert.That(saved.ImageUrls, Has.Count.EqualTo(3));
             Assert.That(_storage.DeletedUrls, Is.Empty);
         });
 
-        _listingRepository.HideError = null;
-        var retried = await _updateListing.ExecuteAsync(OwnerId, listing.Id, ValidRequest(0));
+        _listingRepository.PublishError = null;
+        var retried = await _updateListing.ExecuteAsync(
+            OwnerId,
+            listing.Id,
+            ValidRequest(0) with
+            {
+                Latitude = null,
+                Longitude = null,
+                ProvinceCode = default,
+                WardCode = default,
+                StreetAddress = default
+            });
         Assert.Multiple(() =>
         {
-            Assert.That(projection.IsDisplayable, Is.False);
+            Assert.That(projection.IsDisplayable, Is.True);
             Assert.That(retried.ImageUrls, Is.EqualTo(saved!.ImageUrls));
             Assert.That(retried.Location, Is.EqualTo(location));
             Assert.That(_cacheInvalidator.CampusIds, Is.EqualTo(new[] { projection.CampusId }));
@@ -418,9 +468,43 @@ public sealed class ListingUseCasesTests
         VerificationStatus.Verified, campusId, "thumbnail.jpg");
 
     private static ListingWriteRequest ValidRequest(int photoCount) => new(
-        "Updated title", "10 Main Street", 2500000m, 0m, 24, "BoardingRoom", "Description",
+        "Updated title", null, 2500000m, 0m, 24, "BoardingRoom", "Description",
         Enumerable.Range(0, photoCount).Select(i => new ListingImageUpload(
-            () => new MemoryStream([1, 2, (byte)i]), $"image-{i}.jpg", "image/jpeg", 3)).ToList());
+            () => new MemoryStream([1, 2, (byte)i]), $"image-{i}.jpg", "image/jpeg", 3)).ToList(),
+        Latitude: 21.5855,
+        Longitude: 105.8075)
+    {
+        AvailableRoomCount = OptionalField<int?>.FromValue(2),
+        MaxOccupants = OptionalField<int?>.FromValue(2),
+        ProvinceCode = OptionalField<string?>.FromValue("01"),
+        WardCode = OptionalField<string?>.FromValue("00004"),
+        StreetAddress = OptionalField<string?>.FromValue("10 Main Street"),
+        ContactInformation = OptionalField<ContactInformationPatch?>.FromValue(new ContactInformationPatch
+        {
+            ContactName = OptionalField<string?>.FromValue("Owner A"),
+            ContactPhone = OptionalField<string?>.FromValue("0901234567"),
+            LandlordType = OptionalField<LandlordType?>.FromValue(LandlordType.Owner)
+        }),
+        Facilities = OptionalField<RoomFacilitiesPatch?>.FromValue(new RoomFacilitiesPatch
+        {
+            WashingMachineType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared),
+            BathroomType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            KitchenType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+            ParkingType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared)
+        }),
+        RentalRules = OptionalField<RentalRulesPatch?>.FromValue(new RentalRulesPatch
+        {
+            AccessHoursType = OptionalField<AccessHoursType?>.FromValue(AccessHoursType.Unrestricted),
+            LivesWithLandlord = OptionalField<bool?>.FromValue(false),
+            AllowsPets = OptionalField<bool?>.FromValue(false),
+            AllowsCooking = OptionalField<bool?>.FromValue(true),
+            VisitorPolicy = OptionalField<VisitorPolicy?>.FromValue(VisitorPolicy.Allowed),
+            TenantGenderPreference = OptionalField<TenantGenderPreference?>.FromValue(TenantGenderPreference.Any),
+            MinimumLeaseMonths = OptionalField<int?>.FromValue(3),
+            PaymentCycleMonths = OptionalField<int?>.FromValue(1),
+            HasRentalContract = OptionalField<bool?>.FromValue(true)
+        })
+    };
 
     private static Room ExistingListing(Guid ownerId, List<string> photos) => new()
     {
@@ -491,6 +575,7 @@ public sealed class ListingUseCasesTests
     {
         private readonly Dictionary<(string RoomId, string CampusId), RoomListing> _listings = new();
         public Exception? HideError { get; set; }
+        public Exception? PublishError { get; set; }
 
         public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default)
         {
@@ -505,6 +590,27 @@ public sealed class ListingUseCasesTests
                 campuses.Add(listing.CampusId);
             }
             return Task.FromResult<IReadOnlyList<string>>(campuses);
+        }
+
+        public Task<IReadOnlyList<string>> PublishAsync(Room room, Guid? syncId = null, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (PublishError is not null) throw PublishError;
+
+            var campuses = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var listing in _listings.Values.Where(listing => listing.Id == room.Id))
+            {
+                campuses.Add(listing.CampusId);
+                listing.SyncFromRoom(room);
+                campuses.Add(listing.CampusId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(room.CampusId))
+            {
+                campuses.Add(room.CampusId.Trim());
+            }
+
+            return Task.FromResult<IReadOnlyList<string>>(campuses.ToList());
         }
 
         public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)

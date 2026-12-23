@@ -47,18 +47,18 @@ public sealed class AddFavouriteUseCase : IAddFavouriteUseCase
             return FavouriteRoomMapper.ToDto(existing, existingRoom);
         }
 
-        // 2. Verify room existence and verification state
+        // 2. Verify room existence and public/favourite eligibility (Published or Verified, not Rejected/Unpublished)
         var room = await _roomReader.GetByIdAsync(trimmedRoomId, cancellationToken);
         if (room is null)
         {
             throw new NotFoundException($"Room with ID '{trimmedRoomId}' was not found.");
         }
 
-        if (!room.IsVerified)
+        if (!room.IsEligibleForFavourites)
         {
             throw new RequestValidationException(
                 "roomId",
-                $"Room '{room.Id}' is not verified and cannot be added to favourites.");
+                $"Room '{room.Id}' is not published or verified and cannot be added to favourites.");
         }
 
         // 3. Atomically enforce per-account favourite quota and persist using canonical Room.Id

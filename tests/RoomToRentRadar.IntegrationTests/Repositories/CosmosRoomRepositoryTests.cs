@@ -2,16 +2,20 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Caching;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
+using RoomToRentRadar.Application.Common;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 namespace RoomToRentRadar.IntegrationTests.Repositories;
 
@@ -374,12 +378,13 @@ public class CosmosRoomRepositoryTests
         var images = new FakeListingImageStorageService();
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var cacheInvalidator = new RoomListingCacheInvalidator(new MemoryCacheService(cache));
-        var update = new UpdateListingUseCase(repository, images, new InMemoryRoomListingRepository(), cacheInvalidator);
+        var divisionCatalog = new VietnamAdministrativeDivisionCatalog();
+        var update = new UpdateListingUseCase(repository, images, new InMemoryRoomListingRepository(), cacheInvalidator, divisionCatalog);
         var original = new GeoLocation(21.5944123456789, 105.8482123456789);
         var replacement = new GeoLocation(-33.857123456789, 151.213123456789);
 
-        var created = await new CreateListingUseCase(repository, images).ExecuteAsync(
-            owner, ListingRequest(original, photoCount: 3));
+        var created = await new CreateListingUseCase(repository, images, divisionCatalog).ExecuteAsync(
+            owner, ListingCreateRequest(original, photoCount: 3));
         var createdDocument = await ReadFreshRoomDocumentAsync(created.ListingId);
         AssertStoredLocation(createdDocument, original);
 
@@ -504,6 +509,41 @@ public class CosmosRoomRepositoryTests
             Assert.That(afterConflict.PendingVisibilitySyncId, Is.Not.Null.And.EqualTo(saved.PendingVisibilitySyncId));
         });
     }
+
+    private static ListingWriteRequest ListingCreateRequest(GeoLocation? location = null, int photoCount = 3) =>
+        ListingRequest(location, photoCount) with
+        {
+            AvailableRoomCount = OptionalField<int?>.FromValue(2),
+            MaxOccupants = OptionalField<int?>.FromValue(2),
+            ProvinceCode = OptionalField<string?>.FromValue("19"),
+            WardCode = OptionalField<string?>.FromValue("01840"),
+            StreetAddress = OptionalField<string?>.FromValue("10 Test Street"),
+            ContactInformation = OptionalField<ContactInformationPatch?>.FromValue(new ContactInformationPatch
+            {
+                ContactName = OptionalField<string?>.FromValue("Landlord Test"),
+                ContactPhone = OptionalField<string?>.FromValue("0901234567"),
+                LandlordType = OptionalField<LandlordType?>.FromValue(LandlordType.Owner)
+            }),
+            Facilities = OptionalField<RoomFacilitiesPatch?>.FromValue(new RoomFacilitiesPatch
+            {
+                WashingMachineType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared),
+                BathroomType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+                KitchenType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Private),
+                ParkingType = OptionalField<FacilityAccessType?>.FromValue(FacilityAccessType.Shared)
+            }),
+            RentalRules = OptionalField<RentalRulesPatch?>.FromValue(new RentalRulesPatch
+            {
+                AccessHoursType = OptionalField<AccessHoursType?>.FromValue(AccessHoursType.Unrestricted),
+                LivesWithLandlord = OptionalField<bool?>.FromValue(false),
+                AllowsPets = OptionalField<bool?>.FromValue(false),
+                AllowsCooking = OptionalField<bool?>.FromValue(true),
+                VisitorPolicy = OptionalField<VisitorPolicy?>.FromValue(VisitorPolicy.Allowed),
+                TenantGenderPreference = OptionalField<TenantGenderPreference?>.FromValue(TenantGenderPreference.Any),
+                MinimumLeaseMonths = OptionalField<int?>.FromValue(6),
+                PaymentCycleMonths = OptionalField<int?>.FromValue(1),
+                HasRentalContract = OptionalField<bool?>.FromValue(true)
+            })
+        };
 
     private static ListingWriteRequest ListingRequest(GeoLocation? location = null, int photoCount = 0) => new(
         "Coordinate listing", "10 Test Street", 2_000_000m, 0, 20, "BoardingRoom", null,

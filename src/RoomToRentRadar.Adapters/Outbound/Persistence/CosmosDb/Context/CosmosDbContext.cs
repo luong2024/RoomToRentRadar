@@ -6,7 +6,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 
-public sealed class CosmosDbContext : ICosmosDbContext
+public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsContainerProvider
 {
     private readonly CosmosClient? _cosmosClient;
     private readonly CosmosDbOptions _options;
@@ -29,6 +29,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<ExternalLoginIndexDocument> _externalLoginIndexContainer;
     private readonly ICosmosContainer<UserProfileDocument> _userProfilesContainer;
     private readonly ICosmosContainer<FavouriteDocument> _favouritesContainer;
+    private readonly ICosmosContainer<RentalConfirmationDocument> _rentalConfirmationsContainer;
     private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
     private readonly ICosmosContainer<ListingReportDocument> _listingReportsContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
@@ -37,6 +38,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
     private readonly ICosmosContainer<PushDeviceDocument> _pushDevicesContainer;
     private readonly ICosmosContainer<UserNotificationSettingsDocument> _userNotificationSettingsContainer;
+    private readonly ICosmosContainer<ViewingAppointmentDocument> _viewingAppointmentsContainer;
+    private readonly ICosmosContainer<InspectionChecklistDocument> _inspectionChecklistsContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
@@ -48,6 +51,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
     public const string PushDevicesPartitionKeyPath = "/userId";
     public const string UserNotificationSettingsPartitionKeyPath = "/userId";
+    public const string ViewingAppointmentsPartitionKeyPath = "/roomId";
+    public const string InspectionChecklistsPartitionKeyPath = "/tenantId";
     public const string UniqueTokenHashPath = "/tokenHash";
 
     public CosmosDbContext(IOptions<CosmosDbOptions> options)
@@ -77,6 +82,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new InMemoryCosmosContainer<ExternalLoginIndexDocument>();
             _userProfilesContainer = new InMemoryCosmosContainer<UserProfileDocument>();
             _favouritesContainer = new InMemoryCosmosContainer<FavouriteDocument>();
+            _rentalConfirmationsContainer = new InMemoryCosmosContainer<RentalConfirmationDocument>();
             _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
             _listingReportsContainer = new InMemoryCosmosContainer<ListingReportDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
@@ -85,6 +91,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
             _pushDevicesContainer = new InMemoryCosmosContainer<PushDeviceDocument>();
             _userNotificationSettingsContainer = new InMemoryCosmosContainer<UserNotificationSettingsDocument>();
+            _viewingAppointmentsContainer = new InMemoryCosmosContainer<ViewingAppointmentDocument>();
+            _inspectionChecklistsContainer = new InMemoryCosmosContainer<InspectionChecklistDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
@@ -172,6 +180,12 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var userNotificationSettingsContainerName = string.IsNullOrWhiteSpace(options.UserNotificationSettingsContainerName)
                 ? "UserNotificationSettings"
                 : options.UserNotificationSettingsContainerName;
+            var viewingAppointmentsContainerName = string.IsNullOrWhiteSpace(options.ViewingAppointmentsContainerName)
+                ? "ViewingAppointments"
+                : options.ViewingAppointmentsContainerName;
+            var inspectionChecklistsContainerName = string.IsNullOrWhiteSpace(options.InspectionChecklistsContainerName)
+                ? "InspectionChecklists"
+                : options.InspectionChecklistsContainerName;
 
             var usersCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UsersContainerName);
             var refreshTokensCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RefreshTokensContainerName);
@@ -193,6 +207,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
             var pushDevicesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, pushDevicesContainerName);
             var userNotificationSettingsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, userNotificationSettingsContainerName);
+            var viewingAppointmentsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, viewingAppointmentsContainerName);
+            var inspectionChecklistsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, inspectionChecklistsContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -201,6 +217,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new CosmosContainer<ExternalLoginIndexDocument>(externalLoginIndexCosmosContainer);
             _userProfilesContainer = new CosmosContainer<UserProfileDocument>(userProfilesCosmosContainer);
             _favouritesContainer = new CosmosContainer<FavouriteDocument>(favouritesCosmosContainer);
+            _rentalConfirmationsContainer = new CosmosContainer<RentalConfirmationDocument>(
+                _cosmosClient.GetContainer(options.DatabaseName, options.RentalConfirmationsContainerName));
             _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
             _listingReportsContainer = new CosmosContainer<ListingReportDocument>(listingReportsCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
@@ -209,6 +227,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
             _pushDevicesContainer = new CosmosContainer<PushDeviceDocument>(pushDevicesCosmosContainer);
             _userNotificationSettingsContainer = new CosmosContainer<UserNotificationSettingsDocument>(userNotificationSettingsCosmosContainer);
+            _viewingAppointmentsContainer = new CosmosContainer<ViewingAppointmentDocument>(viewingAppointmentsCosmosContainer);
+            _inspectionChecklistsContainer = new CosmosContainer<InspectionChecklistDocument>(inspectionChecklistsCosmosContainer);
         }
     }
 
@@ -223,6 +243,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<UserProfileDocument> UserProfiles => _userProfilesContainer;
 
     public ICosmosContainer<FavouriteDocument> Favourites => _favouritesContainer;
+
+    public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => _rentalConfirmationsContainer;
 
     public ICosmosContainer<RoomHouseRulesDocument> HouseRules => _houseRulesContainer;
 
@@ -239,6 +261,10 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<PushDeviceDocument> PushDevices => _pushDevicesContainer;
 
     public ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings => _userNotificationSettingsContainer;
+
+    public ICosmosContainer<ViewingAppointmentDocument> ViewingAppointments => _viewingAppointmentsContainer;
+
+    public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => _inspectionChecklistsContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -408,6 +434,9 @@ public sealed class CosmosDbContext : ICosmosDbContext
         await EnsureUserProfileCompositeIndexesAsync(userProfilesResponse.Container, userProfilesResponse.Resource, cancellationToken);
 
         await EnsureFavouritesContainerOnDatabaseAsync(database, cancellationToken);
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(_options.RentalConfirmationsContainerName, "/userId"),
+            cancellationToken: cancellationToken);
         var houseRulesContainerName = string.IsNullOrWhiteSpace(_options.HouseRulesContainerName)
             ? "RoomHouseRules"
             : _options.HouseRulesContainerName;
@@ -434,6 +463,14 @@ public sealed class CosmosDbContext : ICosmosDbContext
 
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         await EnsureNotificationsContainersOnDatabaseAsync(database, cancellationToken);
+        await EnsureViewingAppointmentsContainerOnDatabaseAsync(database, cancellationToken);
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(
+                string.IsNullOrWhiteSpace(_options.InspectionChecklistsContainerName)
+                    ? "InspectionChecklists"
+                    : _options.InspectionChecklistsContainerName,
+                InspectionChecklistsPartitionKeyPath),
+            cancellationToken: cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
         _savedSearchesContainersEnsured = true;
@@ -472,6 +509,137 @@ public sealed class CosmosDbContext : ICosmosDbContext
             cancellationToken: cancellationToken);
 
         await EnsureRoomsSpatialAndCompositeIndexesAsync(roomsResponse.Container, roomsResponse.Resource, cancellationToken);
+    }
+
+    private async Task EnsureViewingAppointmentsContainerOnDatabaseAsync(
+        Database database,
+        CancellationToken cancellationToken)
+    {
+        var containerName = string.IsNullOrWhiteSpace(_options.ViewingAppointmentsContainerName)
+            ? "ViewingAppointments"
+            : _options.ViewingAppointmentsContainerName;
+
+        var properties = new ContainerProperties(containerName, ViewingAppointmentsPartitionKeyPath)
+        {
+            IndexingPolicy = new IndexingPolicy
+            {
+                CompositeIndexes =
+                {
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Ascending }
+                    }
+                }
+            }
+        };
+
+        var response = await database.CreateContainerIfNotExistsAsync(properties, cancellationToken: cancellationToken);
+        await EnsureViewingAppointmentsCompositeIndexesAsync(response.Container, response.Resource, cancellationToken);
+    }
+
+    private static async Task EnsureViewingAppointmentsCompositeIndexesAsync(
+        Container container,
+        ContainerProperties properties,
+        CancellationToken cancellationToken)
+    {
+        var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
+        properties.IndexingPolicy = indexingPolicy;
+        var modified = false;
+
+        if (!HasCompositeIndex(
+                indexingPolicy,
+                "/scheduledStartUtc",
+                CompositePathSortOrder.Descending,
+                "/id",
+                CompositePathSortOrder.Ascending))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/landlordId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (modified)
+        {
+            await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+        }
+    }
+
+    private static bool HasCompositeIndexPaths(
+        IndexingPolicy indexingPolicy,
+        params (string Path, CompositePathSortOrder Order)[] expectedPaths)
+    {
+        return indexingPolicy.CompositeIndexes.Any(index =>
+            index.Count == expectedPaths.Length &&
+            expectedPaths.Select((expected, i) =>
+                string.Equals(index[i].Path, expected.Path, StringComparison.Ordinal) &&
+                index[i].Order == expected.Order).All(match => match));
     }
 
     private async Task EnsureFavouritesContainerOnDatabaseAsync(

@@ -84,6 +84,22 @@ public sealed class LandlordListingsControllerTests
         });
     }
 
+    [Test]
+    public void Update_WithReplaceGalleryAndPanoramaUrlsToRetain_ThrowsRequestValidationException()
+    {
+        var controller = CreateController(new CaptureCreateUseCase(), Guid.NewGuid());
+        var request = new ListingFormRequest
+        {
+            ReplaceGallery = true,
+            PanoramaUrlsToRetain = ["https://cdn.example.com/pano-1.jpg"]
+        };
+
+        var ex = Assert.ThrowsAsync<RoomToRentRadar.Application.Exceptions.RequestValidationException>(
+            () => controller.Update("listing-1", request, CancellationToken.None));
+
+        Assert.That(ex!.Errors.ContainsKey("panoramaUrlsToRetain"), Is.True);
+    }
+
     private static LandlordListingsController CreateController(CaptureCreateUseCase create, Guid? ownerId)
     {
         var controller = new LandlordListingsController(

@@ -127,6 +127,20 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
                     operations.Add(CosmosBatchOperation<ListingReportDocument>.Delete(lockId, existingLock.ETag));
                 }
             }
+            else if (report.Status is ReportStatus.Pending or ReportStatus.InReview)
+            {
+                var lockId = ListingReportDocument.BuildActiveLockId(report.RoomId, report.ReporterUserId);
+                var existingLock = await _dbContext.ListingReports.ReadItemAsync(lockId, report.RoomId, cancellationToken);
+                if (existingLock is null)
+                {
+                    var lockDoc = ListingReportDocument.CreateActiveLock(
+                        report.RoomId,
+                        report.ReporterUserId,
+                        report.Id,
+                        report.CreatedAtUtc);
+                    operations.Add(CosmosBatchOperation<ListingReportDocument>.Create(lockDoc.Id, lockDoc));
+                }
+            }
 
             await _dbContext.ListingReports.ExecuteTransactionalBatchAsync(
                 doc.RoomId,
@@ -172,6 +186,68 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
 
         var items = docs.Select(d => d.ToDomain()).ToList();
         return (items, totalCount);
+    }
+
+    public async Task<IReadOnlyList<ListingReport>> GetOpenReportsByRoomIdAsync(
+        string roomId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return Array.Empty<ListingReport>();
+        }
+
+        var normalizedRoomId = roomId.Trim();
+        var pendingStatus = (int)ReportStatus.Pending;
+        var inReviewStatus = (int)ReportStatus.InReview;
+
+        var queryDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.roomId = @roomId AND (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+            .WithParameter("@pendingStatus", pendingStatus)
+            .WithParameter("@inReviewStatus", inReviewStatus);
+
+        var query = new CosmosReadQuery<ListingReportDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    IsReportDocument(d) &&
+                    CosmosRawJson.EqualsString(d, "roomId", normalizedRoomId) &&
+                    (d.Value<int?>("status") == pendingStatus || d.Value<int?>("status") == inReviewStatus))
+                .ToList(),
+            partitionKey: normalizedRoomId);
+
+        var matches = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
+        return matches.Select(d => d.ToDomain()).ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> GetRoomIdsWithOpenReportsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var pendingStatus = (int)ReportStatus.Pending;
+        var inReviewStatus = (int)ReportStatus.InReview;
+
+        var queryDefinition = new QueryDefinition(
+            "SELECT c.roomId FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+            .WithParameter("@pendingStatus", pendingStatus)
+            .WithParameter("@inReviewStatus", inReviewStatus);
+
+        var query = new CosmosReadQuery<ListingReportDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    IsReportDocument(d) &&
+                    (d.Value<int?>("status") == pendingStatus || d.Value<int?>("status") == inReviewStatus))
+                .ToList());
+
+        var matches = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
+        return matches
+            .Where(d => !string.IsNullOrWhiteSpace(d.RoomId))
+            .Select(d => d.RoomId.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 
     private static CosmosReadQuery<ListingReportDocument> CreateModerationCountQuery(ReportStatus? status)

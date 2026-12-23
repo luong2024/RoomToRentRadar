@@ -8,5 +8,6 @@ public enum ModerationStatus
     Pending = 0,
     Approved = 1,
     Rejected = 2,
-    Unpublished = 3
+    Unpublished = 3,
+    Removed = 4
 }

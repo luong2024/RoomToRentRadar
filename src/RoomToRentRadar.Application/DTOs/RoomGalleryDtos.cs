@@ -13,7 +13,8 @@ public sealed record RoomPhotoDto(
     long SizeBytes,
     string ContentType,
     string? Caption,
-    DateTimeOffset UploadedAtUtc);
+    DateTimeOffset UploadedAtUtc,
+    string? ClientUploadId = null);
 
 public sealed record RoomGalleryResponse(
     string RoomId,
@@ -31,7 +32,8 @@ public sealed record UploadRoomPhotoCommand(
     bool Is360 = false,
     bool IsCover = false,
     string? Caption = null,
-    bool IsAdmin = false);
+    bool IsAdmin = false,
+    string? ClientUploadId = null);
 
 public sealed record ReorderRoomPhotosCommand(
     string RoomId,

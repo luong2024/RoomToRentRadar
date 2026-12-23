@@ -5,6 +5,12 @@ namespace RoomToRentRadar.Application.Ports.Inbound;
 public interface IGetRoomGalleryUseCase
 {
     Task<RoomGalleryResponse> ExecuteAsync(string roomId, CancellationToken cancellationToken = default);
+
+    Task<RoomGalleryResponse> ExecuteForManagerAsync(
+        string roomId,
+        Guid actorUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IUploadRoomPhotoUseCase

@@ -12,4 +12,7 @@ public interface IListingImageStorageService
         CancellationToken cancellationToken = default);
 
     Task DeleteAsync(string imageUrl, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns true if the URL belongs to this managed listing image storage backend and may be deleted safely.</summary>
+    bool OwnsUrl(string imageUrl) => false;
 }

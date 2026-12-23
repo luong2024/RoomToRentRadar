@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
 namespace RoomToRentRadar.IntegrationTests;
@@ -234,6 +236,121 @@ public class BootstrapSmokeTests
 
         Assert.Throws<InvalidOperationException>(() =>
             _ = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>());
+    }
+
+    [Test]
+    public void ListingServices_ResolveWithProductionDiAndFailFastWhenDivisionCatalogMissing()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["CosmosDb:DatabaseName"] = "BootstrapTestDb",
+            ["ListingImageStorage:Provider"] = "InMemory",
+            ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+            ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+            ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddApplicationUseCases()
+            .AddOutboundAdapters(config)
+            .AddRoomDetailServices(config);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true
+        });
+        using var scope = provider.CreateScope();
+        var scoped = scope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scoped.GetRequiredService<IAdministrativeDivisionCatalog>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<ICreateListingUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IUpdateListingUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetLandlordListingDetailUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetRoomDetailsUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<RoomDetailsMapper>(), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<LandlordListingsController>(scoped), Is.Not.Null);
+        });
+
+        // Removing IAdministrativeDivisionCatalog must fail fast when resolving dependent services.
+        services.RemoveAll<IAdministrativeDivisionCatalog>();
+        using var brokenProvider = services.BuildServiceProvider();
+        using var brokenScope = brokenProvider.CreateScope();
+        var broken = brokenScope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<ICreateListingUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<IUpdateListingUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<IGetLandlordListingDetailUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<RoomDetailsMapper>());
+        });
+    }
+
+    [Test]
+    public void DepositPaymentServices_ResolveInSandboxModeAndRejectProductionEndpoints()
+    {
+        var sandboxConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["CosmosDb:DatabaseName"] = "BootstrapTestDb",
+            ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+            ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+            ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret,
+            ["DepositPayment:Enabled"] = "true",
+            ["DepositPayment:Environment"] = "Sandbox",
+            ["DepositPayment:Provider"] = "MoMo",
+            ["DepositPayment:PartnerCode"] = "SANDBOX_PARTNER",
+            ["DepositPayment:AccessKey"] = "SANDBOX_ACCESS",
+            ["DepositPayment:SecretKey"] = "SANDBOX_SECRET",
+            ["DepositPayment:CreatePaymentUrl"] = "https://test-payment.momo.vn/v2/gateway/api/create",
+            ["DepositPayment:QueryTransactionUrl"] = "https://test-payment.momo.vn/v2/gateway/api/query",
+            ["DepositPayment:RedirectUrl"] = "https://sandbox.local/return",
+            ["DepositPayment:IpnUrl"] = "https://sandbox.local/api/v1/payments/momo/webhook"
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplicationUseCases()
+            .AddOutboundAdapters(sandboxConfig)
+            .AddRoomDetailServices(sandboxConfig)
+            .AddDepositPaymentFeature(sandboxConfig);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        var scoped = scope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scoped.GetRequiredService<ICreateDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IProcessDepositWebhookUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IReconcileDepositTransactionUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IReconcilePendingDepositsUseCase>(), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<DepositsController>(scoped), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<PaymentWebhooksController>(scoped), Is.Not.Null);
+        });
+
+        var productionConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["DepositPayment:Enabled"] = "false",
+            ["DepositPayment:Environment"] = "Production",
+            ["DepositPayment:CreatePaymentUrl"] = "https://payment.momo.vn/v2/gateway/api/create",
+            ["DepositPayment:QueryTransactionUrl"] = "https://payment.momo.vn/v2/gateway/api/query"
+        }).Build();
+
+        var prodServices = new ServiceCollection();
+        prodServices.AddLogging();
+        prodServices.AddDepositPaymentFeature(productionConfig);
+        using var prodProvider = prodServices.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() =>
+            _ = prodProvider.GetRequiredService<IOptions<RoomToRentRadar.Adapters.Outbound.Payments.DepositPaymentOptions>>().Value);
     }
 
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Deposits.DepositHistoryPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Deposits"
+    x:DataType="vm:DepositHistoryViewModel"
+    Title="{loc:Translate Deposit_HistoryTitle}"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+    <Grid Padding="16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button Command="{Binding GoBackCommand}" Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_Checkout_Back}" />
+            <Label Grid.Column="1" FontAttributes="Bold" FontSize="18" VerticalOptions="Center"
+                   HorizontalTextAlignment="Center" Text="{loc:Translate Deposit_HistoryTitle}" />
+            <Button Grid.Column="2" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}"
+                    Text="{loc:Translate Deposit_Result_RefreshAction}" />
+        </Grid>
+        <Label Grid.Row="1" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
+        <CollectionView Grid.Row="2" ItemsSource="{Binding Items}" SelectionMode="Single"
+                        SelectionChanged="OnSelectionChanged">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:DepositHistoryItem">
+                    <Border Padding="14" StrokeShape="RoundRectangle 12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto"
+                              ColumnSpacing="12" RowSpacing="4">
+                            <Label FontAttributes="Bold" Text="{Binding Transaction.RoomTitle}" />
+                            <Label Grid.Column="1" FontAttributes="Bold" Text="{Binding Amount}" />
+                            <Label Grid.Row="1" Text="{Binding Transaction.TransactionCode}" />
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding Status}" />
+                            <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding CreatedAt}" />
+                            <Label Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Deadline}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <Label Grid.Row="2" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"
+               IsVisible="{Binding ShowEmpty}" Text="{loc:Translate Deposit_HistoryEmpty}" />
+        <ActivityIndicator Grid.Row="2" HorizontalOptions="Center" VerticalOptions="Center"
+                           IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" />
+        <Button Grid.Row="3" Command="{Binding LoadMoreCommand}" IsVisible="{Binding CanLoadMore}"
+                Style="{StaticResource SecondaryButton}" Text="{loc:Translate Deposit_HistoryLoadMore}" />
+    </Grid>
+</ContentPage>

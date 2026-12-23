@@ -12,29 +12,57 @@
 
     <ContentPage.Resources>
         <Style x:Key="ComparisonCellStyle" TargetType="Border">
-            <Setter Property="Padding" Value="12" />
-            <Setter Property="StrokeThickness" Value="0" />
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}" />
+            <Setter Property="Padding" Value="8,10" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" />
         </Style>
         <Style x:Key="ComparisonHeaderStyle" TargetType="Border" BasedOn="{StaticResource ComparisonCellStyle}">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource SurfaceSubtleDark}}" />
+        </Style>
+        <Style x:Key="ComparisonAdvantageBadge" TargetType="Border">
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="StrokeThickness" Value="0" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}" />
+        </Style>
+        <Style x:Key="ComparisonAdvantageText" TargetType="Label" BasedOn="{StaticResource MainScreenAccentCaption}">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource TextPrimarySlateDark}}" />
+        </Style>
+        <Style x:Key="ComparisonRemoveAction" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="BorderWidth" Value="0" />
+            <Setter Property="Padding" Value="0,4" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,*" RowSpacing="12" Padding="16">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasRooms}">
-            <Label Text="{loc:Translate Key=Comparison_DrivingToCampus}" VerticalOptions="Center" />
-            <Button Grid.Column="1" Text="{loc:Translate Key=Comparison_Refresh}"
-                    IsEnabled="{Binding CanRefresh}" Command="{Binding RefreshCommand}" />
+    <Grid>
+        <AbsoluteLayout x:Name="ExportHost" InputTransparent="True" IsClippedToBounds="True"
+                        AutomationProperties.ExcludedWithChildren="True" />
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" Padding="12"
+              BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasRooms}">
+                <Label Text="{loc:Translate Key=Comparison_DrivingToCampus}" Style="{StaticResource MainScreenCaptionStrong}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="{loc:Translate Key=Comparison_Refresh}"
+                            Style="{StaticResource SecondaryButton}" CornerRadius="14" Padding="8,10" LineBreakMode="WordWrap"
+                            IsEnabled="{Binding CanRefresh}" Command="{Binding RefreshCommand}" />
+                    <Button x:Name="ShareImageButton" Grid.Column="1" Text="{loc:Translate Key=Comparison_ShareImage}"
+                            Style="{StaticResource MainScreenPrimaryAction}" CornerRadius="14" Padding="8,10" LineBreakMode="WordWrap"
+                            IsEnabled="{Binding CanShare}" Clicked="OnShareImageClicked" />
+                </Grid>
+            </VerticalStackLayout>
+
+            <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" Text="{loc:Translate Key=Comparison_Empty}"
+                   Style="{StaticResource Body}" Margin="20"
+                   HorizontalTextAlignment="Center" VerticalOptions="Center" />
+
+            <ScrollView Grid.Row="1" Orientation="Both" HorizontalScrollBarVisibility="Always" IsVisible="{Binding HasRooms}">
+                <Grid x:Name="ComparisonTable" ColumnSpacing="4" RowSpacing="5" HorizontalOptions="Start"
+                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" />
+            </ScrollView>
         </Grid>
-
-        <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" Text="{loc:Translate Key=Comparison_Empty}"
-               HorizontalTextAlignment="Center" VerticalOptions="Center" />
-
-        <ScrollView Grid.Row="1" Orientation="Both" IsVisible="{Binding HasRooms}">
-            <Grid x:Name="ComparisonTable" ColumnSpacing="1" RowSpacing="1" HorizontalOptions="Start"
-                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                  BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
-        </ScrollView>
     </Grid>
 </ContentPage>

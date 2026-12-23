@@ -121,6 +121,15 @@ public sealed class RoomGalleryController : ControllerBase
             fileBytes = ms.ToArray();
         }
 
+        var headerIdempotencyKey = Request?.Headers.TryGetValue("Idempotency-Key", out var rawHeader) == true
+            ? rawHeader.ToString().Trim()
+            : null;
+        var clientUploadId = !string.IsNullOrWhiteSpace(headerIdempotencyKey)
+            ? headerIdempotencyKey
+            : string.IsNullOrWhiteSpace(form.ClientUploadId)
+                ? null
+                : form.ClientUploadId.Trim();
+
         var command = new UploadRoomPhotoCommand(
             RoomId: roomId,
             UploadedByUserId: userId,
@@ -130,7 +139,8 @@ public sealed class RoomGalleryController : ControllerBase
             Is360: form.Is360,
             IsCover: form.IsCover,
             Caption: form.Caption,
-            IsAdmin: IsCurrentUserAdmin());
+            IsAdmin: IsCurrentUserAdmin(),
+            ClientUploadId: clientUploadId);
 
         var created = await _uploadRoomPhotoUseCase.ExecuteAsync(command, cancellationToken);
         return Created($"/api/v1/rooms/{Uri.EscapeDataString(created.RoomId)}/gallery", created);
@@ -215,6 +225,33 @@ public sealed class RoomGalleryController : ControllerBase
             request?.LandlordId ?? Guid.Empty,
             cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Retrieves gallery media (2D, 360°, and 3D model) for the owning Landlord or Admin,
+    /// including rooms that are still in Pending review status.
+    /// </summary>
+    [HttpGet("manage")]
+    [Authorize(Roles = $"{AuthorizationPolicies.Roles.Landlord},{AuthorizationPolicies.Roles.Admin}")]
+    [ProducesResponseType(typeof(RoomGalleryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetManagedGallery(
+        [FromRoute] string roomId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var actorUserId, out var errorResult))
+        {
+            return errorResult!;
+        }
+
+        var gallery = await _getRoomGalleryUseCase.ExecuteForManagerAsync(
+            roomId,
+            actorUserId,
+            IsCurrentUserAdmin(),
+            cancellationToken);
+        return Ok(gallery);
     }
 
     private bool IsCurrentUserAdmin() =>

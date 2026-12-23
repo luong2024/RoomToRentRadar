@@ -35,6 +35,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private readonly FavouritesListStore _favouritesListStore;
     private readonly FavouritesCache _favoritesCache;
     private readonly INavigationService _navigationService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
     private CancellationTokenSource? _paginationCts;
     private SessionIdentity _sessionIdentity;
@@ -50,6 +51,17 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
 
+    public bool CanViewDepositNotifications
+    {
+        get
+        {
+            var role = _sessionService.CurrentUser?.Role;
+            return _sessionService.IsAuthenticated &&
+                (string.Equals(role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
@@ -57,7 +69,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IAuthenticationSessionService sessionService,
         IFavoriteFeedbackService favoriteFeedbackService,
         IFavouritesCoordinator favouritesCoordinator,
-        FavouritesListStore favouritesListStore)
+        FavouritesListStore favouritesListStore,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
         : base(roomListingsService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
@@ -72,6 +85,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _favouritesListStore = favouritesListStore ?? throw new ArgumentNullException(nameof(favouritesListStore));
         _favoritesCache = favouritesListStore.Cache;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
             .Where(o => o.Category == RoomSortCategory.Primary)
@@ -129,6 +143,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
 
+        OnPropertyChanged(nameof(CanViewDepositNotifications));
         var currentSession = CaptureSessionIdentity(user);
         if (currentSession == _sessionIdentity)
         {
@@ -792,9 +807,28 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public void OpenNotifications()
+    public Task OpenNotificationsAsync()
     {
         IsPriceMenuOpen = false;
+        return _navigationService.GoToAsync(AppRoutes.RentalInbox);
+    }
+
+    [RelayCommand]
+    public async Task OpenDepositNotificationsAsync()
+    {
+        if (!CanViewDepositNotifications)
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync(AppRoutes.DepositNotifications);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _errorHandler.HandleError(ex);
+        }
     }
 
     [RelayCommand]
@@ -829,9 +863,14 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             await SelectBottomTab(AppRoutes.FavoritesTab);
         }
 
+        var pendingExploreRefresh = _exploreRefreshNotifier?.ConsumePendingRefresh() == true;
         if (!_isInitialized)
         {
             _isInitialized = true;
+            await LoadFirstPageAsync(isPullToRefresh: false);
+        }
+        else if (pendingExploreRefresh)
+        {
             await LoadFirstPageAsync(isPullToRefresh: false);
         }
 

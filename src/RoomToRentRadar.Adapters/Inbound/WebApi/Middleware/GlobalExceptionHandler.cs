@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Exceptions;
+using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
@@ -24,11 +26,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (httpContext.Request.Path.StartsWithSegments("/api/v1/rental-confirmation-requests") &&
+            exception is CosmosException)
+            exception = new RentalConfirmationException(503, "storage_unavailable");
+
+        if (exception is RentalConfirmationException rental && rental.Code == "submission_in_progress")
+            httpContext.Response.Headers.RetryAfter = "5";
+
+        if (exception is DepositConflictException { RetryAfterSeconds: > 0 } depositConflict)
+            httpContext.Response.Headers.RetryAfter = depositConflict.RetryAfterSeconds.Value.ToString();
+
         var (statusCode, title, detail, extensions) = MapException(exception);
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
         {
-            _logger.LogError(exception, "Unhandled server error occurred for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path);
+            if (exception is RentalConfirmationException)
+                _logger.LogWarning("Rental confirmation request failed. Trace ID {TraceId}.", httpContext.TraceIdentifier);
+            else
+                _logger.LogError(exception, "Unhandled server error occurred for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path);
         }
 
         var problemDetails = new ProblemDetails
@@ -48,15 +63,31 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
 
         httpContext.Response.StatusCode = statusCode;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        if (exception is RentalConfirmationException)
+            await httpContext.Response.WriteAsJsonAsync(problemDetails, options: null,
+                contentType: "application/problem+json", cancellationToken: cancellationToken);
+        else
+            await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
         return true;
     }
 
-    private static (int StatusCode, string Title, string Detail, IDictionary<string, object?>? Extensions) MapException(
+    private static (int StatusCode, string Title, string? Detail, IDictionary<string, object?>? Extensions) MapException(
         Exception exception)
     {
         return exception switch
         {
+            RentalConfirmationException rental => (
+                rental.Status,
+                rental.Status >= 500 ? "Rental confirmation unavailable" : "Rental confirmation request rejected",
+                null,
+                rental.Field is null
+                    ? new Dictionary<string, object?> { ["code"] = rental.Code }
+                    : new Dictionary<string, object?>
+                    {
+                        ["code"] = rental.Status == 400 ? "validation_failed" : rental.Code,
+                        ["errors"] = new Dictionary<string, string[]> { [rental.Field] = [rental.Code] }
+                    }),
+
             RequestValidationException validationEx => (
                 StatusCodes.Status400BadRequest,
                 "Validation Failed",
@@ -68,6 +99,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "Validation Failed",
                 queryValidationEx.Message,
                 new Dictionary<string, object?> { ["errors"] = queryValidationEx.Errors }),
+
+            ListingDomainException listingDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Listing Validation Error",
+                listingDomainEx.Message,
+                new Dictionary<string, object?>
+                {
+                    ["errors"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        [listingDomainEx.FieldName] = [listingDomainEx.Message]
+                    }
+                }),
 
             InvalidEmailException emailEx => (
                 StatusCodes.Status400BadRequest,
@@ -213,6 +256,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 houseRulesDomainEx.Message,
                 null),
 
+            InspectionChecklistDomainException inspectionChecklistDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Inspection Checklist Validation Error",
+                inspectionChecklistDomainEx.Message,
+                null),
+
             ReportDomainException reportDomainEx => (
                 StatusCodes.Status400BadRequest,
                 "Listing Report Validation Error",
@@ -267,6 +316,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 storageNotConfiguredEx.Message,
                 null),
 
+            ListingPublicationSyncException publicationSyncEx => (
+                StatusCodes.Status503ServiceUnavailable,
+                "Listing Publication Synchronization Pending",
+                publicationSyncEx.Message,
+                new Dictionary<string, object?> { ["listingId"] = publicationSyncEx.ListingId }),
+
             RateLimitExceededException rateLimitEx => (
                 StatusCodes.Status429TooManyRequests,
                 "Rate Limit Exceeded",
@@ -309,11 +364,149 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 notificationEx.Message,
                 null),
 
+            ViewingPastTimeException viewingPastEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Viewing Time",
+                viewingPastEx.Message,
+                null),
+
+            ViewingValidationException viewingValidationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Viewing Request",
+                viewingValidationEx.Message,
+                null),
+
+            ViewingCancellationExpiredException viewingCancelExpiredEx => (
+                StatusCodes.Status400BadRequest,
+                "Cancellation Window Expired",
+                viewingCancelExpiredEx.Message,
+                null),
+
+            ViewingAccessForbiddenException viewingForbiddenEx => (
+                StatusCodes.Status403Forbidden,
+                "Viewing Access Denied",
+                viewingForbiddenEx.Message,
+                null),
+
+            ViewingSlotConflictException viewingConflictEx => (
+                StatusCodes.Status409Conflict,
+                "Viewing Slot Conflict",
+                viewingConflictEx.Message,
+                null),
+
+            InvalidViewingStatusTransitionException viewingTransitionEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Viewing Status Transition",
+                viewingTransitionEx.Message,
+                null),
+
+            DepositValidationException depositValidationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Deposit Request",
+                depositValidationEx.Message,
+                BuildDepositErrorExtensions(depositValidationEx.Code, depositValidationEx.FieldName, depositValidationEx.Message)),
+
+            InvalidDepositTransactionException invalidDepositEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Deposit Transaction",
+                invalidDepositEx.Message,
+                BuildDepositErrorExtensions(invalidDepositEx.Code, invalidDepositEx.FieldName, invalidDepositEx.Message)),
+
+            DepositAccessDeniedException depositForbiddenEx => (
+                StatusCodes.Status403Forbidden,
+                "Deposit Access Denied",
+                depositForbiddenEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositForbiddenEx.Code }),
+
+            DepositNotFoundException depositNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Deposit Transaction Not Found",
+                depositNotFoundEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositNotFoundEx.Code }),
+
+            DepositConflictException depositConflictEx => (
+                StatusCodes.Status409Conflict,
+                "Deposit Transaction Conflict",
+                depositConflictEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositConflictEx.Code }),
+
+            InvalidDepositStateTransitionException depositStateEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Deposit State Transition",
+                depositStateEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositStateEx.Code }),
+
+            DepositAmountMismatchException depositMismatchEx => (
+                StatusCodes.Status409Conflict,
+                "Deposit Amount Mismatch",
+                depositMismatchEx.Message,
+                new Dictionary<string, object?> { ["code"] = depositMismatchEx.Code }),
+
+            DepositWebhookVerificationException webhookEx => (
+                webhookEx.StatusCode,
+                webhookEx.StatusCode == StatusCodes.Status401Unauthorized
+                    ? "Webhook Signature Verification Failed"
+                    : "Invalid Payment Webhook",
+                webhookEx.Message,
+                new Dictionary<string, object?> { ["code"] = webhookEx.Code }),
+
+            DepositGatewayUnavailableException gatewayUnavailableEx => (
+                gatewayUnavailableEx.IsTimeout
+                    ? StatusCodes.Status504GatewayTimeout
+                    : StatusCodes.Status503ServiceUnavailable,
+                gatewayUnavailableEx.IsTimeout
+                    ? "Payment Gateway Timeout"
+                    : "Payment Gateway Unavailable",
+                gatewayUnavailableEx.Message,
+                BuildGatewayUnavailableExtensions(gatewayUnavailableEx)),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal Server Error",
                 "An unexpected error occurred while processing the request.",
                 null)
         };
+    }
+
+    private static IDictionary<string, object?> BuildDepositErrorExtensions(
+        string code,
+        string? fieldName,
+        string message)
+    {
+        var extensions = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["code"] = code
+        };
+
+        if (!string.IsNullOrWhiteSpace(fieldName))
+        {
+            extensions["errors"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                [fieldName] = [message]
+            };
+        }
+
+        return extensions;
+    }
+
+    private static IDictionary<string, object?> BuildGatewayUnavailableExtensions(
+        DepositGatewayUnavailableException exception)
+    {
+        var extensions = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["code"] = exception.Code
+        };
+
+        if (exception.TransactionId.HasValue)
+        {
+            extensions["transactionId"] = exception.TransactionId.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(exception.TransactionCode))
+        {
+            extensions["transactionCode"] = exception.TransactionCode;
+        }
+
+        return extensions;
     }
 }

@@ -17,6 +17,8 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<FavouriteDocument> Favourites { get; }
 
+    ICosmosContainer<RentalConfirmationDocument> RentalConfirmations { get; }
+
     ICosmosContainer<RoomHouseRulesDocument> HouseRules { get; }
 
     ICosmosContainer<ListingReportDocument> ListingReports { get; }
@@ -32,6 +34,8 @@ public interface ICosmosDbContext : IDisposable
     ICosmosContainer<PushDeviceDocument> PushDevices { get; }
 
     ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings { get; }
+
+    ICosmosContainer<InspectionChecklistDocument> InspectionChecklists { get; }
 
     Container? RoomsContainer { get; }
 

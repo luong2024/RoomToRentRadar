@@ -142,7 +142,7 @@ public class RoomGalleryUseCaseTests
                 FileName: $"photo-{i}.jpg",
                 ContentType: "image/jpeg",
                 FileBytes: [0xFF, 0xD8, 0xFF, 0xE0],
-                Is360: i == 0));
+                Is360: i == 1));
 
             Assert.That(dto.DisplayOrder, Is.EqualTo(i));
         }
@@ -562,9 +562,10 @@ public class RoomGalleryUseCaseTests
                         $"Room '{roomId}' has reached the maximum limit of {maxPhotosPerRoom} photos.");
                 }
 
-                var isCover = requestCover || existing.Count == 0;
                 var nextOrder = existing.Count == 0 ? 0 : existing.Max(p => p.DisplayOrder) + 1;
-                newPhoto = photoFactory(nextOrder, isCover);
+                var probe = photoFactory(nextOrder, false);
+                var isCover = !probe.Is360 && (requestCover || !existing.Any(p => p.IsCover && !p.Is360));
+                newPhoto = isCover ? photoFactory(nextOrder, true) : probe;
                 previousCovers = isCover ? existing.Where(p => p.IsCover).ToList() : [];
 
                 if (FailNextAdd)
@@ -676,7 +677,7 @@ public class RoomGalleryUseCaseTests
 
                 if (wasCover)
                 {
-                    var next = _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).FirstOrDefault();
+                    var next = _photos.Where(p => p.RoomId == roomId && !p.Is360).OrderBy(p => p.DisplayOrder).FirstOrDefault();
                     next?.SetAsCover(true);
                 }
 

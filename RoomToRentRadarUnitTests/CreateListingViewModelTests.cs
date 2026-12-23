@@ -91,6 +91,7 @@ public class CreateListingViewModelTests
         {
             Assert.That(opens, Is.EqualTo(1));
             Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
             Assert.That(_viewModel.HasError, Is.False);
         });
         _mockCreateListingService.VerifyNoOtherCalls();
@@ -171,7 +172,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("nhập tiêu đề"));
+        Assert.That(_viewModel.TitleError, Does.Contain("enter a listing title"));
     }
 
     [Test]
@@ -181,7 +182,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -191,7 +192,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -214,7 +215,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("chọn loại hình"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("select a property type"));
     }
 
     [Test]
@@ -224,7 +225,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("không hợp lệ"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("invalid"));
     }
 
     [TestCase("BoardingRoom")]
@@ -252,7 +253,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.AreaError, Is.Not.Null);
-        Assert.That(_viewModel.AreaError, Does.Contain("nhập diện tích"));
+        Assert.That(_viewModel.AreaError, Does.Contain("enter the room area"));
     }
 
     [TestCase("abc")]
@@ -266,7 +267,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("định dạng số").Or.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("valid number").Or.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("4.9")]
@@ -277,7 +278,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("200.1")]
@@ -287,7 +288,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("25")]
@@ -314,16 +315,16 @@ public class CreateListingViewModelTests
         _viewModel.Address = address;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("nhập địa chỉ"));
+        Assert.That(_viewModel.AddressError, Does.Contain("enter the room address"));
     }
 
     [Test]
     public void ValidateForm_AddressTooLong_SetsAddressError()
     {
-        _viewModel.Address = new string('X', 201);
+        _viewModel.Address = new string('X', 501);
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("vượt quá 200 ký tự"));
+        Assert.That(_viewModel.AddressError, Does.Contain("exceed 500 characters"));
     }
 
     [Test]
@@ -356,7 +357,7 @@ public class CreateListingViewModelTests
         _viewModel.PriceText = priceText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PriceError, Does.Contain("từ 100.000 ₫ đến 50.000.000 ₫"));
+        Assert.That(_viewModel.PriceError, Does.Contain("between 100,000 ₫ and 50,000,000 ₫"));
     }
 
     [TestCase("1500000")]
@@ -369,6 +370,7 @@ public class CreateListingViewModelTests
 
         Assert.That(_viewModel.PriceError, Is.Null);
         Assert.That(_viewModel.FormattedPricePreview, Does.Contain("1.500.000"));
+        Assert.That(_viewModel.FormattedPricePreview, Does.Contain("month"));
     }
 
     [TestCase("-1000")]
@@ -378,7 +380,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = depositText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được là số âm"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot be negative"));
     }
 
     [TestCase("0")]
@@ -389,7 +391,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.DepositError, Is.Null);
-        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("Không yêu cầu"));
+        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("No deposit required"));
     }
 
     [Test]
@@ -399,7 +401,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = "6000001"; // > 3 * 2,000,000
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được vượt quá 3 lần tiền thuê"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot exceed 3 times the monthly rent"));
     }
 
     [Test]
@@ -423,7 +425,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
         Assert.That(_viewModel.HasMinimumPhotos, Is.False);
     }
 
@@ -452,7 +454,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("vượt quá dung lượng"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("exceeds the maximum allowed size"));
     }
 
     [Test]
@@ -486,7 +488,7 @@ public class CreateListingViewModelTests
         Assert.That(_viewModel.Photos.Count, Is.EqualTo(2));
         Assert.That(_viewModel.Photos[0], Is.EqualTo(secondPhoto));
         Assert.That(_viewModel.Photos[0].IsCover, Is.True);
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
     }
 
     #endregion
@@ -502,7 +504,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.HasError, Is.True);
-        Assert.That(_viewModel.ErrorMessage, Does.Contain("kiểm tra lại các trường"));
+        Assert.That(_viewModel.ErrorMessage, Does.Contain("fix the highlighted fields"));
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -518,7 +520,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.IsSuccess, Is.True);
-        Assert.That(_viewModel.SuccessMessage, Does.Contain("thành công"));
+        Assert.That(_viewModel.SuccessMessage, Does.Contain("created successfully"));
         Assert.That(_viewModel.HasError, Is.False);
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -700,6 +702,103 @@ public class CreateListingViewModelTests
     }
 
     [Test]
+    public async Task SubmitListing_WhenSuccess_HidesSubmittingOverlayBeforeShowingApprovalPopupAndNavigatesOnDismiss()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool? isSubmittingWhenPopupOpened = null;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var navigatedBack = false;
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(serviceGate.Task);
+
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupTitle = title;
+            popupMessage = message;
+            Assert.That(isSuccess, Is.True);
+            popupOpened.TrySetResult();
+            return popupGate.Task;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            navigatedBack = true;
+            return Task.CompletedTask;
+        };
+
+        var submitTask = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(_viewModel.IsSubmitting, Is.True);
+
+        serviceGate.SetResult(CreateListingResult.Success("listing-123"));
+        await popupOpened.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(popupTitle, Is.EqualTo("Success"));
+            Assert.That(popupMessage, Does.Contain("created successfully"));
+            Assert.That(navigatedBack, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+        });
+
+        popupGate.SetResult(true);
+        await submitTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigatedBack, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SubmitListing_WhenServiceFailsOrThrows_HidesSubmittingOverlayBeforeShowingFailurePopup(bool throwsException)
+    {
+        FillValidFormData();
+        bool? isSubmittingWhenPopupOpened = null;
+        bool? popupIsSuccess = null;
+
+        if (throwsException)
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("Boom"));
+        }
+        else
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateListingResult.Failure("Server error"));
+        }
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupIsSuccess = isSuccess;
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(popupIsSuccess, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+    }
+
+    [Test]
     public async Task SubmitListing_WhenInvalidOrFailed_ShowsFailurePopupWithoutNavigatingBack()
     {
         var popupResults = new List<bool>();
@@ -771,6 +870,43 @@ public class CreateListingViewModelTests
             Assert.That(_viewModel.CanSubmit, Is.True);
             Assert.That(_viewModel.IsSuccess, Is.True);
         });
+    }
+
+    [Test]
+    public async Task SubmitListing_StopWaitingReleasesNavigationWhenServiceIgnoresCancellation()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken requestToken = default;
+        _mockCreateListingService
+            .Setup(service => service.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((CreateListingRequest _, CancellationToken token) =>
+            {
+                requestToken = token;
+                return serviceGate.Task;
+            });
+
+        var submission = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        _viewModel.CancelSubmissionCommand.Execute(null);
+        try
+        {
+            await submission.WaitAsync(TimeSpan.FromSeconds(2));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(requestToken.IsCancellationRequested, Is.True);
+                Assert.That(_viewModel.IsSubmitting, Is.False);
+                Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+                Assert.That(_viewModel.CanSubmit, Is.True);
+                Assert.That(_viewModel.HasError, Is.True);
+            });
+        }
+        finally
+        {
+            serviceGate.TrySetResult(CreateListingResult.Success("late-result"));
+        }
+
+        Assert.That(_viewModel.IsSuccess, Is.False);
     }
 
     [Test]
@@ -873,6 +1009,60 @@ public class CreateListingViewModelTests
         Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.False);
     }
 
+    [Test]
+    public void ValidateForm_StandardPlusPanoramaExceeds12_PreservesPhotosErrorInEnglish()
+    {
+        FillValidFormData();
+        _viewModel.Photos.Clear();
+        AddTestPhotos(10);
+        for (var i = 1; i <= 3; i++)
+        {
+            _viewModel.PanoramaPhotos.Add(new ListingPhotoItem
+            {
+                FilePath = $"C:/photos/pano_{i}.jpg",
+                FileName = $"pano_{i}.jpg",
+                FileSizeBytes = 1024 * 1024,
+                Is360 = true
+            });
+        }
+
+        var isValid = _viewModel.ValidateForm();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(_viewModel.PhotosError, Is.Not.Null.And.Contains("cannot exceed 12 photos"));
+            Assert.That(_viewModel.PanoramaPhotosError, Is.Null);
+        });
+    }
+
+    [Test]
+    public void ValidateForm_MissingRequiredExtendedFields_FailsAndResolvesEarliestStep()
+    {
+        _viewModel.Title = "Spacious student room near ICTU gate";
+        _viewModel.SelectRoomType("BoardingRoom");
+        _viewModel.AreaText = "25";
+        _viewModel.Address = "12 Z115 Street, Thai Nguyen";
+        _viewModel.PriceText = "1500000";
+        _viewModel.DepositText = "1000000";
+        AddTestPhotos(3);
+
+        var isValid = _viewModel.ValidateForm();
+        var (step, error) = _viewModel.ResolveEarliestValidationError();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isValid, Is.False);
+            Assert.That(_viewModel.Extended.AvailableRoomCountError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.MaxOccupantsError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.ProvinceError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.WashingMachineError, Is.Not.Null);
+            Assert.That(_viewModel.Extended.AccessHoursError, Is.Not.Null);
+            Assert.That(step, Is.EqualTo(1));
+            Assert.That(error, Is.EqualTo(_viewModel.Extended.AvailableRoomCountError));
+        });
+    }
+
     private void FillValidFormData() => FillValidFormData(_viewModel);
 
     private void FillValidFormData(CreateListingViewModel target)
@@ -880,11 +1070,39 @@ public class CreateListingViewModelTests
         target.Title = "Phòng trọ sinh viên khép kín gần cổng ICTU";
         target.SelectRoomType("BoardingRoom");
         target.AreaText = "25";
-        target.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
         target.PriceText = "1500000";
         target.DepositText = "1000000";
         target.Description = "Phòng đầy đủ nóng lạnh, điều hòa, wifi tốc độ cao.";
+        FillRequiredExtendedFields(target.Extended);
+        target.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
         AddTestPhotos(3, target);
+    }
+
+    private static void FillRequiredExtendedFields(ListingExtendedFormState extended)
+    {
+        extended.GeocodeDebounceDelay = TimeSpan.FromMinutes(10);
+        extended.AvailableRoomCountText = "2";
+        extended.MaxOccupantsText = "3";
+        extended.SelectedProvince = new AdministrativeProvinceModel("19", "Tỉnh Thái Nguyên");
+        extended.SelectedWard = new AdministrativeWardModel("05437", "Xã Quyết Thắng", "19");
+        extended.StreetAddress = "Ngõ 12 Đường Z115";
+        extended.RegisterManualLocationSelected();
+        extended.ContactName = "Nguyen Van A";
+        extended.ContactPhone = "0912345678";
+        extended.LandlordType = "Owner";
+        extended.SelectWashingMachine("Shared");
+        extended.SelectBathroom("Private");
+        extended.SelectKitchen("Private");
+        extended.SelectParking("Shared");
+        extended.SelectAccessHours("Unrestricted");
+        extended.SelectLivesWithLandlord("false");
+        extended.SelectAllowsPets("false");
+        extended.SelectAllowsCooking("true");
+        extended.SelectVisitorPolicy("Allowed");
+        extended.SelectTenantGender("Any");
+        extended.SelectedMinimumLeaseOption = ListingExtendedFormState.MinimumLeaseOptions[3];
+        extended.SelectedPaymentCycleOption = ListingExtendedFormState.PaymentCycleOptions[1];
+        extended.SelectHasRentalContract("true");
     }
 
     private void AddTestPhotos(int count, CreateListingViewModel? target = null)

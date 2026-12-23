@@ -93,7 +93,7 @@ public sealed class SyncFavouritesUseCase : ISyncFavouritesUseCase
 
             foreach (var candidateId in newCandidateIds)
             {
-                if (!candidateRoomsById.TryGetValue(candidateId, out var room) || !room.IsVerified)
+                if (!candidateRoomsById.TryGetValue(candidateId, out var room) || !room.IsEligibleForFavourites)
                 {
                     if (skippedSeen.Add(candidateId))
                     {

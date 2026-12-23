@@ -14,6 +14,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -21,12 +22,14 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Outbound.Realtime;
+using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Application.UseCases.Chat;
+using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 
 namespace RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -54,7 +57,16 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
+        services.AddScoped<IPublishListingUseCase, PublishListingUseCase>();
+        services.AddScoped<ISelectListingCoverUseCase, SelectListingCoverUseCase>();
+        services.AddScoped<IListingGallerySyncService, ListingGallerySyncService>();
+        services.AddScoped(sp => new RoomDetailsMapper(sp.GetRequiredService<IAdministrativeDivisionCatalog>()));
+        services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<RentalConfirmationService>();
+        services.AddScoped<RentalReviewerResolver>();
+        services.AddScoped<RentalAssignmentReconciler>();
+        services.AddScoped<RentalReviewService>();
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
@@ -131,13 +143,24 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserRepository, CosmosUserRepository>();
         services.AddScoped<IUserReader>(sp => sp.GetRequiredService<IUserRepository>());
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
+        services.AddScoped<CosmosRentalConfirmationRepository>();
+        services.AddScoped<IRentalConfirmationRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddScoped<IRentalReviewRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddOptions<RentalConfirmationRoutingOptions>()
+            .Bind(configuration.GetSection(RentalConfirmationRoutingOptions.SectionName));
+        services.AddSingleton<IRentalProviderContactDirectory, ConfiguredRentalProviderContactDirectory>();
+        services.AddSingleton<IRentalContractStorage, AzureRentalContractStorage>();
+        services.AddHostedService<RentalContractCleanupService>();
+        services.AddHostedService<RentalAssignmentReconciliationService>();
         services.AddScoped<CosmosChatRepository>();
         services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
+        services.TryAddScoped<IRoomPhotoRepository, CosmosRoomPhotoRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
+        services.AddSingleton<IAdministrativeDivisionCatalog, VietnamAdministrativeDivisionCatalog>();
         return services;
     }
 
@@ -154,6 +177,12 @@ public static class ServiceCollectionExtensions
             services
                 .AddOptions<RateLimitingOptions>()
                 .Bind(configuration.GetSection(RateLimitingOptions.SectionName));
+            services.AddSingleton(_ =>
+            {
+                var options = new ListingValidationOptions();
+                configuration.GetSection(ListingValidationOptions.SectionName).Bind(options);
+                return options;
+            });
         }
         else
         {
@@ -227,6 +256,45 @@ public static class ServiceCollectionExtensions
                     return !string.IsNullOrWhiteSpace(userId)
                         ? $"user:{userId}"
                         : httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+                });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.ViewingAppointments,
+                options => (options.ViewingAppointmentPermitLimit, options.ViewingAppointmentWindowSeconds, 30, 60),
+                httpContext =>
+                {
+                    var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                        ?? httpContext.User.FindFirst("sub")?.Value;
+                    return !string.IsNullOrWhiteSpace(userId)
+                        ? $"user:{userId}"
+                        : httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+                });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.RentalConfirmations,
+                options => (options.RentalConfirmationPermitLimit, options.RentalConfirmationWindowSeconds, 5, 60),
+                httpContext =>
+                {
+                    var claim = httpContext.User.FindFirst("sub")?.Value
+                        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    return Guid.TryParse(claim, out var userId) && userId != Guid.Empty
+                        ? $"user:{userId:N}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
+                });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.HouseRules,
+                options => (options.HouseRulesPermitLimit, options.HouseRulesWindowSeconds, 30, 60),
+                httpContext =>
+                {
+                    var claim = httpContext.User.FindFirst("sub")?.Value
+                        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    return Guid.TryParse(claim, out var userId) && userId != Guid.Empty
+                        ? $"user:{userId:N}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
                 });
         });
 

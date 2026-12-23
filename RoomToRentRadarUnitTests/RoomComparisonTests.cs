@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Controls;
 using Moq;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
@@ -12,6 +13,7 @@ using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.Views.RoomDetails;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -495,6 +497,240 @@ public sealed class RoomComparisonTests
         {
             strings.SetCulture(original);
         }
+    }
+
+    [TestCase(1)]
+    [TestCase(3)]
+    public async Task ShareImage_WhenRoomsAreReady_SnapshotsEveryDisplayedRowAndRoomInOrder(int roomCount)
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        for (var i = 1; i <= roomCount; i++)
+        {
+            var room = Room($"room-{i}");
+            room.Title = $"Phòng trọ số {i}";
+            room.Deposit = 200_000 * i;
+            room.Amenities.Add(new RoomAmenityModel { Name = "CCTV" });
+            selection.Add(room);
+        }
+
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        RoomComparisonImage? captured = null;
+
+        await viewModel.ShareImageAsync((image, _) =>
+        {
+            captured = image;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        var image = captured!;
+        var strings = LocalizationResourceManager.Instance;
+        var column = viewModel.Columns[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(image.Title, Is.EqualTo(strings["Comparison_Title"]));
+            Assert.That(image.RouteDescription, Is.EqualTo(strings["Comparison_DrivingToCampus"]));
+            Assert.That(image.Headings, Has.Count.EqualTo(8));
+            Assert.That(image.Columns.Select(values => values[0].Text),
+                Is.EqualTo(Enumerable.Range(1, roomCount).Select(i => $"Phòng trọ số {i}")));
+            Assert.That(image.Columns[0].Select(cell => cell.Text), Is.EqualTo(new[]
+            {
+                column.Title, column.RentText, column.DepositText, column.AreaText,
+                column.TravelText, column.AmenitiesText, column.SecurityText, column.StatusText
+            }));
+            Assert.That(image.Columns[0][2].Badge,
+                Is.EqualTo(roomCount > 1 ? strings["Comparison_LowestDeposit"] : null));
+        });
+    }
+
+    [Test]
+    public void ExportLayout_PreservesAllLocalizedAdvantageLabelsInTheirCells()
+    {
+        var columns = new[]
+        {
+            new RoomComparisonColumn(new RoomComparisonItem("west", "Phòng Tây ICTU", 1_600_000, 0, 22, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.Area | ComparisonAdvantage.Deposit },
+            new RoomComparisonColumn(new RoomComparisonItem("south", "Phòng Nam ICTU", 1_300_000, 300_000, 18, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.Rent },
+            new RoomComparisonColumn(new RoomComparisonItem("north", "Phòng Bắc ICTU", 1_450_000, 500_000, 20, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.DrivingTime }
+        };
+        columns[2].SetRoute(new TravelInfo(1.2, 5, false));
+        var strings = LocalizationResourceManager.Instance;
+        var image = RoomComparisonImage.From(columns);
+        var table = (Grid)RoomComparisonImageView.CreateView(image).Children[1];
+
+        string[] CellText(int row, int column) => table.Children.OfType<VerticalStackLayout>()
+            .Single(cell => Grid.GetRow(cell) == row && Grid.GetColumn(cell) == column)
+            .Children.Cast<Label>().Select(label => label.Text).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.ColumnDefinitions, Has.Count.EqualTo(4));
+            Assert.That(table.RowDefinitions, Has.Count.EqualTo(8));
+            Assert.That(CellText(0, 3), Is.EqualTo(new[] { "Phòng Bắc ICTU" }));
+            Assert.That(CellText(1, 2), Is.EqualTo(new[] { columns[1].RentText, strings["Comparison_LowestRent"] }));
+            Assert.That(CellText(2, 1), Is.EqualTo(new[] { columns[0].DepositText, strings["Comparison_LowestDeposit"] }));
+            Assert.That(CellText(3, 1), Is.EqualTo(new[] { columns[0].AreaText, strings["Comparison_LargestArea"] }));
+            Assert.That(CellText(4, 3), Is.EqualTo(new[] { columns[2].TravelText, strings["Comparison_FastestDrive"] }));
+            Assert.That(CellText(1, 1), Is.EqualTo(new[] { columns[0].RentText }));
+            Assert.That(CellText(7, 3), Is.EqualTo(new[] { columns[2].StatusText }));
+        });
+    }
+
+    [Test]
+    public async Task ShareImage_WhenComparisonIsEmptyOrLoading_DoesNotExport()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        var pending = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var details = new Mock<IRoomDetailService>();
+        details.Setup(service => service.GetRoomDetailAsync("a", It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider(), details.Object);
+        var exports = 0;
+        Task Export(RoomComparisonImage _, CancellationToken token)
+        {
+            exports++;
+            return Task.CompletedTask;
+        }
+
+        await viewModel.ShareImageAsync(Export, CancellationToken.None);
+        selection.Add(Room("a"));
+        var refresh = viewModel.RefreshAsync();
+        await viewModel.ShareImageAsync(Export, CancellationToken.None);
+        pending.SetResult(Room("a"));
+        await refresh;
+
+        Assert.That(exports, Is.Zero);
+        Assert.That(viewModel.CanShare, Is.True);
+    }
+
+    [Test]
+    public async Task ShareImage_WhenAlreadySharing_IgnoresSecondRequestAndAllowsRetryAfterFailure()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        selection.Add(Room("a"));
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exports = 0;
+
+        var firstShare = viewModel.ShareImageAsync((_, _) => pending.Task, CancellationToken.None);
+        await viewModel.ShareImageAsync((_, _) =>
+        {
+            exports++;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        pending.SetException(new IOException("Cannot write image"));
+        Assert.ThrowsAsync<IOException>(async () => await firstShare);
+
+        Assert.That(exports, Is.Zero);
+        Assert.That(viewModel.CanShare, Is.True);
+    }
+
+    [Test]
+    public async Task ShareImage_WhenSessionChangesBeforePageRefresh_DoesNotExportOldRooms()
+    {
+        var session = new Mock<IAuthenticationSessionService>();
+        var selection = new RoomComparisonSelection(session.Object);
+        selection.Add(Room("a"));
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        session.SetupGet(service => service.SessionEpoch).Returns(2L);
+        var exports = 0;
+
+        await viewModel.ShareImageAsync((_, _) =>
+        {
+            exports++;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.That(exports, Is.Zero);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Refresh_MarksAdvantagesOnlyForCurrentAvailableRooms(bool staleThirdRoom)
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        var first = Room("a");
+        first.Price = 1_000_000;
+        first.Deposit = 500_000;
+        var second = Room("b");
+        second.Price = 1_300_000;
+        second.Deposit = 0;
+        second.AreaSquareMeters = 24;
+        var third = Room("c");
+        third.Price = 500_000;
+        third.Deposit = 0;
+        third.AreaSquareMeters = 30;
+        third.Status = staleThirdRoom ? ListingStatus.Available : ListingStatus.Rented;
+        selection.Add(first);
+        selection.Add(second);
+        selection.Add(third);
+        var details = DetailsFor(first, second, third);
+        if (staleThirdRoom)
+        {
+            details.Setup(service => service.GetRoomDetailAsync("c", It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new HttpRequestException());
+        }
+        var travel = new Mock<ITravelTimeService>();
+        SetRoute(travel, "a", Task.FromResult<TravelInfo?>(new TravelInfo(1.2, 10, false)));
+        SetRoute(travel, "b", Task.FromResult<TravelInfo?>(new TravelInfo(1.8, 6, false)));
+        SetRoute(travel, "c", Task.FromResult<TravelInfo?>(new TravelInfo(0.4, 2, false)));
+        var viewModel = CreateViewModel(selection, travel.Object, new AmenityRoomSecurityInfoProvider(), details.Object);
+
+        await viewModel.RefreshAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Columns[0].HasLowestRent, Is.True);
+            Assert.That(viewModel.Columns[1].HasLowestDeposit, Is.True);
+            Assert.That(viewModel.Columns[1].HasLargestArea, Is.True);
+            Assert.That(viewModel.Columns[1].HasFastestDrive, Is.True);
+            Assert.That(viewModel.Columns[2].Advantages, Is.EqualTo(ComparisonAdvantage.None));
+        });
+    }
+
+    [Test]
+    public async Task Refresh_DoesNotMarkEqualPricesMissingDepositsOrFallbackRoutes()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        var first = Room("a");
+        first.Deposit = 300_000;
+        var second = Room("b");
+        selection.Add(first);
+        selection.Add(second);
+        var travel = new Mock<ITravelTimeService>();
+        SetRoute(travel, "a", Task.FromResult<TravelInfo?>(new TravelInfo(1.2, 10, false)));
+        SetRoute(travel, "b", Task.FromResult<TravelInfo?>(new TravelInfo(0.1, 1, true)));
+        var viewModel = CreateViewModel(selection, travel.Object, new AmenityRoomSecurityInfoProvider(), DetailsFor(first, second).Object);
+
+        await viewModel.RefreshAsync();
+
+        Assert.That(viewModel.Columns.Select(column => column.Advantages), Is.All.EqualTo(ComparisonAdvantage.None));
+    }
+
+    [Test]
+    public async Task RemoveRoom_RecalculatesTiedWinnersAndClearsTheLastRoomsAdvantage()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        var first = Room("a");
+        var second = Room("b");
+        var third = Room("c");
+        third.Price = 1_800_000;
+        selection.Add(first);
+        selection.Add(second);
+        selection.Add(third);
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(),
+            new AmenityRoomSecurityInfoProvider(), DetailsFor(first, second, third).Object);
+        await viewModel.RefreshAsync();
+
+        Assert.That(viewModel.Columns.Select(column => column.HasLowestRent), Is.EqualTo(new[] { true, true, false }));
+        viewModel.RemoveRoomCommand.Execute("a");
+        Assert.That(viewModel.Columns.Select(column => column.HasLowestRent), Is.EqualTo(new[] { true, false }));
+        viewModel.RemoveRoomCommand.Execute("c");
+        Assert.That(viewModel.Columns.Single().HasLowestRent, Is.False);
     }
 
     private static RoomDetailViewModel CreateDetailViewModel(IAuthenticationSessionService session, RoomComparisonSelection selection) =>

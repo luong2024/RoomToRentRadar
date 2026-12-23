@@ -74,12 +74,17 @@
 
 		<!-- Images -->
 		<MauiImage Include="Resources\Images\*" />
+		<MauiImage Update="Resources\Images\inspection_*.png" Resize="True" BaseSize="48,48" />
+		<MauiImage Update="Resources\Images\inspection_checklist.png" BaseSize="96,76" />
+		<MauiImage Update="Resources\Images\inspection_edit.png;Resources\Images\inspection_location.png" BaseSize="18,18" />
+		<MauiImage Update="Resources\Images\inspection_save.png" BaseSize="24,24" />
 		<MauiImage Update="$(BrandLogo)" BaseSize="64,64" />
 		<!-- Custom Fonts -->
 		<MauiFont Include="Resources\Fonts\*" />
 
 		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+		<EmbeddedResource Include="..\src\RoomToRentRadar.Adapters\Outbound\AdministrativeDivisions\vietnam-divisions-2025.json" Link="Resources\AdministrativeDivisions\vietnam-divisions-2025.json" LogicalName="RoomToRentRadar.Resources.AdministrativeDivisions.vietnam-divisions-2025.json" />
 	</ItemGroup>
 
 	<!-- Include gitignored google-services.json as an Android asset only when present locally (keeps CI builds green without secrets) -->
@@ -101,6 +106,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="CommunityToolkit.Maui" Version="12.3.0" />
 		<PackageReference Include="Syncfusion.Maui.Toolkit" Version="1.0.10" />
+		<PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
 	</ItemGroup>
 	
 </Project>

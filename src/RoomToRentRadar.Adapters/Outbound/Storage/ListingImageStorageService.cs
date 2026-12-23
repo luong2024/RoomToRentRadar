@@ -69,11 +69,14 @@ public sealed class ListingImageStorageService : IListingImageStorageService
         return blob.Uri.AbsoluteUri;
     }
 
+    public bool OwnsUrl(string imageUrl) =>
+        Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri) &&
+        string.Equals(uri.Host, _container.Uri.Host, StringComparison.OrdinalIgnoreCase) &&
+        uri.AbsolutePath.StartsWith(_container.Uri.AbsolutePath.TrimEnd('/') + "/", StringComparison.Ordinal);
+
     public async Task DeleteAsync(string imageUrl, CancellationToken cancellationToken = default)
     {
-        if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri) ||
-            !string.Equals(uri.Host, _container.Uri.Host, StringComparison.OrdinalIgnoreCase) ||
-            !uri.AbsolutePath.StartsWith(_container.Uri.AbsolutePath.TrimEnd('/') + "/", StringComparison.Ordinal))
+        if (!OwnsUrl(imageUrl) || !Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
         {
             throw new RequestValidationException("imageUrl", "The image URL does not belong to listing image storage.");
         }

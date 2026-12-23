@@ -6,7 +6,7 @@
     xmlns:toolkit="clr-namespace:CommunityToolkit.Maui.Views;assembly=CommunityToolkit.Maui"
     x:Class="RoomToRentRadar.Views.RoomListings.ListingResultPopup"
     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
-    CanBeDismissedByTappingOutsideOfPopup="True"
+    CanBeDismissedByTappingOutsideOfPopup="False"
     Margin="0"
     Padding="0">
 
@@ -58,7 +58,7 @@
                     FontAttributes="Bold"
                     FontFamily="OpenSansSemibold"
                     FontSize="11"
-                    Text="PENDING MODERATION"
+                    Text="PENDING APPROVAL"
                     TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
             </Border>
 
@@ -83,28 +83,20 @@
             </VerticalStackLayout>
 
             <!-- Primary Dismiss Action -->
-            <Border
+            <Button
                 x:Name="ConfirmButton"
                 Margin="0,6,0,0"
                 Padding="16,12"
                 BackgroundColor="{StaticResource PrimaryBrand}"
+                BorderWidth="0"
+                Clicked="OnActionClicked"
+                CornerRadius="14"
+                FontAttributes="Bold"
+                FontFamily="OpenSansSemibold"
+                FontSize="14.5"
                 HeightRequest="48"
-                StrokeShape="RoundRectangle 14"
-                StrokeThickness="0">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="OnActionTapped" />
-                </Border.GestureRecognizers>
-                <Label
-                    x:Name="ConfirmButtonLabel"
-                    FontAttributes="Bold"
-                    FontFamily="OpenSansSemibold"
-                    FontSize="14.5"
-                    HorizontalOptions="Center"
-                    InputTransparent="True"
-                    Text="Back to Listings"
-                    TextColor="White"
-                    VerticalOptions="Center" />
-            </Border>
+                Text="OK"
+                TextColor="White" />
         </VerticalStackLayout>
     </VerticalStackLayout>
 </toolkit:Popup>

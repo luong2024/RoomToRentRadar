@@ -1,6 +1,15 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Models.MapSearch;
 
 namespace RoomToRentRadar.Models.RoomListings;
+
+public enum ListingPhotoUploadStatus
+{
+    Pending,
+    Uploading,
+    Uploaded,
+    Failed
+}
 
 /// <summary>
 /// Represents a selectable room type item with standard code and localized display name.
@@ -9,17 +18,17 @@ public sealed record RoomTypeOption(string Code, string DisplayName, string Icon
 {
     public static readonly IReadOnlyList<RoomTypeOption> DefaultOptions =
     [
-        new("BoardingRoom", "Phòng trọ", "🏠", "Phòng trọ truyền thống, dãy trọ sinh viên"),
-        new("MiniApartment", "Chung cư mini", "🏢", "Căn hộ mini khép kín, tiện nghi hiện đại"),
-        new("WholeHouse", "Nhà nguyên căn", "🏡", "Nhà riêng biệt, phù hợp nhóm bạn cùng ở"),
-        new("Dormitory", "Ký túc xá", "🛏️", "Phòng ký túc xá hoặc ở ghép homestay")
+        new("BoardingRoom", "Boarding Room", "🏠", "Traditional student boarding room"),
+        new("MiniApartment", "Mini Apartment", "🏢", "Self-contained studio with modern amenities"),
+        new("WholeHouse", "Whole House", "🏡", "Private house, ideal for group sharing"),
+        new("Dormitory", "Dormitory", "🛏️", "Dormitory bunk bed or shared homestay")
     ];
 }
 
 /// <summary>
 /// Represents a photo selected from the device for the listing creation form.
 /// </summary>
-public sealed class ListingPhotoItem
+public sealed partial class ListingPhotoItem : ObservableObject
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string FilePath { get; init; }
@@ -28,7 +37,61 @@ public sealed class ListingPhotoItem
     public string ContentType { get; init; } = "image/jpeg";
     public byte[]? ContentBytes { get; init; }
     public Func<Task<Stream>>? StreamOpener { get; init; }
-    public bool IsCover { get; set; }
+    public bool Is360 { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotCover))]
+    public partial bool IsCover { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUploaded))]
+    [NotifyPropertyChangedFor(nameof(IsUploading))]
+    [NotifyPropertyChangedFor(nameof(IsFailed))]
+    [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
+    public partial ListingPhotoUploadStatus UploadStatus { get; set; } = ListingPhotoUploadStatus.Pending;
+
+    [ObservableProperty]
+    public partial string? UploadError { get; set; }
+
+    [ObservableProperty]
+    public partial string? UploadedPhotoId { get; set; }
+
+    [ObservableProperty]
+    public partial string? UploadedUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string? UploadedForListingId { get; set; }
+
+    public bool IsNotCover => !IsCover;
+    public bool IsUploaded => UploadStatus == ListingPhotoUploadStatus.Uploaded;
+    public bool IsUploading => UploadStatus == ListingPhotoUploadStatus.Uploading;
+    public bool IsFailed => UploadStatus == ListingPhotoUploadStatus.Failed;
+    public bool HasConfirmedUpload =>
+        IsUploaded &&
+        !string.IsNullOrWhiteSpace(UploadedPhotoId) &&
+        !string.IsNullOrWhiteSpace(UploadedUrl);
+
+    public bool IsConfirmedForListing(string? listingId) =>
+        HasConfirmedUpload &&
+        !string.IsNullOrWhiteSpace(listingId) &&
+        string.Equals(UploadedForListingId, listingId, StringComparison.Ordinal);
+
+    public void ResetUploadState()
+    {
+        UploadStatus = ListingPhotoUploadStatus.Pending;
+        UploadError = null;
+        UploadedPhotoId = null;
+        UploadedUrl = null;
+        UploadedForListingId = null;
+    }
+
+    public string StatusBadgeText => UploadStatus switch
+    {
+        ListingPhotoUploadStatus.Uploading => "Uploading...",
+        ListingPhotoUploadStatus.Uploaded => "Uploaded",
+        ListingPhotoUploadStatus.Failed => "Failed",
+        _ => FormattedFileSize
+    };
 
     public string FormattedFileSize
     {
@@ -66,7 +129,7 @@ public sealed class ListingPhotoItem
             var stream = await StreamOpener();
             if (stream == null || !stream.CanRead)
             {
-                throw new InvalidOperationException($"Không thể mở luồng dữ liệu cho hình ảnh '{FileName}'.");
+                throw new InvalidOperationException($"Unable to open data stream for image '{FileName}'.");
             }
             return stream;
         }
@@ -81,7 +144,7 @@ public sealed class ListingPhotoItem
             return File.OpenRead(FilePath);
         }
 
-        throw new FileNotFoundException($"Không tìm thấy file hình ảnh: '{FilePath}'", FilePath);
+        throw new FileNotFoundException($"Image file not found: '{FilePath}'", FilePath);
     }
 }
 
@@ -100,6 +163,11 @@ public sealed record CreateListingRequest(
     IReadOnlyList<string>? PhotoUrls = null)
 {
     public GeoCoordinate? Location { get; init; }
+    public ListingExtendedMultipartPayload? ExtendedPayload { get; init; }
+    public IReadOnlyList<ListingPhotoItem>? PanoramaPhotos { get; init; }
+    public bool? PublishImmediately { get; init; }
+    public int? CoverPhotoIndex { get; init; }
+    public string? IdempotencyKey { get; init; }
 }
 
 /// <summary>
@@ -113,6 +181,10 @@ public sealed record CreateListingResult(
     public GeoCoordinate? PersistedLocation { get; init; }
     public bool HasLocationResponseWarning { get; init; }
     public bool HasLocationError { get; init; }
+    public bool IsPublished { get; init; }
+    public string? CoverImageId { get; init; }
+    public IReadOnlyList<ListingImageModel>? Images { get; init; }
+    public IReadOnlyCollection<string>? ValidationErrorFields { get; init; }
 
     public static CreateListingResult Success(string listingId) => new(true, listingId);
     public static CreateListingResult Failure(string errorMessage) => new(false, null, errorMessage);

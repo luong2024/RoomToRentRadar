@@ -22,7 +22,7 @@ public sealed class LandlordListingsIntegrationTests
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
         _factory = new AuthWebApplicationFactory();
-        if (TestContext.CurrentContext.Test.MethodName == nameof(CreateListing_TwentyTenMebibytePhotos_FitsKestrelMultipartLimits))
+        if (TestContext.CurrentContext.Test.MethodName == nameof(CreateListing_TwelveTenMebibytePhotos_FitsKestrelMultipartLimits))
         {
             _factory.UseKestrel(0);
             // Avoid copying the full upload into RAM for automatic redirects.
@@ -39,7 +39,7 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task CreateListing_LandlordRequest_PersistsPendingOwnerAndExcludesItFromPublicSearch()
+    public async Task CreateListing_LandlordRequest_PublishesImmediatelyWithoutVerificationAndAppearsInSearch()
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         using var form = CreateForm(3);
@@ -53,12 +53,16 @@ public sealed class LandlordListingsIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-            Assert.That(result.Status, Is.EqualTo("Pending"));
-            Assert.That(result.Latitude, Is.Null);
-            Assert.That(result.Longitude, Is.Null);
+            Assert.That(result.Status, Is.EqualTo("Available"));
+            Assert.That(result.IsPublished, Is.True);
+            Assert.That(result.IsVerified, Is.False);
+            Assert.That(result.IsPubliclyVisible, Is.True);
+            Assert.That(result.Latitude, Is.EqualTo(21.5855));
+            Assert.That(result.Longitude, Is.EqualTo(105.8075));
             Assert.That(created, Is.Not.Null);
             Assert.That(created!.LandlordId, Is.EqualTo(landlord.UserId));
-            Assert.That(created.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(created.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(created.IsPublished, Is.True);
             Assert.That(created.IsVerified, Is.False);
             Assert.That(created.Deposit, Is.Zero);
             Assert.That(created.ImageUrls, Has.Count.EqualTo(3));
@@ -66,7 +70,7 @@ public sealed class LandlordListingsIntegrationTests
 
         var publicResponse = await _client.GetAsync("/api/rooms");
         var publicListings = await publicResponse.Content.ReadFromJsonAsync<SearchRoomsResult>();
-        Assert.That(publicListings!.Items.Any(item => item.Id == result.ListingId), Is.False);
+        Assert.That(publicListings!.Items.Any(item => item.Id == result.ListingId), Is.True);
     }
 
     [Test]
@@ -75,7 +79,7 @@ public sealed class LandlordListingsIntegrationTests
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var create = CreateForm(3);
+        using var create = CreateForm(3, includeCoordinates: false);
         create.Add(new StringContent(" 21.5944123456789 "), "latitude");
         create.Add(new StringContent("1.058482123456789e2"), "longitude");
         create.Add(new StringContent(Guid.NewGuid().ToString("D")), "ownerId");
@@ -86,19 +90,19 @@ public sealed class LandlordListingsIntegrationTests
         var created = (await createdResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
         var path = $"/api/v1/landlord/listings/{created.ListingId}";
 
-        using var replace = CreateForm(0);
+        using var replace = CreateForm(0, includeExtended: false, includeCoordinates: false);
         replace.Add(new StringContent("0"), "latitude");
         replace.Add(new StringContent("-180"), "longitude");
         using var replacedResponse = await _client.PutAsync(path, replace);
         Assert.That(replacedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var replaced = (await replacedResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
 
-        using var omitted = CreateForm(0);
+        using var omitted = CreateForm(0, includeExtended: false, includeCoordinates: false);
         using var omittedResponse = await _client.PutAsync(path, omitted);
         Assert.That(omittedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var omittedResult = (await omittedResponse.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
 
-        using var blank = CreateForm(0);
+        using var blank = CreateForm(0, includeExtended: false, includeCoordinates: false);
         blank.Add(new StringContent("  "), "latitude");
         blank.Add(new StringContent(""), "longitude");
         using var blankResponse = await _client.PutAsync(path, blank);
@@ -121,10 +125,12 @@ public sealed class LandlordListingsIntegrationTests
             Assert.That(ownerRead.ListingId, Is.EqualTo(created.ListingId));
             Assert.That(ownerRead.Latitude, Is.Zero);
             Assert.That(ownerRead.Longitude, Is.EqualTo(-180));
-            Assert.That(publicRead.Latitude, Is.Null);
-            Assert.That(publicRead.Longitude, Is.Null);
+            Assert.That(publicRead.Latitude, Is.Zero);
+            Assert.That(publicRead.Longitude, Is.EqualTo(-180));
             Assert.That(room.LandlordId, Is.EqualTo(landlord.UserId));
-            Assert.That(room.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(room.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(room.IsPublished, Is.True);
+            Assert.That(room.IsVerified, Is.False);
             Assert.That(room.ImageUrls, Is.EqualTo(created.ImageUrls));
         });
     }
@@ -148,7 +154,7 @@ public sealed class LandlordListingsIntegrationTests
         before.SetLocation(originalLocation);
         var originalImages = before.ImageUrls.ToArray();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var form = CreateForm(1, "Do not save this title");
+        using var form = CreateForm(1, "Do not save this title", includeExtended: false, includeCoordinates: false);
         form.Add(new StringContent(latitude), "latitude");
         if (longitude is not null) form.Add(new StringContent(longitude), "longitude");
         if (duplicateLatitude) form.Add(new StringContent(latitude), "LATITUDE");
@@ -173,7 +179,8 @@ public sealed class LandlordListingsIntegrationTests
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
-        using var form = CreateForm(3);
+        using var form = CreateForm(0, includeCoordinates: false);
+        form.Add(new StringContent("false"), "publishImmediately");
         form.Add(new StringContent(""), "latitude");
         form.Add(new StringContent("  "), "longitude");
 
@@ -184,6 +191,7 @@ public sealed class LandlordListingsIntegrationTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(listing.IsPublished, Is.False);
             Assert.That(listing.Latitude, Is.Null);
             Assert.That(listing.Longitude, Is.Null);
             Assert.That(room.GetLocation(), Is.Null);
@@ -232,8 +240,8 @@ public sealed class LandlordListingsIntegrationTests
             Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(wrongOwner.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-            Assert.That(existing.Latitude, Is.Null);
-            Assert.That(existing.Longitude, Is.Null);
+            Assert.That(existing.Latitude, Is.EqualTo(21.5855));
+            Assert.That(existing.Longitude, Is.EqualTo(105.8075));
         });
     }
 
@@ -276,12 +284,12 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task CreateListing_TwentyTenMebibytePhotos_FitsKestrelMultipartLimits()
+    public async Task CreateListing_TwelveTenMebibytePhotos_FitsKestrelMultipartLimits()
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         using var form = CreateForm(0);
         var fileBytes = new byte[10 * 1024 * 1024];
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < 12; i++)
         {
             var photo = new ByteArrayContent(fileBytes);
             photo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
@@ -294,7 +302,7 @@ public sealed class LandlordListingsIntegrationTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var result = await response.Content.ReadFromJsonAsync<ListingWriteResponse>();
-        Assert.That(result!.ImageUrls, Has.Count.EqualTo(20));
+        Assert.That(result!.ImageUrls, Has.Count.EqualTo(12));
     }
 
     [Test]
@@ -358,7 +366,7 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task UpdateListing_PublishedListing_IsPendingAndAbsentFromCachedAndFreshSearch()
+    public async Task UpdateListing_PublishedListing_StaysPublishedResetsVerificationAndRefreshesCachedAndFreshSearch()
     {
         const string publicSearch = "/api/v1/rooms?CampusId=campus-ictu";
         var landlord = await RegisterAndLoginAsync("LANDLORD");
@@ -383,11 +391,12 @@ public sealed class LandlordListingsIntegrationTests
         {
             Assert.That(saved!.Title, Is.EqualTo("Updated published listing"));
             Assert.That(saved.CampusId, Is.EqualTo("campus-ictu"));
-            Assert.That(saved.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(saved.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(saved.IsPublished, Is.True);
             Assert.That(saved.IsVerified, Is.False);
             Assert.That(saved.ImageUrls, Is.EqualTo(created.ImageUrls));
-            Assert.That(warmedQuery!.Items.Select(item => item.Id), Does.Not.Contain(created.ListingId));
-            Assert.That(freshQuery!.Items.Select(item => item.Id), Does.Not.Contain(created.ListingId));
+            Assert.That(warmedQuery!.Items.Single(item => item.Id == created.ListingId).Title, Is.EqualTo("Updated published listing"));
+            Assert.That(freshQuery!.Items.Single(item => item.Id == created.ListingId).Title, Is.EqualTo("Updated published listing"));
         });
     }
 
@@ -457,16 +466,35 @@ public sealed class LandlordListingsIntegrationTests
         return (await response.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
     }
 
-    private static MultipartFormDataContent CreateForm(int photoCount, string title = "Integration listing")
+    private static MultipartFormDataContent CreateForm(
+        int photoCount,
+        string title = "Integration listing",
+        bool includeExtended = true,
+        bool includeCoordinates = true)
     {
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(title), "title");
-        content.Add(new StringContent("1 Test Street"), "address");
         content.Add(new StringContent("2500000"), "monthlyRentVnd");
         content.Add(new StringContent("0"), "depositVnd");
         content.Add(new StringContent("22"), "areaM2");
         content.Add(new StringContent("BoardingRoom"), "roomType");
         content.Add(new StringContent("Test description"), "description");
+        if (includeCoordinates)
+        {
+            content.Add(new StringContent("21.5855"), "latitude");
+            content.Add(new StringContent("105.8075"), "longitude");
+        }
+        if (includeExtended)
+        {
+            content.Add(new StringContent("2"), "availableRoomCount");
+            content.Add(new StringContent("2"), "maxOccupants");
+            content.Add(new StringContent("19"), "provinceCode");
+            content.Add(new StringContent("01840"), "wardCode");
+            content.Add(new StringContent("1 Test Street"), "streetAddress");
+            content.Add(new StringContent("""{"contactName":"Owner A","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation");
+            content.Add(new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities");
+            content.Add(new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules");
+        }
         for (var i = 0; i < photoCount; i++)
         {
             var photo = new ByteArrayContent([1, 2, 3]);

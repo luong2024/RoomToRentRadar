@@ -5,21 +5,18 @@ namespace RoomToRentRadar.Views.RoomListings;
 
 public partial class ListingResultPopup : Popup
 {
-    private readonly TaskCompletionSource<bool> _dismissed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
     public ListingResultPopup(string title, string message, bool isSuccess)
     {
         InitializeComponent();
         ApplyVisualState(title, message, isSuccess);
-        Closed += (_, _) => _dismissed.TrySetResult(true);
     }
-
-    public Task WaitForDismissAsync() => _dismissed.Task;
 
     private void ApplyVisualState(string title, string message, bool isSuccess)
     {
         TitleLabel.Text = title;
         MessageLabel.Text = message;
+
+        CanBeDismissedByTappingOutsideOfPopup = !isSuccess;
 
         if (isSuccess)
         {
@@ -29,11 +26,11 @@ public partial class ListingResultPopup : Popup
             IconGlyph.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#16A34A"), Color.FromArgb("#86EFAC"));
 
             StatusPill.SetAppThemeColor(BackgroundColorProperty, Color.FromArgb("#EFF6FF"), Color.FromArgb("#1E3A8A"));
-            StatusPillLabel.Text = "PENDING REVIEW";
+            StatusPillLabel.Text = "PENDING APPROVAL";
             StatusPillLabel.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#2563EB"), Color.FromArgb("#93C5FD"));
 
             ConfirmButton.BackgroundColor = Color.FromArgb("#2563EB");
-            ConfirmButtonLabel.Text = "Back to Listings";
+            ConfirmButton.Text = "OK";
         }
         else
         {
@@ -47,20 +44,22 @@ public partial class ListingResultPopup : Popup
             StatusPillLabel.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#DC2626"), Color.FromArgb("#FCA5A5"));
 
             ConfirmButton.BackgroundColor = Color.FromArgb("#DC2626");
-            ConfirmButtonLabel.Text = "Review & Fix";
+            ConfirmButton.Text = "Review & Fix";
         }
     }
 
-    private async void OnActionTapped(object? sender, TappedEventArgs e)
+    private async void OnActionClicked(object? sender, EventArgs e)
     {
-        _dismissed.TrySetResult(true);
+        ConfirmButton.IsEnabled = false;
         try
         {
-            await CloseAsync();
+            using var closing = new CancellationTokenSource(ListingPageUiHelper.NavigationTimeout);
+            await CloseAsync(closing.Token);
         }
-        catch
+        catch (Exception ex)
         {
-            // Suppress exception if popup is already closed or detached
+            System.Diagnostics.Debug.WriteLine(ex);
+            ConfirmButton.IsEnabled = true;
         }
     }
 }

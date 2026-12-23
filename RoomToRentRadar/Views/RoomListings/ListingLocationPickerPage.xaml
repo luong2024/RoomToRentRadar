@@ -6,6 +6,7 @@
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:DataType="vm:ListingLocationPickerViewModel"
+    Shell.TabBarIsVisible="False"
     Title="{loc:Translate ListingLocation_Title}"
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
     SafeAreaEdges="Container">

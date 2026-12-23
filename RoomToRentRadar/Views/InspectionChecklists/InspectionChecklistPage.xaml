@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Inspection workspace: soft blue surfaces, supplied icons and live native progress. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:f="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+             xmlns:views="clr-namespace:RoomToRentRadar.Views.InspectionChecklists"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.InspectionChecklists"
+             x:Class="RoomToRentRadar.Views.InspectionChecklists.InspectionChecklistPage"
+             x:DataType="vm:InspectionChecklistViewModel"
+             Title="{loc:Translate Inspection_Title}" Shell.NavBarIsVisible="False">
+    <ContentPage.Resources>
+        <Color x:Key="InspectionCanvas">#F4F6FF</Color>
+        <Color x:Key="InspectionGlow">#DFE9FF</Color>
+        <Color x:Key="InspectionCtaStart">#259EE7</Color>
+        <Color x:Key="InspectionCtaEnd">#1B43DB</Color>
+        <LinearGradientBrush x:Key="InspectionSaveGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="{StaticResource InspectionCtaStart}" />
+            <GradientStop Offset="1" Color="{StaticResource InspectionCtaEnd}" />
+        </LinearGradientBrush>
+        <Style x:Key="InspectionCard" TargetType="Border">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" />
+            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 24" />
+            <Setter Property="Padding" Value="18" />
+        </Style>
+        <Style x:Key="InspectionSaveButton" TargetType="Button" BasedOn="{StaticResource MainScreenActionText}">
+            <Setter Property="CornerRadius" Value="22" />
+            <Setter Property="MinimumHeightRequest" Value="52" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Padding" Value="18,12" />
+            <Setter Property="TextColor" Value="{StaticResource White}" />
+            <Setter Property="Background" Value="{StaticResource InspectionSaveGradient}" />
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal">
+                            <VisualState.Setters>
+                                <Setter Property="Background" Value="{StaticResource InspectionSaveGradient}" />
+                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="Background" Value="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+    </ContentPage.Resources>
+    <ContentPage.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="{AppThemeBinding Light={StaticResource InspectionCanvas}, Dark={StaticResource PageBackgroundDark}}" />
+            <GradientStop Offset="1" Color="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource CardBackgroundDark}}" />
+        </LinearGradientBrush>
+    </ContentPage.Background>
+    <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="HeroWidthStates">
+            <VisualState x:Name="SmallPhone">
+                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                <VisualState.Setters><Setter TargetName="HeroArtwork" Property="IsVisible" Value="False" /></VisualState.Setters>
+            </VisualState>
+            <VisualState x:Name="StandardPhone">
+                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="360" /></VisualState.StateTriggers>
+                <VisualState.Setters><Setter TargetName="HeroArtwork" Property="IsVisible" Value="True" /></VisualState.Setters>
+            </VisualState>
+        </VisualStateGroup>
+        <VisualStateGroup x:Name="FooterWidthStates">
+            <VisualState x:Name="StackedFooter">
+                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                <VisualState.Setters>
+                    <Setter TargetName="FooterStatus" Property="Grid.ColumnSpan" Value="2" />
+                    <Setter TargetName="SaveButton" Property="Grid.Row" Value="1" />
+                    <Setter TargetName="SaveButton" Property="Grid.Column" Value="0" />
+                    <Setter TargetName="SaveButton" Property="Grid.ColumnSpan" Value="2" />
+                </VisualState.Setters>
+            </VisualState>
+            <VisualState x:Name="InlineFooter">
+                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="440" /></VisualState.StateTriggers>
+                <VisualState.Setters>
+                    <Setter TargetName="FooterStatus" Property="Grid.ColumnSpan" Value="1" />
+                    <Setter TargetName="SaveButton" Property="Grid.Row" Value="0" />
+                    <Setter TargetName="SaveButton" Property="Grid.Column" Value="1" />
+                    <Setter TargetName="SaveButton" Property="Grid.ColumnSpan" Value="1" />
+                </VisualState.Setters>
+            </VisualState>
+        </VisualStateGroup>
+    </VisualStateManager.VisualStateGroups>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Padding="16,10" ColumnDefinitions="48,*" ColumnSpacing="14" MaximumWidthRequest="760" HorizontalOptions="Fill">
+            <Button Text="{x:Static f:FluentUI.chevron_left_24_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    Command="{Binding GoBackCommand}" FontSize="24" Padding="0" WidthRequest="48" HeightRequest="48" CornerRadius="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                    SemanticProperties.Description="{loc:Translate Deposit_Checkout_Back}" />
+            <Label Grid.Column="1" Text="{loc:Translate Inspection_Title}" FontFamily="OpenSansSemibold" FontSize="23"
+                   VerticalOptions="Center" LineBreakMode="WordWrap" SemanticProperties.HeadingLevel="Level1"
+                   TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+        </Grid>
+        <ScrollView Grid.Row="1" x:Name="ChecklistScroll">
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="16" MaximumWidthRequest="760" HorizontalOptions="Fill">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="44,*" ColumnSpacing="10" VerticalOptions="Center">
+                        <Image Source="inspection_room.png" WidthRequest="44" HeightRequest="44" Aspect="AspectFit" VerticalOptions="Start" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="5">
+                            <Label Text="{Binding RoomHeading}" FontFamily="OpenSansSemibold" FontSize="18" LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Grid ColumnDefinitions="16,*" ColumnSpacing="4" IsVisible="{Binding HasRoomAddress}">
+                                <Image Source="inspection_location.png" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" />
+                                <Label Grid.Column="1" Text="{Binding RoomAddress}" Style="{StaticResource Caption}" LineBreakMode="WordWrap" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Grid>
+                    <Image x:Name="HeroArtwork" Grid.Column="1" Source="inspection_checklist.png" WidthRequest="76" HeightRequest="76"
+                           Aspect="AspectFit" VerticalOptions="Center" />
+                </Grid>
+                <Label Text="{loc:Translate Inspection_Intro}" Style="{StaticResource Body}" FontSize="15" />
+                <HorizontalStackLayout Spacing="10" IsVisible="{Binding IsLoading}">
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" Color="{StaticResource PrimaryBrand}" />
+                    <Label Text="{loc:Translate Inspection_Loading}" Style="{StaticResource Caption}" VerticalOptions="Center" />
+                </HorizontalStackLayout>
+                <Border Style="{StaticResource InspectionCard}" IsVisible="{Binding HasError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="{Binding ErrorMessage}" Style="{StaticResource Body}" />
+                        <Button Text="{loc:Translate Inspection_Reload}" Clicked="OnReloadClicked"
+                                Style="{StaticResource SecondaryButton}" AutomationId="ReloadInspectionChecklist" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource InspectionCard}" IsVisible="{Binding HasItems}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.5">
+                            <GradientStop Offset="0" Color="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" />
+                            <GradientStop Offset="1" Color="{AppThemeBinding Light={StaticResource InspectionGlow}, Dark={StaticResource PrimaryBrandSoftDark}}" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <VerticalStackLayout Spacing="13">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="6" VerticalOptions="Center">
+                                <Label Text="{loc:Translate Inspection_ProgressTitle}" Style="{StaticResource MainScreenAccentCaption}" FontSize="14" />
+                                <Label Text="{Binding ProgressText}" FontFamily="OpenSansSemibold" FontSize="24" AutomationId="InspectionProgress"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </VerticalStackLayout>
+                            <Border Grid.Column="1" Padding="12,10" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource SurfaceSubtleDark}}" VerticalOptions="Center">
+                                <Label Text="{Binding ProgressPercentageText}" FontFamily="OpenSansSemibold" FontSize="24"
+                                       TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                       AutomationId="InspectionProgressPercentage" />
+                            </Border>
+                        </Grid>
+                        <ProgressBar Progress="{Binding Progress}" HeightRequest="8" BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                     ProgressColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                     SemanticProperties.Description="{Binding ProgressText}" />
+                        <Label Text="{loc:Translate Inspection_CompleteHint}" Style="{StaticResource Caption}" FontSize="13" />
+                    </VerticalStackLayout>
+                </Border>
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}" IsEnabled="{Binding CanEdit}" Spacing="14">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InspectionChecklistItemViewModel">
+                            <views:InspectionChecklistItemView NoteFocused="OnNoteFocused" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+                <Border Style="{StaticResource InspectionCard}" Padding="14,12" IsVisible="{Binding HasItems}">
+                    <Grid ColumnDefinitions="28,*" ColumnSpacing="10">
+                        <Image Source="inspection_checklist.png" WidthRequest="28" HeightRequest="28" Aspect="AspectFit" />
+                        <Label Grid.Column="1" Text="{loc:Translate Inspection_Private}" Style="{StaticResource Caption}" FontSize="13" VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Border Grid.Row="2" Padding="16,12,16,16" StrokeShape="Rectangle" StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}">
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8" MaximumWidthRequest="760" HorizontalOptions="Fill">
+                <Grid x:Name="FooterStatus" Grid.ColumnSpan="2" ColumnDefinitions="24,*" ColumnSpacing="8" VerticalOptions="Center">
+                    <Label Text="{x:Static f:FluentUI.info_24_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="23" VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsSaveAcknowledged}" Value="True">
+                                <Setter Property="Text" Value="{x:Static f:FluentUI.checkmark_circle_24_regular}" />
+                                <Setter Property="TextColor" Value="{StaticResource Success}" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Label" Binding="{Binding HasUnsavedChanges}" Value="True">
+                                <Setter Property="Text" Value="{x:Static f:FluentUI.edit_24_regular}" />
+                                <Setter Property="TextColor" Value="{StaticResource Warning}" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Label" Binding="{Binding HasError}" Value="True">
+                                <Setter Property="Text" Value="{x:Static f:FluentUI.warning_24_regular}" />
+                                <Setter Property="TextColor" Value="{StaticResource Error}" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsSaving}" Value="True"><Setter Property="IsVisible" Value="False" /></DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                    <ActivityIndicator IsVisible="{Binding IsSaving}" IsRunning="{Binding IsSaving}" Color="{StaticResource PrimaryBrand}" />
+                    <Label Grid.Column="1" Text="{Binding SaveStatusText}" Style="{StaticResource Caption}" FontSize="12" VerticalOptions="Center" />
+                </Grid>
+                <Button x:Name="SaveButton" Grid.Row="1" Grid.ColumnSpan="2" Text="{loc:Translate Inspection_Save}" ImageSource="inspection_save.png"
+                        Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" Style="{StaticResource InspectionSaveButton}"
+                        AutomationId="SaveInspectionProgress" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

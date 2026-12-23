@@ -55,7 +55,7 @@ public class CosmosRoomListingRepositoryTests
             listingsContainer.Verify(container => container.PatchItemAsync<RoomListingDocument>(
                 "room-1", new PartitionKey(campusId),
                 It.Is<IReadOnlyList<PatchOperation>>(patch => patch.Select(operation => operation.Path)
-                    .SequenceEqual(new[] { "/status", "/verificationStatus" })),
+                    .SequenceEqual(new[] { "/status", "/verificationStatus", "/isPublished" })),
                 It.Is<PatchItemRequestOptions>(options => options.FilterPredicate!.Contains("c.isDeleted = false")),
                 It.IsAny<CancellationToken>()), Times.Once);
         }

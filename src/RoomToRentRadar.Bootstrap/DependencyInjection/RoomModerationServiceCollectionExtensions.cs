@@ -32,9 +32,12 @@ public static class RoomModerationServiceCollectionExtensions
             services.TryAddScoped<IRoomModerationProjectionSynchronizer, CosmosRoomModerationProjectionSynchronizer>();
         }
 
+        services.TryAddScoped<IListingReportRepository, CosmosListingReportRepository>();
         services.TryAddScoped<IGetPendingRoomListingsUseCase, GetPendingRoomListingsUseCase>();
         services.TryAddScoped<IApproveRoomListingUseCase, ApproveRoomListingUseCase>();
         services.TryAddScoped<IRejectRoomListingUseCase, RejectRoomListingUseCase>();
+        services.TryAddScoped<IRemoveReportedListingUseCase, RemoveReportedListingUseCase>();
+        services.TryAddScoped<IGetAdminRoomDetailUseCase, GetAdminRoomDetailUseCase>();
 
         return services;
     }
