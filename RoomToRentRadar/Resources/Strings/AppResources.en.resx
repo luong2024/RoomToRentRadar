@@ -874,6 +874,8 @@
   <data name="Inspection_Unsaved" xml:space="preserve"><value>Unsaved changes</value></data>
   <data name="Inspection_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="Inspection_UpToDate" xml:space="preserve"><value>No unsaved changes</value></data>
+  <data name="Inspection_StatusError" xml:space="preserve"><value>Progress not confirmed</value></data>
+  <data name="Inspection_StatusNotLoaded" xml:space="preserve"><value>Checklist not loaded</value></data>
   <data name="Inspection_Save" xml:space="preserve"><value>Save progress</value></data>
   <data name="Inspection_Note" xml:space="preserve"><value>Notes (optional)</value></data>
   <data name="Inspection_NotePlaceholder" xml:space="preserve"><value>Add what you observed…</value></data>

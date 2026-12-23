@@ -29,9 +29,10 @@ public sealed partial class InspectionChecklistViewModel(
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isSaving;
     [ObservableProperty] private bool _hasConflict;
-    [ObservableProperty] private string? _errorMessage;
+    private string? _errorResourceKey;
 
-    public bool HasError => ErrorMessage is not null;
+    public string? ErrorMessage => _errorResourceKey is { } key ? Text(key) : null;
+    public bool HasError => _errorResourceKey is not null;
     public bool HasItems => Items.Count > 0;
     public bool CanEdit => HasItems && !IsLoading && !IsSaving && IsCurrentOwner;
     public bool HasUnsavedChanges => Items.Any(item => item.HasChanges);
@@ -41,11 +42,14 @@ public sealed partial class InspectionChecklistViewModel(
     public string ProgressPercentageText => Progress.ToString("P0", LocalizationResourceManager.Instance.CurrentCulture);
     public string RoomHeading => string.IsNullOrWhiteSpace(RoomTitle) ? Text("Inspection_Title") : RoomTitle;
     public bool HasRoomAddress => !string.IsNullOrWhiteSpace(RoomAddress);
-    public bool IsSaveAcknowledged => HasItems && !HasUnsavedChanges && !IsSaving && !HasError && !HasConflict;
+    public bool IsSaveAcknowledged => HasItems && IsCurrentOwner && !HasUnsavedChanges && !IsLoading && !IsSaving && !HasError && !HasConflict;
     public string ProgressText => string.Format(LocalizationResourceManager.Instance.CurrentCulture,
         Text("Inspection_Progress"), CompletedCount, Items.Count);
-    public string SaveStatusText => Text(IsSaving ? "Inspection_Saving" : IsLoading ? "Inspection_Loading" : HasUnsavedChanges
-        ? "Inspection_Unsaved" : _saved ? "Inspection_Saved" : "Inspection_UpToDate");
+    public string SaveStatusText => Text(IsSaving ? "Inspection_Saving" : IsLoading ? "Inspection_Loading"
+        : HasError || HasConflict ? "Inspection_StatusError"
+        : !HasItems || !IsCurrentOwner ? "Inspection_StatusNotLoaded"
+        : HasUnsavedChanges ? "Inspection_Unsaved"
+        : IsSaveAcknowledged ? (_saved ? "Inspection_Saved" : "Inspection_UpToDate") : "Inspection_StatusNotLoaded");
     public bool IsCurrentOwner => _owner == Stamp && IsStudent;
     private (Guid?, long) Stamp => (session.CurrentUser?.Id, session.SessionEpoch);
     private bool IsStudent => session.IsAuthenticated && session.CurrentUser is { } user &&
@@ -99,7 +103,7 @@ public sealed partial class InspectionChecklistViewModel(
         if (!_active || _request is not null) return;
         if (!IsStudent || string.IsNullOrWhiteSpace(RoomId))
         {
-            ErrorMessage = Text(IsStudent ? "Inspection_NotFound" : "Inspection_SignIn");
+            _errorResourceKey = IsStudent ? "Inspection_NotFound" : "Inspection_SignIn";
             NotifyState();
             return;
         }
@@ -109,7 +113,7 @@ public sealed partial class InspectionChecklistViewModel(
         var owner = _owner;
         var roomId = RoomId;
         IsLoading = true;
-        ErrorMessage = null;
+        _errorResourceKey = null;
         NotifyState();
         try
         {
@@ -123,7 +127,7 @@ public sealed partial class InspectionChecklistViewModel(
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
         catch (Exception ex) when (IsRequestError(ex))
         {
-            if (IsCurrent(pending, owner, roomId)) ErrorMessage = MapError(ex, saving: false);
+            if (IsCurrent(pending, owner, roomId)) _errorResourceKey = MapErrorKey(ex, saving: false);
         }
         finally { FinishRequest(pending); }
     }
@@ -138,7 +142,7 @@ public sealed partial class InspectionChecklistViewModel(
         var owner = _owner;
         var roomId = RoomId;
         IsSaving = true;
-        ErrorMessage = null;
+        _errorResourceKey = null;
         NotifyState();
         try
         {
@@ -156,7 +160,7 @@ public sealed partial class InspectionChecklistViewModel(
             if (IsCurrent(pending, owner, roomId))
             {
                 HasConflict = ex is HttpRequestException { StatusCode: HttpStatusCode.Conflict };
-                ErrorMessage = MapError(ex, saving: true);
+                _errorResourceKey = MapErrorKey(ex, saving: true);
             }
         }
         finally { FinishRequest(pending); }
@@ -204,7 +208,7 @@ public sealed partial class InspectionChecklistViewModel(
         foreach (var item in Items) item.PropertyChanged -= OnItemChanged;
         Items = [];
         HasConflict = false;
-        ErrorMessage = null;
+        _errorResourceKey = null;
         _saved = false;
         NotifyState();
     }
@@ -226,20 +230,20 @@ public sealed partial class InspectionChecklistViewModel(
     private void NotifyState()
     {
         foreach (var item in Items) item.IsEditable = CanEdit;
-        foreach (var name in new[] { nameof(HasError), nameof(HasItems), nameof(CanEdit), nameof(HasUnsavedChanges),
+        foreach (var name in new[] { nameof(ErrorMessage), nameof(HasError), nameof(HasItems), nameof(CanEdit), nameof(HasUnsavedChanges),
             nameof(CanSave), nameof(CompletedCount), nameof(Progress), nameof(ProgressPercentageText), nameof(ProgressText),
             nameof(SaveStatusText), nameof(IsSaveAcknowledged), nameof(HasRoomAddress), nameof(RoomHeading) })
             OnPropertyChanged(name);
         SaveCommand.NotifyCanExecuteChanged();
     }
 
-    private static string MapError(Exception ex, bool saving) => Text(ex switch
+    private static string MapErrorKey(Exception ex, bool saving) => ex switch
     {
         HttpRequestException { StatusCode: HttpStatusCode.Conflict } => "Inspection_Conflict",
         HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => "Inspection_SignIn",
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "Inspection_NotFound",
         _ => saving ? "Inspection_SaveError" : "Inspection_LoadError"
-    });
+    };
 
     private static bool IsRequestError(Exception ex) => ex is HttpRequestException or IOException or
         OperationCanceledException or JsonException or TimeoutException;

@@ -97,6 +97,8 @@ public sealed class InspectionChecklistViewModelTests
             Assert.That(_vm.HasError, Is.True);
             Assert.That(_vm.HasConflict, Is.EqualTo(conflict));
             Assert.That(_vm.CanSave, Is.EqualTo(!conflict));
+            Assert.That(_vm.IsSaveAcknowledged, Is.False);
+            Assert.That(_vm.SaveStatusText, Is.EqualTo(RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["Inspection_StatusError"]));
         });
         await _vm.ReloadAsync();
         Assert.That(_vm.HasConflict, Is.False);
@@ -443,5 +445,103 @@ public sealed class InspectionChecklistViewModelTests
         Assert.That(_vm.Items[0].Note, Is.EqualTo("Private draft"));
         Assert.That(_vm.HasUnsavedChanges, Is.True);
         Assert.That(_vm.CanSave, Is.False);
+    }
+
+    [Test]
+    public async Task Footer_BeforeLoadAndAfterFailedLoad_DoesNotClaimSaved()
+    {
+        var resources = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance;
+        Assert.That(_vm.SaveStatusText, Is.EqualTo(resources["Inspection_StatusNotLoaded"]));
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Offline"));
+
+        await _vm.ActivateAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_vm.HasItems, Is.False);
+            Assert.That(_vm.HasError, Is.True);
+            Assert.That(_vm.IsSaveAcknowledged, Is.False);
+            Assert.That(_vm.SaveStatusText, Is.EqualTo(resources["Inspection_StatusError"]));
+        });
+    }
+
+    [Test]
+    public async Task Footer_AfterSavedChecklistReloadFails_ShowsErrorAndRetainsData()
+    {
+        var resources = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance;
+        await _vm.ActivateAsync();
+        _vm.Items[0].Note = "Saved observation";
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InspectionChecklistServiceTests.Checklist() with
+            { Items = InspectionChecklistServiceTests.Checklist().Items.Select(i => i with { Note = "Saved observation" }).ToArray() });
+        await _vm.SaveAsync();
+        Assert.That(_vm.SaveStatusText, Is.EqualTo(resources["Inspection_Saved"]));
+        var reloadResponse = new TaskCompletionSource<InspectionChecklistDto>();
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns(reloadResponse.Task);
+
+        var reload = _vm.ReloadAsync();
+        Assert.That(_vm.IsSaveAcknowledged, Is.False);
+        Assert.That(_vm.SaveStatusText, Is.EqualTo(resources["Inspection_Loading"]));
+        reloadResponse.SetException(new HttpRequestException("Offline"));
+        await reload;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_vm.Items[0].Note, Is.EqualTo("Saved observation"));
+            Assert.That(_vm.HasUnsavedChanges, Is.False);
+            Assert.That(_vm.HasError, Is.True);
+            Assert.That(_vm.IsSaveAcknowledged, Is.False);
+            Assert.That(_vm.SaveStatusText, Is.EqualTo(resources["Inspection_StatusError"]));
+        });
+    }
+
+    [TestCase(false, HttpStatusCode.ServiceUnavailable, "Inspection_LoadError")]
+    [TestCase(true, HttpStatusCode.ServiceUnavailable, "Inspection_SaveError")]
+    [TestCase(true, HttpStatusCode.Conflict, "Inspection_Conflict")]
+    [TestCase(false, HttpStatusCode.NotFound, "Inspection_NotFound")]
+    [TestCase(false, HttpStatusCode.Forbidden, "Inspection_SignIn")]
+    public async Task ErrorMessage_AfterCultureChange_RetranslatesAndNotifiesBindings(bool saving, HttpStatusCode status, string key)
+    {
+        var resources = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance;
+        var original = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(System.Globalization.CultureInfo.GetCultureInfo("en"));
+            var exception = new HttpRequestException("Request failed", null, status);
+            if (saving)
+            {
+                await _vm.ActivateAsync();
+                _vm.Items[0].Note = "Keep this draft";
+                _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                        It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ThrowsAsync(exception);
+                await _vm.SaveAsync();
+            }
+            else
+            {
+                _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(exception);
+                await _vm.ActivateAsync();
+            }
+            var englishError = _vm.ErrorMessage;
+            Assert.That(englishError, Is.EqualTo(resources[key]));
+            var notifications = new List<string?>();
+            _vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+            resources.SetCulture(System.Globalization.CultureInfo.GetCultureInfo("vi"));
+
+            Assert.That(_vm.ErrorMessage, Is.EqualTo(resources[key]));
+            Assert.That(_vm.ErrorMessage, Is.Not.EqualTo(englishError));
+            Assert.That(notifications, Does.Contain(nameof(_vm.ErrorMessage)));
+            Assert.That(_vm.SaveStatusText, Is.EqualTo("Chưa xác nhận tiến độ"));
+            Assert.That(_vm.IsSaveAcknowledged, Is.False);
+            if (saving) Assert.That(_vm.Items[0].Note, Is.EqualTo("Keep this draft"));
+            _service.Verify(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Once);
+            _service.Verify(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), saving ? Times.Once() : Times.Never());
+        }
+        finally { resources.SetCulture(original); }
     }
 }

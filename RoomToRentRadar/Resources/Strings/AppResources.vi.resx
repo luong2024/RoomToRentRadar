@@ -946,6 +946,8 @@
   <data name="Inspection_Unsaved" xml:space="preserve"><value>Có thay đổi chưa lưu</value></data>
   <data name="Inspection_Saved" xml:space="preserve"><value>Đã lưu</value></data>
   <data name="Inspection_UpToDate" xml:space="preserve"><value>Không có thay đổi chưa lưu</value></data>
+  <data name="Inspection_StatusError" xml:space="preserve"><value>Chưa xác nhận tiến độ</value></data>
+  <data name="Inspection_StatusNotLoaded" xml:space="preserve"><value>Chưa tải checklist</value></data>
   <data name="Inspection_Save" xml:space="preserve"><value>Lưu tiến độ</value></data>
   <data name="Inspection_Note" xml:space="preserve"><value>Ghi chú (không bắt buộc)</value></data>
   <data name="Inspection_NotePlaceholder" xml:space="preserve"><value>Ghi lại điều bạn quan sát…</value></data>
