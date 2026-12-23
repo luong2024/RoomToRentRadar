@@ -759,6 +759,44 @@ public class SqlitePaymentRepositoriesTests
         });
 
         Assert.That(await _orders.ListActiveAsync(maxCount: 0), Is.Empty);
+
+        var afterFirst = await _orders.ListActiveAsync(
+            maxCount: 2,
+            after: new PaymentReconciliationCursor(activeFirst.ExpiresAtUtc, activeFirst.Id));
+        Assert.That(afterFirst.Select(order => order.Id), Is.EqualTo(new[] { activeSecond.Id, activeThird.Id }));
+
+        var afterLast = await _orders.ListActiveAsync(
+            maxCount: 2,
+            after: new PaymentReconciliationCursor(activeThird.ExpiresAtUtc, activeThird.Id));
+        Assert.That(afterLast, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListActive_CursorAtSharedExpiry_UsesOrderIdAsTieBreaker()
+    {
+        SeedUser("payer-4");
+        SeedRoom("room-tie-1", "landlord-1");
+        SeedRoom("room-tie-2", "landlord-1");
+        var first = NewOrder(
+            "payer-1",
+            "room-tie-1",
+            "key-tie-1",
+            createdAtUtc: FixedNow,
+            id: "aaaaaaaaaaaa00000000000000000001");
+        var second = NewOrder(
+            "payer-4",
+            "room-tie-2",
+            "key-tie-2",
+            createdAtUtc: FixedNow,
+            id: "bbbbbbbbbbbb00000000000000000002");
+        await _orders.AddAsync(first);
+        await _orders.AddAsync(second);
+
+        var remaining = await _orders.ListActiveAsync(
+            maxCount: 10,
+            after: new PaymentReconciliationCursor(first.ExpiresAtUtc, first.Id));
+
+        Assert.That(remaining.Select(order => order.Id), Is.EqualTo(new[] { second.Id }));
     }
 
     [Test]

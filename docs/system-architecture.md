@@ -336,11 +336,10 @@ No raw IPN body, HTTP headers, card data or PII is logged or stored: the IPN par
 
 **Known limitations:**
 
-- The reconciliation worker queries only active orders (`Created`/`Pending`), capped at 100 per sweep (`ListActiveAsync`; the worker logs a warning when the cap is hit and defers remaining orders to the next sweep). A late IPN for an order already in a terminal state is handled by the webhook path → `RequiresReview`, not by the worker.
+- The reconciliation worker queries only active orders (`Created`/`Pending`) in batches of up to 100 per sweep (`ListActiveAsync`). Each batch advances a keyset cursor over `(ExpiresAtUtc, Id)` across sweeps and restarts from the beginning after the last batch; the use case returns the processed count and has-more flag from the same query, and the worker logs a warning when more active orders remain. A late IPN for an order already in a terminal state is handled by the webhook path → `RequiresReview`, not by the worker.
 - The 60 s tick is scheduling granularity, not an exact timer; the hold TTL remains 15 minutes, with up to +5 minutes provider-outage grace on lookup 5xx/timeout.
 - Single API instance assumption (one process owns the SQLite file and the background worker; ADR-013).
 - Real SePay Sandbox smoke checks (signed form accepted, lookup by invoice ref, real IPN) are manual; the real IPN-from-internet check (`I03`) waits for a Dev Tunnel.
-- ADR-016 is still `Proposed`, and the task acceptance criteria wording mentions an "HMAC signature" for webhooks while ADR-016 mandates `X-Secret-Key` for IPN authentication plus HMAC-SHA256 only for the signed checkout form; SM/PO confirmation is tracked separately.
 
 ## 8. Performance budget & tactics
 

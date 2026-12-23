@@ -14,7 +14,9 @@ using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
 using RoomToRentRadar.Infrastructure.Adapters.Payments;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Payments;
+using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -35,9 +37,7 @@ public sealed class PaymentReconciliationServiceTests
     [Test]
     public async Task StartAsync_RunsInitialSweepImmediatelyThenSweepsEverySixtySecondsWithFreshScopes()
     {
-        var orderRepository = Substitute.For<IPaymentOrderRepository>();
-        orderRepository.ListActiveAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<PaymentOrder>>(Array.Empty<PaymentOrder>()));
+        var emptyResult = new ReconcilePendingPaymentsResult(0, false, null);
         var timeProvider = new ManualTimerTimeProvider();
         var concurrencyGate = new object();
         var sweepCount = 0;
@@ -48,7 +48,7 @@ public sealed class PaymentReconciliationServiceTests
         var secondSweepStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var useCase = Substitute.For<IReconcilePendingPaymentsUseCase>();
         useCase.ExecuteAsync(Arg.Any<ReconcilePendingPaymentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(async _ =>
+            .Returns(async callInfo =>
             {
                 var callNumber = Interlocked.Increment(ref sweepCount);
                 lock (concurrencyGate)
@@ -72,9 +72,11 @@ public sealed class PaymentReconciliationServiceTests
                 {
                     activeSweeps--;
                 }
+
+                return emptyResult;
             });
         var createdScopes = 0;
-        var scopeFactory = CreateScopeFactory(orderRepository, useCase, () => Interlocked.Increment(ref createdScopes));
+        var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
         var logger = new RecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
 
@@ -109,9 +111,8 @@ public sealed class PaymentReconciliationServiceTests
                 Is.All.EqualTo("Payment reconciliation sweep finished: processed 0 active orders."));
             Assert.That(logger.Entries.Any(entry => entry.Level == LogLevel.Error), Is.False);
         });
-        await orderRepository.Received(2).ListActiveAsync(MaxOrdersPerSweep + 1, Arg.Any<CancellationToken>());
         await useCase.Received(2).ExecuteAsync(
-            Arg.Any<ReconcilePendingPaymentsCommand>(),
+            Arg.Is<ReconcilePendingPaymentsCommand>(command => command.After == null),
             Arg.Any<CancellationToken>());
     }
 
@@ -285,23 +286,22 @@ public sealed class PaymentReconciliationServiceTests
     [Test]
     public async Task ExecuteAsync_SweepThrows_LogsErrorTypeAndContinuesOnNextTick()
     {
-        var orderRepository = Substitute.For<IPaymentOrderRepository>();
-        orderRepository.ListActiveAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<PaymentOrder>>(Array.Empty<PaymentOrder>()));
+        var emptyResult = new ReconcilePendingPaymentsResult(0, false, null);
         var calls = 0;
         var useCase = Substitute.For<IReconcilePendingPaymentsUseCase>();
         useCase.ExecuteAsync(Arg.Any<ReconcilePendingPaymentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(_ =>
+            .Returns(callInfo =>
             {
                 if (Interlocked.Increment(ref calls) == 1)
                 {
-                    return Task.FromException(new InvalidOperationException("sensitive-order-reference"));
+                    return Task.FromException<ReconcilePendingPaymentsResult>(
+                        new InvalidOperationException("sensitive-order-reference"));
                 }
 
-                return Task.CompletedTask;
+                return Task.FromResult(emptyResult);
             });
         var createdScopes = 0;
-        var scopeFactory = CreateScopeFactory(orderRepository, useCase, () => Interlocked.Increment(ref createdScopes));
+        var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
         var timeProvider = new ManualTimerTimeProvider();
         var logger = new RecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
@@ -335,18 +335,17 @@ public sealed class PaymentReconciliationServiceTests
     [Test]
     public async Task StopAsync_WhileSweepIsRunning_ExitsCleanlyWithoutErrorLog()
     {
-        var orderRepository = Substitute.For<IPaymentOrderRepository>();
-        orderRepository.ListActiveAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<PaymentOrder>>(Array.Empty<PaymentOrder>()));
+        var emptyResult = new ReconcilePendingPaymentsResult(0, false, null);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var useCase = Substitute.For<IReconcilePendingPaymentsUseCase>();
         useCase.ExecuteAsync(Arg.Any<ReconcilePendingPaymentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
+            .Returns(async callInfo =>
             {
                 entered.TrySetResult();
-                return Task.Delay(Timeout.Infinite, callInfo.Arg<CancellationToken>());
+                await Task.Delay(Timeout.Infinite, callInfo.Arg<CancellationToken>());
+                return emptyResult;
             });
-        var scopeFactory = CreateScopeFactory(orderRepository, useCase);
+        var scopeFactory = CreateScopeFactory(useCase);
         var logger = new RecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, new ManualTimerTimeProvider());
 
@@ -357,23 +356,19 @@ public sealed class PaymentReconciliationServiceTests
         Assert.That(logger.Entries.Any(entry => entry.Level == LogLevel.Error), Is.False);
     }
 
-    [TestCase(101, true)]
-    [TestCase(100, false)]
-    public async Task StartAsync_ActiveOrdersAtCap_LogsProcessedCountAndCapWarningOnlyAboveLimit(
-        int activeOrderCount,
-        bool expectCapWarning)
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StartAsync_SweepResult_LogsProcessedCountAndCapWarningOnlyWhenHasMore(bool hasMore)
     {
-        var activeOrders = Enumerable.Range(0, activeOrderCount)
-            .Select(CreateSyntheticOrder)
-            .ToList();
-        var orderRepository = Substitute.For<IPaymentOrderRepository>();
-        orderRepository.ListActiveAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<PaymentOrder>>(activeOrders));
+        var result = new ReconcilePendingPaymentsResult(
+            MaxOrdersPerSweep,
+            hasMore,
+            new PaymentReconciliationCursor(FixedNow, "order-100"));
         var useCase = Substitute.For<IReconcilePendingPaymentsUseCase>();
         useCase.ExecuteAsync(Arg.Any<ReconcilePendingPaymentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+            .Returns(Task.FromResult(result));
         var createdScopes = 0;
-        var scopeFactory = CreateScopeFactory(orderRepository, useCase, () => Interlocked.Increment(ref createdScopes));
+        var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
         var timeProvider = new ManualTimerTimeProvider();
         var logger = new RecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
@@ -386,9 +381,8 @@ public sealed class PaymentReconciliationServiceTests
 
         var informationEntries = logger.Entries.Where(entry => entry.Level == LogLevel.Information).ToList();
         var warningEntries = logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ToList();
-        await orderRepository.Received(1).ListActiveAsync(MaxOrdersPerSweep + 1, Arg.Any<CancellationToken>());
         await useCase.Received(1).ExecuteAsync(
-            Arg.Any<ReconcilePendingPaymentsCommand>(),
+            Arg.Is<ReconcilePendingPaymentsCommand>(command => command.After == null),
             Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
@@ -397,7 +391,7 @@ public sealed class PaymentReconciliationServiceTests
             Assert.That(
                 informationEntries[0].Message,
                 Is.EqualTo("Payment reconciliation sweep finished: processed 100 active orders."));
-            if (expectCapWarning)
+            if (hasMore)
             {
                 Assert.That(warningEntries, Has.Count.EqualTo(1));
                 Assert.That(
@@ -412,8 +406,80 @@ public sealed class PaymentReconciliationServiceTests
         });
     }
 
+    [Test]
+    public async Task StartAsync_HasMoreBatch_PassesLastProcessedCursorToNextSweep()
+    {
+        var cursor = new PaymentReconciliationCursor(FixedNow, "order-100");
+        var secondCommand = new TaskCompletionSource<ReconcilePendingPaymentsCommand>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var useCase = Substitute.For<IReconcilePendingPaymentsUseCase>();
+        useCase.ExecuteAsync(Arg.Any<ReconcilePendingPaymentsCommand>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var command = callInfo.Arg<ReconcilePendingPaymentsCommand>();
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    return Task.FromResult(new ReconcilePendingPaymentsResult(
+                        MaxOrdersPerSweep,
+                        true,
+                        cursor));
+                }
+
+                secondCommand.TrySetResult(command);
+                return Task.FromResult(new ReconcilePendingPaymentsResult(
+                    1,
+                    false,
+                    new PaymentReconciliationCursor(FixedNow, "order-101")));
+            });
+        var timeProvider = new ManualTimerTimeProvider();
+        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var service = new PaymentReconciliationService(CreateScopeFactory(useCase), logger, timeProvider);
+
+        await service.StartAsync(CancellationToken.None);
+        await timeProvider.WaitForTimerRegisteredAsync(TimeSpan.FromSeconds(2));
+        timeProvider.TriggerTick();
+        var nextCommand = await secondCommand.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.That(nextCommand.After, Is.EqualTo(cursor));
+    }
+
+    [Test]
+    public async Task StartAsync_OneHundredOneActiveOrders_PendingFirstHundredDoesNotStarveLastOrder()
+    {
+        await using var harness = new SqliteReconciliationHarness();
+        harness.ConfigureDeviceRegistrations();
+        var orders = await harness.SeedActiveOrdersAsync(MaxOrdersPerSweep + 1);
+        var lastOrder = orders[^1];
+        harness.ScenarioStore.SetCaptured(lastOrder.Attempts.Single().ProviderOrderRef, AmountVnd);
+
+        await harness.Service.StartAsync(CancellationToken.None);
+        await harness.WaitForCompletedSweepsAsync(1, TimeSpan.FromSeconds(10));
+        var afterFirstSweep = (await harness.Orders.GetByIdAsync(lastOrder.Id))!;
+        Assert.That(afterFirstSweep.Status, Is.EqualTo(PaymentOrderStatus.Created));
+
+        await harness.TimeProvider.WaitForTimerRegisteredAsync(TimeSpan.FromSeconds(2));
+        harness.TimeProvider.TriggerTick();
+        await harness.WaitForCompletedSweepsAsync(2, TimeSpan.FromSeconds(10));
+
+        var afterSecondSweep = (await harness.Orders.GetByIdAsync(lastOrder.Id))!;
+        var remainingActive = await harness.Orders.ListActiveAsync(MaxOrdersPerSweep + 1);
+        await WaitUntilAsync(
+            () => harness.Logger.Entries.Any(entry =>
+                entry.Level == LogLevel.Information &&
+                entry.Message == "Payment reconciliation sweep finished: processed 1 active orders."),
+            TimeSpan.FromSeconds(2));
+        await harness.Service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterSecondSweep.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
+            Assert.That(remainingActive, Has.Count.EqualTo(MaxOrdersPerSweep));
+            Assert.That(remainingActive.All(order => order.Status == PaymentOrderStatus.Created), Is.True);
+        });
+    }
+
     private static IServiceScopeFactory CreateScopeFactory(
-        IPaymentOrderRepository orderRepository,
         IReconcilePendingPaymentsUseCase useCase,
         Action? onScopeCreated = null)
     {
@@ -422,32 +488,12 @@ public sealed class PaymentReconciliationServiceTests
         {
             onScopeCreated?.Invoke();
             var serviceProvider = Substitute.For<IServiceProvider>();
-            serviceProvider.GetService(typeof(IPaymentOrderRepository)).Returns(orderRepository);
             serviceProvider.GetService(typeof(IReconcilePendingPaymentsUseCase)).Returns(useCase);
             var scope = Substitute.For<IServiceScope>();
             scope.ServiceProvider.Returns(serviceProvider);
             return scope;
         });
         return scopeFactory;
-    }
-
-    private static PaymentOrder CreateSyntheticOrder(int index)
-    {
-        var roomId = $"room-{index}";
-        return PaymentOrder.CreateRoomDeposit(
-            id: Guid.NewGuid().ToString("N"),
-            payerUserId: $"payer-{index}",
-            roomId: roomId,
-            amountVnd: AmountVnd,
-            provider: PaymentProvider.Mock,
-            idempotencyKey: Guid.NewGuid().ToString("N"),
-            requestFingerprint: PaymentLaunchTokenService.ComputeRequestFingerprint(
-                PaymentPurposeType.RoomDeposit,
-                roomId),
-            firstAttemptId: Guid.NewGuid().ToString("N"),
-            launchTokenHash: UniqueSha256Hex(),
-            launchTokenExpiresAtUtc: FixedNow.AddMinutes(5),
-            utcNow: FixedNow);
     }
 
     private static string UniqueSha256Hex() =>
@@ -538,11 +584,13 @@ public sealed class PaymentReconciliationServiceTests
 
         public int CompletedSweeps => Volatile.Read(ref _completedSweeps);
 
-        public async Task ExecuteAsync(ReconcilePendingPaymentsCommand command, CancellationToken ct = default)
+        public async Task<ReconcilePendingPaymentsResult> ExecuteAsync(
+            ReconcilePendingPaymentsCommand command,
+            CancellationToken ct = default)
         {
             try
             {
-                await _inner.ExecuteAsync(command, ct);
+                return await _inner.ExecuteAsync(command, ct);
             }
             finally
             {
@@ -681,8 +729,12 @@ public sealed class PaymentReconciliationServiceTests
             return room;
         }
 
-        public async Task<PaymentOrder> SeedOrderAsync(string payerUserId, string roomId)
+        public async Task<PaymentOrder> SeedOrderAsync(
+            string payerUserId,
+            string roomId,
+            DateTime? createdAtUtc = null)
         {
+            var utcNow = createdAtUtc ?? FixedNow;
             var order = PaymentOrder.CreateRoomDeposit(
                 id: Guid.NewGuid().ToString("N"),
                 payerUserId: payerUserId,
@@ -695,10 +747,24 @@ public sealed class PaymentReconciliationServiceTests
                     roomId),
                 firstAttemptId: Guid.NewGuid().ToString("N"),
                 launchTokenHash: UniqueSha256Hex(),
-                launchTokenExpiresAtUtc: FixedNow.AddMinutes(5),
-                utcNow: FixedNow);
+                launchTokenExpiresAtUtc: utcNow.AddMinutes(5),
+                utcNow: utcNow);
             await Orders.AddAsync(order);
             return order;
+        }
+
+        public async Task<List<PaymentOrder>> SeedActiveOrdersAsync(int count)
+        {
+            await SeedUserAsync(LandlordId, UserRole.Landlord);
+            var orders = new List<PaymentOrder>(count);
+            for (var index = 0; index < count; index++)
+            {
+                var payer = await SeedUserAsync($"payer-{index}", UserRole.Student);
+                var room = await SeedRoomAsync(LandlordId);
+                orders.Add(await SeedOrderAsync(payer.Id, room.Id, FixedNow.AddSeconds(index)));
+            }
+
+            return orders;
         }
 
         public void ConfigureDeviceRegistrations()

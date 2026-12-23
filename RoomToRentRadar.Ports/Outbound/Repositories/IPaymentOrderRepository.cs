@@ -48,5 +48,8 @@ public interface IPaymentOrderRepository
         int pageSize,
         CancellationToken ct = default);
 
-    Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(int maxCount, CancellationToken ct = default);
+    Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(
+        int maxCount,
+        PaymentReconciliationCursor? after = null,
+        CancellationToken ct = default);
 }

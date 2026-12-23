@@ -490,9 +490,16 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         return new PagedResult<AdminPaymentOrderSummaryDto>(items, totalCount, effectivePageNumber, effectivePageSize);
     }
 
-    public async Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(int maxCount, CancellationToken ct = default)
+    public async Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(
+        int maxCount,
+        PaymentReconciliationCursor? after = null,
+        CancellationToken ct = default)
     {
         var effectiveMaxCount = Math.Max(maxCount, 0);
+        if (after is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(after.PaymentOrderId);
+        }
 
         using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
@@ -501,11 +508,14 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         var attemptsByOrderId = new Dictionary<string, List<PaymentAttempt>>(StringComparer.Ordinal);
         await using (var cmd = lease.CreateCommand())
         {
+            var cursorClause = after is null
+                ? string.Empty
+                : "\n  AND (\n      o.ExpiresAtUtc > @afterExpiresAtUtc\n      OR (o.ExpiresAtUtc = @afterExpiresAtUtc AND o.Id > @afterPaymentOrderId)\n  )";
             cmd.CommandText = $"""
                 SELECT {OrderSelectColumns}, {AttemptSelectColumns}
                 FROM (
                     SELECT * FROM PaymentOrders o
-                    WHERE o.Status IN (@createdStatus, @pendingStatus)
+                    WHERE o.Status IN (@createdStatus, @pendingStatus){cursorClause}
                     ORDER BY o.ExpiresAtUtc ASC, o.Id ASC
                     LIMIT @maxCount
                 ) o
@@ -515,6 +525,11 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
             cmd.Parameters.AddWithValue("@createdStatus", PaymentOrderStatus.Created.ToString());
             cmd.Parameters.AddWithValue("@pendingStatus", PaymentOrderStatus.Pending.ToString());
             cmd.Parameters.AddWithValue("@maxCount", effectiveMaxCount);
+            if (after is not null)
+            {
+                cmd.Parameters.AddWithValue("@afterExpiresAtUtc", FormatUtc(after.ExpiresAtUtc));
+                cmd.Parameters.AddWithValue("@afterPaymentOrderId", after.PaymentOrderId);
+            }
 
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))

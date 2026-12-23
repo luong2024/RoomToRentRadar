@@ -8,6 +8,7 @@ using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -100,6 +101,20 @@ public class ReconcilePendingPaymentsUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_NoActiveOrders_ReturnsEmptyResultWithoutLookup()
+    {
+        var result = await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ProcessedCount, Is.Zero);
+            Assert.That(result.HasMore, Is.False);
+            Assert.That(result.LastProcessedCursor, Is.Null);
+            Assert.That(_provider.LookupCalls, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task ExecuteAsync_CapturedOnActiveOrder_AppliesSuccessAtomicallyWithNotificationsPushesAndEvent()
     {
         var order = await SeedActiveSetupAsync();
@@ -112,7 +127,7 @@ public class ReconcilePendingPaymentsUseCaseTests
             transactionRef: "TX-REC",
             internalOrderId: "SEPAY-ORDER-1"));
 
-        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+        var result = await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
 
         var orderAfter = (await _orders.GetByIdAsync(order.Id))!;
         var roomAfter = (await _rooms.GetByIdAsync(order.RoomId))!;
@@ -122,6 +137,11 @@ public class ReconcilePendingPaymentsUseCaseTests
         var landlordNotification = (await _notifications.ListByUserIdAsync(LandlordId, 1, 50)).Items.Single();
         Assert.Multiple(() =>
         {
+            Assert.That(result.ProcessedCount, Is.EqualTo(1));
+            Assert.That(result.HasMore, Is.False);
+            Assert.That(
+                result.LastProcessedCursor,
+                Is.EqualTo(new PaymentReconciliationCursor(orderAfter.ExpiresAtUtc, orderAfter.Id)));
             Assert.That(orderAfter.Status, Is.EqualTo(PaymentOrderStatus.Succeeded));
             Assert.That(orderAfter.Version, Is.EqualTo(orderBefore.Version + 1));
             Assert.That(orderAfter.SucceededAtUtc, Is.EqualTo(FixedNow));

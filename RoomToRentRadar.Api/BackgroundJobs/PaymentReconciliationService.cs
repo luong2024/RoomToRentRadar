@@ -1,17 +1,17 @@
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
-using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Api.BackgroundJobs;
 
 public sealed class PaymentReconciliationService : BackgroundService
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
-    private const int MaxOrdersPerSweep = 100;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PaymentReconciliationService> _logger;
     private readonly TimeProvider _timeProvider;
+    private PaymentReconciliationCursor? _nextCursor;
 
     public PaymentReconciliationService(
         IServiceScopeFactory scopeFactory,
@@ -79,21 +79,20 @@ public sealed class PaymentReconciliationService : BackgroundService
     private async Task SweepAsync(CancellationToken stoppingToken)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
-        var orderRepository = scope.ServiceProvider.GetRequiredService<IPaymentOrderRepository>();
         var useCase = scope.ServiceProvider.GetRequiredService<IReconcilePendingPaymentsUseCase>();
-        var activeOrders = await orderRepository
-            .ListActiveAsync(MaxOrdersPerSweep + 1, stoppingToken)
+        var result = await useCase
+            .ExecuteAsync(new ReconcilePendingPaymentsCommand(_nextCursor), stoppingToken)
             .ConfigureAwait(false);
-        await useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand(), stoppingToken).ConfigureAwait(false);
+        _nextCursor = result.HasMore ? result.LastProcessedCursor : null;
 
         _logger.LogInformation(
             "Payment reconciliation sweep finished: processed {OrderCount} active orders.",
-            Math.Min(activeOrders.Count, MaxOrdersPerSweep));
-        if (activeOrders.Count > MaxOrdersPerSweep)
+            result.ProcessedCount);
+        if (result.HasMore)
         {
             _logger.LogWarning(
                 "Payment reconciliation sweep reached the {MaxOrdersPerSweep}-order cap; remaining active orders are deferred to the next sweep.",
-                MaxOrdersPerSweep);
+                ReconcilePendingPaymentsCommand.MaxOrdersPerSweep);
         }
     }
 }

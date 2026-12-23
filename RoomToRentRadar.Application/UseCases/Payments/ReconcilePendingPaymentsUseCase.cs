@@ -5,7 +5,9 @@ using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Payments;
+using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -51,21 +53,34 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         _notifier = notifier;
     }
 
-    public async Task ExecuteAsync(
+    public async Task<ReconcilePendingPaymentsResult> ExecuteAsync(
         ReconcilePendingPaymentsCommand command,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         var now = _clock.UtcNow;
         var orders = await _paymentOrderRepository
-            .ListActiveAsync(maxCount: 100, ct)
+            .ListActiveAsync(
+                maxCount: ReconcilePendingPaymentsCommand.MaxOrdersPerSweep + 1,
+                after: command.After,
+                ct)
             .ConfigureAwait(false);
-
-        foreach (var order in orders)
+        var processedCount = Math.Min(orders.Count, ReconcilePendingPaymentsCommand.MaxOrdersPerSweep);
+        for (var index = 0; index < processedCount; index++)
         {
             ct.ThrowIfCancellationRequested();
-            await ReconcileOrderAsync(order, now, ct).ConfigureAwait(false);
+            await ReconcileOrderAsync(orders[index], now, ct).ConfigureAwait(false);
         }
+
+        var lastProcessed = processedCount == 0
+            ? null
+            : new PaymentReconciliationCursor(
+                orders[processedCount - 1].ExpiresAtUtc,
+                orders[processedCount - 1].Id);
+        return new ReconcilePendingPaymentsResult(
+            processedCount,
+            HasMore: orders.Count > processedCount,
+            lastProcessed);
     }
 
     private async Task ReconcileOrderAsync(PaymentOrder order, DateTime now, CancellationToken ct)
