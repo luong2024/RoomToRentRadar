@@ -6,7 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddRadarPersistence()
     .AddRadarApplicationServices(builder.Configuration)
-    .AddRadarAuth(builder.Configuration)
+    .AddRadarAuth(builder.Configuration, builder.Environment)
     .AddRadarApiDocs();
 
 var app = builder.Build();
