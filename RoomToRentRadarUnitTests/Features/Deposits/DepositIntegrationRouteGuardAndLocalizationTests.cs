@@ -333,9 +333,9 @@ public sealed class DepositIntegrationRouteGuardAndLocalizationTests
                 {
                     Assert.That(value, Is.Not.Empty, $"Empty value for {key} ({cultureLabel}).");
                     if (key is "Deposit_PaymentOptionsTitle" or "Deposit_PaymentQrDescription"
-                        or "Deposit_SimulatedBankTitle" or "Deposit_NotificationsSandbox")
+                        or "Deposit_SimulatedBankTitle" or "Deposit_NotificationsSandbox" or "Deposit_DemoQrTitle")
                     {
-                        var expectedMarker = key == "Deposit_SimulatedBankTitle"
+                        var expectedMarker = key is "Deposit_SimulatedBankTitle" or "Deposit_DemoQrTitle"
                             ? (cultureLabel == "vi" ? "mô phỏng" : "simulated")
                             : (cultureLabel == "vi" ? "thử nghiệm" : "sandbox");
                         Assert.That(value, Does.Contain(expectedMarker).IgnoreCase);

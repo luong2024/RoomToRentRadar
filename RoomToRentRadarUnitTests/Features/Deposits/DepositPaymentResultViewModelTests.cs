@@ -79,13 +79,16 @@ public sealed class DepositPaymentResultViewModelTests
         });
     }
 
+    [TestCase("demo-marker", true, true, "Demo")]
+    [TestCase("https://demo.invalid/deposits/wrong", false, false, "Demo")]
     [TestCase("https://test-payment.momo.vn/gw_payment/s/sandbox-order", true, true)]
     [TestCase("https://payment.momo.vn/gw_payment/s/production-order", false, false)]
     public async Task LoadPaymentDetails_OnlyDisplaysSandboxQrAndSimulatedBank(
-        string qrPayload, bool isSimulated, bool expectedVisible)
+        string qrPayload, bool isSimulated, bool expectedVisible, string provider = "MoMo")
     {
         var ctx = CreateContext(pollingIntervals: []);
-        var tx = BuildTx("Pending");
+        var tx = BuildTx("Pending") with { Provider = provider };
+        if (qrPayload == "demo-marker") qrPayload = $"https://demo.invalid/deposits/{TxId:D}";
         ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>())).ReturnsAsync(tx);
         ctx.PaymentService.Setup(s => s.GetPaymentDetailsAsync(TxId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DepositPaymentDetailsDto(TxId, tx.TransactionCode, tx.AmountVnd, tx.Currency,

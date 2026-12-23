@@ -49,7 +49,10 @@ public sealed partial class DepositPaymentResultViewModel
                 return;
             }
 
-            PaymentQrPayload = _urlValidator.TryValidate(details.PaymentQrPayload, out var qrUri, out _)
+            var demoMarker = $"https://demo.invalid/deposits/{transaction.TransactionId:D}";
+            PaymentQrPayload = transaction.Provider == "Demo"
+                ? (details.PaymentQrPayload == demoMarker ? demoMarker : null)
+                : _urlValidator.TryValidate(details.PaymentQrPayload, out var qrUri, out _)
                 ? qrUri!.OriginalString
                 : null;
             SimulatedBankDetails = details.BankDetails is { IsSimulated: true } bank ? bank : null;
