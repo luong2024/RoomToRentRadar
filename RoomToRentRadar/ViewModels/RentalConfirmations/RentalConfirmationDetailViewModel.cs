@@ -32,10 +32,13 @@ public sealed partial class RentalConfirmationDetailViewModel(
         _ => null
     };
     public bool HasStatusHelp => StatusHelpText is not null;
-    public string? ReasonText => Request is { NeedsMoreInformation: true } request
-        ? (string.IsNullOrWhiteSpace(request.NeedsMoreInformationReason)
-            ? Text("Rental_ReasonUnavailable") : request.NeedsMoreInformationReason)
-        : Request?.DecisionReason;
+    public string? ReasonText => Request switch
+    {
+        { NeedsMoreInformation: true, NeedsMoreInformationReason: { } reason } when !string.IsNullOrWhiteSpace(reason) => reason,
+        { Status: "needsMoreInformation" or "rejected", DecisionReason: { } reason } when !string.IsNullOrWhiteSpace(reason) => reason,
+        { NeedsMoreInformation: true } => Text("Rental_ReasonUnavailable"),
+        _ => null
+    };
     public bool HasReason => ReasonText is not null;
     public bool HasDecision => Request?.DecisionAt is not null;
     public string? DecisionAtText => Request?.DecisionAt?.ToLocalTime().ToString("g");

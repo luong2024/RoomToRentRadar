@@ -458,6 +458,42 @@ public sealed class RentalConfirmationUiTests
         service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase("awaitingAssignment", null, null, false, null, false, true)]
+    [TestCase("pendingConfirmation", null, null, false, null, false, true)]
+    [TestCase("confirmed", null, null, true, null, false, false)]
+    [TestCase("rejected", null, "Room mismatch", true, "Room mismatch", false, false)]
+    [TestCase("rejected", null, " ", false, null, false, false)]
+    [TestCase("needsMoreInformation", null, "Upload the signed page", true, "Upload the signed page", true, false)]
+    [TestCase("needsMoreInformation", "Legacy reason", null, false, "Legacy reason", true, false)]
+    public async Task Detail_DisplaysOutcomeForTheCurrentRequest(string status, string? legacyReason,
+        string? decisionReason, bool decided, string? displayReason, bool canResubmit, bool hasStatusHelp)
+    {
+        var request = NewRequest() with
+        {
+            Status = status,
+            NeedsMoreInformationReason = legacyReason,
+            DecisionReason = decisionReason,
+            DecisionAt = decided ? new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero) : null
+        };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.StatusText, Is.EqualTo(RentalHistoryItem.StatusText(status)));
+            Assert.That(vm.HasStatusHelp, Is.EqualTo(hasStatusHelp));
+            Assert.That(vm.ReasonText, Is.EqualTo(displayReason));
+            Assert.That(vm.HasReason, Is.EqualTo(displayReason is not null));
+            Assert.That(vm.HasDecision, Is.EqualTo(decided));
+            Assert.That(vm.DecisionAtText, Is.EqualTo(request.DecisionAt?.ToLocalTime().ToString("g")));
+            Assert.That(vm.CanResubmit, Is.EqualTo(canResubmit));
+        });
+    }
+
     [TestCase("STUDENT", "rentalDecisionRecorded", AppRoutes.RentalConfirmationDetail)]
     [TestCase("LANDLORD", "rentalReviewRequested", AppRoutes.RentalReviewDetail)]
     public async Task Inbox_MarksReadAndOpensTheCorrectScreenForEachRole(string role, string kind, string route)
