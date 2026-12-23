@@ -907,4 +907,17 @@
   <data name="Inspection_Hint_water_supply" xml:space="preserve"><value>Check pressure, taps, and drainage.</value></data>
   <data name="Inspection_Hint_ventilation" xml:space="preserve"><value>Check airflow and signs of damp.</value></data>
   <data name="Inspection_Hint_generic" xml:space="preserve"><value>Check this item in person and note anything important.</value></data>
+  <data name="Comparison_Selected" xml:space="preserve"><value>Added</value></data>
+  <data name="Comparison_ViewButton" xml:space="preserve"><value>Compare</value></data>
+  <data name="Rental_EntryHelp" xml:space="preserve"><value>For renters who have already moved in.</value></data>
+  <data name="Rental_RoomCode" xml:space="preserve"><value>Room ID: {0}</value></data>
+  <data name="Rental_RoomUnit" xml:space="preserve"><value>Unit: {0}</value></data>
+  <data name="Rental_DateHelp" xml:space="preserve"><value>Choose today or an earlier date.</value></data>
+  <data name="Rental_FileSelected" xml:space="preserve"><value>File selected</value></data>
+  <data name="Rental_ReplaceFile" xml:space="preserve"><value>Replace file</value></data>
+  <data name="Rental_ChooseFileAction" xml:space="preserve"><value>Choose file</value></data>
+  <data name="Rental_RemoveFileAction" xml:space="preserve"><value>Remove file</value></data>
+  <data name="Rental_SubmitConfirmation" xml:space="preserve"><value>Send confirmation request</value></data>
+  <data name="Rental_SubmissionHelp" xml:space="preserve"><value>Check your move-in date and contract before sending.</value></data>
+  <data name="Rental_HistoryAction" xml:space="preserve"><value>View request history</value></data>
 </root>
