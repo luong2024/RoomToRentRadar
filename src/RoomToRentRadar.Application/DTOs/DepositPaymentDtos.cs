@@ -16,6 +16,53 @@ public sealed record GetDepositTransactionQuery(
     Guid ActorUserId,
     UserRole ActorRole);
 
+public sealed record SandboxBankDetailsDto(string BankName, string AccountNumber, string AccountHolder);
+
+public sealed record DepositPaymentDetailsDto(DepositTransactionDto Transaction, SandboxBankDetailsDto? BankDetails);
+
+public sealed record DepositCancellationReconciliationPolicy(TimeSpan Window)
+{
+    public const int DefaultWindowHours = 24;
+    public static DepositCancellationReconciliationPolicy Default { get; } = new(TimeSpan.FromHours(DefaultWindowHours));
+}
+
+public sealed record DepositSettlementNotification(
+    Guid TransactionId,
+    string TransactionCode,
+    string RoomTitle,
+    DepositTransactionStatus Status,
+    DateTimeOffset CreatedAtUtc)
+{
+    // The transaction and state break ties without requiring a new composite index.
+    public string OrderKey => FormattableString.Invariant($"{CreatedAtUtc.UtcTicks:D19}-{TransactionId:N}-{(int)Status}");
+
+    public static bool IsValidCursor(string cursor)
+    {
+        if (cursor.Length > 64 || cursor.Split('-') is not [var ticks, var id, var state])
+        {
+            return false;
+        }
+
+        return ticks.Length == 19 && ticks.All(char.IsAsciiDigit) &&
+            long.TryParse(ticks, out var time) && time <= DateTimeOffset.MaxValue.UtcTicks &&
+            id.Equals(id.ToLowerInvariant(), StringComparison.Ordinal) &&
+            Guid.TryParseExact(id, "N", out var transactionId) && transactionId != Guid.Empty &&
+            state.Length == 1 && char.IsAsciiDigit(state[0]) &&
+            (DepositTransactionStatus)(state[0] - '0') is DepositTransactionStatus.Succeeded
+                or DepositTransactionStatus.Expired or DepositTransactionStatus.RequiresManualReview;
+    }
+}
+
+public sealed record DepositNotificationPage(
+    IReadOnlyList<DepositSettlementNotification> Items,
+    string? NextCursor);
+
+public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
+
+public sealed record DepositHistoryPage(
+    IReadOnlyList<DepositTransactionDto> Items,
+    DepositHistoryCursor? NextCursor);
+
 public sealed record ReconcileDepositTransactionCommand(
     Guid TransactionId,
     Guid ActorUserId,
@@ -72,4 +119,5 @@ public sealed record DepositTransactionDto(
     DateTimeOffset ExpiresAtUtc,
     DateTimeOffset? PaidAtUtc,
     DateTimeOffset? LastReconciledAtUtc,
-    int ReconciliationAttempts);
+    int ReconciliationAttempts,
+    string? PaymentQrPayload = null);

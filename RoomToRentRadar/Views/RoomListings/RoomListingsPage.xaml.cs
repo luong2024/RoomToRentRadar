@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.RentalConfirmations;
 using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadar.Views.RoomListings;
@@ -8,9 +9,12 @@ public partial class RoomListingsPage : ContentPage
 {
     private readonly RoomListingsViewModel _viewModel;
 
-    public RoomListingsPage(RoomListingsViewModel viewModel)
+    private readonly RentalInboxBadge? _inboxBadge;
+
+    public RoomListingsPage(RoomListingsViewModel viewModel, RentalInboxBadge? inboxBadge = null)
     {
         InitializeComponent();
+        _inboxBadge = inboxBadge;
         _viewModel = viewModel;
         BindingContext = _viewModel;
         BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand(_viewModel.SelectBottomTabCommand);
@@ -22,11 +26,14 @@ public partial class RoomListingsPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await _viewModel.InitializeCommand.ExecuteAsync(null);
+        var badge = _inboxBadge?.RefreshAsync(visible => NotificationUnreadDot.IsVisible = visible) ?? Task.CompletedTask;
+        await Task.WhenAll(_viewModel.InitializeCommand.ExecuteAsync(null), badge);
     }
 
     protected override void OnDisappearing()
     {
+        _inboxBadge?.Cancel();
+        NotificationUnreadDot.IsVisible = false;
         base.OnDisappearing();
         _viewModel.IsPriceMenuOpen = false;
         _viewModel.IsFilterPanelOpen = false;

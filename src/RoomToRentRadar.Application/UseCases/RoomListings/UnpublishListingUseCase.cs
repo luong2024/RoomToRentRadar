@@ -39,6 +39,12 @@ public sealed class UnpublishListingUseCase : IUnpublishListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
+        if (room.ModerationStatus == ModerationStatus.Removed)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Removed listings cannot be unpublished or modified by the landlord.");
+        }
+
         if (room.ModerationStatus == ModerationStatus.Rejected)
         {
             throw new InvalidRoomModerationTransitionException(

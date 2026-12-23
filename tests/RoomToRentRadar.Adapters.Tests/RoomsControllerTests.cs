@@ -53,9 +53,9 @@ public class RoomsControllerTests
     }
 
     [Fact]
-    public async Task GetById_Case2_AuthenticatedButUnverified_ShouldHideLandlordPhone()
+    public async Task GetById_Case2_AuthenticatedWithoutIsVerifiedClaim_ShouldReturnLandlordPhone()
     {
-        // Case 2: Authenticated but Unverified (Đăng nhập nhưng thiếu claim "IsVerified") -> isUserVerified = false -> Số điện thoại bị ẩn.
+        // Case 2: Authenticated user (US02 AC4: any signed-in user can view landlord phone even when IsVerified is false).
         var identity = new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.Name, "testuser"),
@@ -69,19 +69,19 @@ public class RoomsControllerTests
         _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
 
         _mockUseCase
-            .Setup(u => u.ExecuteAsync("room-01", false, It.IsAny<CancellationToken>()))
+            .Setup(u => u.ExecuteAsync("room-01", true, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailsDto
             {
                 Id = "room-01",
-                LandlordPhone = "*** (Yêu cầu xác thực để xem)"
+                LandlordPhone = "0901234567"
             });
 
         var result = await _controller.GetById("room-01", CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(result);
         var dto = Assert.IsType<RoomDetailsDto>(okResult.Value);
-        Assert.Equal("*** (Yêu cầu xác thực để xem)", dto.LandlordPhone);
-        _mockUseCase.Verify(u => u.ExecuteAsync("room-01", false, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("0901234567", dto.LandlordPhone);
+        _mockUseCase.Verify(u => u.ExecuteAsync("room-01", true, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

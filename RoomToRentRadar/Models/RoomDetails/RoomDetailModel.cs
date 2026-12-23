@@ -1,7 +1,10 @@
 using System.Globalization;
+using Fonts;
 using RoomToRentRadar.Core.Localization;
 
 namespace RoomToRentRadar.Models.RoomDetails;
+
+public sealed record RoomDetailFieldItem(string Label, string Value, string IconGlyph);
 
 public class RoomDetailModel
 {
@@ -52,9 +55,255 @@ public class RoomDetailModel
     public int? MaxOccupants { get; set; }
     public string? AvailableFrom { get; set; }
     public RentalFeesApiDto? RentalFees { get; set; }
+    public AdministrativeAddressApiDto? AdministrativeAddress { get; set; }
     public ContactInformationApiDto? ContactInformation { get; set; }
     public RoomFacilitiesApiDto? Facilities { get; set; }
     public RentalRulesApiDto? RentalRules { get; set; }
+
+    public string FormattedFullAddress
+    {
+        get
+        {
+            if (!IsAvailable)
+            {
+                return string.Empty;
+            }
+
+            if (AdministrativeAddress is { } admin)
+            {
+                var street = admin.StreetAddress?.Trim();
+                var ward = admin.WardName?.Trim();
+                var province = admin.ProvinceName?.Trim();
+
+                if (!string.IsNullOrWhiteSpace(ward) && !string.IsNullOrWhiteSpace(province))
+                {
+                    var parts = CollectDistinctAddressParts(street, ward, province);
+                    if (parts.Count > 0)
+                    {
+                        return string.Join(", ", parts);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(Address))
+            {
+                return Address;
+            }
+
+            if (AdministrativeAddress is { } fallbackAdmin)
+            {
+                var parts = CollectDistinctAddressParts(
+                    fallbackAdmin.StreetAddress?.Trim(),
+                    fallbackAdmin.WardName?.Trim(),
+                    fallbackAdmin.ProvinceName?.Trim());
+                if (parts.Count > 0)
+                {
+                    return string.Join(", ", parts);
+                }
+            }
+
+            return string.Empty;
+        }
+    }
+
+    private static List<string> CollectDistinctAddressParts(params string?[] rawParts)
+    {
+        var parts = new List<string>(rawParts.Length);
+        foreach (var part in rawParts)
+        {
+            if (!string.IsNullOrWhiteSpace(part) &&
+                !parts.Contains(part, StringComparer.OrdinalIgnoreCase))
+            {
+                parts.Add(part);
+            }
+        }
+
+        return parts;
+    }
+
+    public string LandlordTypeDisplay => IsAvailable
+        ? Localize(Translate(ContactInformation?.LandlordType)) ?? string.Empty
+        : string.Empty;
+
+    public IReadOnlyList<RoomDetailFieldItem> AvailabilityItems
+    {
+        get
+        {
+            var items = new List<RoomDetailFieldItem>();
+            if (AvailableRoomCount.HasValue)
+            {
+                items.Add(new RoomDetailFieldItem(
+                    Localize("Số phòng còn trống")!,
+                    AvailableRoomCount.Value.ToString(CultureInfo.InvariantCulture),
+                    FluentUI.door_20_regular));
+            }
+
+            if (MaxOccupants.HasValue)
+            {
+                items.Add(new RoomDetailFieldItem(
+                    Localize("Số người tối đa")!,
+                    MaxOccupants.Value.ToString(CultureInfo.InvariantCulture),
+                    FluentUI.people_20_regular));
+            }
+
+            var formattedAvailableFrom = FormatAvailableFrom(AvailableFrom);
+            if (!string.IsNullOrWhiteSpace(formattedAvailableFrom))
+            {
+                items.Add(new RoomDetailFieldItem(
+                    Localize("Ngày có thể nhận phòng")!,
+                    formattedAvailableFrom,
+                    FluentUI.calendar_ltr_20_regular));
+            }
+
+            return items;
+        }
+    }
+
+    public bool HasAvailabilityDetails => AvailabilityItems.Count > 0;
+
+    public IReadOnlyList<RoomDetailFieldItem> FeeItems
+    {
+        get
+        {
+            var items = new List<RoomDetailFieldItem>();
+            if (RentalFees is not { } fees)
+            {
+                return items;
+            }
+
+            void AddFeeItem(string labelKey, UtilityFeeApiDto? fee, string glyph)
+            {
+                var formatted = FormatFee(fee);
+                if (!string.IsNullOrWhiteSpace(formatted))
+                {
+                    items.Add(new RoomDetailFieldItem(Localize(labelKey)!, formatted, glyph));
+                }
+            }
+
+            AddFeeItem("Tiền điện", fees.ElectricityFee, FluentUI.flash_20_regular);
+            AddFeeItem("Tiền nước", fees.WaterFee, FluentUI.drop_20_regular);
+            AddFeeItem("Phí rác", fees.GarbageFee, FluentUI.delete_20_regular);
+            AddFeeItem("Internet", fees.InternetFee, FluentUI.wifi_1_20_regular);
+            AddFeeItem("Giữ xe", fees.ParkingFee, FluentUI.vehicle_car_20_regular);
+
+            foreach (var otherFee in fees.OtherFees ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(otherFee.Name))
+                {
+                    continue;
+                }
+
+                var formatted = FormatFee(new UtilityFeeApiDto { Amount = otherFee.Amount, BillingType = otherFee.BillingType });
+                if (!string.IsNullOrWhiteSpace(formatted))
+                {
+                    items.Add(new RoomDetailFieldItem(otherFee.Name.Trim(), formatted, FluentUI.receipt_20_regular));
+                }
+            }
+
+            return items;
+        }
+    }
+
+    public bool HasFeeDetails => FeeItems.Count > 0;
+
+    public IReadOnlyList<RoomDetailFieldItem> FacilityItems
+    {
+        get
+        {
+            var items = new List<RoomDetailFieldItem>();
+            if (Facilities is not { } facilities)
+            {
+                return items;
+            }
+
+            void AddFacility(string labelKey, string? rawValue, string glyph)
+            {
+                var localizedValue = Localize(Translate(rawValue));
+                if (!string.IsNullOrWhiteSpace(localizedValue))
+                {
+                    items.Add(new RoomDetailFieldItem(Localize(labelKey)!, localizedValue, glyph));
+                }
+            }
+
+            AddFacility("Máy giặt", facilities.WashingMachineType, FluentUI.washer_20_regular);
+            AddFacility("Phòng tắm", facilities.BathroomType, FluentUI.showerhead_24_regular);
+            AddFacility("Bếp", facilities.KitchenType, FluentUI.food_20_regular);
+            AddFacility("Chỗ để xe", facilities.ParkingType, FluentUI.vehicle_car_20_regular);
+
+            return items;
+        }
+    }
+
+    public bool HasFacilityDetails => FacilityItems.Count > 0;
+
+    public IReadOnlyList<RoomDetailFieldItem> ExtendedRuleItems
+    {
+        get
+        {
+            var items = new List<RoomDetailFieldItem>();
+            if (RentalRules is not { } rules)
+            {
+                return items;
+            }
+
+            void AddRule(string labelKey, string? value, string glyph)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    items.Add(new RoomDetailFieldItem(Localize(labelKey)!, value, glyph));
+                }
+            }
+
+            void AddBoolRule(string labelKey, bool? value, string glyph)
+            {
+                if (value.HasValue)
+                {
+                    AddRule(labelKey, Localize(value.Value ? "Có" : "Không"), glyph);
+                }
+            }
+
+            void AddMonthsRule(string labelKey, int? value, string glyph)
+            {
+                if (value.HasValue)
+                {
+                    AddRule(labelKey, $"{value.Value}{Localize(" tháng") ?? string.Empty}", glyph);
+                }
+            }
+
+            AddRule("Giờ giấc", Localize(Translate(rules.AccessHoursType)), FluentUI.clock_20_regular);
+            AddRule("Giờ đóng cửa", rules.CurfewTime, FluentUI.weather_moon_20_regular);
+            AddBoolRule("Ở cùng chủ", rules.LivesWithLandlord, FluentUI.home_20_regular);
+            AddBoolRule("Cho phép thú cưng", rules.AllowsPets, FluentUI.animal_cat_20_regular);
+            AddBoolRule("Cho phép nấu ăn", rules.AllowsCooking, FluentUI.food_20_regular);
+            AddRule("Khách đến thăm", Localize(Translate(rules.VisitorPolicy)), FluentUI.people_20_regular);
+            AddRule("Điều kiện khách đến thăm", rules.VisitorConditions, FluentUI.info_20_regular);
+            AddRule("Ưu tiên giới tính", Localize(Translate(rules.TenantGenderPreference)), FluentUI.person_20_regular);
+            AddMonthsRule("Thời hạn thuê tối thiểu", rules.MinimumLeaseMonths, FluentUI.calendar_ltr_20_regular);
+            AddMonthsRule("Chu kỳ thanh toán", rules.PaymentCycleMonths, FluentUI.money_20_regular);
+            AddBoolRule("Có hợp đồng thuê", rules.HasRentalContract, FluentUI.document_20_regular);
+
+            return items;
+        }
+    }
+
+    public bool HasExtendedRuleDetails => ExtendedRuleItems.Count > 0;
+
+    private static string? FormatAvailableFrom(string? availableFrom) =>
+        DateOnly.TryParseExact(availableFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+            : availableFrom;
+
+    private static string? FormatFee(UtilityFeeApiDto? fee)
+    {
+        if (fee is null)
+        {
+            return null;
+        }
+
+        var unit = Localize(Translate(fee.BillingType));
+        var amount = fee.Amount is decimal value ? $"{value:N0} ₫" : null;
+        return amount is null ? unit : string.IsNullOrEmpty(unit) ? amount : $"{amount} ({unit})";
+    }
 
     public bool HasAdditionalDetails => AdditionalDetails.Length > 0;
     public string AdditionalDetails
@@ -62,56 +311,23 @@ public class RoomDetailModel
         get
         {
             var lines = new List<string>();
-            void Add(string label, string? value) { if (!string.IsNullOrWhiteSpace(value)) lines.Add($"{Localize(label)}: {value}"); }
-            void AddNumber(string label, int? value, string suffix = "") { if (value.HasValue) Add(label, $"{value}{suffix}"); }
-            void AddBool(string label, bool? value) { if (value.HasValue) Add(label, Localize(value.Value ? "Có" : "Không")); }
-            void AddFee(string label, UtilityFeeApiDto? fee)
-            {
-                if (fee is null) return;
-                var unit = Localize(Translate(fee.BillingType));
-                var amount = fee.Amount is decimal value ? $"{value:N0} ₫" : null;
-                Add(label, amount is null ? unit : string.IsNullOrEmpty(unit) ? amount : $"{amount} ({unit})");
-            }
-
-            AddNumber("Số phòng còn trống", AvailableRoomCount);
-            AddNumber("Số người tối đa", MaxOccupants);
-            Add("Ngày có thể nhận phòng", DateOnly.TryParseExact(AvailableFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : AvailableFrom);
-            if (RentalFees is { } fees)
-            {
-                AddFee("Tiền điện", fees.ElectricityFee);
-                AddFee("Tiền nước", fees.WaterFee);
-                AddFee("Phí rác", fees.GarbageFee);
-                AddFee("Internet", fees.InternetFee);
-                AddFee("Giữ xe", fees.ParkingFee);
-                foreach (var fee in fees.OtherFees ?? [])
-                    if (!string.IsNullOrWhiteSpace(fee.Name)) AddFee(fee.Name, new UtilityFeeApiDto { Amount = fee.Amount, BillingType = fee.BillingType });
-            }
-            if (Facilities is { } facilities)
-            {
-                Add("Máy giặt", Localize(Translate(facilities.WashingMachineType)));
-                Add("Phòng tắm", Localize(Translate(facilities.BathroomType)));
-                Add("Bếp", Localize(Translate(facilities.KitchenType)));
-                Add("Chỗ để xe", Localize(Translate(facilities.ParkingType)));
-            }
-            if (RentalRules is { } rules)
-            {
-                Add("Giờ giấc", Localize(Translate(rules.AccessHoursType)));
-                Add("Giờ đóng cửa", rules.CurfewTime);
-                AddBool("Ở cùng chủ", rules.LivesWithLandlord);
-                AddBool("Cho phép thú cưng", rules.AllowsPets);
-                AddBool("Cho phép nấu ăn", rules.AllowsCooking);
-                Add("Khách đến thăm", Localize(Translate(rules.VisitorPolicy)));
-                Add("Điều kiện khách đến thăm", rules.VisitorConditions);
-                Add("Ưu tiên giới tính", Localize(Translate(rules.TenantGenderPreference)));
-                AddNumber("Thời hạn thuê tối thiểu", rules.MinimumLeaseMonths, Localize(" tháng") ?? "");
-                AddNumber("Chu kỳ thanh toán", rules.PaymentCycleMonths, Localize(" tháng") ?? "");
-                AddBool("Có hợp đồng thuê", rules.HasRentalContract);
-            }
+            foreach (var item in AvailabilityItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in FeeItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in FacilityItems) lines.Add($"{item.Label}: {item.Value}");
+            foreach (var item in ExtendedRuleItems) lines.Add($"{item.Label}: {item.Value}");
             if (IsAvailable && ContactInformation is { } contact)
             {
-                Add("Loại người đăng", Localize(Translate(contact.LandlordType)));
-                Add("Zalo liên hệ", contact.ContactZalo);
+                if (!string.IsNullOrWhiteSpace(LandlordTypeDisplay))
+                {
+                    lines.Add($"{Localize("Loại người đăng")}: {LandlordTypeDisplay}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(contact.ContactZalo))
+                {
+                    lines.Add($"{Localize("Zalo liên hệ")}: {contact.ContactZalo}");
+                }
             }
+
             return string.Join(Environment.NewLine, lines);
         }
     }
