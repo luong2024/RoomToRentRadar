@@ -101,4 +101,22 @@ public sealed class AuthLoginHardeningTests
         PasswordHasher.VerifyAgainstDummy("123456").Should().BeFalse();
         PasswordHasher.VerifyAgainstDummy(string.Empty).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task LoginAndRegister_OversizedPassword_Rejected400BeforeHashing()
+    {
+        var (controller, _) = CreateController();
+        var huge = new string('a', AuthService.MaxPasswordLength + 1);
+
+        StatusOf(await controller.Login(new LoginRequestDto { Email = "student@tn.edu.vn", Password = huge }))
+            .Should().Be(StatusCodes.Status400BadRequest);
+        StatusOf(await controller.Register(new RegisterRequestDto
+        {
+            FullName = "Sinh Viên", Email = "moi@tn.edu.vn", Password = huge, Role = UserRoles.Student
+        })).Should().Be(StatusCodes.Status400BadRequest);
+
+        // Không bị tính là lần sai mật khẩu => tài khoản không bị khoá oan.
+        StatusOf(await controller.Login(new LoginRequestDto { Email = "student@tn.edu.vn", Password = "123456" }))
+            .Should().Be(StatusCodes.Status200OK);
+    }
 }

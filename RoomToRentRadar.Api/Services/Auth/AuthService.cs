@@ -11,6 +11,8 @@ public sealed class AuthService(
     TimeProvider? timeProvider = null,
     ILoginAttemptTracker? loginAttemptTracker = null) : IAuthService
 {
+    public const int MaxPasswordLength = 128;
+
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private readonly ILoginAttemptTracker _loginAttempts = loginAttemptTracker ?? new InMemoryLoginAttemptTracker(timeProvider);
 
@@ -33,9 +35,9 @@ public sealed class AuthService(
         }
 
         var password = request.Password ?? string.Empty;
-        if (password.Length < 6)
+        if (password.Length is < 6 or > MaxPasswordLength)
         {
-            throw new AuthValidationException("Mật khẩu phải có ít nhất 6 ký tự.");
+            throw new AuthValidationException($"Mật khẩu phải có từ 6 đến {MaxPasswordLength} ký tự.");
         }
 
         var phone = request.Phone?.Trim() ?? string.Empty;
@@ -96,6 +98,12 @@ public sealed class AuthService(
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
         {
             throw new AuthValidationException("Vui lòng nhập đầy đủ email và mật khẩu.");
+        }
+
+        if (password.Length > MaxPasswordLength || email.Length > 150)
+        {
+            // Chặn trước PBKDF2: mật khẩu cực dài làm tốn CPU, không ảnh hưởng bộ đếm khoá.
+            throw new AuthValidationException($"Email tối đa 150 ký tự và mật khẩu tối đa {MaxPasswordLength} ký tự.");
         }
 
         var attemptKey = InMemoryUserAccountRepository.NormalizeEmail(email);
