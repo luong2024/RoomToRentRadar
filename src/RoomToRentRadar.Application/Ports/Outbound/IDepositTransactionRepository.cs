@@ -107,6 +107,9 @@ public interface IDepositTransactionRepository
         string transactionCode,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<DepositSettlementNotification>> ListNotificationsAsync(
+        Guid recipientId, int limit, string? before, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
         Guid studentId,
         int limit,

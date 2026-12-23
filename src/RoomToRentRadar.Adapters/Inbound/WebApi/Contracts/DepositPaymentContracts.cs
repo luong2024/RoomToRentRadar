@@ -51,6 +51,12 @@ public sealed record DepositSummaryResponse(
             transaction.CreatedAtUtc, transaction.ExpiresAtUtc, transaction.PaidAtUtc);
 }
 
+public sealed record DepositNotificationResponse(
+    Guid TransactionId, string TransactionCode, string RoomTitle, string Status, DateTimeOffset CreatedAtUtc);
+
+public sealed record DepositNotificationsResponse(
+    IReadOnlyList<DepositNotificationResponse> Items, string? NextCursor);
+
 public sealed record DepositHistoryResponse(
     IReadOnlyList<DepositSummaryResponse> Items,
     DepositHistoryCursor? NextCursor);
