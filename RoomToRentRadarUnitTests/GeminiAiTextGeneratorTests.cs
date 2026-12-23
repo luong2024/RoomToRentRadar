@@ -136,4 +136,53 @@ public sealed class GeminiAiTextGeneratorTests
             config.TryGetProperty("thinkingConfig", out _).Should().BeFalse();
         }
     }
+
+    private sealed class SequenceHandler(params HttpStatusCode[] statuses) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var status = statuses[Math.Min(Calls, statuses.Length - 1)];
+            Calls++;
+            var body = status == HttpStatusCode.OK ? SuccessBody : "{}";
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    private static GeminiAiTextGenerator CreateSut(HttpMessageHandler handler) =>
+        new(new HttpClient(handler),
+            Options.Create(new AiOptions { Enabled = true, Provider = "Gemini", Model = "gemini-2.5-flash", ApiKey = TestKey, TimeoutSeconds = 5 }),
+            NullLogger<GeminiAiTextGenerator>.Instance);
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task GenerateAsync_TransientErrorThenSuccess_RetriesOnce(HttpStatusCode transient)
+    {
+        var handler = new SequenceHandler(transient, HttpStatusCode.OK);
+
+        var result = await CreateSut(handler).GenerateAsync("system", UserTurn);
+
+        result.Should().StartWith("Phòng A");
+        handler.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_TransientErrorTwice_FallsBackAfterSingleRetry()
+    {
+        var handler = new SequenceHandler(HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests, HttpStatusCode.OK);
+
+        (await CreateSut(handler).GenerateAsync("system", UserTurn)).Should().BeNull();
+        handler.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_NonTransientError_DoesNotRetry()
+    {
+        var handler = new SequenceHandler(HttpStatusCode.BadRequest, HttpStatusCode.OK);
+
+        (await CreateSut(handler).GenerateAsync("system", UserTurn)).Should().BeNull();
+        handler.Calls.Should().Be(1);
+    }
 }
