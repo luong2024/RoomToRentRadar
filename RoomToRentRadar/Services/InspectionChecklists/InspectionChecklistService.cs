@@ -6,7 +6,6 @@ namespace RoomToRentRadar.Services.InspectionChecklists;
 
 public sealed class InspectionChecklistService(IApiClient api) : IInspectionChecklistService
 {
-    public const int MaxNoteLength = 500;
     public static IReadOnlyList<string> ItemCodes { get; } =
         Array.AsReadOnly(new[] { "locks", "lighting", "water_supply", "ventilation" });
 
@@ -25,7 +24,7 @@ public sealed class InspectionChecklistService(IApiClient api) : IInspectionChec
         var id = NormalizeRoomId(roomId);
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0 || items.Any(item => item is null || !ItemCodes.Contains(item.Code) ||
-            item.Note?.Length > MaxNoteLength) || items.Select(item => item.Code).Distinct().Count() != items.Count)
+            item.Note?.Length > SaveInspectionChecklistItem.MaxNoteLength) || items.Select(item => item.Code).Distinct().Count() != items.Count)
         {
             throw new ArgumentException("Checklist updates must contain unique supported items and valid notes.", nameof(items));
         }
@@ -48,7 +47,7 @@ public sealed class InspectionChecklistService(IApiClient api) : IInspectionChec
     {
         if (result is null || result.RoomId != roomId || result.Items is null ||
             result.Items.Count != ItemCodes.Count ||
-            result.Items.Any(item => item is null || !ItemCodes.Contains(item.Code) || item.Note?.Length > MaxNoteLength) ||
+            result.Items.Any(item => item is null || !ItemCodes.Contains(item.Code) || item.Note?.Length > SaveInspectionChecklistItem.MaxNoteLength) ||
             result.Items.Select(item => item.Code).Distinct().Count() != ItemCodes.Count)
         {
             throw new JsonException("The inspection checklist response is incomplete or belongs to another room.");
