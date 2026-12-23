@@ -1,15 +1,19 @@
 using System.Globalization;
 using System.Net;
+using Fonts;
 using NSubstitute.ExceptionExtensions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -551,6 +555,178 @@ public class SavedPageModelTests
             Assert.That(_sut.Favourites[1].AccessibilityText, Does.StartWith("Rented."));
             Assert.That(_sut.Favourites[1].AccessibilityText, Does.Contain(_sut.Favourites[1].Card.AccessibilityText));
         });
+    }
+
+    [Test]
+    public async Task SelectSearchesTabCommand_WhenSignedInAndInjected_SwitchesTabInPlaceWithoutNavigatingAway()
+    {
+        var (sut, savedSearches, searchGateway) = CreateSutWithSavedSearches();
+
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsSearchesTab, Is.True);
+            Assert.That(sut.IsRoomsTab, Is.False);
+            Assert.That(sut.HeaderActionIcon, Is.EqualTo(FluentUI.add_24_regular));
+            Assert.That(savedSearches.Items, Has.Count.EqualTo(1));
+        });
+        await _navigation.DidNotReceive().GoToAsync(AppRoutes.SavedSearches, Arg.Any<IDictionary<string, object>?>());
+        await searchGateway.Received(1).ListMySavedSearchesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SelectSearchesTabCommand_WhenPendingFavouriteRemovalExists_FlushesBeforeSwitchingTab()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-1", 2_500_000, ListingStatus.Available)
+            ], 1, 1, 20));
+        var (sut, _, _) = CreateSutWithSavedSearches();
+        await sut.RefreshListCommand.ExecuteAsync(null);
+        await sut.RemoveFavouriteCommand.ExecuteAsync("room-1");
+
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+
+        await _gateway.Received(1).RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SelectRoomsTabCommand_FromSearchesTab_ClosesOpenSheetAndSwitchesBackToRooms()
+    {
+        var (sut, savedSearches, _) = CreateSutWithSavedSearches();
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+        savedSearches.OpenSaveCurrentSheetCommand.Execute(null);
+        Assert.That(savedSearches.IsSheetOpen, Is.True);
+
+        await sut.SelectRoomsTabCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsRoomsTab, Is.True);
+            Assert.That(sut.IsSearchesTab, Is.False);
+            Assert.That(savedSearches.IsSheetOpen, Is.False);
+            Assert.That(sut.HeaderActionIcon, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task IsCompareTrayVisible_WhenCompareCountPositive_VisibleOnRoomsTabAndHiddenOnSearchesTab()
+    {
+        var (sut, _, _) = CreateSutWithSavedSearches();
+        sut.CompareCount = 2;
+
+        Assert.That(sut.IsCompareTrayVisible, Is.True);
+
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasCompareSelection, Is.True);
+            Assert.That(sut.IsCompareTrayVisible, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SelectSearchesTabCommand_WhenGuest_ShowsSignInPromptAndDoesNotCallGateway()
+    {
+        _appSession.CurrentRole.Returns((string?)null);
+        var (sut, _, searchGateway) = CreateSutWithSavedSearches();
+        sut.Refresh();
+        sut.DismissPromptCommand.Execute(null);
+
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsPromptVisible, Is.True);
+            Assert.That(sut.IsSearchesTab, Is.False);
+        });
+        await searchGateway.DidNotReceive().ListMySavedSearchesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Refresh_WhenSearchesTabActiveAndSignedIn_RefreshesSavedSearches()
+    {
+        var (sut, _, searchGateway) = CreateSutWithSavedSearches();
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+        searchGateway.ClearReceivedCalls();
+
+        sut.Refresh();
+        await Task.Yield();
+
+        await searchGateway.Received(1).ListMySavedSearchesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task OnSessionRoleChanged_WhenSignedOut_ResetsSavedSearchesState()
+    {
+        var (sut, savedSearches, _) = CreateSutWithSavedSearches();
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+        savedSearches.OpenSaveCurrentSheetCommand.Execute(null);
+        Assert.That(savedSearches.Items, Has.Count.EqualTo(1));
+
+        _appSession.CurrentRole.Returns((string?)null);
+        _appSession.RoleChanged += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedSearches.Items, Is.Empty);
+            Assert.That(savedSearches.IsSheetOpen, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LanguageChange_WhenSearchesTabActive_UpdatesPageTitleAndSubtitle()
+    {
+        var (sut, _, _) = CreateSutWithSavedSearches();
+        await sut.SelectSearchesTabCommand.ExecuteAsync(null);
+
+        try
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(sut.PageTitle, Is.EqualTo(AppResources.GetString("SavedSearches_Title")));
+                Assert.That(sut.PageSubtitle, Is.EqualTo(AppResources.GetString("SavedSearches_Subtitle")));
+            });
+        }
+        finally
+        {
+            LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
+        }
+    }
+
+    private (SavedPageModel Sut, SavedSearchesPageModel SavedSearches, ISavedSearchGateway SearchGateway) CreateSutWithSavedSearches()
+    {
+        var searchGateway = Substitute.For<ISavedSearchGateway>();
+        searchGateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns([
+                new SavedSearchDto(
+                    "ss-1",
+                    "Near ICTU",
+                    new SearchCriteriaDto("ICTU", null, 2_500_000, null, null, null, null, "distance", null),
+                    AlertState.Active,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]);
+        var savedSearches = new SavedSearchesPageModel(
+            searchGateway,
+            new SearchCriteriaStore(),
+            new SavedSearchDraftStore(),
+            _campusSelection,
+            _navigation);
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            _coordinator,
+            _campusSelection,
+            savedSearches: savedSearches);
+
+        return (sut, savedSearches, searchGateway);
     }
 
     private async Task<SavedPageModel> CreateOfflineSutAsync(string[] cachedRoomIds)

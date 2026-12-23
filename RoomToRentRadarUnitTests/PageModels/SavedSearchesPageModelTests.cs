@@ -369,4 +369,50 @@ public class SavedSearchesPageModelTests
         await model.CycleAlertStateCommand.ExecuteAsync(model.Items[0]);
         await _notificationPermission.Received(1).RequestAsync();
     }
+
+    [Test]
+    public void AlertCapHintText_ReturnsLocalizedThreeAlertsPerDayHint_InEnglishAndVietnamese()
+    {
+        var model = CreateModel();
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.AlertCapHintText, Is.EqualTo(AppResources.GetString("SavedSearches_Sheet_AlertCapHint")));
+            Assert.That(model.AlertCapHintText, Does.Contain("3"));
+        });
+
+        changed.Clear();
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.AlertCapHintText, Is.EqualTo(AppResources.GetString("SavedSearches_Sheet_AlertCapHint")));
+            Assert.That(model.AlertCapHintText, Does.Contain("3"));
+            Assert.That(changed, Does.Contain(nameof(SavedSearchesPageModel.AlertCapHintText)));
+        });
+    }
+
+    [Test]
+    public async Task ResetForSignedOut_ClearsItemsClosesSheetAndResetsBanner()
+    {
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns([SampleDto("ss-1", "Near ICTU")]);
+        var model = CreateModel();
+        await model.AppearAsync();
+        model.OpenSaveCurrentSheetCommand.Execute(null);
+        model.BannerMessage = "Offline";
+
+        model.ResetForSignedOut();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Items, Is.Empty);
+            Assert.That(model.IsSheetOpen, Is.False);
+            Assert.That(model.BannerMessage, Is.Empty);
+            Assert.That(model.HasContent, Is.False);
+            Assert.That(model.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
 }
