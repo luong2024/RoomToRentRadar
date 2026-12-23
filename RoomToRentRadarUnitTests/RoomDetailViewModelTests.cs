@@ -2109,6 +2109,93 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task LoadRoomDetails_WhenRoomRentalRulesIsNewerThanHouseRules_PreservesNewerRentalRules()
+    {
+        var baseTime = new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-newer-rental", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-newer-rental",
+                Title = "Newer RentalRules Room",
+                Status = ListingStatus.Available,
+                LastUpdated = baseTime.AddMinutes(10).UtcDateTime,
+                RentalRules = new RentalRulesApiDto { AllowsPets = true, PaymentCycleMonths = 3 },
+                StructuredHouseRules = new RoomHouseRulesModel
+                {
+                    RoomId = "room-newer-rental",
+                    Version = 2,
+                    IsLegacyFallback = false,
+                    UpdatedAtUtc = baseTime,
+                    AllowsPets = false,
+                    PaymentCycleMonths = 1
+                }
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-newer-rental"
+        };
+
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room!.RentalRules!.AllowsPets, Is.True);
+            Assert.That(_viewModel.Room.RentalRules.PaymentCycleMonths, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void OpenEditHouseRules_WhenHouseRulesIsEmptyLegacyFallbackAndRoomHasRentalRules_PopulatesFormFromRoomRentalRules()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-legacy-edit",
+            Room = new RoomDetailModel
+            {
+                Id = "room-legacy-edit",
+                Title = "Legacy Edit",
+                Status = ListingStatus.Available,
+                RentalRules = new RentalRulesApiDto
+                {
+                    AllowsPets = true,
+                    PaymentCycleMonths = 3
+                }
+            },
+            HouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-legacy-edit",
+                LandlordId = ownerId,
+                Version = 0,
+                IsLegacyFallback = true
+            }
+        };
+
+        _viewModel.OpenEditHouseRulesCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.True);
+            Assert.That(_viewModel.EditAllowsPetsIndex, Is.EqualTo(1));
+            Assert.That(_viewModel.EditPaymentCycleIndex, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
     public async Task SignInToViewContactAsync_WhenGuestOnAvailableRoom_NavigatesToLoginWithReturnUrl()
     {
         string? navigatedRoute = null;

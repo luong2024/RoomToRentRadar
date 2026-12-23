@@ -117,6 +117,22 @@ public class RoomDetailServiceTests
     }
 
     [Test]
+    public void RoomHouseRulesApiDto_WithUnsupportedEnumValue_ThrowsJsonException()
+    {
+        const string badStringJson = """{"roomId":"room-1","accessHoursType":"BiometricGate"}""";
+        const string badNumberJson = """{"roomId":"room-1","visitorPolicy":99}""";
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize<RoomHouseRulesApiDto>(badStringJson, options));
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize<RoomHouseRulesApiDto>(badNumberJson, options));
+        });
+    }
+
+    [Test]
     public async Task GetRoomDetailAsync_WhenAdditionalFactsAreMissing_HidesAdditionalDetails()
     {
         var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto { Id = "room-1" }));

@@ -416,21 +416,31 @@ internal sealed class FlexibleNullableEnumJsonConverter<TEnum> : JsonConverter<T
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var intVal))
         {
             var enumVal = (TEnum)Enum.ToObject(typeof(TEnum), intVal);
-            return Enum.IsDefined(enumVal) ? enumVal : null;
+            if (Enum.IsDefined(enumVal))
+            {
+                return enumVal;
+            }
+
+            throw new JsonException($"Unsupported numeric value {intVal} for enum '{typeof(TEnum).Name}'.");
         }
 
         if (reader.TokenType == JsonTokenType.String)
         {
             var raw = reader.GetString();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
             if (Enum.TryParse<TEnum>(raw, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
             {
                 return parsed;
             }
 
-            return null;
+            throw new JsonException($"Unsupported string value '{raw}' for enum '{typeof(TEnum).Name}'.");
         }
 
-        return null;
+        throw new JsonException($"Unexpected JSON token '{reader.TokenType}' for enum '{typeof(TEnum).Name}'.");
     }
 
     public override void Write(Utf8JsonWriter writer, TEnum? value, JsonSerializerOptions options)

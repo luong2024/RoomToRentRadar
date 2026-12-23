@@ -1548,9 +1548,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             EditAdditionalRulesText = Room is not null
                 ? string.Join(Environment.NewLine, Room.HouseRules)
                 : string.Empty;
-            if (HouseRules is not null)
+            if (HouseRules is not null && HouseRules.HasStructuredDetails)
             {
                 PopulateStructuredEditFieldsFromHouseRules(HouseRules);
+            }
+            else if (Room?.RentalRules is { } legacyRentalRules)
+            {
+                PopulateStructuredEditFieldsFromRentalRules(legacyRentalRules);
             }
             else
             {
@@ -1766,7 +1770,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             HouseRules = updated;
             room.StructuredHouseRules = updated;
-            SyncRoomRentalRulesFromHouseRules(room, updated);
+            SyncRoomRentalRulesFromHouseRules(room, updated, forceOverwrite: true);
             room.HouseRules =
             [
                 $"Quiet hours: {updated.QuietHours}",
@@ -1889,11 +1893,55 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
     }
 
-    private void SyncRoomRentalRulesFromHouseRules(RoomDetailModel room, RoomHouseRulesModel? houseRules)
+    private void PopulateStructuredEditFieldsFromRentalRules(RentalRulesApiDto rules)
+    {
+        var model = new RoomHouseRulesModel
+        {
+            AccessHoursType = Enum.TryParse<HouseRulesAccessHoursType>(rules.AccessHoursType, ignoreCase: true, out var access) && Enum.IsDefined(access)
+                ? access
+                : null,
+            CurfewTime = rules.CurfewTime,
+            LivesWithLandlord = rules.LivesWithLandlord,
+            AllowsPets = rules.AllowsPets,
+            AllowsCooking = rules.AllowsCooking,
+            VisitorPolicy = Enum.TryParse<HouseRulesVisitorPolicy>(rules.VisitorPolicy, ignoreCase: true, out var visitor) && Enum.IsDefined(visitor)
+                ? visitor
+                : null,
+            VisitorConditions = rules.VisitorConditions,
+            TenantGenderPreference = Enum.TryParse<HouseRulesTenantGenderPreference>(rules.TenantGenderPreference, ignoreCase: true, out var gender) && Enum.IsDefined(gender)
+                ? gender
+                : null,
+            MinimumLeaseMonths = rules.MinimumLeaseMonths,
+            PaymentCycleMonths = rules.PaymentCycleMonths,
+            HasRentalContract = rules.HasRentalContract
+        };
+        PopulateStructuredEditFieldsFromHouseRules(model);
+    }
+
+    private void SyncRoomRentalRulesFromHouseRules(
+        RoomDetailModel room,
+        RoomHouseRulesModel? houseRules,
+        bool forceOverwrite = false)
     {
         if (houseRules is null || houseRules.IsLegacyFallback || !houseRules.HasStructuredDetails)
         {
             return;
+        }
+
+        // Only gate on timestamps during load; a just-committed Save response is always authoritative.
+        if (!forceOverwrite && room.LastUpdated is { } roomUpdated && houseRules.UpdatedAtUtc is { } rulesUpdated)
+        {
+            var utcDateTime = roomUpdated.Kind switch
+            {
+                DateTimeKind.Utc => roomUpdated,
+                DateTimeKind.Local => roomUpdated.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(roomUpdated, DateTimeKind.Utc)
+            };
+            var roomUpdatedUtc = new DateTimeOffset(utcDateTime, TimeSpan.Zero);
+            if (roomUpdatedUtc > rulesUpdated)
+            {
+                return;
+            }
         }
 
         room.RentalRules = houseRules.ToRentalRulesApiDto(room.RentalRules);
@@ -1904,23 +1952,39 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private bool HasClearedExistingStructuredField()
     {
         var rules = HouseRules;
-        if (rules is null)
+        if (rules is not null && rules.HasStructuredDetails)
         {
-            return false;
+            var isPresetMinimumLease = rules.MinimumLeaseMonths is 0 or 3 or 6 or 12;
+            var isPresetPaymentCycle = rules.PaymentCycleMonths is 1 or 3 or 6;
+
+            return (rules.AccessHoursType.HasValue && EditAccessHoursIndex == 0) ||
+                   (rules.VisitorPolicy.HasValue && EditVisitorPolicyIndex == 0) ||
+                   (rules.AllowsPets.HasValue && EditAllowsPetsIndex == 0) ||
+                   (rules.AllowsCooking.HasValue && EditAllowsCookingIndex == 0) ||
+                   (rules.LivesWithLandlord.HasValue && EditLivesWithLandlordIndex == 0) ||
+                   (rules.TenantGenderPreference.HasValue && EditTenantGenderIndex == 0) ||
+                   (isPresetMinimumLease && EditMinimumLeaseIndex == 0) ||
+                   (isPresetPaymentCycle && EditPaymentCycleIndex == 0) ||
+                   (rules.HasRentalContract.HasValue && EditHasRentalContractIndex == 0);
         }
 
-        var isPresetMinimumLease = rules.MinimumLeaseMonths is 0 or 3 or 6 or 12;
-        var isPresetPaymentCycle = rules.PaymentCycleMonths is 1 or 3 or 6;
+        if (Room?.RentalRules is { } legacyRules)
+        {
+            var isPresetMinimumLease = legacyRules.MinimumLeaseMonths is 0 or 3 or 6 or 12;
+            var isPresetPaymentCycle = legacyRules.PaymentCycleMonths is 1 or 3 or 6;
 
-        return (rules.AccessHoursType.HasValue && EditAccessHoursIndex == 0) ||
-               (rules.VisitorPolicy.HasValue && EditVisitorPolicyIndex == 0) ||
-               (rules.AllowsPets.HasValue && EditAllowsPetsIndex == 0) ||
-               (rules.AllowsCooking.HasValue && EditAllowsCookingIndex == 0) ||
-               (rules.LivesWithLandlord.HasValue && EditLivesWithLandlordIndex == 0) ||
-               (rules.TenantGenderPreference.HasValue && EditTenantGenderIndex == 0) ||
-               (isPresetMinimumLease && EditMinimumLeaseIndex == 0) ||
-               (isPresetPaymentCycle && EditPaymentCycleIndex == 0) ||
-               (rules.HasRentalContract.HasValue && EditHasRentalContractIndex == 0);
+            return (!string.IsNullOrWhiteSpace(legacyRules.AccessHoursType) && EditAccessHoursIndex == 0) ||
+                   (!string.IsNullOrWhiteSpace(legacyRules.VisitorPolicy) && EditVisitorPolicyIndex == 0) ||
+                   (legacyRules.AllowsPets.HasValue && EditAllowsPetsIndex == 0) ||
+                   (legacyRules.AllowsCooking.HasValue && EditAllowsCookingIndex == 0) ||
+                   (legacyRules.LivesWithLandlord.HasValue && EditLivesWithLandlordIndex == 0) ||
+                   (!string.IsNullOrWhiteSpace(legacyRules.TenantGenderPreference) && EditTenantGenderIndex == 0) ||
+                   (isPresetMinimumLease && EditMinimumLeaseIndex == 0) ||
+                   (isPresetPaymentCycle && EditPaymentCycleIndex == 0) ||
+                   (legacyRules.HasRentalContract.HasValue && EditHasRentalContractIndex == 0);
+        }
+
+        return false;
     }
 
     private static int NullableBoolToIndex(bool? value) => value switch
