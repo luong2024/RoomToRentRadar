@@ -113,6 +113,29 @@ public sealed class DepositPaymentResultViewModelTests
     }
 
     [Test]
+    public async Task LoadPaymentDetails_DemoTransactionKeepsQrWhenPaymentDetailsEndpointIsUnavailable()
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var tx = BuildTx("Pending") with { Provider = "Demo" };
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tx);
+        ctx.PaymentService.Setup(s => s.GetPaymentDetailsAsync(TxId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Cosmos emulator unavailable"));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+        await ctx.ViewModel.LoadPaymentDetailsAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.PaymentQrPayload,
+                Is.EqualTo($"https://demo.invalid/deposits/{TxId:D}"));
+            Assert.That(ctx.ViewModel.PaymentDetailsError, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task CancelPendingDeposit_DisablesPaymentAndCancelsOnlyOnceAfterServerConfirms()
     {
         var ctx = CreateContext(pollingIntervals: []);

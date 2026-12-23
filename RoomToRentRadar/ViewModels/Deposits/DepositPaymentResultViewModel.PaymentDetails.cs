@@ -29,6 +29,20 @@ public sealed partial class DepositPaymentResultViewModel
 
         var stamp = ActiveSession;
         PaymentDetailsError = null;
+        var demoMarker = $"https://demo.invalid/deposits/{transaction.TransactionId:D}";
+        var isActiveDemoTransaction = string.Equals(transaction.Provider, "Demo", StringComparison.OrdinalIgnoreCase) &&
+                                      string.Equals(transaction.Environment, DepositTransactionDto.SandboxEnvironmentValue,
+                                          StringComparison.OrdinalIgnoreCase) &&
+                                      transaction.ExpiresAtUtc > TimeProvider.GetUtcNow();
+
+        // A Development Demo QR is derived from the transaction already returned by the create
+        // endpoint. It must remain visible when Cosmos is temporarily unavailable while loading
+        // the optional payment-details projection. Status refresh still remains server-backed.
+        if (isActiveDemoTransaction)
+        {
+            PaymentQrPayload = demoMarker;
+        }
+
         try
         {
             var details = await _depositPaymentService.GetPaymentDetailsAsync(transaction.TransactionId, cancellationToken);
@@ -49,8 +63,7 @@ public sealed partial class DepositPaymentResultViewModel
                 return;
             }
 
-            var demoMarker = $"https://demo.invalid/deposits/{transaction.TransactionId:D}";
-            PaymentQrPayload = transaction.Provider == "Demo"
+            PaymentQrPayload = isActiveDemoTransaction
                 ? (details.PaymentQrPayload == demoMarker ? demoMarker : null)
                 : _urlValidator.TryValidate(details.PaymentQrPayload, out var qrUri, out _)
                 ? qrUri!.OriginalString
@@ -69,8 +82,17 @@ public sealed partial class DepositPaymentResultViewModel
             if (!cancellationToken.IsCancellationRequested && IsActive &&
                 IsCurrentSession(stamp) && TransactionId == transaction.TransactionId)
             {
-                ClearPaymentDetails();
-                PaymentDetailsError = Text("Deposit_PaymentOptionsUnavailable");
+                if (isActiveDemoTransaction)
+                {
+                    PaymentQrPayload = demoMarker;
+                    SimulatedBankDetails = null;
+                    PaymentDetailsError = null;
+                }
+                else
+                {
+                    ClearPaymentDetails();
+                    PaymentDetailsError = Text("Deposit_PaymentOptionsUnavailable");
+                }
             }
         }
     }
