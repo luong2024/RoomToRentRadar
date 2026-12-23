@@ -8,9 +8,6 @@ namespace RoomToRentRadar.Services.InspectionChecklists;
 public sealed class InspectionChecklistService(IApiClient api, IAuthenticationSessionService session)
     : IInspectionChecklistService
 {
-    public static IReadOnlyList<string> ItemCodes { get; } =
-        Array.AsReadOnly(new[] { "locks", "lighting", "water_supply", "ventilation" });
-
     public async Task<InspectionChecklistDto> GetAsync(
         string roomId, (Guid UserId, long Epoch) owner, CancellationToken cancellationToken = default)
     {
@@ -27,10 +24,10 @@ public sealed class InspectionChecklistService(IApiClient api, IAuthenticationSe
     {
         var id = NormalizeRoomId(roomId);
         ArgumentNullException.ThrowIfNull(items);
-        if (items.Count == 0 || items.Any(item => item is null || !ItemCodes.Contains(item.Code) ||
+        if (items.Count == 0 || items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Code) ||
             item.Note?.Length > SaveInspectionChecklistItem.MaxNoteLength) || items.Select(item => item.Code).Distinct().Count() != items.Count)
         {
-            throw new ArgumentException("Checklist updates must contain unique supported items and valid notes.", nameof(items));
+            throw new ArgumentException("Checklist updates must contain unique item codes and valid notes.", nameof(items));
         }
 
         using var scope = BindSession(owner, cancellationToken);
@@ -60,9 +57,10 @@ public sealed class InspectionChecklistService(IApiClient api, IAuthenticationSe
     private static InspectionChecklistDto ValidateResponse(InspectionChecklistDto? result, string roomId)
     {
         if (result is null || result.RoomId != roomId || result.Items is null ||
-            result.Items.Count != ItemCodes.Count ||
-            result.Items.Any(item => item is null || !ItemCodes.Contains(item.Code) || item.Note?.Length > SaveInspectionChecklistItem.MaxNoteLength) ||
-            result.Items.Select(item => item.Code).Distinct().Count() != ItemCodes.Count)
+            result.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Code) ||
+                string.IsNullOrWhiteSpace(item.Label) || item.Note?.Length > SaveInspectionChecklistItem.MaxNoteLength) ||
+            result.Items.Select(item => item.Code).Distinct().Count() != result.Items.Count ||
+            !InspectionChecklistItemCatalog.RequiredCodes.All(code => result.Items.Any(item => item.Code == code)))
         {
             throw new JsonException("The inspection checklist response is incomplete or belongs to another room.");
         }

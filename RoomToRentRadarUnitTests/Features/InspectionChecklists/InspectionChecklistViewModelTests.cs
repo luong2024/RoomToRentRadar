@@ -544,4 +544,34 @@ public sealed class InspectionChecklistViewModelTests
         }
         finally { resources.SetCulture(original); }
     }
+
+    [Test]
+    public async Task AdditionalItem_ParticipatesInDynamicProgressAndDirtyItemSave()
+    {
+        var stored = InspectionChecklistServiceTests.Checklist() with
+        { Items = [.. InspectionChecklistServiceTests.Checklist().Items, new("power_outlets", "Power outlets", false, null)] };
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored);
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyList<SaveInspectionChecklistItem> updates, (Guid UserId, long Epoch) _, CancellationToken _) =>
+            {
+                Assert.That(updates, Is.EqualTo(new[] { new SaveInspectionChecklistItem("power_outlets", true, "Both sockets work") }));
+                return stored with { Items = stored.Items.Select(item => item.Code == "power_outlets"
+                    ? item with { IsCompleted = true, Note = "Both sockets work" } : item).ToArray() };
+            });
+
+        await _vm.ActivateAsync();
+        Assert.That(_vm.Progress, Is.EqualTo(.2));
+        _vm.Items[^1].IsCompleted = true;
+        _vm.Items[^1].Note = "Both sockets work";
+        Assert.That(_vm.Progress, Is.EqualTo(.4));
+        Assert.That(_vm.CanSave, Is.True);
+        await _vm.SaveAsync();
+
+        Assert.That(_vm.Progress, Is.EqualTo(.4));
+        Assert.That(_vm.Items[^1].Note, Is.EqualTo("Both sockets work"));
+        Assert.That(_vm.HasUnsavedChanges, Is.False);
+        Assert.That(_vm.IsSaveAcknowledged, Is.True);
+    }
 }

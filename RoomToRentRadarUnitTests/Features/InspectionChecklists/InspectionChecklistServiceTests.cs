@@ -141,6 +141,91 @@ public sealed class InspectionChecklistServiceTests
         Assert.That(sent, Is.Zero);
     }
 
+    [Test]
+    public async Task AdditionalServerItem_RoundTripsWithoutClientCatalogChanges()
+    {
+        var stored = Checklist() with
+        { Items = [.. Checklist().Items, new("power_outlets", "Power outlets", false, "Near desk")] };
+        var requests = new List<HttpMethod>();
+        using var client = Client(async request =>
+        {
+            requests.Add(request.Method);
+            if (request.Method == HttpMethod.Put)
+            {
+                using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+                var items = json.RootElement.GetProperty("items");
+                Assert.That(items.GetArrayLength(), Is.EqualTo(1));
+                Assert.That(items[0].GetProperty("code").GetString(), Is.EqualTo("power_outlets"));
+                Assert.That(items[0].GetProperty("isCompleted").GetBoolean(), Is.True);
+                Assert.That(items[0].GetProperty("note").GetString(), Is.EqualTo("Both sockets work"));
+                Assert.That(json.RootElement.EnumerateObject().Select(p => p.Name), Is.EqualTo(new[] { "items" }));
+                stored = stored with { Items = stored.Items.Select(item => item.Code == "power_outlets"
+                    ? item with { IsCompleted = true, Note = "Both sockets work" } : item).ToArray() };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(stored) };
+        });
+        var service = Service(client);
+
+        var loaded = await service.GetAsync("room-1", Owner);
+        Assert.That(loaded.Items, Has.Count.EqualTo(5));
+        Assert.That(loaded.Items[^1], Is.EqualTo(new InspectionChecklistItemDto("power_outlets", "Power outlets", false, "Near desk")));
+        var saved = await service.SaveAsync("room-1", [new("power_outlets", true, "Both sockets work")], Owner);
+
+        Assert.That(requests, Is.EqualTo(new[] { HttpMethod.Get, HttpMethod.Put }));
+        Assert.That(saved.Items[^1], Is.EqualTo(new InspectionChecklistItemDto("power_outlets", "Power outlets", true, "Both sockets work")));
+        Assert.That(saved.Items[0].Note, Is.EqualTo("Secure lock"));
+    }
+
+    [TestCase("null-list")]
+    [TestCase("null-item")]
+    [TestCase("blank-code")]
+    [TestCase("blank-label")]
+    [TestCase("duplicate-code")]
+    [TestCase("long-note")]
+    public void Get_RejectsMalformedItemsEvenWhenRequiredItemsArePresent(string malformed)
+    {
+        var response = Checklist();
+        response = malformed switch
+        {
+            "null-list" => response with { Items = null! },
+            "null-item" => response with { Items = [.. response.Items, null!] },
+            "blank-code" => response with { Items = [.. response.Items, new(" ", "Extra item", false, null)] },
+            "blank-label" => response with { Items = [.. response.Items, new("extra_item", " ", false, null)] },
+            "duplicate-code" => response with { Items = [.. response.Items, response.Items[0]] },
+            "long-note" => response with { Items = [.. response.Items, new("extra_item", "Extra item", false, new string('x', 501))] },
+            _ => throw new ArgumentOutOfRangeException(nameof(malformed))
+        };
+        using var client = Client(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = JsonContent.Create(response) }));
+
+        Assert.ThrowsAsync<JsonException>(() => Service(client).GetAsync("room-1", Owner));
+    }
+
+    [TestCase("empty")]
+    [TestCase("null-item")]
+    [TestCase("blank-code")]
+    [TestCase("duplicate-code")]
+    public void Save_RejectsMalformedUpdatesBeforeSending(string malformed)
+    {
+        IReadOnlyList<SaveInspectionChecklistItem> updates = malformed switch
+        {
+            "empty" => [],
+            "null-item" => [null!],
+            "blank-code" => [new(" ", true, null)],
+            "duplicate-code" => [new("extra_item", true, "First"), new("extra_item", false, "Second")],
+            _ => throw new ArgumentOutOfRangeException(nameof(malformed))
+        };
+        var sent = 0;
+        using var client = Client(_ =>
+        {
+            sent++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Checklist()) });
+        });
+
+        Assert.ThrowsAsync<ArgumentException>(() => Service(client).SaveAsync("room-1", updates, Owner));
+        Assert.That(sent, Is.Zero);
+    }
+
     private static HttpClient Client(Func<HttpRequestMessage, Task<HttpResponseMessage>> response) =>
         new(new Handler(response)) { BaseAddress = new Uri("https://example.test/") };
 

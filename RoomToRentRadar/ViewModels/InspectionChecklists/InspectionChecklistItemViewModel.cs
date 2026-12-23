@@ -8,26 +8,24 @@ namespace RoomToRentRadar.ViewModels.InspectionChecklists;
 public sealed partial class InspectionChecklistItemViewModel : ObservableObject
 {
     private readonly SaveInspectionChecklistItem _original;
+    private readonly InspectionChecklistItemDefinition? _definition;
+    private readonly string _serverLabel;
 
     public InspectionChecklistItemViewModel(InspectionChecklistItemDto item)
     {
         Code = item.Code;
+        _definition = InspectionChecklistItemCatalog.Find(item.Code);
+        _serverLabel = item.Label;
         _isCompleted = item.IsCompleted;
         _note = item.Note ?? string.Empty;
         _original = ToUpdate();
     }
 
     public string Code { get; }
-    public string IconSource => Code switch
-    {
-        "locks" => "inspection_lock.png",
-        "lighting" => "inspection_light.png",
-        "water_supply" => "inspection_water.png",
-        _ => "inspection_ventilation.png"
-    };
+    public string IconSource => _definition?.IconSource ?? "inspection_checklist.png";
     public int NoteLimit => SaveInspectionChecklistItem.MaxNoteLength;
-    public string Title => Text($"Inspection_Item_{Code}");
-    public string Hint => Text($"Inspection_Hint_{Code}");
+    public string Title => _definition is { } definition ? Text(definition.TitleKey) : _serverLabel;
+    public string Hint => Text(_definition?.HintKey ?? "Inspection_Hint_generic");
     public string StatusText => Text(IsCompleted ? "Inspection_Checked" : "Inspection_ToCheck");
     public string NoteCounter => $"{Note.Length}/{NoteLimit}";
     public bool HasChanges => ToUpdate() != _original;

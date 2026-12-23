@@ -975,4 +975,5 @@
   <data name="Inspection_Hint_lighting" xml:space="preserve"><value>Kiểm tra đèn và ánh sáng tự nhiên.</value></data>
   <data name="Inspection_Hint_water_supply" xml:space="preserve"><value>Kiểm tra áp lực nước, vòi nước và thoát nước.</value></data>
   <data name="Inspection_Hint_ventilation" xml:space="preserve"><value>Kiểm tra độ thoáng và dấu hiệu ẩm mốc.</value></data>
+  <data name="Inspection_Hint_generic" xml:space="preserve"><value>Kiểm tra hạng mục này thực tế và ghi lại những điểm cần lưu ý.</value></data>
 </root>

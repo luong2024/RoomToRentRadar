@@ -975,4 +975,5 @@
   <data name="Inspection_Hint_lighting" xml:space="preserve"><value>Check the lights and natural daylight.</value></data>
   <data name="Inspection_Hint_water_supply" xml:space="preserve"><value>Check pressure, taps, and drainage.</value></data>
   <data name="Inspection_Hint_ventilation" xml:space="preserve"><value>Check airflow and signs of damp.</value></data>
+  <data name="Inspection_Hint_generic" xml:space="preserve"><value>Check this item in person and note anything important.</value></data>
 </root>
