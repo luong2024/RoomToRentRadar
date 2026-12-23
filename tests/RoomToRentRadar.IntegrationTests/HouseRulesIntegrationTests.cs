@@ -307,7 +307,6 @@ public class HouseRulesIntegrationTests
     }
 
     [Test]
-<<<<<<< HEAD
     public async Task PutHouseRules_WithExpandedStructuredFields_PersistsVersionHistoryAndValidatesCurfew()
     {
         var landlordAuth = await RegisterAndLoginAsync($"landlord.expanded.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
@@ -525,7 +524,10 @@ public class HouseRulesIntegrationTests
             Assert.That(rulesV4!.Version, Is.EqualTo(4));
             Assert.That(rulesV4.GuestPolicy.Length, Is.EqualTo(HouseRulesPolicy.MaxRuleSectionLength));
             Assert.That(rulesV4.VisitorConditions, Is.EqualTo(longConditions));
-=======
+        });
+    }
+
+    [Test]
     public async Task AnonymousGetHouseRulesAndVersions_WhenRoomRemovedByAdmin_Return404NotFound()
     {
         var landlordAuth = await RegisterAndLoginAsync("landlord.hr.removed@ictu.edu.vn", "LANDLORD");
@@ -584,7 +586,6 @@ public class HouseRulesIntegrationTests
         {
             Assert.That(rulesAfter.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(versionsAfter.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
->>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
         });
     }
 
