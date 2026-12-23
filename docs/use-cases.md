@@ -228,7 +228,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Main:** SCR-ACC-01: full name, phone (landlord), selected campus, language (UC-25), notification preferences → `updateMyProfile`.
 
 #### UC-25 Change app language
-- **Actor:** any user (Guest/Student/Landlord/Admin) · **Story:** US15 AC1–AC4
+- **Actor:** any user (Guest/Student/Landlord/Admin) · **Story:** NFR-08 (cross-cutting)
 - **Main:** 1) Account → *Language* opens the language picker (SCR-ACC-03) showing *English* and *Tiếng Việt*, current one checked. 2) User picks one. 3) App switches culture and every visible page re-renders immediately; the back stack is kept. 4) Choice saved on device; signed-in → `updateMyProfile { preferredLanguage }`.
 - **A1:** offline and signed in → device switches immediately; the profile update is retried when back online (last choice wins).
 - **A2:** first launch → language from the device (BR-I18N-01), no question asked.
@@ -358,7 +358,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US13 | UC-20, UC-20a, UC-21…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-AUTH-03, SCR-AUTH-04, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `verifyEmail`, `resendEmailVerification`, `loginUser`, `loginWithGoogle`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
-| US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| NFR-08 (i18n) | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
 | US17 | UC-50, UC-51, UC-52 | SCR-AI-01 | `sendAssistantMessage`, `listAssistantConversations`, `getAssistantConversationMessages`, `confirmAssistantAction`, `cancelAssistantAction` |
 | US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04, SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |

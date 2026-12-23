@@ -1,8 +1,8 @@
 # ADR-016: Online room deposit payment architecture, lifecycle and SePay Gateway integration (extends ADR-011)
 
-- **Status:** Proposed
-- **Date:** 2026-12-15
-- **Deciders:** Group 2 — pending PO/SM approval of the US15/T15.1 scope and payment design
+- **Status:** Accepted
+- **Date:** 2026-12-15 (accepted 2026-12-23)
+- **Deciders:** Group 2 (synced with Google Sheet `US15` = Online room deposit payment)
 - **Related:** US15 / T15.1, BR-PAY-01..15, UC-53..UC-57, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), [docs/api/openapi.yaml](../api/openapi.yaml) (payment contract promoted from the proposed contract in T15.2), [business-analysis.md](../business-analysis.md) (§7.16)
 
 ## Context
@@ -474,11 +474,12 @@ Chặng B exception mapping (aligned with system-architecture §7.2): `PaymentCo
   - **Chặng A:** Domain `PaymentOrder` aggregate, `PaymentAttempt`, `PaymentWebhookEvent`, 5 payment enums, DTOs, ports, SQLite migration/repositories, `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter`, use cases — without touching `ProblemCodes.All`, `Notification*` enums, `Client.Adapters`, or runtime `docs/api/openapi.yaml`.
   - **Chặng B (completed in T15.2):** Controllers, webhook, checkout launcher/return, `PaymentReconciliationService`, 3 ISP client gateways (HTTP + Mock), atomic OpenAPI promotion into `docs/api/openapi.yaml` (paths + complete components set) + delete proposed file, ProblemCodes/notification/enum/gateway sync test updates (including `HttpGatewayStubsTests`).
   - **Chặng C:** MAUI payment/status/receipt/admin-review pages and PageModels, EN/VI `.resx` strings, automation IDs, Appium/E2E journeys.
-  - The following approvals are still needed before this ADR moves from `Proposed` to `Accepted`: PO/SM confirmation of the task-sheet code `US15` / `T15.1` for payment (the team-added `US15` language-switch story currently shares the same story code); the `BR-PAY` business rules; the staged OpenAPI promotion approach; the 3 non-client operationIds (`launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`); and a shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
+  - This ADR is **Accepted** as the architecture reference for `US15` (Online room deposit payment, `8 SP` on Google Sheet; language switch is tracked under `NFR-08`).
+  - Remaining operational prerequisite before live demo: shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
 
 ## Compliance
 
 - **T15.1 (now):** no change to `docs/api/openapi.yaml` paths/components, so `ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`, `CompareContractsAndMockTests`, `ArchitectureTests`, and `AutomationIdContractTests` remain green; zero C#/XAML/SQL/test/csproj/workflow changes.
 - **Chặng B (completed in T15.2):** promotion was atomic — the proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) were merged into runtime `docs/api/openapi.yaml`, the proposed file was deleted, the 10 ProblemCodes were added to `ProblemCodes.All`, notification enum values were appended in exact 1..N order, the 5 payment Domain enums were registered in `ContractEnumsOpenApiSyncTests`, the 3 ISP client gateways were implemented, and sync tests were updated in the same PR.
 - **Later stages:** `ArchitectureTests` must verify `PaymentOrder` exposes `ConcurrencyToken`, constructor/method invariants, fake/mock provider defaults off, and single-action use cases; the PAY-01..PAY-24 matrix must be implemented as layer-appropriate tests.
-- **Approval:** this ADR stays `Proposed` until PO/SM approval and is registered in [docs/adr/index.md](index.md).
+- **Approval:** registered as `Accepted` in [docs/adr/index.md](index.md).
