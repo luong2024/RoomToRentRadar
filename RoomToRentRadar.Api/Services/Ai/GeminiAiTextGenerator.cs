@@ -14,6 +14,7 @@ public sealed class GeminiAiTextGenerator(
     ILogger<GeminiAiTextGenerator> logger) : IAiTextGenerator
 {
     private const string DefaultModel = "gemini-2.5-flash";
+    public const string ApiKeyHeader = "x-goog-api-key";
     private readonly AiOptions _options = options.Value;
 
     public bool IsEnabled => true;
@@ -40,7 +41,8 @@ public sealed class GeminiAiTextGenerator(
             ? DefaultModel
             : _options.Model.Trim();
 
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+        // API key đi qua header x-goog-api-key, KHÔNG đặt trong query string: HttpClient log URL ở mức Information.
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
 
         var payload = new
         {
@@ -65,7 +67,13 @@ public sealed class GeminiAiTextGenerator(
 
         try
         {
-            using var response = await httpClient.PostAsJsonAsync(url, payload, timeout.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = JsonContent.Create(payload)
+            };
+            request.Headers.Add(ApiKeyHeader, apiKey);
+
+            using var response = await httpClient.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Gemini returned HTTP {StatusCode} for model {Model}; using rule-based answer.", (int)response.StatusCode, model);
