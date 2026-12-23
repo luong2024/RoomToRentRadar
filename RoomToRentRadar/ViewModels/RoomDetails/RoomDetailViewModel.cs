@@ -384,9 +384,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     private bool _isPopulatingHouseRulesEdit;
 
+    private static bool IsDefaultGuestPolicyText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        string.Equals(value.Trim(), "Visitors allowed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value.Trim(), "No visitors allowed", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDefaultCookingRulesText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        string.Equals(value.Trim(), "Cooking allowed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value.Trim(), "No cooking", StringComparison.OrdinalIgnoreCase);
+
     partial void OnEditVisitorPolicyIndexChanged(int value)
     {
-        if (_isPopulatingHouseRulesEdit)
+        if (_isPopulatingHouseRulesEdit || !IsDefaultGuestPolicyText(EditGuestPolicy))
         {
             return;
         }
@@ -395,24 +405,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             1 => "Visitors allowed",
             2 => "No visitors allowed",
-            3 when !string.IsNullOrWhiteSpace(EditVisitorConditions) => EditVisitorConditions.Trim(),
             _ => EditGuestPolicy
         };
     }
 
-    partial void OnEditVisitorConditionsChanged(string value)
-    {
-        if (_isPopulatingHouseRulesEdit || EditVisitorPolicyIndex != 3 || string.IsNullOrWhiteSpace(value))
-        {
-            return;
-        }
-
-        EditGuestPolicy = value.Trim();
-    }
-
     partial void OnEditAllowsCookingIndexChanged(int value)
     {
-        if (_isPopulatingHouseRulesEdit)
+        if (_isPopulatingHouseRulesEdit || !IsDefaultCookingRulesText(EditCookingRules))
         {
             return;
         }
@@ -536,7 +535,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public bool ShowStructuredPolicies => HouseRules?.HasStructuredDetails == true && !HasExtendedRuleDetails;
     public bool ShowLegacyHouseRulesFallback =>
         !HasStructuredHouseRules && (Room?.HouseRules.Count ?? 0) > 0;
-    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback && !ShowStructuredPolicies;
+    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback && !ShowStructuredPolicies && !HasExtendedRuleDetails;
     public string HouseRulesVersionText => HouseRules?.VersionBadgeText ?? "Legacy";
     public string HouseRulesSubtitleText => HasStructuredHouseRules
         ? HouseRules!.NaturalStatusText
@@ -922,6 +921,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             if (room.StructuredHouseRules is not null)
             {
                 HouseRules = room.StructuredHouseRules;
+                SyncRoomRentalRulesFromHouseRules(room, room.StructuredHouseRules);
             }
             else
             {
@@ -935,6 +935,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     }
 
                     HouseRules = loadedHouseRules;
+                    SyncRoomRentalRulesFromHouseRules(room, loadedHouseRules);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -1694,12 +1695,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
 
         var allowsCooking = IndexToNullableBool(EditAllowsCookingIndex);
-        if (HasContradictoryRuleText(visitorPolicy, EditGuestPolicy, allowsCooking, EditCookingRules, out var contradictionMessage))
-        {
-            HouseRulesEditError = contradictionMessage;
-            OnPropertyChanged(nameof(HasHouseRulesEditError));
-            return;
-        }
 
         var roomId = RoomId;
         var currentCts = new CancellationTokenSource();
@@ -1727,7 +1722,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 CurfewTime: normalizedCurfewTime,
                 LivesWithLandlord: IndexToNullableBool(EditLivesWithLandlordIndex),
                 AllowsPets: IndexToNullableBool(EditAllowsPetsIndex),
-                AllowsCooking: IndexToNullableBool(EditAllowsCookingIndex),
+                AllowsCooking: allowsCooking,
                 VisitorPolicy: visitorPolicy,
                 VisitorConditions: visitorConditions,
                 TenantGenderPreference: EditTenantGenderIndex switch
@@ -1771,7 +1766,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             HouseRules = updated;
             room.StructuredHouseRules = updated;
-            room.RentalRules = updated.ToRentalRulesApiDto(room.RentalRules);
+            SyncRoomRentalRulesFromHouseRules(room, updated);
             room.HouseRules =
             [
                 $"Quiet hours: {updated.QuietHours}",
@@ -1780,8 +1775,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 $"Parking rules: {updated.ParkingRules}",
                 .. updated.AdditionalRules
             ];
-            OnPropertyChanged(nameof(ExtendedRuleItems));
-            OnPropertyChanged(nameof(HasExtendedRuleDetails));
             NotifyStatusPropertiesChanged();
 
             IsEditHouseRulesVisible = false;
@@ -1896,47 +1889,16 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
     }
 
-    private static bool HasContradictoryRuleText(
-        HouseRulesVisitorPolicy? visitorPolicy,
-        string guestPolicyText,
-        bool? allowsCooking,
-        string cookingRulesText,
-        out string errorMessage)
+    private void SyncRoomRentalRulesFromHouseRules(RoomDetailModel room, RoomHouseRulesModel? houseRules)
     {
-        var guestLower = guestPolicyText.Trim().ToLowerInvariant();
-        if (visitorPolicy == HouseRulesVisitorPolicy.NotAllowed &&
-            System.Text.RegularExpressions.Regex.IsMatch(guestLower, @"\b(allow|allowed|permitted|welcome|cho phép)\b") &&
-            !System.Text.RegularExpressions.Regex.IsMatch(guestLower, @"\b(not\s+allowed|no\s+visitors?|no\s+guests?|forbidden|prohibited|không\s+cho\s+phép)\b"))
+        if (houseRules is null || houseRules.IsLegacyFallback || !houseRules.HasStructuredDetails)
         {
-            errorMessage = "Guest policy text contradicts Visitor policy (Not allowed).";
-            return true;
+            return;
         }
 
-        if (visitorPolicy == HouseRulesVisitorPolicy.Allowed &&
-            System.Text.RegularExpressions.Regex.IsMatch(guestLower, @"\b(no\s+visitors?|no\s+guests?|not\s+allowed|forbidden|prohibited|không\s+cho\s+phép)\b"))
-        {
-            errorMessage = "Guest policy text contradicts Visitor policy (Allowed).";
-            return true;
-        }
-
-        var cookingLower = cookingRulesText.Trim().ToLowerInvariant();
-        if (allowsCooking == false &&
-            System.Text.RegularExpressions.Regex.IsMatch(cookingLower, @"\b(allow|allowed|permitted|cho phép)\b") &&
-            !System.Text.RegularExpressions.Regex.IsMatch(cookingLower, @"\b(not\s+allowed|no\s+cooking|forbidden|prohibited|không\s+cho\s+phép)\b"))
-        {
-            errorMessage = "Cooking rules text contradicts Cooking allowed (No).";
-            return true;
-        }
-
-        if (allowsCooking == true &&
-            System.Text.RegularExpressions.Regex.IsMatch(cookingLower, @"\b(no\s+cooking|not\s+allowed|forbidden|prohibited|không\s+cho\s+phép)\b"))
-        {
-            errorMessage = "Cooking rules text contradicts Cooking allowed (Yes).";
-            return true;
-        }
-
-        errorMessage = string.Empty;
-        return false;
+        room.RentalRules = houseRules.ToRentalRulesApiDto(room.RentalRules);
+        OnPropertyChanged(nameof(ExtendedRuleItems));
+        OnPropertyChanged(nameof(HasExtendedRuleDetails));
     }
 
     private bool HasClearedExistingStructuredField()

@@ -1956,7 +1956,11 @@ public class RoomDetailViewModelTests
         _viewModel.EditVisitorConditions = new string('x', 501);
 
         await _viewModel.SaveHouseRulesAsync();
-        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+            Assert.That(_viewModel.HouseRulesEditError, Does.Contain("500"));
+        });
 
         _serviceMock.Verify(
             s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()),
@@ -1964,7 +1968,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
-    public async Task SaveHouseRules_SyncsRoomRentalRulesAndExtendedRuleItemsAndDetectsContradiction()
+    public async Task SaveHouseRules_SyncsRoomRentalRulesAndPreservesCustomTextAndAcceptsDetailedCookingAndVisitorConditions()
     {
         var ownerId = Guid.NewGuid();
         _sessionServiceMock.SetupGet(s => s.CurrentUser)
@@ -1972,19 +1976,20 @@ public class RoomDetailViewModelTests
 
         _serviceMock
             .Setup(s => s.UpdateHouseRulesAsync("room-sync", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new RoomHouseRulesModel
+            .Returns<string, UpdateHouseRulesApiRequest, CancellationToken>((_, req, _) => Task.FromResult<RoomHouseRulesModel?>(new RoomHouseRulesModel
             {
                 RoomId = "room-sync",
                 LandlordId = ownerId,
                 Version = 2,
-                QuietHours = "22:00 - 06:00",
-                GuestPolicy = "No visitors allowed",
-                CookingRules = "No cooking",
-                ParkingRules = "Free",
-                AllowsPets = false,
-                AllowsCooking = false,
-                VisitorPolicy = HouseRulesVisitorPolicy.NotAllowed
-            });
+                QuietHours = req.QuietHours,
+                GuestPolicy = req.GuestPolicy,
+                CookingRules = req.CookingRules,
+                ParkingRules = req.ParkingRules,
+                AllowsPets = req.AllowsPets,
+                AllowsCooking = req.AllowsCooking,
+                VisitorPolicy = req.VisitorPolicy,
+                VisitorConditions = req.VisitorConditions
+            }));
 
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
@@ -2012,33 +2017,94 @@ public class RoomDetailViewModelTests
             }
         };
 
-        // Contradictory text vs picker (including "note:" substring trap) must fail client-side without calling API
+        // Custom text must NOT be overwritten when toggling picker away and back
+        _viewModel.EditCookingRules = "Only electric cookers";
+        _viewModel.EditAllowsCookingIndex = 2;
+        _viewModel.EditAllowsCookingIndex = 1;
+        Assert.That(_viewModel.EditCookingRules, Is.EqualTo("Only electric cookers"));
+
+        // Detailed cooking rule ("gas stoves prohibited") & 400-char VisitorConditions must be accepted
         _viewModel.EditQuietHours = "22:00 - 06:00";
+        _viewModel.EditGuestPolicy = "Visitors allowed";
+        _viewModel.EditCookingRules = "Cooking allowed; gas stoves prohibited";
         _viewModel.EditParkingRules = "Free";
-        _viewModel.EditVisitorPolicyIndex = 2; // Not allowed -> auto-sets "No visitors allowed"
-        _viewModel.EditGuestPolicy = "Guests allowed, note: bring ID"; // Contradictory manual edit
-        _viewModel.EditAllowsCookingIndex = 2; // No -> auto-sets "No cooking"
-
-        await _viewModel.SaveHouseRulesAsync();
-        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
-        _serviceMock.Verify(
-            s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-
-        // Fix text and save -> must sync Room.RentalRules, ExtendedRuleItems, and HouseRules.CookingPolicyDisplay
-        _viewModel.EditGuestPolicy = "No visitors allowed";
+        _viewModel.EditVisitorPolicyIndex = 3;
+        _viewModel.EditVisitorConditions = new string('x', 400);
         _viewModel.EditAllowsPetsIndex = 2;
 
         await _viewModel.SaveHouseRulesAsync();
 
         Assert.Multiple(() =>
         {
+            Assert.That(_viewModel.HasHouseRulesEditError, Is.False);
+            Assert.That(_viewModel.EditGuestPolicy, Is.EqualTo("Visitors allowed")); // Not overwritten by 400-char VisitorConditions
             Assert.That(_viewModel.Room!.RentalRules!.AllowsPets, Is.False);
-            Assert.That(_viewModel.Room.RentalRules.AllowsCooking, Is.False);
+            Assert.That(_viewModel.Room.RentalRules.VisitorConditions, Has.Length.EqualTo(400));
             Assert.That(_viewModel.ExtendedRuleItems, Has.Count.GreaterThan(0));
-            Assert.That(_viewModel.ShowStructuredPolicies, Is.False); // Avoid duplicate card when ExtendedRuleItems is shown
-            Assert.That(_viewModel.HouseRules!.CookingPolicyDisplay, Is.EqualTo("Cooking not allowed"));
+            Assert.That(_viewModel.ShowStructuredPolicies, Is.False);
+            Assert.That(_viewModel.HouseRules!.CookingPolicyDisplay, Is.EqualTo("Cooking allowed"));
             Assert.That(_viewModel.HouseRules.HasCookingPolicyDisplay, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetails_WhenHouseRulesAndRentalRulesDiverge_SyncsAuthoritativeHouseRulesToRentalRules()
+    {
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-div", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-div",
+                Title = "Diverged Room",
+                Status = ListingStatus.Available,
+                RentalRules = new RentalRulesApiDto { PaymentCycleMonths = 1 },
+                StructuredHouseRules = new RoomHouseRulesModel
+                {
+                    RoomId = "room-div",
+                    Version = 2,
+                    IsLegacyFallback = false,
+                    PaymentCycleMonths = 3
+                }
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-div"
+        };
+
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.That(_viewModel.Room!.RentalRules!.PaymentCycleMonths, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void LegacyRoomWithOnlyRentalRules_DoesNotShowEmptyHouseRulesState()
+    {
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-legacy-only",
+            Room = new RoomDetailModel
+            {
+                Id = "room-legacy-only",
+                Title = "Legacy Only",
+                Status = ListingStatus.Available,
+                RentalRules = new RentalRulesApiDto { AllowsPets = true }
+            }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasExtendedRuleDetails, Is.True);
+            Assert.That(_viewModel.ShowEmptyHouseRulesState, Is.False);
         });
     }
 
