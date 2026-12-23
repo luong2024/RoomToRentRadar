@@ -113,4 +113,27 @@ public sealed class GeminiAiTextGeneratorTests
 
         serviceProvider.GetRequiredService<IAiTextGenerator>().Should().BeOfType(expected);
     }
+
+    [Theory]
+    [InlineData("gemini-2.5-flash", true)]
+    [InlineData("gemini-2.5-flash-lite", true)]
+    [InlineData("gemini-2.5-pro", false)]
+    public async Task GenerateAsync_FlashModels_DisableThinkingBudget(string model, bool expectThinkingOff)
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, SuccessBody);
+
+        await CreateSut(handler, model: model).GenerateAsync("system", UserTurn);
+
+        using var body = System.Text.Json.JsonDocument.Parse(handler.LastBody!);
+        var config = body.RootElement.GetProperty("generationConfig");
+        config.GetProperty("maxOutputTokens").GetInt32().Should().BeInRange(128, 1024);
+        if (expectThinkingOff)
+        {
+            config.GetProperty("thinkingConfig").GetProperty("thinkingBudget").GetInt32().Should().Be(0);
+        }
+        else
+        {
+            config.TryGetProperty("thinkingConfig", out _).Should().BeFalse();
+        }
+    }
 }

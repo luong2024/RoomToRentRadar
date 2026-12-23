@@ -55,11 +55,7 @@ public sealed class GeminiAiTextGenerator(
                 role = t.IsUser ? "user" : "model",
                 parts = new[] { new { text = t.Text } }
             }).ToArray(),
-            generationConfig = new
-            {
-                maxOutputTokens = Math.Min(1024, Math.Max(128, _options.MaxOutputTokens)),
-                temperature = 0.4
-            }
+            generationConfig = BuildGenerationConfig(model, _options.MaxOutputTokens)
         };
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -116,5 +112,26 @@ public sealed class GeminiAiTextGenerator(
             logger.LogWarning("Gemini call failed ({ExceptionType}); using rule-based answer.", ex.GetType().Name);
             return null;
         }
+    }
+
+    /// <summary>
+    /// gemini-2.5-flash bật "thinking" mặc định và token suy nghĩ bị tính chung vào maxOutputTokens (<= 1024 ở đây),
+    /// dễ hết hạn mức trước khi có câu trả lời => phản hồi rỗng => fallback ngầm. Chatbot/so sánh phòng không cần
+    /// suy luận dài nên tắt thinking (thinkingBudget = 0) cho dòng flash; dòng pro không cho tắt nên giữ nguyên.
+    /// </summary>
+    private static Dictionary<string, object> BuildGenerationConfig(string model, int maxOutputTokens)
+    {
+        var config = new Dictionary<string, object>
+        {
+            ["maxOutputTokens"] = Math.Min(1024, Math.Max(128, maxOutputTokens)),
+            ["temperature"] = 0.4
+        };
+
+        if (model.StartsWith("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase))
+        {
+            config["thinkingConfig"] = new Dictionary<string, object> { ["thinkingBudget"] = 0 };
+        }
+
+        return config;
     }
 }
