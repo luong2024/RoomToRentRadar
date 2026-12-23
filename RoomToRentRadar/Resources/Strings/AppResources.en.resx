@@ -863,4 +863,45 @@
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Address is temporarily hidden</value></data>
   <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>Simulated QR – do not transfer money</value></data>
+  <data name="Inspection_Title" xml:space="preserve"><value>Inspection checklist</value></data>
+  <data name="Inspection_Open" xml:space="preserve"><value>Inspection checklist</value></data>
+  <data name="Inspection_Intro" xml:space="preserve"><value>Check the room in person and keep your observations here.</value></data>
+  <data name="Inspection_Progress" xml:space="preserve"><value>{0} of {1} checked</value></data>
+  <data name="Inspection_ProgressTitle" xml:space="preserve"><value>Your inspection</value></data>
+  <data name="Inspection_Checked" xml:space="preserve"><value>Checked</value></data>
+  <data name="Inspection_ToCheck" xml:space="preserve"><value>To check</value></data>
+  <data name="Inspection_Saving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="Inspection_Unsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Inspection_Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="Inspection_UpToDate" xml:space="preserve"><value>No unsaved changes</value></data>
+  <data name="Inspection_StatusError" xml:space="preserve"><value>Progress not confirmed</value></data>
+  <data name="Inspection_StatusNotLoaded" xml:space="preserve"><value>Checklist not loaded</value></data>
+  <data name="Inspection_Save" xml:space="preserve"><value>Save progress</value></data>
+  <data name="Inspection_Note" xml:space="preserve"><value>Notes (optional)</value></data>
+  <data name="Inspection_NotePlaceholder" xml:space="preserve"><value>Add what you observed…</value></data>
+  <data name="Inspection_Private" xml:space="preserve"><value>Your private notes for this room</value></data>
+  <data name="Inspection_Reload" xml:space="preserve"><value>Reload checklist</value></data>
+  <data name="Inspection_Retry" xml:space="preserve"><value>Try again</value></data>
+  <data name="Inspection_Conflict" xml:space="preserve"><value>This checklist changed elsewhere. Your edits are still here. Reload before saving.</value></data>
+  <data name="Inspection_SignIn" xml:space="preserve"><value>Sign in with a tenant account to use this checklist.</value></data>
+  <data name="Inspection_NotFound" xml:space="preserve"><value>This room could not be found.</value></data>
+  <data name="Inspection_SaveError" xml:space="preserve"><value>Could not confirm the save. Your edits are still here. Please try again.</value></data>
+  <data name="Inspection_LoadError" xml:space="preserve"><value>Could not load the checklist. Please try again.</value></data>
+  <data name="Inspection_DiscardTitle" xml:space="preserve"><value>Leave without saving?</value></data>
+  <data name="Inspection_DiscardMessage" xml:space="preserve"><value>Your unsaved edits will be discarded.</value></data>
+  <data name="Inspection_Discard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="Inspection_KeepEditing" xml:space="preserve"><value>Keep editing</value></data>
+  <data name="Inspection_ReloadTitle" xml:space="preserve"><value>Reload this checklist?</value></data>
+  <data name="Inspection_ReloadMessage" xml:space="preserve"><value>Reloading replaces your unsaved edits with the latest saved checklist.</value></data>
+  <data name="Inspection_Loading" xml:space="preserve"><value>Loading your checklist…</value></data>
+  <data name="Inspection_CompleteHint" xml:space="preserve"><value>Checked means inspected, not necessarily in good condition. Record any issues in the notes.</value></data>
+  <data name="Inspection_Item_locks" xml:space="preserve"><value>Locks</value></data>
+  <data name="Inspection_Item_lighting" xml:space="preserve"><value>Lighting</value></data>
+  <data name="Inspection_Item_water_supply" xml:space="preserve"><value>Water supply</value></data>
+  <data name="Inspection_Item_ventilation" xml:space="preserve"><value>Ventilation</value></data>
+  <data name="Inspection_Hint_locks" xml:space="preserve"><value>Try the door, keys, and window locks.</value></data>
+  <data name="Inspection_Hint_lighting" xml:space="preserve"><value>Check the lights and natural daylight.</value></data>
+  <data name="Inspection_Hint_water_supply" xml:space="preserve"><value>Check pressure, taps, and drainage.</value></data>
+  <data name="Inspection_Hint_ventilation" xml:space="preserve"><value>Check airflow and signs of damp.</value></data>
+  <data name="Inspection_Hint_generic" xml:space="preserve"><value>Check this item in person and note anything important.</value></data>
 </root>
