@@ -158,7 +158,7 @@ public partial class SavedSearchesPageModel : BasePageModel
     public string SheetNamePlaceholderText => AppResources.GetString("SavedSearches_Sheet_NamePlaceholder");
     public string SheetGetAlertsText => AppResources.GetString("SavedSearches_Sheet_GetAlerts");
     public string SheetAlertCapHintText => AppResources.GetString("SavedSearches_Sheet_AlertCapHint");
-    public string AlertCapHintText => string.Empty;
+    public string AlertCapHintText => AppResources.GetString("SavedSearches_Sheet_AlertCapHint");
     public string SheetSaveActionText => AppResources.GetString("SavedSearches_Sheet_SaveAction");
     public string SheetCancelActionText => AppResources.GetString("SavedSearches_Sheet_CancelAction");
 
@@ -191,6 +191,14 @@ public partial class SavedSearchesPageModel : BasePageModel
 
     public void ResetForSignedOut()
     {
+        CancelSheet();
+        BannerMessage = string.Empty;
+        ErrorMessage = string.Empty;
+        Items.Clear();
+        HasContent = false;
+        IsLoading = false;
+        IsRefreshing = false;
+        State = ViewState.Empty;
     }
 
     [RelayCommand]
@@ -400,6 +408,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         OnPropertyChanged(nameof(SheetNamePlaceholderText));
         OnPropertyChanged(nameof(SheetGetAlertsText));
         OnPropertyChanged(nameof(SheetAlertCapHintText));
+        OnPropertyChanged(nameof(AlertCapHintText));
         OnPropertyChanged(nameof(SheetSaveActionText));
         OnPropertyChanged(nameof(SheetCancelActionText));
 

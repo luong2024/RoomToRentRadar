@@ -2,8 +2,115 @@
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:fonts="clr-namespace:Fonts"
              x:Class="RoomToRentRadar.Pages.Controls.Saved.SavedSearchSheetOverlay"
-             x:DataType="vm:SavedSearchesPageModel">
+             x:DataType="vm:SavedSearchesPageModel"
+             IsVisible="{Binding IsSheetOpen}">
 
-    <Grid IsVisible="{Binding IsSheetOpen}" />
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <x:Double x:Key="IconGlyphSizeInline">18</x:Double>
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <Grid BackgroundColor="{StaticResource Scrim}">
+        <Grid.GestureRecognizers>
+            <TapGestureRecognizer Command="{Binding CancelSheetCommand}" />
+        </Grid.GestureRecognizers>
+
+        <Border VerticalOptions="End"
+                MaximumWidthRequest="640"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 16,16,0,0"
+                Padding="20,20,20,28"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
+                Shadow="{StaticResource Elevation2Shadow}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer />
+            </Border.GestureRecognizers>
+
+            <VerticalStackLayout Spacing="{StaticResource Space16}">
+                <Label Text="{Binding SheetTitleText}"
+                       Style="{StaticResource TextH3}" />
+
+                <Label Text="{Binding SheetSummary}"
+                       Style="{StaticResource TextBodyMedium}" />
+
+                <VerticalStackLayout Spacing="{StaticResource Space8}">
+                    <Label Text="{Binding SheetNameLabelText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    <Border HeightRequest="{StaticResource InputHeight}"
+                            Padding="12,0"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+                        <Entry Text="{Binding SheetName}"
+                               MaxLength="50"
+                               Placeholder="{Binding SheetNamePlaceholderText}"
+                               FontSize="{StaticResource FontSizeBodyLarge}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                               PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                               VerticalOptions="Center" />
+                    </Border>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout IsVisible="{Binding ShowAlertToggle}" Spacing="{StaticResource Space8}">
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space12}">
+                        <Label Grid.Column="0"
+                               Text="{Binding SheetGetAlertsText}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        <Switch Grid.Column="1"
+                                IsToggled="{Binding SheetAlertsEnabled}"
+                                OnColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                VerticalOptions="Center" />
+                    </Grid>
+                    <Label Text="{Binding SheetAlertCapHintText}"
+                           Style="{StaticResource TextCaption}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                </VerticalStackLayout>
+
+                <Border IsVisible="{Binding HasSheetError}"
+                        Padding="{StaticResource PaddingMd}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 12"
+                        Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space8}">
+                        <Label Grid.Column="0"
+                               Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="{StaticResource IconGlyphSizeInline}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding SheetError}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               LineBreakMode="WordWrap"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Grid>
+                </Border>
+
+                <Grid ColumnDefinitions="*, *" ColumnSpacing="{StaticResource Space12}">
+                    <Button Grid.Column="0"
+                            Style="{StaticResource OutlineButton}"
+                            HeightRequest="{StaticResource Space48}"
+                            Text="{Binding SheetCancelActionText}"
+                            Command="{Binding CancelSheetCommand}" />
+                    <Button Grid.Column="1"
+                            Style="{StaticResource PrimaryButton}"
+                            HeightRequest="{StaticResource Space48}"
+                            IsEnabled="{Binding CanSaveSheet}"
+                            Text="{Binding SheetSaveActionText}"
+                            Command="{Binding SubmitSheetCommand}" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
 </ContentView>

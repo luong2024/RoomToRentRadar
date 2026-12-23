@@ -6,6 +6,7 @@
              xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
              xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
              xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
+             xmlns:saved="clr-namespace:RoomToRentRadar.Pages.Controls.Saved"
              xmlns:fonts="clr-namespace:Fonts"
              x:Class="RoomToRentRadar.Pages.SavedPlaceholderPage"
              x:DataType="vm:SavedPageModel"
@@ -16,7 +17,9 @@
         <common:PageHeaderBar Grid.Row="0"
                                Title="{Binding PageTitle}"
                                Subtitle="{Binding PageSubtitle}"
-                               CanGoBack="False" />
+                               CanGoBack="False"
+                               ActionIcon="{Binding HeaderActionIcon}"
+                               ActionCommand="{Binding HeaderActionCommand}" />
 
         <!-- Body -->
         <Grid Grid.Row="1">
@@ -63,13 +66,27 @@
                                 Padding="12,0"
                                 StrokeThickness="0"
                                 StrokeShape="RoundRectangle 8"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                BackgroundColor="Transparent">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsRoomsTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectRoomsTabCommand}" />
+                            </Border.GestureRecognizers>
                             <Label Text="{Binding RoomsTabText}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
                                    FontSize="{StaticResource FontSizeBodyMedium}"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsRoomsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
                         </Border>
 
                         <Border Grid.Column="1"
@@ -78,21 +95,33 @@
                                 StrokeThickness="0"
                                 StrokeShape="RoundRectangle 8"
                                 BackgroundColor="Transparent">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsSearchesTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
                             <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding OpenSavedSearchesCommand}" />
+                                <TapGestureRecognizer Command="{Binding SelectSearchesTabCommand}" />
                             </Border.GestureRecognizers>
                             <Label Text="{Binding SearchesTabText}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
                                    FontSize="{StaticResource FontSizeBodyMedium}"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsSearchesTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
                         </Border>
                     </Grid>
                 </Border>
 
                 <!-- Favourites List with Loading / Empty / Error / Offline states -->
                 <feedback:StateView Grid.Row="1"
+                                    IsVisible="{Binding IsRoomsTab}"
                                     State="{Binding State}"
                                     HasContent="{Binding HasContent}"
                                     ErrorMessage="{Binding ErrorMessage}"
@@ -338,7 +367,7 @@
                 <!-- Floating Compare tray (US10 / UC-13) -->
                 <!-- Navy in both themes, like the primary button: the allowed pair in ui-ux-spec §3.1.1 -->
                 <Border Grid.Row="1"
-                        IsVisible="{Binding HasCompareSelection}"
+                        IsVisible="{Binding IsCompareTrayVisible}"
                         Margin="16,0,16,12"
                         HeightRequest="52"
                         Padding="16,0"
@@ -380,11 +409,24 @@
                                TextColor="{StaticResource TextInverseLight}" />
                     </Grid>
                 </Border>
+
+                <!-- Embedded Saved Searches & Alerts Tab (US07 / T07.2 / SCR-SAVED-01) -->
+                <Grid Grid.Row="1"
+                      IsVisible="{Binding IsSearchesTab}">
+                    <saved:SavedSearchesContentView BindingContext="{Binding SavedSearches}" />
+                </Grid>
             </Grid>
         </Grid>
 
         <!-- Bottom Navigation Bar -->
         <nav:BottomNavBarControl Grid.Row="2"
                                  ActiveRoute="saved" />
+
+        <!-- Save / Rename Bottom Sheet Overlay (covers header and BottomNavBarControl) -->
+        <Grid Grid.Row="0"
+              Grid.RowSpan="3"
+              IsVisible="{Binding IsSearchesTab}">
+            <saved:SavedSearchSheetOverlay BindingContext="{Binding SavedSearches}" />
+        </Grid>
     </Grid>
 </ContentPage>
