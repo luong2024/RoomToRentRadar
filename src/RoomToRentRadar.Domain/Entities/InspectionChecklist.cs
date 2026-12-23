@@ -26,7 +26,7 @@ public sealed class InspectionChecklist
         Id = id;
         TenantId = tenantId;
         RoomId = roomId;
-        _items = NormalizeItems(items);
+        _items = NormalizeStoredItems(items);
         CreatedAtUtc = createdAtUtc.ToUniversalTime();
         UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
         ETag = etag;
@@ -106,7 +106,7 @@ public sealed class InspectionChecklist
     {
         ArgumentNullException.ThrowIfNull(updates);
 
-        var updateItems = NormalizeItems(updates);
+        var updateItems = NormalizeUpdates(updates);
         var existingByCode = _items.ToDictionary(item => item.Code, StringComparer.Ordinal);
         foreach (var item in updateItems)
         {
@@ -123,7 +123,25 @@ public sealed class InspectionChecklist
         ETag = string.IsNullOrWhiteSpace(etag) ? null : etag.Trim();
     }
 
-    private static List<InspectionChecklistItem> NormalizeItems(IEnumerable<InspectionChecklistItem> items)
+    private static List<InspectionChecklistItem> NormalizeStoredItems(
+        IEnumerable<InspectionChecklistItem> items)
+    {
+        var normalized = NormalizeProvidedItems(items);
+        var byCode = normalized.ToDictionary(item => item.Code, StringComparer.Ordinal);
+
+        return InspectionChecklistCatalog.Codes
+            .Select(code => byCode.TryGetValue(code, out var item)
+                ? item
+                : InspectionChecklistCatalog.CreateDefaultItem(code))
+            .ToList();
+    }
+
+    private static List<InspectionChecklistItem> NormalizeUpdates(
+        IEnumerable<InspectionChecklistItem> updates) =>
+        NormalizeProvidedItems(updates);
+
+    private static List<InspectionChecklistItem> NormalizeProvidedItems(
+        IEnumerable<InspectionChecklistItem> items)
     {
         var normalized = new List<InspectionChecklistItem>();
         var seenCodes = new HashSet<string>(StringComparer.Ordinal);
@@ -141,12 +159,7 @@ public sealed class InspectionChecklist
             normalized.Add(normalizedItem);
         }
 
-        var byCode = normalized.ToDictionary(item => item.Code, StringComparer.Ordinal);
-        return InspectionChecklistCatalog.Codes
-            .Select(code => byCode.TryGetValue(code, out var item)
-                ? item
-                : InspectionChecklistCatalog.CreateDefaultItem(code))
-            .ToList();
+        return normalized;
     }
 
     private static Guid EnsureTenantId(Guid tenantId)

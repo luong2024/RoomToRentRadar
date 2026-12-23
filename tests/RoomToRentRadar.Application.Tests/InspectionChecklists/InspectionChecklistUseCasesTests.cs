@@ -94,6 +94,38 @@ public sealed class InspectionChecklistUseCasesTests
     }
 
     [Test]
+    public async Task Save_PartialUpdate_PreservesOmittedItems()
+    {
+        var tenantId = Guid.NewGuid();
+        _roomReader.Seed(new Room { Id = "room-partial-update" });
+
+        await _saveUseCase.ExecuteAsync(
+            new SaveInspectionChecklistCommand(
+                tenantId,
+                "room-partial-update",
+                [
+                    new SaveInspectionChecklistItemCommand("locks", true, "Works well"),
+                    new SaveInspectionChecklistItemCommand("lighting", true, "Bulb replaced")
+                ]));
+
+        var result = await _saveUseCase.ExecuteAsync(
+            new SaveInspectionChecklistCommand(
+                tenantId,
+                "room-partial-update",
+                [new SaveInspectionChecklistItemCommand("water_supply", true, "Good pressure")]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Single(item => item.Code == "locks").IsCompleted, Is.True);
+            Assert.That(result.Items.Single(item => item.Code == "locks").Note, Is.EqualTo("Works well"));
+            Assert.That(result.Items.Single(item => item.Code == "lighting").IsCompleted, Is.True);
+            Assert.That(result.Items.Single(item => item.Code == "lighting").Note, Is.EqualTo("Bulb replaced"));
+            Assert.That(result.Items.Single(item => item.Code == "water_supply").IsCompleted, Is.True);
+            Assert.That(result.Items.Single(item => item.Code == "water_supply").Note, Is.EqualTo("Good pressure"));
+        });
+    }
+
+    [Test]
     public void Save_UnknownItemCode_ThrowsChecklistDomainException()
     {
         var tenantId = Guid.NewGuid();
