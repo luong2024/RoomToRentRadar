@@ -38,9 +38,10 @@ public sealed partial class CosmosRentalConfirmationRepository
 
     public async Task<RentalWorkspacePage<StoredRentalConfirmation>> ListAssignmentCandidatesAsync(string? cursor, CancellationToken token)
     {
-        // The status projection identifies T42 records. Pre-T42 requests are outside automatic assignment.
         var definition = new QueryDefinition(
-            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND c.status IN (@pending, @waiting)" +
+            "SELECT TOP @limit * FROM c WHERE c.kind = @kind AND " +
+            "(c.status IN (@pending, @waiting) OR (NOT IS_DEFINED(c.status) AND " +
+            "(c.request.Status = @pending OR c.request.status = @pending)))" +
             (cursor is null ? "" : " AND c.sortKey < @cursor") + " ORDER BY c.sortKey DESC")
             .WithParameter("@limit", WorkspacePageSize + 1).WithParameter("@kind", RequestKind)
             .WithParameter("@pending", RentalConfirmationRequest.PendingConfirmation)
@@ -50,7 +51,9 @@ public sealed partial class CosmosRentalConfirmationRepository
 
         var query = new CosmosReadQuery<RentalConfirmationDocument>(definition, documents => documents
             .Where(doc => (string?)doc["kind"] == RequestKind &&
-                (string?)doc["status"] is RentalConfirmationRequest.PendingConfirmation or RentalConfirmationRequest.AwaitingAssignment &&
+                ((string?)doc["status"] is RentalConfirmationRequest.PendingConfirmation or RentalConfirmationRequest.AwaitingAssignment ||
+                    doc["status"] is null && doc["request"] is JObject request &&
+                    (string?)(request["Status"] ?? request["status"]) == RentalConfirmationRequest.PendingConfirmation) &&
                 (cursor is null || string.CompareOrdinal((string?)doc["sortKey"], cursor) < 0))
             .OrderByDescending(doc => (string?)doc["sortKey"], StringComparer.Ordinal)
             .Take(WorkspacePageSize + 1).ToArray());

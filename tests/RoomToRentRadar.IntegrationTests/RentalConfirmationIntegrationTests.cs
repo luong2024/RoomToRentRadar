@@ -453,8 +453,9 @@ public sealed class RentalConfirmationIntegrationTests
             Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
     }
 
-    [Test]
-    public async Task ReconcileAssignments_RoutesWaitingAndTransfersPendingWithoutChangingVersionOrLeakingContract()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReconcileAssignments_RoutesWaitingAndTransfersPendingWithoutChangingVersionOrLeakingContract(bool legacyRequest)
     {
         const string reviews = "/api/v1/landlord/rental-confirmation-requests";
         const string inbox = "/api/v1/notifications";
@@ -465,6 +466,20 @@ public sealed class RentalConfirmationIntegrationTests
         var path = $"{reviews}/{original.RequestId}";
         var contract = path + "/contract?expectedSubmissionVersion=1";
         Assert.That(original.Status, Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
+        if (legacyRequest)
+        {
+            var container = _factory.CosmosDb.RentalConfirmations;
+            var id = original.RequestId.ToString("N");
+            var partition = _owner.ToString("N");
+            var stored = (await container.ReadItemAsync(id, partition))!;
+            var legacy = stored with
+            {
+                Status = null,
+                RoomId = null,
+                Request = stored.Request! with { Status = RentalConfirmationRequest.PendingConfirmation, UnitLabel = null }
+            };
+            await container.ReplaceItemAsync(legacy, id, partition, stored.ETag);
+        }
 
         async Task Reconcile()
         {
@@ -480,6 +495,9 @@ public sealed class RentalConfirmationIntegrationTests
             return (await response.Content.ReadFromJsonAsync<RentalWorkspacePage<RentalInboxItem>>())!.Items.ToArray();
         }
 
+        Assert.That(await Inbox(_reviewer), Is.Empty);
+        await Reconcile();
+        Assert.That((await ListAsync(_owner)).Items.Single().Status, Is.EqualTo(RentalConfirmationRequest.AwaitingAssignment));
         Assert.That(await Inbox(_reviewer), Is.Empty);
         registration.Authorized = true;
         await Reconcile();
