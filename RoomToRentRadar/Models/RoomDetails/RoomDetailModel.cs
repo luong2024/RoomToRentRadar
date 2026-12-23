@@ -64,7 +64,6 @@ public class RoomDetailModel
             var lines = new List<string>();
             void Add(string label, string? value) { if (!string.IsNullOrWhiteSpace(value)) lines.Add($"{Localize(label)}: {value}"); }
             void AddNumber(string label, int? value, string suffix = "") { if (value.HasValue) Add(label, $"{value}{suffix}"); }
-            void AddBool(string label, bool? value) { if (value.HasValue) Add(label, Localize(value.Value ? "Có" : "Không")); }
             void AddFee(string label, UtilityFeeApiDto? fee)
             {
                 if (fee is null) return;
@@ -92,20 +91,6 @@ public class RoomDetailModel
                 Add("Phòng tắm", Localize(Translate(facilities.BathroomType)));
                 Add("Bếp", Localize(Translate(facilities.KitchenType)));
                 Add("Chỗ để xe", Localize(Translate(facilities.ParkingType)));
-            }
-            if (RentalRules is { } rules)
-            {
-                Add("Giờ giấc", Localize(Translate(rules.AccessHoursType)));
-                Add("Giờ đóng cửa", rules.CurfewTime);
-                AddBool("Ở cùng chủ", rules.LivesWithLandlord);
-                AddBool("Cho phép thú cưng", rules.AllowsPets);
-                AddBool("Cho phép nấu ăn", rules.AllowsCooking);
-                Add("Khách đến thăm", Localize(Translate(rules.VisitorPolicy)));
-                Add("Điều kiện khách đến thăm", rules.VisitorConditions);
-                Add("Ưu tiên giới tính", Localize(Translate(rules.TenantGenderPreference)));
-                AddNumber("Thời hạn thuê tối thiểu", rules.MinimumLeaseMonths, Localize(" tháng") ?? "");
-                AddNumber("Chu kỳ thanh toán", rules.PaymentCycleMonths, Localize(" tháng") ?? "");
-                AddBool("Có hợp đồng thuê", rules.HasRentalContract);
             }
             if (IsAvailable && ContactInformation is { } contact)
             {

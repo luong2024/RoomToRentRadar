@@ -1082,6 +1082,20 @@
                                 </VerticalStackLayout>
                             </VerticalStackLayout>
 
+                            <!-- Structured Lease, Access, Guest & Pet Policies (T11.4, shown for both versioned & legacy-fallback rooms) -->
+                            <VerticalStackLayout IsVisible="{Binding ShowStructuredPolicies}" Spacing="6">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="12.5"
+                                    Text="Policies &amp; lease terms"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                <Label FontSize="13" IsVisible="{Binding HouseRules.HasAccessHoursDisplay}" Text="{Binding HouseRules.AccessHoursDisplay, StringFormat='Access hours: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label FontSize="13" IsVisible="{Binding HouseRules.HasGuestAndPetSummary}" Text="{Binding HouseRules.GuestAndPetSummary, StringFormat='Guests &amp; pets: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label FontSize="13" IsVisible="{Binding HouseRules.HasTenantPreferenceDisplay}" Text="{Binding HouseRules.TenantPreferenceDisplay, StringFormat='Tenant preferences: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label FontSize="13" IsVisible="{Binding HouseRules.HasLeaseTermsDisplay}" Text="{Binding HouseRules.LeaseTermsDisplay, StringFormat='Lease terms: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label FontSize="13" IsVisible="{Binding HouseRules.HasPaymentCycleDisplay}" Text="{Binding HouseRules.PaymentCycleDisplay, StringFormat='Payment cycle: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </VerticalStackLayout>
+
                             <!-- Legacy Fallback Rules -->
                             <VerticalStackLayout IsVisible="{Binding ShowLegacyHouseRulesFallback}" Spacing="8">
                                 <FlexLayout
@@ -1361,6 +1375,7 @@
                                                 <Label FontSize="12" Text="{Binding GuestPolicy, StringFormat='Guests: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                                 <Label FontSize="12" Text="{Binding CookingRules, StringFormat='Cooking: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                                 <Label FontSize="12" Text="{Binding ParkingRules, StringFormat='Parking: {0}'}" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                                                <Label FontSize="12" IsVisible="{Binding HasStructuredSummary}" Text="{Binding StructuredSummaryDisplay}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                             </VerticalStackLayout>
                                         </Border>
                                     </DataTemplate>
@@ -1418,22 +1433,59 @@
                                 TextColor="Red" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Quiet hours *" />
-                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="e.g. 22:00 - 06:00" Text="{Binding EditQuietHours}" />
+                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="200" Placeholder="e.g. 22:00 - 06:00" Text="{Binding EditQuietHours}" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Guest policy *" />
-                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="e.g. Guests allowed until 21:30" Text="{Binding EditGuestPolicy}" />
+                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="300" Placeholder="e.g. Guests allowed until 21:30" Text="{Binding EditGuestPolicy}" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Cooking rules *" />
-                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="e.g. Electric cooker allowed" Text="{Binding EditCookingRules}" />
+                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="300" Placeholder="e.g. Electric cooker allowed" Text="{Binding EditCookingRules}" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Parking rules *" />
-                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="e.g. Free 1 motorbike slot" Text="{Binding EditParkingRules}" />
+                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="300" Placeholder="e.g. Free 1 motorbike slot" Text="{Binding EditParkingRules}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Access hours" />
+                            <Picker ItemsSource="{Binding AccessHoursPickerOptions}" SelectedIndex="{Binding EditAccessHoursIndex}" />
+
+                            <VerticalStackLayout IsVisible="{Binding IsEditCurfewTimeVisible}" Spacing="4">
+                                <Label FontAttributes="Bold" FontSize="12" Text="Curfew time (HH:mm) *" />
+                                <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="e.g. 23:00" Text="{Binding EditCurfewTimeText}" />
+                            </VerticalStackLayout>
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Visitor policy" />
+                            <Picker ItemsSource="{Binding VisitorPolicyPickerOptions}" SelectedIndex="{Binding EditVisitorPolicyIndex}" />
+
+                            <VerticalStackLayout IsVisible="{Binding IsEditVisitorConditionsVisible}" Spacing="4">
+                                <Label FontAttributes="Bold" FontSize="12" Text="Visitor conditions *" />
+                                <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="500" Placeholder="e.g. Before 21:30" Text="{Binding EditVisitorConditions}" />
+                            </VerticalStackLayout>
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Pets allowed" />
+                            <Picker ItemsSource="{Binding YesNoPickerOptions}" SelectedIndex="{Binding EditAllowsPetsIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Cooking allowed" />
+                            <Picker ItemsSource="{Binding YesNoPickerOptions}" SelectedIndex="{Binding EditAllowsCookingIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Lives with landlord" />
+                            <Picker ItemsSource="{Binding YesNoPickerOptions}" SelectedIndex="{Binding EditLivesWithLandlordIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Tenant gender preference" />
+                            <Picker ItemsSource="{Binding TenantGenderPickerOptions}" SelectedIndex="{Binding EditTenantGenderIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Minimum lease term" />
+                            <Picker ItemsSource="{Binding MinimumLeasePickerOptions}" SelectedIndex="{Binding EditMinimumLeaseIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Payment cycle" />
+                            <Picker ItemsSource="{Binding PaymentCyclePickerOptions}" SelectedIndex="{Binding EditPaymentCycleIndex}" />
+
+                            <Label FontAttributes="Bold" FontSize="12" Text="Written rental contract" />
+                            <Picker ItemsSource="{Binding YesNoPickerOptions}" SelectedIndex="{Binding EditHasRentalContractIndex}" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Additional rules (one per line)" />
                             <Editor AutoSize="TextChanges" FontSize="13" HorizontalOptions="Fill" MinimumHeightRequest="56" Placeholder="Optional extra rules" Text="{Binding EditAdditionalRulesText}" />
 
                             <Label FontAttributes="Bold" FontSize="12" Text="Change note (optional)" />
-                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" Placeholder="Describe what changed" Text="{Binding EditChangeNote}" />
+                            <Entry FontSize="13" HeightRequest="38" HorizontalOptions="Fill" MaxLength="250" Placeholder="Describe what changed" Text="{Binding EditChangeNote}" />
                         </VerticalStackLayout>
                     </ScrollView>
 
@@ -1442,6 +1494,7 @@
                             Grid.Column="0"
                             BackgroundColor="Transparent"
                             Command="{Binding CloseEditHouseRulesCommand}"
+                            IsEnabled="{Binding CanSaveHouseRules}"
                             Text="Cancel"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                         <Button

@@ -1630,4 +1630,271 @@ public class RoomDetailViewModelTests
         });
         feedback.Verify(f => f.ShowMessageAsync(It.IsAny<string>()), Times.Never);
     }
+
+    [Test]
+    public void OpenEditHouseRules_PopulatesStructuredFieldsFromHouseRules()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-1",
+            Room = new RoomDetailModel { Id = "room-1", Title = "Room 1", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-1",
+                LandlordId = ownerId,
+                Version = 2,
+                QuietHours = "22:00 - 06:00",
+                GuestPolicy = "Before 21:30",
+                CookingRules = "Allowed",
+                ParkingRules = "Free",
+                AccessHoursType = HouseRulesAccessHoursType.Curfew,
+                CurfewTime = "23:00",
+                VisitorPolicy = HouseRulesVisitorPolicy.Conditional,
+                VisitorConditions = "Before 21:30",
+                AllowsPets = false,
+                AllowsCooking = true,
+                LivesWithLandlord = false,
+                TenantGenderPreference = HouseRulesTenantGenderPreference.Female,
+                MinimumLeaseMonths = 6,
+                PaymentCycleMonths = 3,
+                HasRentalContract = true
+            }
+        };
+
+        _viewModel.OpenEditHouseRulesCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.True);
+            Assert.That(_viewModel.EditAccessHoursIndex, Is.EqualTo(2));
+            Assert.That(_viewModel.IsEditCurfewTimeVisible, Is.True);
+            Assert.That(_viewModel.EditCurfewTimeText, Is.EqualTo("23:00"));
+            Assert.That(_viewModel.EditVisitorPolicyIndex, Is.EqualTo(3));
+            Assert.That(_viewModel.IsEditVisitorConditionsVisible, Is.True);
+            Assert.That(_viewModel.EditVisitorConditions, Is.EqualTo("Before 21:30"));
+            Assert.That(_viewModel.EditAllowsPetsIndex, Is.EqualTo(2));
+            Assert.That(_viewModel.EditAllowsCookingIndex, Is.EqualTo(1));
+            Assert.That(_viewModel.EditLivesWithLandlordIndex, Is.EqualTo(2));
+            Assert.That(_viewModel.EditTenantGenderIndex, Is.EqualTo(3));
+            Assert.That(_viewModel.EditMinimumLeaseIndex, Is.EqualTo(3));
+            Assert.That(_viewModel.EditPaymentCycleIndex, Is.EqualTo(2));
+            Assert.That(_viewModel.EditHasRentalContractIndex, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WithInvalidCurfewTime_ShowsValidationErrorWithoutCallingApi()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-1",
+            Room = new RoomDetailModel { Id = "room-1", Title = "Room 1", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-1", LandlordId = ownerId, Version = 1 }
+        };
+
+        _viewModel.EditQuietHours = "22:00";
+        _viewModel.EditGuestPolicy = "Allowed";
+        _viewModel.EditCookingRules = "Allowed";
+        _viewModel.EditParkingRules = "Free";
+        _viewModel.EditAccessHoursIndex = 2;
+        _viewModel.EditCurfewTimeText = "invalid";
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+        _serviceMock.Verify(
+            s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhileInFlight_LocksModalCloseAndSubmitsAllStructuredFields()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var saveStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveTcs = new TaskCompletionSource<RoomHouseRulesModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        UpdateHouseRulesApiRequest? capturedRequest = null;
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-1", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<string, UpdateHouseRulesApiRequest, CancellationToken>((_, req, _) =>
+            {
+                capturedRequest = req;
+                saveStarted.TrySetResult(true);
+                return saveTcs.Task;
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+        {
+            RoomId = "room-1",
+            Room = new RoomDetailModel { Id = "room-1", Title = "Room 1", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-1", LandlordId = ownerId, Version = 1 }
+        };
+
+        _viewModel.IsEditHouseRulesVisible = true;
+        _viewModel.EditQuietHours = "22:30 - 06:00";
+        _viewModel.EditGuestPolicy = "Before 21:30";
+        _viewModel.EditCookingRules = "Allowed";
+        _viewModel.EditParkingRules = "Free";
+        _viewModel.EditAccessHoursIndex = 2;
+        _viewModel.EditCurfewTimeText = "23:00";
+        _viewModel.EditAllowsPetsIndex = 2;
+        _viewModel.EditTenantGenderIndex = 3;
+        _viewModel.EditMinimumLeaseIndex = 3;
+        _viewModel.EditPaymentCycleIndex = 2;
+        _viewModel.EditHasRentalContractIndex = 1;
+
+        var saveTask = _viewModel.SaveHouseRulesAsync();
+        await saveStarted.Task;
+
+        // Gate 15: Modal close must be locked while Save is in flight
+        _viewModel.CloseEditHouseRulesCommand.Execute(null);
+        Assert.That(_viewModel.IsEditHouseRulesVisible, Is.True);
+
+        saveTcs.TrySetResult(new RoomHouseRulesModel
+        {
+            RoomId = "room-1",
+            LandlordId = ownerId,
+            Version = 2,
+            QuietHours = "22:30 - 06:00",
+            GuestPolicy = "Before 21:30",
+            CookingRules = "Allowed",
+            ParkingRules = "Free",
+            AccessHoursType = HouseRulesAccessHoursType.Curfew,
+            CurfewTime = "23:00",
+            AllowsPets = false,
+            TenantGenderPreference = HouseRulesTenantGenderPreference.Female,
+            MinimumLeaseMonths = 6,
+            PaymentCycleMonths = 3,
+            HasRentalContract = true
+        });
+        await saveTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.False);
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.ExpectedVersion, Is.EqualTo(1));
+            Assert.That(capturedRequest.AccessHoursType, Is.EqualTo(HouseRulesAccessHoursType.Curfew));
+            Assert.That(capturedRequest.CurfewTime, Is.EqualTo("23:00"));
+            Assert.That(capturedRequest.AllowsPets, Is.False);
+            Assert.That(capturedRequest.TenantGenderPreference, Is.EqualTo(HouseRulesTenantGenderPreference.Female));
+            Assert.That(capturedRequest.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(capturedRequest.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(capturedRequest.HasRentalContract, Is.True);
+        });
+    }
+
+    [Test]
+    public void LegacyFallbackWithStructuredRentalRules_ShowsStructuredPoliciesAndNormalizesCurfewSeconds()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-legacy",
+            Room = new RoomDetailModel { Id = "room-legacy", Title = "Legacy", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-legacy",
+                LandlordId = ownerId,
+                Version = 0,
+                IsLegacyFallback = true,
+                AccessHoursType = HouseRulesAccessHoursType.Curfew,
+                CurfewTime = "23:00:00",
+                MinimumLeaseMonths = 0
+            }
+        };
+
+        _viewModel.OpenEditHouseRulesCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.ShowStructuredPolicies, Is.True);
+            Assert.That(_viewModel.ShowEmptyHouseRulesState, Is.False);
+            Assert.That(_viewModel.HouseRules!.AccessHoursDisplay, Is.EqualTo("Curfew at 23:00"));
+            Assert.That(_viewModel.HouseRules.LeaseTermsDisplay, Is.EqualTo("No minimum lease"));
+            Assert.That(_viewModel.EditCurfewTimeText, Is.EqualTo("23:00"));
+        });
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenClearingExistingStructuredPolicyOrExceedingMaxLength_ShowsErrorWithoutCallingApi()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-1",
+            Room = new RoomDetailModel { Id = "room-1", Title = "Room 1", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-1",
+                LandlordId = ownerId,
+                Version = 1,
+                AllowsPets = false
+            }
+        };
+
+        _viewModel.EditQuietHours = "22:00";
+        _viewModel.EditGuestPolicy = "Conditional";
+        _viewModel.EditCookingRules = "Allowed";
+        _viewModel.EditParkingRules = "Free";
+        _viewModel.EditAllowsPetsIndex = 0; // Attempt to clear existing AllowsPets = false
+
+        await _viewModel.SaveHouseRulesAsync();
+        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+
+        _viewModel.EditAllowsPetsIndex = 2;
+        _viewModel.EditVisitorPolicyIndex = 3;
+        _viewModel.EditVisitorConditions = new string('x', 501);
+
+        await _viewModel.SaveHouseRulesAsync();
+        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+
+        _serviceMock.Verify(
+            s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

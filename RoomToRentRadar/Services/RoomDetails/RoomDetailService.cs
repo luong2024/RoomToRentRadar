@@ -176,7 +176,18 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             UpdatedAtUtc = dto.UpdatedAtUtc,
             UpdatedByUserId = dto.UpdatedByUserId,
-            IsLegacyFallback = dto.IsLegacyFallback
+            IsLegacyFallback = dto.IsLegacyFallback,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 
     private static HouseRulesVersionModel MapVersionDto(HouseRulesVersionApiDto dto) =>
@@ -191,6 +202,17 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             ChangeNote = dto.ChangeNote,
             UpdatedAtUtc = dto.UpdatedAtUtc,
-            UpdatedByUserId = dto.UpdatedByUserId
+            UpdatedByUserId = dto.UpdatedByUserId,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 }
