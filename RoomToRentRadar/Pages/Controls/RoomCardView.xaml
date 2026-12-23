@@ -14,13 +14,6 @@
         StrokeThickness="1"
         Padding="0">
 
-    <Border.Shadow>
-        <Shadow Brush="#0F172A"
-                Offset="0,2"
-                Radius="8"
-                Opacity="0.06" />
-    </Border.Shadow>
-
     <VerticalStackLayout Spacing="0">
 
         <!-- 1. Ảnh banner phòng + badge ĐÃ XÁC MINH + pill Giá -->
@@ -31,7 +24,8 @@
                    HorizontalOptions="Fill"
                    VerticalOptions="Fill" />
 
-            <Image Source="{Binding EffectiveThumbnail}"
+            <Image Source="{Binding ThumbnailUrl}"
+                   IsVisible="{Binding HasThumbnail}"
                    Aspect="AspectFill"
                    HorizontalOptions="Fill"
                    VerticalOptions="Fill" />
@@ -47,16 +41,10 @@
                     StrokeThickness="0"
                     StrokeShape="RoundRectangle 4">
                 <HorizontalStackLayout Spacing="4">
-                    <Image HeightRequest="11"
-                           WidthRequest="11"
-                           VerticalOptions="Center">
-                        <Image.Source>
-                            <FontImageSource Glyph="{x:Static fonts:FluentUI.shield_checkmark_16_regular}"
-                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Color="#4ADE80"
-                                             Size="11" />
-                        </Image.Source>
-                    </Image>
+                    <Label Text="{x:Static fonts:FluentUI.shield_checkmark_16_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="11" TextColor="#4ADE80"
+                           VerticalOptions="Center" />
                     <Label Text="ĐÃ XÁC MINH"
                            TextColor="White"
                            FontSize="9"
@@ -81,30 +69,20 @@
                         Command="{Binding Source={x:Reference RoomCardRoot}, Path=ToggleFavouriteCommand, x:DataType=controls:RoomCardView}"
                         CommandParameter="{Binding .}" />
                 </Border.GestureRecognizers>
-                <Image HeightRequest="16"
-                       WidthRequest="16"
+                <Label Text="{x:Static fonts:FluentUI.bookmark_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="18" TextColor="#475569"
+                       HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                       WidthRequest="24" HeightRequest="24"
                        HorizontalOptions="Center"
                        VerticalOptions="Center"
                        InputTransparent="True">
-                    <Image.Source>
-                        <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_16_regular}"
-                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                         Color="#475569"
-                                         Size="16" />
-                    </Image.Source>
-                    <Image.Triggers>
-                        <DataTrigger TargetType="Image" Binding="{Binding IsFavourite}" Value="True">
-                            <Setter Property="Source">
-                                <Setter.Value>
-                                    <FontImageSource Glyph="{x:Static fonts:FluentUI.bookmark_16_regular}"
-                                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                     Color="White"
-                                                     Size="16" />
-                                </Setter.Value>
-                            </Setter>
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding IsFavourite}" Value="True">
+                            <Setter Property="TextColor" Value="White" />
                         </DataTrigger>
-                    </Image.Triggers>
-                </Image>
+                    </Label.Triggers>
+                </Label>
                 <Border.Triggers>
                     <DataTrigger TargetType="Border" Binding="{Binding IsFavourite}" Value="True">
                         <Setter Property="BackgroundColor" Value="#0F172A" />
@@ -167,21 +145,14 @@
 
                 <Grid ColumnDefinitions="Auto,*"
                       ColumnSpacing="4">
-                    <Image Grid.Column="0"
-                           HeightRequest="13"
-                           WidthRequest="13"
-                           VerticalOptions="Center">
-                        <Image.Source>
-                            <FontImageSource Glyph="{x:Static fonts:FluentUI.location_16_regular}"
-                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Color="{AppThemeBinding Light=#94A3B8, Dark={StaticResource Gray400}}"
-                                             Size="13" />
-                        </Image.Source>
-                    </Image>
+                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.location_16_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}" FontSize="13"
+                           TextColor="{AppThemeBinding Light=#64748B, Dark=#94A3B8}"
+                           VerticalOptions="Center" />
                     <Label Grid.Column="1"
                            Text="{Binding Address}"
                            FontSize="11"
-                           TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}"
+                           TextColor="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}"
                            MaxLines="1"
                            LineBreakMode="TailTruncation"
                            VerticalOptions="Center" />
@@ -196,17 +167,10 @@
                     StrokeThickness="1">
                 <Grid ColumnDefinitions="Auto,*,Auto"
                       ColumnSpacing="4">
-                    <Image Grid.Column="0"
-                           HeightRequest="14"
-                           WidthRequest="14"
-                           VerticalOptions="Center">
-                        <Image.Source>
-                            <FontImageSource Glyph="{x:Static fonts:FluentUI.hat_graduation_16_regular}"
-                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                             Color="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
-                                             Size="14" />
-                        </Image.Source>
-                    </Image>
+                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.hat_graduation_16_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}" FontSize="14"
+                           TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
+                           VerticalOptions="Center" />
 
                     <Label Grid.Column="1"
                            Text="ICTU"
@@ -254,16 +218,10 @@
                        FontAttributes="Bold"
                        TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
                        VerticalOptions="Center" />
-                <Image HeightRequest="12"
-                       WidthRequest="12"
-                       VerticalOptions="Center">
-                    <Image.Source>
-                        <FontImageSource Glyph="{x:Static fonts:FluentUI.arrow_right_16_regular}"
-                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                         Color="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
-                                         Size="12" />
-                    </Image.Source>
-                </Image>
+                <Label Text="{x:Static fonts:FluentUI.arrow_right_16_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}" FontSize="12"
+                       TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}"
+                       VerticalOptions="Center" />
             </HorizontalStackLayout>
         </Grid>
     </VerticalStackLayout>
