@@ -234,4 +234,42 @@ public class CosmosHouseRulesRepositoryTests
 
         Assert.ThrowsAsync<NotSupportedException>(() => container.QueryAsync(query));
     }
+
+    [Test]
+    public void ToCurrentDomain_WithMalformedLegacyExtendedFields_RehydratesWithoutThrowing()
+    {
+        const string legacyJson = """
+        {
+          "id": "room-legacy-doc:current",
+          "roomId": "room-legacy-doc",
+          "documentType": "current",
+          "version": 1,
+          "quietHours": "22:00 - 06:00",
+          "guestPolicy": "No overnight",
+          "cookingRules": "Allowed",
+          "parkingRules": "Free",
+          "additionalRules": [],
+          "accessHoursType": "FutureUnknownEnum",
+          "curfewTime": "not-a-time",
+          "visitorPolicy": 999,
+          "minimumLeaseMonths": 99,
+          "paymentCycleMonths": 77,
+          "updatedAtUtc": "2026-01-01T00:00:00Z",
+          "updatedByUserId": "11111111-1111-1111-1111-111111111111"
+        }
+        """;
+
+        var doc = Newtonsoft.Json.JsonConvert.DeserializeObject<RoomHouseRulesDocument>(legacyJson);
+        Assert.That(doc, Is.Not.Null);
+
+        var domain = doc!.ToCurrentDomain();
+        Assert.Multiple(() =>
+        {
+            Assert.That(domain.CurrentPolicy.AccessHoursType, Is.Null);
+            Assert.That(domain.CurrentPolicy.CurfewTime, Is.Null);
+            Assert.That(domain.CurrentPolicy.VisitorPolicy, Is.Null);
+            Assert.That(domain.CurrentPolicy.MinimumLeaseMonths, Is.EqualTo(99));
+            Assert.That(domain.CurrentPolicy.PaymentCycleMonths, Is.EqualTo(77));
+        });
+    }
 }

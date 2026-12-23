@@ -306,6 +306,227 @@ public class HouseRulesIntegrationTests
         Assert.That(session2Res.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
     }
 
+    [Test]
+    public async Task PutHouseRules_WithExpandedStructuredFields_PersistsVersionHistoryAndValidatesCurfew()
+    {
+        var landlordAuth = await RegisterAndLoginAsync($"landlord.expanded.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var room = new Room
+        {
+            Id = $"room-expanded-{Guid.NewGuid():N}",
+            Title = "Expanded House Rules Test Room",
+            Price = 1800000m,
+            Area = 22,
+            Address = "Thai Nguyen",
+            LandlordId = landlordAuth.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var invalidCurfewRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:30 - 06:00",
+                GuestPolicy: "Until 22:00",
+                CookingRules: "Allowed",
+                ParkingRules: "1 motorbike",
+                ExpectedVersion: 0,
+                AccessHoursType: RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew,
+                CurfewTime: null));
+        Assert.That(invalidCurfewRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var expandedRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:30 - 06:00",
+                GuestPolicy: "Conditional",
+                CookingRules: "Allowed",
+                ParkingRules: "1 motorbike",
+                AdditionalRules: ["No smoking"],
+                ChangeNote: "Add structured lease & pet rules",
+                ExpectedVersion: 0,
+                AccessHoursType: RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew,
+                CurfewTime: "23:00",
+                LivesWithLandlord: false,
+                AllowsPets: false,
+                AllowsCooking: true,
+                VisitorPolicy: RoomToRentRadar.Domain.Enums.VisitorPolicy.Conditional,
+                VisitorConditions: "Before 21:30",
+                TenantGenderPreference: RoomToRentRadar.Domain.Enums.TenantGenderPreference.Female,
+                MinimumLeaseMonths: 6,
+                PaymentCycleMonths: 3,
+                HasRentalContract: true));
+        Assert.That(expandedRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var expandedDto = (await expandedRes.Content.ReadFromJsonAsync<RoomHouseRulesDto>())!;
+
+        var historyAfterExpanded = await _client.GetFromJsonAsync<List<HouseRulesVersionDto>>(
+            $"/api/v1/rooms/{room.Id}/house-rules/versions");
+
+        Assert.That(historyAfterExpanded, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(expandedDto.Version, Is.EqualTo(1));
+            Assert.That(expandedDto.AccessHoursType, Is.EqualTo(RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew));
+            Assert.That(expandedDto.CurfewTime, Is.EqualTo("23:00"));
+            Assert.That(expandedDto.LivesWithLandlord, Is.False);
+            Assert.That(expandedDto.AllowsPets, Is.False);
+            Assert.That(expandedDto.AllowsCooking, Is.True);
+            Assert.That(expandedDto.VisitorPolicy, Is.EqualTo(RoomToRentRadar.Domain.Enums.VisitorPolicy.Conditional));
+            Assert.That(expandedDto.VisitorConditions, Is.EqualTo("Before 21:30"));
+            Assert.That(expandedDto.TenantGenderPreference, Is.EqualTo(RoomToRentRadar.Domain.Enums.TenantGenderPreference.Female));
+            Assert.That(expandedDto.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(expandedDto.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(expandedDto.HasRentalContract, Is.True);
+            Assert.That(historyAfterExpanded!.First().Version, Is.EqualTo(1));
+            Assert.That(historyAfterExpanded.First().PaymentCycleMonths, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task CreateAndEditListing_WithRentalRules_SyncsVersionedHouseRulesWithHouseRulesApi()
+    {
+        var landlordAuth = await RegisterAndLoginAsync($"landlord.sync.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlordAuth.AccessToken);
+
+        using var createForm = new MultipartFormDataContent();
+        createForm.Add(new StringContent("Synced listing with house rules"), "title");
+        createForm.Add(new StringContent("2400000"), "monthlyRentVnd");
+        createForm.Add(new StringContent("2400000"), "depositVnd");
+        createForm.Add(new StringContent("24"), "areaM2");
+        createForm.Add(new StringContent("BoardingRoom"), "roomType");
+        createForm.Add(new StringContent("Clean room"), "description");
+        createForm.Add(new StringContent("21.5928"), "latitude");
+        createForm.Add(new StringContent("105.8442"), "longitude");
+        createForm.Add(new StringContent("2"), "availableRoomCount");
+        createForm.Add(new StringContent("2"), "maxOccupants");
+        createForm.Add(new StringContent("19"), "provinceCode");
+        createForm.Add(new StringContent("01840"), "wardCode");
+        createForm.Add(new StringContent("10 Street A"), "streetAddress");
+        createForm.Add(new StringContent("""["Wifi","AirConditioner"]"""), "amenities");
+        createForm.Add(new StringContent("""
+            {
+              "electricityFee": { "amount": 3500, "billingType": "PerKwh" },
+              "waterFee": { "amount": 100000, "billingType": "PerPersonPerMonth" },
+              "garbageFee": { "amount": 20000, "billingType": "PerRoomPerMonth" },
+              "internetFee": { "amount": 0, "billingType": "IncludedInRent" },
+              "parkingFee": { "amount": 50000, "billingType": "PerVehiclePerMonth" }
+            }
+            """), "fees");
+        createForm.Add(new StringContent("""{"contactName":"Nguyen Van A","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation");
+        createForm.Add(new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities");
+        createForm.Add(new StringContent("""
+            {
+              "accessHoursType": "Curfew",
+              "curfewTime": "23:00:00",
+              "livesWithLandlord": false,
+              "allowsPets": false,
+              "allowsCooking": true,
+              "visitorPolicy": "Conditional",
+              "visitorConditions": "Before 21:30",
+              "tenantGenderPreference": "Female",
+              "minimumLeaseMonths": 6,
+              "paymentCycleMonths": 1,
+              "hasRentalContract": true
+            }
+            """), "rentalRules");
+        for (var i = 0; i < 3; i++)
+        {
+            var photo = new ByteArrayContent([1, 2, 3]);
+            photo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            createForm.Add(photo, "photos", $"photo-{i}.png");
+        }
+
+        using var createRes = await _client.PostAsync("/api/v1/landlord/listings", createForm);
+        var createBody = await createRes.Content.ReadAsStringAsync();
+        Assert.That(createRes.StatusCode, Is.EqualTo(HttpStatusCode.Created), createBody);
+        var created = System.Text.Json.JsonSerializer.Deserialize<ListingWriteResponse>(
+            createBody,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+
+        var rulesV1 = await _client.GetFromJsonAsync<RoomHouseRulesDto>($"/api/v1/rooms/{created.ListingId}/house-rules");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rulesV1, Is.Not.Null);
+            Assert.That(rulesV1!.IsLegacyFallback, Is.False);
+            Assert.That(rulesV1.Version, Is.EqualTo(1));
+            Assert.That(rulesV1.AccessHoursType, Is.EqualTo(RoomToRentRadar.Domain.Enums.AccessHoursType.Curfew));
+            Assert.That(rulesV1.CurfewTime, Is.EqualTo("23:00"));
+            Assert.That(rulesV1.AllowsPets, Is.False);
+            Assert.That(rulesV1.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(rulesV1.PaymentCycleMonths, Is.EqualTo(1));
+        });
+
+        // Edit Listing changes PaymentCycleMonths to 3 -> bumps HouseRules to v2
+        using var updateForm = new MultipartFormDataContent();
+        updateForm.Add(new StringContent("Synced listing with house rules"), "title");
+        updateForm.Add(new StringContent("2400000"), "monthlyRentVnd");
+        updateForm.Add(new StringContent("2400000"), "depositVnd");
+        updateForm.Add(new StringContent("24"), "areaM2");
+        updateForm.Add(new StringContent("BoardingRoom"), "roomType");
+        updateForm.Add(new StringContent("""{"paymentCycleMonths":3,"allowsPets":true}"""), "rentalRules");
+
+        using var updateRes = await _client.PutAsync($"/api/v1/landlord/listings/{created.ListingId}", updateForm);
+        Assert.That(updateRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var rulesV2 = await _client.GetFromJsonAsync<RoomHouseRulesDto>($"/api/v1/rooms/{created.ListingId}/house-rules");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rulesV2!.Version, Is.EqualTo(2));
+            Assert.That(rulesV2.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(rulesV2.AllowsPets, Is.True);
+            Assert.That(rulesV2.MinimumLeaseMonths, Is.EqualTo(6));
+        });
+
+        // House Rules API updates CurfewTime -> bumps to v3 and syncs back to Listing Detail
+        var putRulesRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{created.ListingId}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:30 - 06:00",
+                GuestPolicy: "Before 21:30",
+                CookingRules: "Cooking allowed",
+                ParkingRules: "Free parking",
+                ExpectedVersion: 2,
+                CurfewTime: "22:30"));
+        Assert.That(putRulesRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var history = await _client.GetFromJsonAsync<List<HouseRulesVersionDto>>(
+            $"/api/v1/rooms/{created.ListingId}/house-rules/versions");
+        var landlordDetail = await _client.GetFromJsonAsync<LandlordListingDetailResponse>(
+            $"/api/v1/landlord/listings/{created.ListingId}/detail");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(history!.Select(h => h.Version), Is.EqualTo(new[] { 3, 2, 1 }));
+            Assert.That(landlordDetail!.RentalRules!.CurfewTime, Is.EqualTo("22:30:00"));
+            Assert.That(landlordDetail.RentalRules.PaymentCycleMonths, Is.EqualTo(3));
+            Assert.That(landlordDetail.RentalRules.AllowsPets, Is.True);
+            Assert.That(landlordDetail.RentalRules.MinimumLeaseMonths, Is.EqualTo(6));
+        });
+        // Edit Listing with 420-char VisitorConditions -> truncates GuestPolicy to 300 while keeping full VisitorConditions
+        var longConditions = new string('a', 420);
+        using var longConditionForm = new MultipartFormDataContent();
+        longConditionForm.Add(new StringContent("Synced listing with house rules"), "title");
+        longConditionForm.Add(new StringContent("2400000"), "monthlyRentVnd");
+        longConditionForm.Add(new StringContent("2400000"), "depositVnd");
+        longConditionForm.Add(new StringContent("24"), "areaM2");
+        longConditionForm.Add(new StringContent("BoardingRoom"), "roomType");
+        longConditionForm.Add(new StringContent($$"""{"visitorPolicy":"Conditional","visitorConditions":"{{longConditions}}"}"""), "rentalRules");
+
+        using var longRes = await _client.PutAsync($"/api/v1/landlord/listings/{created.ListingId}", longConditionForm);
+        Assert.That(longRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var rulesV4 = await _client.GetFromJsonAsync<RoomHouseRulesDto>($"/api/v1/rooms/{created.ListingId}/house-rules");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rulesV4!.Version, Is.EqualTo(4));
+            Assert.That(rulesV4.GuestPolicy.Length, Is.EqualTo(HouseRulesPolicy.MaxRuleSectionLength));
+            Assert.That(rulesV4.VisitorConditions, Is.EqualTo(longConditions));
+        });
+    }
+
     private async Task<string> CreateAdminAccessTokenAsync()
     {
         using var scope = _factory.Services.CreateScope();

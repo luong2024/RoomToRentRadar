@@ -1,4 +1,5 @@
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
@@ -87,6 +88,77 @@ public class RoomHouseRulesTests
             Assert.That(p1.HasSameRules(p2), Is.True);
             Assert.That(p1.HasSameRules(p3), Is.False);
             Assert.That(p1.HasSameRules(null), Is.False);
+        });
+    }
+
+    [Test]
+    public void HouseRulesPolicy_Create_WithExpandedStructuredRules_ValidatesAndComparesCorrectly()
+    {
+        var p1 = HouseRulesPolicy.Create(
+            "22:00 - 06:00",
+            "Allowed with notice",
+            "Electric stove only",
+            "1 bike free",
+            ["Keep clean"],
+            accessHoursType: AccessHoursType.Curfew,
+            curfewTime: new TimeOnly(23, 0),
+            livesWithLandlord: false,
+            allowsPets: false,
+            allowsCooking: true,
+            visitorPolicy: VisitorPolicy.Conditional,
+            visitorConditions: "Until 21:30",
+            tenantGenderPreference: TenantGenderPreference.Female,
+            minimumLeaseMonths: 6,
+            paymentCycleMonths: 1,
+            hasRentalContract: true);
+
+        var p2 = HouseRulesPolicy.Create(
+            "22:00 - 06:00",
+            "Allowed with notice",
+            "Electric stove only",
+            "1 bike free",
+            ["Keep clean"],
+            accessHoursType: AccessHoursType.Curfew,
+            curfewTime: new TimeOnly(23, 0),
+            livesWithLandlord: false,
+            allowsPets: false,
+            allowsCooking: true,
+            visitorPolicy: VisitorPolicy.Conditional,
+            visitorConditions: "Until 21:30",
+            tenantGenderPreference: TenantGenderPreference.Female,
+            minimumLeaseMonths: 6,
+            paymentCycleMonths: 3,
+            hasRentalContract: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p1.HasSameRules(p2), Is.False);
+            Assert.That(p1.ToRentalRules()?.MinimumLeaseMonths, Is.EqualTo(6));
+            Assert.That(p1.ToSummaryLines(), Does.Contain("Access hours: Curfew (23:00)"));
+            Assert.That(p1.ToSummaryLines(), Does.Contain("Payment cycle: Every 1 month(s)"));
+        });
+    }
+
+    [Test]
+    public void HouseRulesPolicy_Create_WithInvalidCurfewOrPaymentCycle_ShouldThrowHouseRulesValidationException()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<HouseRulesValidationException>(() =>
+                HouseRulesPolicy.Create(
+                    "22:00", "Guests ok", "Cooking ok", "Parking ok",
+                    accessHoursType: AccessHoursType.Curfew,
+                    curfewTime: null));
+
+            Assert.Throws<HouseRulesValidationException>(() =>
+                HouseRulesPolicy.Create(
+                    "22:00", "Guests ok", "Cooking ok", "Parking ok",
+                    paymentCycleMonths: 2));
+
+            Assert.Throws<HouseRulesValidationException>(() =>
+                HouseRulesPolicy.Create(
+                    "22:00", "Guests ok", "Cooking ok", "Parking ok",
+                    minimumLeaseMonths: 9));
         });
     }
 }

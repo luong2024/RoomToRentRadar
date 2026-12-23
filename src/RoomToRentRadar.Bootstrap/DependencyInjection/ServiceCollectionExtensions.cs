@@ -283,6 +283,19 @@ public static class ServiceCollectionExtensions
                         ? $"user:{userId:N}"
                         : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
                 });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.HouseRules,
+                options => (options.HouseRulesPermitLimit, options.HouseRulesWindowSeconds, 30, 60),
+                httpContext =>
+                {
+                    var claim = httpContext.User.FindFirst("sub")?.Value
+                        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    return Guid.TryParse(claim, out var userId) && userId != Guid.Empty
+                        ? $"user:{userId:N}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
+                });
         });
 
         services
