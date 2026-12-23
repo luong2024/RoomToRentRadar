@@ -235,7 +235,6 @@ public class HouseRulesUseCasesTests
     }
 
     [Test]
-<<<<<<< HEAD
     public async Task UpdateRoomHouseRules_WithExpandedStructuredFields_SyncsRoomRentalRulesAndCreatesNewVersion()
     {
         var landlordId = Guid.NewGuid();
@@ -444,14 +443,10 @@ public class HouseRulesUseCasesTests
 
     [Test]
     public async Task UpdateRoomHouseRules_WhenSamePolicyHasDriftedRoomRentalRules_RepairsRoomRentalRules()
-=======
-    public async Task GetRoomHouseRules_And_History_WhenRoomIsRemoved_ThrowNotFoundException()
->>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
     {
         var landlordId = Guid.NewGuid();
         var room = new Room
         {
-<<<<<<< HEAD
             Id = "room-drift-repair",
             LandlordId = landlordId,
             RentalRules = RentalRules.Create(allowsPets: true, paymentCycleMonths: 1)
@@ -800,7 +795,14 @@ public class HouseRulesUseCasesTests
             Assert.That(recovered.PaymentCycleMonths, Is.EqualTo(3));
             Assert.That(finalRoom?.RentalRules?.PaymentCycleMonths, Is.EqualTo(3));
         });
-=======
+    }
+
+    [Test]
+    public async Task GetRoomHouseRules_And_History_WhenRoomIsRemoved_ThrowNotFoundException()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room
+        {
             Id = "room-hr-removed",
             LandlordId = landlordId,
             Status = RoomStatus.Available,
@@ -820,7 +822,6 @@ public class HouseRulesUseCasesTests
 
         Assert.ThrowsAsync<NotFoundException>(() => getCurrentUseCase.ExecuteAsync(room.Id));
         Assert.ThrowsAsync<NotFoundException>(() => getHistoryUseCase.ExecuteAsync(room.Id));
->>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
     }
 
     private sealed class FakeRoomRepository : IRoomRepository
