@@ -31,6 +31,8 @@ public partial class SavedPageModel : BasePageModel
     private readonly IPendingOperationQueue? _pendingOperationQueue;
     private readonly IPendingOperationReplayer? _replayer;
 
+    public SavedSearchesPageModel? SavedSearches { get; }
+
     private readonly List<FavouriteDto> _loadedDtos = [];
     private readonly Dictionary<string, (FavouriteRoomItemModel Item, FavouriteDto Dto, int Index)> _recentlyRemoved = new(StringComparer.Ordinal);
     private int _loadedPage;
@@ -60,10 +62,20 @@ public partial class SavedPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCompareSelection))]
+    [NotifyPropertyChangedFor(nameof(IsCompareTrayVisible))]
     [NotifyPropertyChangedFor(nameof(CompareCountText))]
     public partial int CompareCount { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRoomsTab))]
+    [NotifyPropertyChangedFor(nameof(IsCompareTrayVisible))]
+    [NotifyPropertyChangedFor(nameof(HeaderActionIcon))]
+    public partial bool IsSearchesTab { get; set; }
+
+    public bool IsRoomsTab => !IsSearchesTab;
     public bool HasCompareSelection => CompareCount > 0;
+    public bool IsCompareTrayVisible => IsRoomsTab && HasCompareSelection;
+    public string HeaderActionIcon => string.Empty;
 
     public string CompareCountText => string.Format(
         AppCulture.Current,
@@ -99,7 +111,8 @@ public partial class SavedPageModel : BasePageModel
         IDeviceActions? deviceActions = null,
         ICachedFavouritesReader? cachedFavouritesReader = null,
         IPendingOperationQueue? pendingOperationQueue = null,
-        IPendingOperationReplayer? replayer = null)
+        IPendingOperationReplayer? replayer = null,
+        SavedSearchesPageModel? savedSearches = null)
     {
         _appSession = appSession ?? throw new ArgumentNullException(nameof(appSession));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
@@ -111,6 +124,7 @@ public partial class SavedPageModel : BasePageModel
         _cachedFavouritesReader = cachedFavouritesReader;
         _pendingOperationQueue = pendingOperationQueue;
         _replayer = replayer;
+        SavedSearches = savedSearches;
 
         _ = new WeakFavouriteChangedSubscription<SavedPageModel>(
             this,
@@ -313,6 +327,17 @@ public partial class SavedPageModel : BasePageModel
     [RelayCommand]
     private Task OpenSavedSearchesAsync() =>
         _navigation.GoToAsync(AppRoutes.SavedSearches);
+
+    [RelayCommand]
+    private Task SelectRoomsTabAsync() => Task.CompletedTask;
+
+    [RelayCommand]
+    private Task SelectSearchesTabAsync() => Task.CompletedTask;
+
+    [RelayCommand]
+    private void HeaderAction()
+    {
+    }
 
     [RelayCommand]
     private async Task ToggleCompareAsync(string? roomId)

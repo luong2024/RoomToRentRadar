@@ -158,6 +158,7 @@ public partial class SavedSearchesPageModel : BasePageModel
     public string SheetNamePlaceholderText => AppResources.GetString("SavedSearches_Sheet_NamePlaceholder");
     public string SheetGetAlertsText => AppResources.GetString("SavedSearches_Sheet_GetAlerts");
     public string SheetAlertCapHintText => AppResources.GetString("SavedSearches_Sheet_AlertCapHint");
+    public string AlertCapHintText => string.Empty;
     public string SheetSaveActionText => AppResources.GetString("SavedSearches_Sheet_SaveAction");
     public string SheetCancelActionText => AppResources.GetString("SavedSearches_Sheet_CancelAction");
 
@@ -186,6 +187,10 @@ public partial class SavedSearchesPageModel : BasePageModel
         }
 
         return LoadAsync(isRefresh: false);
+    }
+
+    public void ResetForSignedOut()
+    {
     }
 
     [RelayCommand]
