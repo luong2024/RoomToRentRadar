@@ -362,6 +362,55 @@ public sealed class MyListingsViewModelTests
         await loadTask;
     }
 
+    [Test]
+    public async Task PublishListingAsync_RemovedListing_BlocksClientPublishAndHandlesStale409ConflictWithoutRepublishing()
+    {
+        var removed = CreateSummary("listing-removed", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Removed",
+            ServerCanPublish = false
+        };
+
+        var staleBeforeRefresh = CreateSummary("listing-removed-stale", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Unpublished",
+            ServerCanPublish = true
+        };
+
+        _viewModel.Listings.Add(removed);
+        _viewModel.Listings.Add(staleBeforeRefresh);
+
+        // 1. Server-marked Removed listing has CanPublish = false and never invokes Publish API.
+        Assert.That(removed.CanPublish, Is.False);
+        await _viewModel.PublishListingAsync(removed);
+        _mockService.Verify(
+            s => s.PublishListingAsync("listing-removed", It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // 2. Stale client card attempting to republish a listing already removed on server receives 409 Conflict failure.
+        _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
+        _mockService
+            .Setup(s => s.PublishListingAsync("listing-removed-stale", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure(
+                "Removed listings cannot be published by the landlord.",
+                hasConflictError: true));
+
+        await _viewModel.PublishListingAsync(staleBeforeRefresh);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Does.Contain("Removed listings cannot be published"));
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Removed"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.Listings[1].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
+            Assert.That(_viewModel.HasStatusMessage, Is.False);
+        });
+    }
+
     private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(
         id,
         "Room near ICTU",

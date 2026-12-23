@@ -950,4 +950,81 @@ public class CosmosRoomListingRepositoryTests
             Assert.That(capturedItemsQuery.QueryText, Does.Contain("ARRAY_CONTAINS(c.amenities, @amenity_1)"));
         });
     }
+
+    [Test]
+    public async Task SearchByPolygonAsync_AndCampusQuery_AlwaysExcludeRemovedListingsInSql()
+    {
+        var listingsContainer = new Mock<Container>();
+        var roomsContainer = new Mock<Container>(MockBehavior.Strict);
+        var outboxContainer = new Mock<Container>(MockBehavior.Strict);
+
+        var capturedCountQueries = new List<QueryDefinition>();
+        var capturedItemQueries = new List<QueryDefinition>();
+
+        listingsContainer
+            .Setup(c => c.GetItemQueryIterator<int>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((q, _, _) => capturedCountQueries.Add(q))
+            .Returns(() =>
+            {
+                var resp = new Mock<FeedResponse<int>>();
+                resp.Setup(r => r.GetEnumerator()).Returns(new List<int> { 1 }.GetEnumerator());
+                var it = new Mock<FeedIterator<int>>();
+                it.SetupSequence(x => x.HasMoreResults).Returns(true).Returns(false);
+                it.Setup(x => x.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(resp.Object);
+                return it.Object;
+            });
+
+        listingsContainer
+            .Setup(c => c.GetItemQueryIterator<RoomListingDocument>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((q, _, _) => capturedItemQueries.Add(q))
+            .Returns(() =>
+            {
+                var resp = new Mock<FeedResponse<RoomListingDocument>>();
+                resp.Setup(r => r.GetEnumerator()).Returns(new List<RoomListingDocument>().GetEnumerator());
+                var it = new Mock<FeedIterator<RoomListingDocument>>();
+                it.SetupSequence(x => x.HasMoreResults).Returns(true).Returns(false);
+                it.Setup(x => x.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(resp.Object);
+                return it.Object;
+            });
+
+        var repository = new CosmosRoomListingRepository(
+            listingsContainer.Object,
+            roomsContainer.Object,
+            outboxContainer.Object);
+
+        var polygon = new GeoPolygon([
+            new GeoLocation(21.580, 105.800),
+            new GeoLocation(21.580, 105.815),
+            new GeoLocation(21.595, 105.815),
+            new GeoLocation(21.595, 105.800),
+            new GeoLocation(21.580, 105.800)
+        ]);
+
+        await repository.SearchByPolygonAsync(polygon, new RoomSearchFilter(), pageIndex: 1, pageSize: 10);
+        await repository.GetAvailableVerifiedRoomsByCampusAsync(
+            "campus-ictu",
+            new GeoLocation(21.5852, 105.8074),
+            page: 1,
+            pageSize: 10,
+            sortBy: "distance",
+            descending: false);
+
+        const string expectedRemovedFilter = "(NOT IS_DEFINED(c.isRemoved) OR c.isRemoved = false)";
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedCountQueries, Has.Count.EqualTo(2));
+            Assert.That(capturedItemQueries, Has.Count.EqualTo(2));
+
+            Assert.That(capturedCountQueries[0].QueryText, Does.Contain(expectedRemovedFilter));
+            Assert.That(capturedItemQueries[0].QueryText, Does.Contain(expectedRemovedFilter));
+            Assert.That(capturedCountQueries[1].QueryText, Does.Contain(expectedRemovedFilter));
+            Assert.That(capturedItemQueries[1].QueryText, Does.Contain(expectedRemovedFilter));
+        });
+    }
 }

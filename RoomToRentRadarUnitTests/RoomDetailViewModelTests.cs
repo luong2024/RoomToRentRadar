@@ -768,6 +768,36 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task ApplyQueryAttributes_WhenDirectLinkTargetsRemovedListing_ShowsNotFoundAndDisablesActions()
+    {
+        const string removedRoomId = "room-removed-direct-link";
+        _serviceMock
+            .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RoomDetailModel?)null);
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["id"] = removedRoomId });
+        Assert.That(_viewModel.LoadRoomDetailsCommand.ExecutionTask, Is.Not.Null);
+        await _viewModel.LoadRoomDetailsCommand.ExecutionTask!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.RoomId, Is.EqualTo(removedRoomId));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Empty);
+            Assert.That(_viewModel.SimilarRooms, Is.Empty);
+            Assert.That(_viewModel.CanBookOrContact, Is.False);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+        });
+    }
+
+    [Test]
     public async Task LoadRoomDetailsAsync_WhenLoadingFails_ClearsPreviousSimilarRooms()
     {
         _viewModel.Room = new RoomDetailModel { Id = "previous-room" };
