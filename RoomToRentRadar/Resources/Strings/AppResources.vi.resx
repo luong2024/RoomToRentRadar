@@ -503,10 +503,18 @@
   <data name="Rental_DecisionConflict" xml:space="preserve"><value>Hồ sơ đã thay đổi. Hãy kiểm tra bản mới nhất trước khi quyết định.</value></data>
   <data name="Rental_StatusConfirmed" xml:space="preserve"><value>Đã xác nhận</value></data>
   <data name="Rental_StatusRejected" xml:space="preserve"><value>Đã từ chối</value></data>
-  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung</value></data>
-  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối</value></data>
-  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận đã giao phòng</value></data>
+  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung thông tin</value></data>
+  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối yêu cầu</value></data>
+  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận nhận phòng</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_ReviewSubmitted" xml:space="preserve"><value>Đã gửi vào {0:d}</value></data>
+  <data name="Rental_ReviewTenantInfo" xml:space="preserve"><value>Thông tin người thuê</value></data>
+  <data name="Rental_ReviewTenantUnavailable" xml:space="preserve"><value>Chưa có tên người thuê</value></data>
+  <data name="Rental_ReviewReasonLabel" xml:space="preserve"><value>Lý do bổ sung thông tin hoặc từ chối</value></data>
+  <data name="Rental_ReviewReasonPlaceholder" xml:space="preserve"><value>Nhập lý do yêu cầu bổ sung hoặc từ chối…</value></data>
+  <data name="Rental_DecisionReason" xml:space="preserve"><value>Lý do</value></data>
+  <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Hồ sơ sẽ được chuyển đến bên cho thuê khi có người phụ trách.</value></data>
+  <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Hồ sơ đã được giao cho bên cho thuê. Bạn sẽ nhận thông báo trong ứng dụng khi có kết quả.</value></data>
   <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Chờ phân công bên cho thuê</value></data>
   <data name="Rental_NoticeVersion" xml:space="preserve"><value>Phiên bản {0}</value></data>
   <data name="Rental_NoticeOutdated" xml:space="preserve"><value>Thông báo này thuộc phiên bản {0}. Bạn đang xem phiên bản {1}.</value></data>
@@ -935,6 +943,19 @@
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
   <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>QR mô phỏng – không chuyển tiền</value></data>
+  <data name="Comparison_Selected" xml:space="preserve"><value>Đã thêm</value></data>
+  <data name="Comparison_ViewButton" xml:space="preserve"><value>Xem so sánh</value></data>
+  <data name="Rental_EntryHelp" xml:space="preserve"><value>Dành cho người đã nhận phòng để xác thực hợp đồng.</value></data>
+  <data name="Rental_RoomCode" xml:space="preserve"><value>Mã phòng: {0}</value></data>
+  <data name="Rental_RoomUnit" xml:space="preserve"><value>Số phòng: {0}</value></data>
+  <data name="Rental_DateHelp" xml:space="preserve"><value>Chỉ chọn ngày hiện tại hoặc quá khứ.</value></data>
+  <data name="Rental_FileSelected" xml:space="preserve"><value>Đã chọn tệp</value></data>
+  <data name="Rental_ReplaceFile" xml:space="preserve"><value>Thay tệp</value></data>
+  <data name="Rental_ChooseFileAction" xml:space="preserve"><value>Chọn tệp</value></data>
+  <data name="Rental_RemoveFileAction" xml:space="preserve"><value>Bỏ tệp</value></data>
+  <data name="Rental_SubmitConfirmation" xml:space="preserve"><value>Gửi yêu cầu xác nhận</value></data>
+  <data name="Rental_SubmissionHelp" xml:space="preserve"><value>Kiểm tra ngày nhận phòng và hợp đồng trước khi gửi.</value></data>
+  <data name="Rental_HistoryAction" xml:space="preserve"><value>Xem lịch sử yêu cầu</value></data>
   <data name="Inspection_Title" xml:space="preserve"><value>Checklist xem phòng</value></data>
   <data name="Inspection_Open" xml:space="preserve"><value>Checklist xem phòng</value></data>
   <data name="Inspection_Intro" xml:space="preserve"><value>Kiểm tra phòng thực tế và ghi lại những gì bạn quan sát.</value></data>

@@ -525,6 +525,94 @@
                                     VerticalOptions="Center" />
                             </HorizontalStackLayout>
 
+                            <VerticalStackLayout Spacing="8">
+                                <VerticalStackLayout IsVisible="{Binding HasComparison}" Spacing="8">
+                                    <VerticalStackLayout.Resources>
+                                        <Style x:Key="DetailComparisonButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                            <Setter Property="CornerRadius" Value="8" />
+                                            <Setter Property="MinimumHeightRequest" Value="48" />
+                                            <Setter Property="FontSize" Value="12" />
+                                            <Setter Property="Padding" Value="4,0" />
+                                            <Setter Property="BorderWidth" Value="1" />
+                                            <Setter Property="BorderColor" Value="{AppThemeBinding Light=#BFDBFE, Dark={StaticResource BorderSubtleDark}}" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}" />
+                                        </Style>
+                                    </VerticalStackLayout.Resources>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <Button Text="{loc:Translate Comparison_Add}"
+                                                Style="{StaticResource DetailComparisonButton}"
+                                                ContentLayout="Left,4"
+                                                Command="{Binding AddToComparisonCommand}"
+                                                IsEnabled="{Binding CanAddToComparison}">
+                                            <Button.ImageSource>
+                                                <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                                 Glyph="{x:Static f:FluentUI.chart_multiple_20_regular}"
+                                                                 Size="15" Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                            </Button.ImageSource>
+                                            <Button.Triggers>
+                                                <DataTrigger TargetType="Button" Binding="{Binding IsRoomInComparison}" Value="True">
+                                                    <Setter Property="IsVisible" Value="False" />
+                                                </DataTrigger>
+                                            </Button.Triggers>
+                                        </Button>
+                                        <Border IsVisible="{Binding IsRoomInComparison}"
+                                                MinimumHeightRequest="48" StrokeThickness="1" StrokeShape="RoundRectangle 8"
+                                                Stroke="{AppThemeBinding Light=#BFDBFE, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light=#DBEAFE, Dark={StaticResource PrimaryBrandSoftDark}}">
+                                            <HorizontalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="4">
+                                                <Label Text="{x:Static f:FluentUI.checkmark_circle_20_regular}"
+                                                       FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="16"
+                                                       VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False"
+                                                       TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                                <Label Text="{loc:Translate Comparison_Selected}" FontFamily="OpenSansSemibold" FontSize="12"
+                                                       VerticalOptions="Center"
+                                                       TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                            </HorizontalStackLayout>
+                                        </Border>
+                                        <Grid Grid.Column="1">
+                                            <Button Text="{loc:Translate Comparison_ViewButton}"
+                                                    SemanticProperties.Description="{Binding ViewComparisonText}"
+                                                    Style="{StaticResource DetailComparisonButton}" Padding="4,0,34,0"
+                                                    ContentLayout="Left,4" Command="{Binding OpenComparisonCommand}">
+                                                <Button.ImageSource>
+                                                    <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                                     Glyph="{x:Static f:FluentUI.data_bar_vertical_20_regular}"
+                                                                     Size="15" Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                                </Button.ImageSource>
+                                            </Button>
+                                            <Border Padding="5,2" Margin="0,0,8,0" HorizontalOptions="End" VerticalOptions="Center"
+                                                    InputTransparent="True" AutomationProperties.IsInAccessibleTree="False"
+                                                    StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource PrimaryBrand}">
+                                                <Label Text="{Binding ComparisonCount}" FontSize="10" FontAttributes="Bold" TextColor="White" />
+                                            </Border>
+                                        </Grid>
+                                    </Grid>
+                                    <Label Text="{Binding ComparisonMessage}" Style="{StaticResource Caption}" HorizontalTextAlignment="Center">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding ComparisonMessage}" Value="{x:Null}">
+                                                <Setter Property="IsVisible" Value="False" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </VerticalStackLayout>
+                                <Border Padding="12" StrokeShape="RoundRectangle 12"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}">
+                                    <VerticalStackLayout Spacing="6">
+                                        <Button Text="{loc:Translate Rental_FormTitle}" Style="{StaticResource MainScreenPrimaryAction}"
+                                                CornerRadius="8" MinimumHeightRequest="48" ContentLayout="Left,6"
+                                                Command="{Binding OpenRentalConfirmationCommand}">
+                                            <Button.ImageSource>
+                                                <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                                 Glyph="{x:Static f:FluentUI.document_checkmark_20_regular}" Size="18"
+                                                                 Color="{AppThemeBinding Light=White, Dark={StaticResource PageBackgroundDark}}" />
+                                            </Button.ImageSource>
+                                        </Button>
+                                        <Label Text="{loc:Translate Rental_EntryHelp}" Style="{StaticResource Caption}" HorizontalTextAlignment="Center" />
+                                    </VerticalStackLayout>
+                                </Border>
+                            </VerticalStackLayout>
+
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 
                             <VerticalStackLayout Spacing="8" IsVisible="{Binding IsAvailable}">
@@ -619,25 +707,9 @@
                                 Style="{StaticResource MainScreenPrimaryAction}"
                                 Text="{Binding DepositActionButtonText}" />
 
-                            <Button Text="{loc:Translate Rental_FormTitle}" Style="{StaticResource SecondaryButton}"
-                                    Command="{Binding OpenRentalConfirmationCommand}" />
                             <Button Text="{loc:Translate Inspection_Open}" Style="{StaticResource SecondaryButton}"
                                     CornerRadius="14" MinimumHeightRequest="48" IsVisible="{Binding ShowInspectionChecklistAction}"
                                     Command="{Binding OpenInspectionChecklistCommand}" AutomationId="OpenInspectionChecklist" />
-                            <VerticalStackLayout IsVisible="{Binding HasComparison}" Spacing="8">
-                                <Button Text="{loc:Translate Key=Comparison_Add}"
-                                        Style="{StaticResource MainScreenPrimaryAction}" CornerRadius="14" MinimumHeightRequest="48"
-                                        Command="{Binding AddToComparisonCommand}" IsEnabled="{Binding CanAddToComparison}" />
-                                <Button Text="{Binding ViewComparisonText}" Command="{Binding OpenComparisonCommand}"
-                                        Style="{StaticResource SecondaryButton}" CornerRadius="14" MinimumHeightRequest="48" />
-                                <Label Text="{Binding ComparisonMessage}" Style="{StaticResource Caption}">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding ComparisonMessage}" Value="{x:Null}">
-                                            <Setter Property="IsVisible" Value="False" />
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                            </VerticalStackLayout>
 
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 

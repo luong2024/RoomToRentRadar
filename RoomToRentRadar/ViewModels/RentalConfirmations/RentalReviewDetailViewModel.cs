@@ -14,7 +14,8 @@ public sealed partial class RentalReviewDetailViewModel : RentalScreenViewModel,
     private Guid _requestId;
     private int? _notificationVersion;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReview), nameof(CanDecide), nameof(RoomText), nameof(MoveInDateText), nameof(StatusText),
+    [NotifyPropertyChangedFor(nameof(HasReview), nameof(CanDecide), nameof(RoomMetadata), nameof(MoveInDateText),
+        nameof(StatusText), nameof(SubmittedText), nameof(TenantText), nameof(ContractTypeText), nameof(ContractSizeText),
         nameof(CanPreviewContract), nameof(NoticeText))]
     private RentalReview? _review;
     [ObservableProperty] private string? _reason;
@@ -38,13 +39,39 @@ public sealed partial class RentalReviewDetailViewModel : RentalScreenViewModel,
     }
 
     public bool HasReview => Review is not null;
-    public bool CanDecide => Review?.Status == "pendingConfirmation";
+    public bool CanDecide => Review?.RequestStatus == RentalRequestStatus.PendingConfirmation;
     public bool CanPreviewContract => CanDecide && Review?.Contract is not null;
     public bool HasContractPreview => ContractImage is not null;
     public string? NoticeText => RentalVersionNotice.For(_notificationVersion, Review?.SubmissionVersion);
-    public string? RoomText => Review is { } review ? $"{review.Room.Title} · {review.Room.UnitLabel ?? review.Room.RoomId}" : null;
+    public string? RoomMetadata
+    {
+        get
+        {
+            if (Review is not { Room: var room })
+                return null;
+            var code = string.Format(Text("Rental_RoomCode"), room.RoomId);
+            return string.IsNullOrWhiteSpace(room.UnitLabel)
+                ? code
+                : $"{code} · {string.Format(Text("Rental_RoomUnit"), room.UnitLabel)}";
+        }
+    }
     public string? MoveInDateText => Review?.MoveInDate.ToString("d");
-    public string? StatusText => Review is { } review ? RentalHistoryItem.StatusText(review.Status) : null;
+    public string? StatusText => Review is { } review ? RentalHistoryItem.StatusText(review.RequestStatus) : null;
+    public string? SubmittedText => Review is { } review
+        ? string.Format(Text("Rental_ReviewSubmitted"), review.SubmittedAt.ToLocalTime())
+        : null;
+    public string? TenantText => Review is null ? null : string.IsNullOrWhiteSpace(Review.TenantName)
+        ? Text("Rental_ReviewTenantUnavailable") : Review.TenantName;
+    public string? ContractTypeText => Review?.Contract?.MediaType switch
+    {
+        "application/pdf" => "PDF",
+        "image/jpeg" => "JPEG",
+        "image/png" => "PNG",
+        _ => null
+    };
+    public string? ContractSizeText => Review?.Contract is not { SizeBytes: > 0 } contract ? null
+        : contract.SizeBytes >= 1024 * 1024 ? $"{contract.SizeBytes / (1024d * 1024):N1} MiB"
+        : $"{contract.SizeBytes / 1024d:N1} KiB";
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -87,7 +114,7 @@ public sealed partial class RentalReviewDetailViewModel : RentalScreenViewModel,
     [RelayCommand]
     private async Task DecideAsync(string? decision)
     {
-        if (Review is not { Status: "pendingConfirmation" } current || IsLoading || decision is null)
+        if (Review is not { RequestStatus: RentalRequestStatus.PendingConfirmation } current || IsLoading || decision is null)
             return;
         var reason = Reason?.Trim();
         if (decision != "confirm" && string.IsNullOrEmpty(reason))
@@ -139,7 +166,7 @@ public sealed partial class RentalReviewDetailViewModel : RentalScreenViewModel,
 
     private Task LoadPreviewAsync(int page)
     {
-        if (Review is not { Status: "pendingConfirmation", Contract: { } contract } request || IsLoading)
+        if (Review is not { RequestStatus: RentalRequestStatus.PendingConfirmation, Contract: { } contract } request || IsLoading)
             return Task.CompletedTask;
         var stamp = ActiveSession;
         PreviewError = null;

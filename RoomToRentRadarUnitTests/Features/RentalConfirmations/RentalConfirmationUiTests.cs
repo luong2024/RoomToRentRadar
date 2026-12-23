@@ -437,7 +437,10 @@ public sealed class RentalConfirmationUiTests
         {
             Status = "needsMoreInformation", NeedsMoreInformationReason = "Upload the signed page"
         };
-        var updated = request with { Status = "pendingConfirmation", SubmissionVersion = 2 };
+        var updated = request with
+        {
+            Status = "pendingConfirmation", SubmissionVersion = 2, NeedsMoreInformationReason = null
+        };
         var service = new Mock<IRentalConfirmationService>();
         service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
         var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
@@ -450,7 +453,47 @@ public sealed class RentalConfirmationUiTests
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.That(vm.Request, Is.EqualTo(updated));
         Assert.That(vm.CanResubmit, Is.False);
+        Assert.That(vm.HasReason, Is.False);
+        Assert.That(vm.HasStatusHelp, Is.True);
         service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase("awaitingAssignment", null, null, false, null, false, true)]
+    [TestCase("pendingConfirmation", null, null, false, null, false, true)]
+    [TestCase("confirmed", null, null, true, null, false, false)]
+    [TestCase("rejected", "Old supplement reason", "Room mismatch", true, "Room mismatch", false, false)]
+    [TestCase("rejected", "Old supplement reason", " ", false, null, false, false)]
+    [TestCase("needsMoreInformation", null, "Upload the signed page", true, "Upload the signed page", true, false)]
+    [TestCase("needsMoreInformation", "Old reason", "Update the move-in date", true, "Update the move-in date", true, false)]
+    [TestCase("needsMoreInformation", "Legacy reason", null, false, "Legacy reason", true, false)]
+    [TestCase("futureStatus", "Old reason", "Another reason", false, null, false, false)]
+    public async Task Detail_DisplaysOutcomeForTheCurrentRequest(string status, string? legacyReason,
+        string? decisionReason, bool decided, string? displayReason, bool canResubmit, bool hasStatusHelp)
+    {
+        var request = NewRequest() with
+        {
+            Status = status,
+            NeedsMoreInformationReason = legacyReason,
+            DecisionReason = decisionReason,
+            DecisionAt = decided ? new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero) : null
+        };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.StatusText, Is.EqualTo(RentalHistoryItem.StatusText(request.RequestStatus)));
+            Assert.That(vm.HasStatusHelp, Is.EqualTo(hasStatusHelp));
+            Assert.That(vm.ReasonText, Is.EqualTo(displayReason));
+            Assert.That(vm.HasReason, Is.EqualTo(displayReason is not null));
+            Assert.That(vm.HasDecision, Is.EqualTo(decided));
+            Assert.That(vm.DecisionAtText, Is.EqualTo(request.DecisionAt?.ToLocalTime().ToString("g")));
+            Assert.That(vm.CanResubmit, Is.EqualTo(canResubmit));
+        });
     }
 
     [TestCase("STUDENT", "rentalDecisionRecorded", AppRoutes.RentalConfirmationDetail)]
