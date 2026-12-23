@@ -201,6 +201,35 @@ public class MapSearchViewModelTests
     }
 
     [Test]
+    public async Task ClearPolygon_WhileSearchIsPending_DiscardsLateResponse()
+    {
+        var service = new DelayedSpatialSearchService();
+        var vm = new MapSearchViewModel(service);
+        var ring = CreateIctuBoundingRing();
+        var pending = vm.ExecuteSpatialSearchAsync(ring);
+
+        vm.ClearPolygonCommand.Execute(null);
+        service.Completion.SetResult(await new MockSpatialSearchService().SearchInPolygonAsync(ring));
+        await pending;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasPolygon, Is.False);
+            Assert.That(vm.IsSearching, Is.False);
+            Assert.That(vm.MapPins, Is.Empty);
+            Assert.That(vm.ResultCount, Is.Zero);
+        });
+    }
+
+    private sealed class DelayedSpatialSearchService : ISpatialSearchService
+    {
+        public TaskCompletionSource<SpatialSearchResponse> Completion { get; } = new();
+
+        public Task<SpatialSearchResponse> SearchInPolygonAsync(IReadOnlyList<double[]> closedGeoJsonRing,
+            string sortBy = "distance", CancellationToken cancellationToken = default) => Completion.Task;
+    }
+
+    [Test]
     public async Task ExecuteSpatialSearchAsync_WhenServiceFails_SetsErrorState()
     {
         var vm = new MapSearchViewModel(new FailingSpatialSearchService());
