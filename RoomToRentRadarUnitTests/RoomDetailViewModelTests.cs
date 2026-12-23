@@ -1964,6 +1964,85 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task SaveHouseRules_SyncsRoomRentalRulesAndExtendedRuleItemsAndDetectsContradiction()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-sync", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomHouseRulesModel
+            {
+                RoomId = "room-sync",
+                LandlordId = ownerId,
+                Version = 2,
+                QuietHours = "22:00 - 06:00",
+                GuestPolicy = "No visitors allowed",
+                CookingRules = "No cooking",
+                ParkingRules = "Free",
+                AllowsPets = false,
+                AllowsCooking = false,
+                VisitorPolicy = HouseRulesVisitorPolicy.NotAllowed
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+        {
+            RoomId = "room-sync",
+            Room = new RoomDetailModel
+            {
+                Id = "room-sync",
+                Title = "Room Sync",
+                Status = ListingStatus.Available,
+                RentalRules = new RentalRulesApiDto { AllowsPets = true, AllowsCooking = true }
+            },
+            HouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-sync",
+                LandlordId = ownerId,
+                Version = 1,
+                AllowsPets = true,
+                AllowsCooking = true
+            }
+        };
+
+        // Contradictory text vs picker (including "note:" substring trap) must fail client-side without calling API
+        _viewModel.EditQuietHours = "22:00 - 06:00";
+        _viewModel.EditParkingRules = "Free";
+        _viewModel.EditVisitorPolicyIndex = 2; // Not allowed -> auto-sets "No visitors allowed"
+        _viewModel.EditGuestPolicy = "Guests allowed, note: bring ID"; // Contradictory manual edit
+        _viewModel.EditAllowsCookingIndex = 2; // No -> auto-sets "No cooking"
+
+        await _viewModel.SaveHouseRulesAsync();
+        Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+        _serviceMock.Verify(
+            s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // Fix text and save -> must sync Room.RentalRules, ExtendedRuleItems, and HouseRules.CookingPolicyDisplay
+        _viewModel.EditGuestPolicy = "No visitors allowed";
+        _viewModel.EditAllowsPetsIndex = 2;
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room!.RentalRules!.AllowsPets, Is.False);
+            Assert.That(_viewModel.Room.RentalRules.AllowsCooking, Is.False);
+            Assert.That(_viewModel.ExtendedRuleItems, Has.Count.GreaterThan(0));
+            Assert.That(_viewModel.ShowStructuredPolicies, Is.False); // Avoid duplicate card when ExtendedRuleItems is shown
+            Assert.That(_viewModel.HouseRules!.CookingPolicyDisplay, Is.EqualTo("Cooking not allowed"));
+            Assert.That(_viewModel.HouseRules.HasCookingPolicyDisplay, Is.True);
+        });
+    }
+
+    [Test]
     public async Task SignInToViewContactAsync_WhenGuestOnAvailableRoom_NavigatesToLoginWithReturnUrl()
     {
         string? navigatedRoute = null;

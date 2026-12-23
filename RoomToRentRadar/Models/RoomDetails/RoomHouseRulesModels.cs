@@ -151,20 +151,64 @@ public sealed class RoomHouseRulesModel
 
     public string AccessHoursDisplay => HouseRulesFormattingHelper.FormatAccessHours(AccessHoursType, CurfewTime);
     public string GuestAndPetSummary => HouseRulesFormattingHelper.FormatGuestAndPet(VisitorPolicy, VisitorConditions, AllowsPets);
+    public string CookingPolicyDisplay => AllowsCooking switch
+    {
+        true => "Cooking allowed",
+        false => "Cooking not allowed",
+        null => string.Empty
+    };
     public string TenantPreferenceDisplay => HouseRulesFormattingHelper.FormatTenantPreference(TenantGenderPreference, LivesWithLandlord);
     public string LeaseTermsDisplay => HouseRulesFormattingHelper.FormatLeaseTerms(MinimumLeaseMonths, HasRentalContract);
     public string PaymentCycleDisplay => HouseRulesFormattingHelper.FormatPaymentCycle(PaymentCycleMonths);
     public bool HasAccessHoursDisplay => !string.IsNullOrEmpty(AccessHoursDisplay);
     public bool HasGuestAndPetSummary => !string.IsNullOrEmpty(GuestAndPetSummary);
+    public bool HasCookingPolicyDisplay => !string.IsNullOrEmpty(CookingPolicyDisplay);
     public bool HasTenantPreferenceDisplay => !string.IsNullOrEmpty(TenantPreferenceDisplay);
     public bool HasLeaseTermsDisplay => !string.IsNullOrEmpty(LeaseTermsDisplay);
     public bool HasPaymentCycleDisplay => !string.IsNullOrEmpty(PaymentCycleDisplay);
     public bool HasStructuredDetails =>
         HasAccessHoursDisplay ||
         HasGuestAndPetSummary ||
+        HasCookingPolicyDisplay ||
         HasTenantPreferenceDisplay ||
         HasLeaseTermsDisplay ||
         HasPaymentCycleDisplay;
+
+    public RentalRulesApiDto? ToRentalRulesApiDto(RentalRulesApiDto? fallback = null)
+    {
+        var dto = new RentalRulesApiDto
+        {
+            AccessHoursType = AccessHoursType?.ToString() ?? fallback?.AccessHoursType,
+            CurfewTime = AccessHoursType == HouseRulesAccessHoursType.Unrestricted
+                ? null
+                : CurfewTime ?? fallback?.CurfewTime,
+            LivesWithLandlord = LivesWithLandlord ?? fallback?.LivesWithLandlord,
+            AllowsPets = AllowsPets ?? fallback?.AllowsPets,
+            AllowsCooking = AllowsCooking ?? fallback?.AllowsCooking,
+            VisitorPolicy = VisitorPolicy?.ToString() ?? fallback?.VisitorPolicy,
+            VisitorConditions = VisitorPolicy is HouseRulesVisitorPolicy.Allowed or HouseRulesVisitorPolicy.NotAllowed
+                ? null
+                : VisitorConditions ?? fallback?.VisitorConditions,
+            TenantGenderPreference = TenantGenderPreference?.ToString() ?? fallback?.TenantGenderPreference,
+            MinimumLeaseMonths = MinimumLeaseMonths ?? fallback?.MinimumLeaseMonths,
+            PaymentCycleMonths = PaymentCycleMonths ?? fallback?.PaymentCycleMonths,
+            HasRentalContract = HasRentalContract ?? fallback?.HasRentalContract
+        };
+
+        return dto.AccessHoursType is not null ||
+               dto.CurfewTime is not null ||
+               dto.LivesWithLandlord.HasValue ||
+               dto.AllowsPets.HasValue ||
+               dto.AllowsCooking.HasValue ||
+               dto.VisitorPolicy is not null ||
+               dto.VisitorConditions is not null ||
+               dto.TenantGenderPreference is not null ||
+               dto.MinimumLeaseMonths.HasValue ||
+               dto.PaymentCycleMonths.HasValue ||
+               dto.HasRentalContract.HasValue
+            ? dto
+            : null;
+    }
 }
 
 public sealed class HouseRulesVersionModel
@@ -210,6 +254,7 @@ public sealed class HouseRulesVersionModel
         VisitorPolicy,
         VisitorConditions,
         AllowsPets,
+        AllowsCooking,
         TenantGenderPreference,
         LivesWithLandlord,
         MinimumLeaseMonths,
@@ -330,16 +375,25 @@ internal static class HouseRulesFormattingHelper
         HouseRulesVisitorPolicy? visitorPolicy,
         string? visitorConditions,
         bool? allowsPets,
+        bool? allowsCooking,
         HouseRulesTenantGenderPreference? genderPreference,
         bool? livesWithLandlord,
         int? minimumLeaseMonths,
         int? paymentCycleMonths,
         bool? hasRentalContract)
     {
+        var cookingText = allowsCooking switch
+        {
+            true => "Cooking allowed",
+            false => "Cooking not allowed",
+            null => string.Empty
+        };
+
         var segments = new[]
         {
             FormatAccessHours(accessHoursType, curfewTime),
             FormatGuestAndPet(visitorPolicy, visitorConditions, allowsPets),
+            cookingText,
             FormatTenantPreference(genderPreference, livesWithLandlord),
             FormatLeaseTerms(minimumLeaseMonths, hasRentalContract),
             FormatPaymentCycle(paymentCycleMonths)
