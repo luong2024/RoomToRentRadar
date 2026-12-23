@@ -507,6 +507,9 @@
   <data name="Rental_Reject" xml:space="preserve"><value>Reject</value></data>
   <data name="Rental_Confirm" xml:space="preserve"><value>Confirm move-in</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Decision time</value></data>
+  <data name="Rental_DecisionReason" xml:space="preserve"><value>Reason</value></data>
+  <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Your request will be sent to the rental provider when one is assigned.</value></data>
+  <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Your request is with the rental provider. We’ll notify you here when there’s a decision.</value></data>
   <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Waiting for a rental provider to be assigned</value></data>
   <data name="Rental_NoticeVersion" xml:space="preserve"><value>Version {0}</value></data>
   <data name="Rental_NoticeOutdated" xml:space="preserve"><value>This notification is for version {0}. You are viewing version {1}.</value></data>

@@ -507,6 +507,9 @@
   <data name="Rental_Reject" xml:space="preserve"><value>Từ chối</value></data>
   <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận đã giao phòng</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_DecisionReason" xml:space="preserve"><value>Lý do</value></data>
+  <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Hồ sơ sẽ được chuyển đến bên cho thuê khi có người phụ trách.</value></data>
+  <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Hồ sơ đã được giao cho bên cho thuê. Bạn sẽ nhận thông báo trong ứng dụng khi có kết quả.</value></data>
   <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Chờ phân công bên cho thuê</value></data>
   <data name="Rental_NoticeVersion" xml:space="preserve"><value>Phiên bản {0}</value></data>
   <data name="Rental_NoticeOutdated" xml:space="preserve"><value>Thông báo này thuộc phiên bản {0}. Bạn đang xem phiên bản {1}.</value></data>

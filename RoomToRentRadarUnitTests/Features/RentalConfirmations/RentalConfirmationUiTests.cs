@@ -437,7 +437,10 @@ public sealed class RentalConfirmationUiTests
         {
             Status = "needsMoreInformation", NeedsMoreInformationReason = "Upload the signed page"
         };
-        var updated = request with { Status = "pendingConfirmation", SubmissionVersion = 2 };
+        var updated = request with
+        {
+            Status = "pendingConfirmation", SubmissionVersion = 2, NeedsMoreInformationReason = null
+        };
         var service = new Mock<IRentalConfirmationService>();
         service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
         var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
@@ -450,6 +453,8 @@ public sealed class RentalConfirmationUiTests
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.That(vm.Request, Is.EqualTo(updated));
         Assert.That(vm.CanResubmit, Is.False);
+        Assert.That(vm.HasReason, Is.False);
+        Assert.That(vm.HasStatusHelp, Is.True);
         service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
