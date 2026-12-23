@@ -33,7 +33,7 @@ public sealed partial class InspectionChecklistViewModel(
 
     public bool HasError => ErrorMessage is not null;
     public bool HasItems => Items.Count > 0;
-    public bool CanEdit => HasItems && !IsLoading && !IsSaving && IsStudent;
+    public bool CanEdit => HasItems && !IsLoading && !IsSaving && IsCurrentOwner;
     public bool HasUnsavedChanges => Items.Any(item => item.HasChanges);
     public bool CanSave => CanEdit && HasUnsavedChanges && !HasConflict && Items.All(item => item.IsValid);
     public int CompletedCount => Items.Count(item => item.IsCompleted);
@@ -74,7 +74,12 @@ public sealed partial class InspectionChecklistViewModel(
             LocalizationResourceManager.Instance.PropertyChanged += OnLocalizationChanged;
         }
         await session.EnsureInitializedAsync();
-        _owner = Stamp;
+        if (!_active) return;
+        if (_owner != Stamp)
+        {
+            ClearState();
+            _owner = Stamp;
+        }
         if (!HasUnsavedChanges) await LoadAsync();
     }
 
@@ -98,16 +103,17 @@ public sealed partial class InspectionChecklistViewModel(
             NotifyState();
             return;
         }
+        if (!IsCurrentOwner || _owner.UserId is not { } userId) return;
         using var pending = new CancellationTokenSource();
         _request = pending;
-        var owner = Stamp;
+        var owner = _owner;
         var roomId = RoomId;
         IsLoading = true;
         ErrorMessage = null;
         NotifyState();
         try
         {
-            var result = await service.GetAsync(roomId, pending.Token);
+            var result = await service.GetAsync(roomId, (userId, owner.Epoch), pending.Token);
             if (IsCurrent(pending, owner, roomId))
             {
                 SetItems(result);
@@ -125,18 +131,18 @@ public sealed partial class InspectionChecklistViewModel(
     [RelayCommand(CanExecute = nameof(CanSave))]
     public async Task SaveAsync()
     {
-        if (!CanSave || _request is not null || !_active) return;
+        if (!CanSave || !IsCurrentOwner || _request is not null || !_active || _owner.UserId is not { } userId) return;
         var updates = Items.Where(item => item.HasChanges).Select(item => item.ToUpdate()).ToArray();
         using var pending = new CancellationTokenSource();
         _request = pending;
-        var owner = Stamp;
+        var owner = _owner;
         var roomId = RoomId;
         IsSaving = true;
         ErrorMessage = null;
         NotifyState();
         try
         {
-            var result = await service.SaveAsync(roomId, updates, pending.Token);
+            var result = await service.SaveAsync(roomId, updates, (userId, owner.Epoch), pending.Token);
             if (IsCurrent(pending, owner, roomId))
             {
                 SetItems(result);

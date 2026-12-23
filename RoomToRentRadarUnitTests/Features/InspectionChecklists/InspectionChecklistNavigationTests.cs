@@ -29,6 +29,7 @@ public sealed class InspectionChecklistNavigationTests
         Assert.That(services.Single(s => s.ServiceType == typeof(InspectionChecklistPage)).Lifetime,
             Is.EqualTo(ServiceLifetime.Transient));
         services.AddSingleton(Mock.Of<IAuthSessionState>());
+        services.AddSingleton(Mock.Of<IAuthenticationSessionService>());
         services.AddSingleton(Mock.Of<INavigationService>());
         services.AddSingleton(Mock.Of<IApiClient>());
         using var provider = services.BuildServiceProvider();

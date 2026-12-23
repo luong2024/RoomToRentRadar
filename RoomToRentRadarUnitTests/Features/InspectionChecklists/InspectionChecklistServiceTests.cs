@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Moq;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.InspectionChecklists;
 using RoomToRentRadar.Services.InspectionChecklists;
@@ -10,6 +13,8 @@ namespace RoomToRentRadarUnitTests.Features.InspectionChecklists;
 [TestFixture]
 public sealed class InspectionChecklistServiceTests
 {
+    private static readonly (Guid UserId, long Epoch) Owner = (Guid.NewGuid(), 7);
+
     [Test]
     public async Task Get_EscapesRoomIdAndRestoresCompletionAndNote()
     {
@@ -20,7 +25,7 @@ public sealed class InspectionChecklistServiceTests
             await Task.CompletedTask;
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Checklist("room A")) };
         });
-        var result = await new InspectionChecklistService(new ApiClient(client)).GetAsync(" room A ");
+        var result = await Service(client).GetAsync(" room A ", Owner);
         Assert.That(result.Items.Single(i => i.Code == "locks").Note, Is.EqualTo("Secure lock"));
         Assert.That(result.Items.Single(i => i.Code == "locks").IsCompleted, Is.True);
     }
@@ -40,8 +45,7 @@ public sealed class InspectionChecklistServiceTests
             Assert.That(items[0].GetProperty("note").ValueKind, Is.EqualTo(JsonValueKind.Null));
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Checklist()) };
         });
-        await new InspectionChecklistService(new ApiClient(client))
-            .SaveAsync("room-1", [new("lighting", true, null)]);
+        await Service(client).SaveAsync("room-1", [new("lighting", true, null)], Owner);
     }
 
     [TestCase(HttpStatusCode.Unauthorized)]
@@ -52,7 +56,7 @@ public sealed class InspectionChecklistServiceTests
     {
         using var client = Client(_ => Task.FromResult(new HttpResponseMessage(status)));
         var exception = Assert.ThrowsAsync<HttpRequestException>(() =>
-            new InspectionChecklistService(new ApiClient(client)).SaveAsync("room-1", [new("locks", false, null)]));
+            Service(client).SaveAsync("room-1", [new("locks", false, null)], Owner));
         Assert.That(exception!.StatusCode, Is.EqualTo(status));
     }
 
@@ -64,7 +68,7 @@ public sealed class InspectionChecklistServiceTests
         if (missingItems) response = response with { Items = response.Items.Take(1).ToArray() };
         using var client = Client(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = JsonContent.Create(response) }));
-        Assert.ThrowsAsync<JsonException>(() => new InspectionChecklistService(new ApiClient(client)).GetAsync("room-1"));
+        Assert.ThrowsAsync<JsonException>(() => Service(client).GetAsync("room-1", Owner));
     }
 
     [TestCase(500, true)]
@@ -73,8 +77,8 @@ public sealed class InspectionChecklistServiceTests
     {
         using var client = Client(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = JsonContent.Create(Checklist()) }));
-        var service = new InspectionChecklistService(new ApiClient(client));
-        Task Save() => service.SaveAsync("room-1", [new("locks", true, new string('x', length))]);
+        var service = Service(client);
+        Task Save() => service.SaveAsync("room-1", [new("locks", true, new string('x', length))], Owner);
         if (accepted) await Save();
         else Assert.ThrowsAsync<ArgumentException>(Save);
     }
@@ -85,8 +89,72 @@ public sealed class InspectionChecklistServiceTests
         new("water_supply", "Water supply", false, null), new("ventilation", "Ventilation", false, null)
     ], DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow);
 
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void Request_RejectsExpiredOwnerBeforeSending(bool saving, bool sameUser)
+    {
+        var session = Session();
+        if (sameUser) session.SetupGet(s => s.SessionEpoch).Returns(Owner.Epoch + 1);
+        else session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(Guid.NewGuid(), "other@test.com", "STUDENT", "LOCAL", true));
+        var sent = 0;
+        using var client = Client(_ =>
+        {
+            sent++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Checklist()) });
+        });
+        var service = Service(client, session.Object);
+
+        Assert.CatchAsync<OperationCanceledException>(() => saving
+            ? service.SaveAsync("room-1", [new("locks", false, null)], Owner)
+            : service.GetAsync("room-1", Owner));
+        Assert.That(sent, Is.Zero);
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void Request_SessionChangesDuringTokenRead_DoesNotSendUnderNewSession(bool saving, bool sameUser)
+    {
+        var session = Session();
+        var token = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Setup(s => s.GetAccessTokenAsync(It.IsAny<CancellationToken>())).Returns(token.Task);
+        var sent = 0;
+        using var client = new HttpClient(new AuthenticationHeaderHandler(session.Object, new Handler(_ =>
+        {
+            sent++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Checklist()) });
+        }))) { BaseAddress = new Uri("https://example.test/") };
+        var service = Service(client, session.Object);
+        var request = saving
+            ? service.SaveAsync("room-1", [new("locks", false, null)], Owner)
+            : service.GetAsync("room-1", Owner);
+        session.Verify(s => s.GetAccessTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        if (!sameUser) session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(Guid.NewGuid(), "other@test.com", "STUDENT", "LOCAL", true));
+        session.SetupGet(s => s.SessionEpoch).Returns(Owner.Epoch + 1);
+
+        token.SetResult("new-session-token");
+
+        Assert.CatchAsync<OperationCanceledException>(async () => await request);
+        Assert.That(sent, Is.Zero);
+    }
+
     private static HttpClient Client(Func<HttpRequestMessage, Task<HttpResponseMessage>> response) =>
         new(new Handler(response)) { BaseAddress = new Uri("https://example.test/") };
+
+    private static InspectionChecklistService Service(HttpClient client, IAuthenticationSessionService? session = null) =>
+        new(new ApiClient(client), session ?? Session().Object);
+
+    private static Mock<IAuthenticationSessionService> Session()
+    {
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(Owner.UserId, "student@test.com", "STUDENT", "LOCAL", true));
+        session.SetupGet(s => s.SessionEpoch).Returns(Owner.Epoch);
+        return session;
+    }
 
     private sealed class Handler(Func<HttpRequestMessage, Task<HttpResponseMessage>> response) : HttpMessageHandler
     {

@@ -1,25 +1,29 @@
 using System.Text.Json;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.InspectionChecklists;
 
 namespace RoomToRentRadar.Services.InspectionChecklists;
 
-public sealed class InspectionChecklistService(IApiClient api) : IInspectionChecklistService
+public sealed class InspectionChecklistService(IApiClient api, IAuthenticationSessionService session)
+    : IInspectionChecklistService
 {
     public static IReadOnlyList<string> ItemCodes { get; } =
         Array.AsReadOnly(new[] { "locks", "lighting", "water_supply", "ventilation" });
 
     public async Task<InspectionChecklistDto> GetAsync(
-        string roomId, CancellationToken cancellationToken = default)
+        string roomId, (Guid UserId, long Epoch) owner, CancellationToken cancellationToken = default)
     {
         var id = NormalizeRoomId(roomId);
-        var result = await api.GetAsync<InspectionChecklistDto>(Endpoint(id), cancellationToken);
+        using var scope = BindSession(owner, cancellationToken);
+        var result = await api.GetAsync<InspectionChecklistDto>(Endpoint(id), scope.Token);
+        scope.ThrowIfChanged();
         return ValidateResponse(result, id);
     }
 
     public async Task<InspectionChecklistDto> SaveAsync(
         string roomId, IReadOnlyList<SaveInspectionChecklistItem> items,
-        CancellationToken cancellationToken = default)
+        (Guid UserId, long Epoch) owner, CancellationToken cancellationToken = default)
     {
         var id = NormalizeRoomId(roomId);
         ArgumentNullException.ThrowIfNull(items);
@@ -29,9 +33,19 @@ public sealed class InspectionChecklistService(IApiClient api) : IInspectionChec
             throw new ArgumentException("Checklist updates must contain unique supported items and valid notes.", nameof(items));
         }
 
+        using var scope = BindSession(owner, cancellationToken);
         var result = await api.PutAsync<SaveInspectionChecklistRequest, InspectionChecklistDto>(
-            Endpoint(id), new SaveInspectionChecklistRequest(items), cancellationToken);
+            Endpoint(id), new SaveInspectionChecklistRequest(items), scope.Token);
+        scope.ThrowIfChanged();
         return ValidateResponse(result, id);
+    }
+
+    private RequestSessionScope BindSession((Guid UserId, long Epoch) owner, CancellationToken cancellationToken)
+    {
+        var scope = new RequestSessionScope(session, owner.UserId, cancellationToken);
+        if (session.SessionEpoch == owner.Epoch) return scope;
+        scope.Dispose();
+        throw new OperationCanceledException("The checklist owner's authentication session has ended.", cancellationToken);
     }
 
     private static string NormalizeRoomId(string roomId)

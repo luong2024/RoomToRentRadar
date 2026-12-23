@@ -4,9 +4,10 @@ namespace RoomToRentRadar.Services.InspectionChecklists;
 
 public interface IInspectionChecklistService
 {
-    Task<InspectionChecklistDto> GetAsync(string roomId, CancellationToken cancellationToken = default);
+    Task<InspectionChecklistDto> GetAsync(
+        string roomId, (Guid UserId, long Epoch) owner, CancellationToken cancellationToken = default);
 
     Task<InspectionChecklistDto> SaveAsync(
         string roomId, IReadOnlyList<SaveInspectionChecklistItem> items,
-        CancellationToken cancellationToken = default);
+        (Guid UserId, long Epoch) owner, CancellationToken cancellationToken = default);
 }

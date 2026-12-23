@@ -28,8 +28,8 @@ public sealed class InspectionChecklistViewModelTests
         _session.SetupGet(s => s.IsAuthenticated).Returns(() => _user is not null);
         _session.Setup(s => s.EnsureInitializedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _service = new Mock<IInspectionChecklistService>();
-        _service.Setup(s => s.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string room, CancellationToken _) => InspectionChecklistServiceTests.Checklist(room));
+        _service.Setup(s => s.GetAsync(It.IsAny<string>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string room, (Guid UserId, long Epoch) _, CancellationToken _) => InspectionChecklistServiceTests.Checklist(room));
         _vm = new InspectionChecklistViewModel(_service.Object, _session.Object, Mock.Of<INavigationService>());
         _vm.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-1", ["title"] = "Room%20A" });
     }
@@ -60,8 +60,8 @@ public sealed class InspectionChecklistViewModelTests
     public async Task Save_SendsDirtyItemsAndUsesServerResponseAsNewBaseline()
     {
         var stored = InspectionChecklistServiceTests.Checklist();
-        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, IReadOnlyList<SaveInspectionChecklistItem> updates, CancellationToken _) =>
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyList<SaveInspectionChecklistItem> updates, (Guid UserId, long Epoch) _, CancellationToken _) =>
             {
                 Assert.That(updates, Is.EqualTo(new[] { new SaveInspectionChecklistItem("lighting", true, "New bulb") }));
                 stored = stored with { Items = stored.Items.Select(i => i.Code == "lighting"
@@ -74,7 +74,7 @@ public sealed class InspectionChecklistViewModelTests
         await _vm.SaveAsync();
         Assert.That(_vm.HasUnsavedChanges, Is.False);
         Assert.That(_vm.Items[0].Note, Is.EqualTo("Secure lock"));
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>())).ReturnsAsync(() => stored);
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => stored);
         _vm.Deactivate();
         await _vm.ActivateAsync();
         Assert.That(_vm.Items[1].Note, Is.EqualTo("New bulb"));
@@ -86,7 +86,7 @@ public sealed class InspectionChecklistViewModelTests
     public async Task SaveFailure_KeepsDraftAndRequiresReloadAfterConflict(HttpStatusCode code, bool conflict)
     {
         await _vm.ActivateAsync();
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Save failed", null, code));
         _vm.Items[1].Note = "Keep my draft";
         await _vm.SaveAsync();
@@ -107,7 +107,7 @@ public sealed class InspectionChecklistViewModelTests
     public async Task SaveInFlight_DisablesEditingAndDoesNotSendDuplicateRequest()
     {
         var pending = new TaskCompletionSource<InspectionChecklistDto>();
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);
         await _vm.ActivateAsync();
         _vm.Items[1].Note = "Draft";
@@ -115,7 +115,7 @@ public sealed class InspectionChecklistViewModelTests
         Assert.That(_vm.IsSaving, Is.True);
         Assert.That(_vm.Items.All(i => !i.IsEditable), Is.True);
         await _vm.SaveAsync();
-        _service.Verify(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _service.Verify(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Once);
         pending.SetResult(InspectionChecklistServiceTests.Checklist());
         await save;
     }
@@ -125,8 +125,8 @@ public sealed class InspectionChecklistViewModelTests
     {
         var pending = new TaskCompletionSource<InspectionChecklistDto>();
         CancellationToken oldToken = default;
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>()))
-            .Returns((string _, CancellationToken token) =>
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, (Guid UserId, long Epoch) _, CancellationToken token) =>
             {
                 if (oldToken == default) { oldToken = token; return pending.Task; }
                 return Task.FromResult(InspectionChecklistServiceTests.Checklist() with
@@ -149,8 +149,8 @@ public sealed class InspectionChecklistViewModelTests
     {
         var pending = new TaskCompletionSource<InspectionChecklistDto>();
         CancellationToken saveToken = default;
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
-            .Returns((string _, IReadOnlyList<SaveInspectionChecklistItem> _, CancellationToken token) => { saveToken = token; return pending.Task; });
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, IReadOnlyList<SaveInspectionChecklistItem> _, (Guid UserId, long Epoch) _, CancellationToken token) => { saveToken = token; return pending.Task; });
         await _vm.ActivateAsync();
         _vm.Items[1].Note = "Unconfirmed draft";
         var save = _vm.SaveAsync();
@@ -168,7 +168,7 @@ public sealed class InspectionChecklistViewModelTests
     {
         _user = _user! with { Role = role };
         await _vm.ActivateAsync();
-        _service.Verify(s => s.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _service.Verify(s => s.GetAsync(It.IsAny<string>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.That(_vm.CanSave, Is.False);
     }
 
@@ -192,9 +192,9 @@ public sealed class InspectionChecklistViewModelTests
     public async Task ReopenWithNewViewModel_RestoresSavedNoteAndCompletion()
     {
         var stored = InspectionChecklistServiceTests.Checklist();
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>())).ReturnsAsync(() => stored);
-        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, IReadOnlyList<SaveInspectionChecklistItem> updates, CancellationToken _) =>
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => stored);
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyList<SaveInspectionChecklistItem> updates, (Guid UserId, long Epoch) _, CancellationToken _) =>
             {
                 stored = stored with { Items = stored.Items.Select(item =>
                     updates.SingleOrDefault(update => update.Code == item.Code) is { } update
@@ -246,7 +246,7 @@ public sealed class InspectionChecklistViewModelTests
         Assert.That(_vm.Progress, Is.Zero);
         Assert.That(_vm.IsSaveAcknowledged, Is.False);
         var response = InspectionChecklistServiceTests.Checklist();
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>()))
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(response with { Items = response.Items.Take(3).ToArray() });
         await _vm.ActivateAsync();
         Assert.That(_vm.Progress, Is.EqualTo(1d / 3));
@@ -259,7 +259,7 @@ public sealed class InspectionChecklistViewModelTests
     public async Task SaveAcknowledgement_IsNotShownWhileDirtyOrSaving()
     {
         var pending = new TaskCompletionSource<InspectionChecklistDto>();
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);
         await _vm.ActivateAsync();
         Assert.That(_vm.IsSaveAcknowledged, Is.True);
@@ -285,7 +285,7 @@ public sealed class InspectionChecklistViewModelTests
     [Test]
     public async Task LoadFailure_CanRetryWithoutShowingAnEmptyChecklist()
     {
-        _service.SetupSequence(s => s.GetAsync("room-1", It.IsAny<CancellationToken>()))
+        _service.SetupSequence(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Offline"))
             .ReturnsAsync(InspectionChecklistServiceTests.Checklist());
         await _vm.ActivateAsync();
@@ -302,15 +302,15 @@ public sealed class InspectionChecklistViewModelTests
     {
         await _vm.ActivateAsync();
         _vm.Items[0].Note = "Do not lose this draft";
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Conflict", null, HttpStatusCode.Conflict));
         await _vm.SaveAsync();
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("Offline"));
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("Offline"));
         await _vm.ReloadAsync();
         Assert.That(_vm.Items[0].Note, Is.EqualTo("Do not lose this draft"));
         Assert.That(_vm.HasConflict, Is.True);
         Assert.That(_vm.CanSave, Is.False);
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>())).ReturnsAsync(InspectionChecklistServiceTests.Checklist());
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ReturnsAsync(InspectionChecklistServiceTests.Checklist());
         await _vm.ReloadAsync();
         Assert.That(_vm.Items[0].Note, Is.EqualTo("Secure lock"));
         Assert.That(_vm.HasConflict, Is.False);
@@ -322,8 +322,8 @@ public sealed class InspectionChecklistViewModelTests
     {
         var old = new TaskCompletionSource<InspectionChecklistDto>();
         CancellationToken oldToken = default;
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>()))
-            .Returns((string _, CancellationToken token) => { oldToken = token; return old.Task; });
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, (Guid UserId, long Epoch) _, CancellationToken token) => { oldToken = token; return old.Task; });
         var first = _vm.ActivateAsync();
         _vm.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-2" });
         await _vm.ActivateAsync();
@@ -340,13 +340,13 @@ public sealed class InspectionChecklistViewModelTests
     {
         var oldSave = new TaskCompletionSource<InspectionChecklistDto>();
         CancellationToken saveToken = default;
-        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()))
-            .Returns((string _, IReadOnlyList<SaveInspectionChecklistItem> _, CancellationToken token) =>
+        _service.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, IReadOnlyList<SaveInspectionChecklistItem> _, (Guid UserId, long Epoch) _, CancellationToken token) =>
             { saveToken = token; return oldSave.Task; });
         await _vm.ActivateAsync();
         _vm.Items[1].Note = "Tenant A private draft";
         var save = _vm.SaveAsync();
-        _service.Setup(s => s.GetAsync("room-1", It.IsAny<CancellationToken>())).ReturnsAsync(
+        _service.Setup(s => s.GetAsync("room-1", It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>())).ReturnsAsync(
             InspectionChecklistServiceTests.Checklist() with
             { Items = InspectionChecklistServiceTests.Checklist().Items.Select(i => i with { IsCompleted = false, Note = null }).ToArray() });
         _user = _user! with { Id = Guid.NewGuid() };
@@ -371,6 +371,77 @@ public sealed class InspectionChecklistViewModelTests
         await _vm.SaveAsync();
         Assert.That(_vm.Items, Is.Empty);
         Assert.That(_vm.CanSave, Is.False);
-        _service.Verify(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _service.Verify(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(), It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Save_BeforeSessionCallback_RejectsDraftFromEndedSession(bool sameUser)
+    {
+        await _vm.ActivateAsync();
+        _vm.Items[0].Note = "Tenant A private draft";
+        if (!sameUser) _user = _user! with { Id = Guid.NewGuid() };
+        _epoch++;
+
+        await _vm.SaveAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_vm.IsCurrentOwner, Is.False);
+            Assert.That(_vm.CanEdit, Is.False);
+            Assert.That(_vm.CanSave, Is.False);
+            Assert.That(_vm.Items[0].Note, Is.EqualTo("Tenant A private draft"));
+        });
+        _service.Verify(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+            It.IsAny<(Guid UserId, long Epoch)>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Activate_AfterUndeliveredSessionChange_DiscardsOldDraftBeforeLoading(bool sameUser)
+    {
+        await _vm.ActivateAsync();
+        _vm.Items[0].Note = "Tenant A private draft";
+        if (!sameUser) _user = _user! with { Id = Guid.NewGuid() };
+        _epoch++;
+        var newOwner = (_user!.Id, _epoch);
+        _service.Setup(s => s.GetAsync("room-1", newOwner, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InspectionChecklistServiceTests.Checklist() with
+            { Items = InspectionChecklistServiceTests.Checklist().Items.Select(i => i with { Note = "Current session" }).ToArray() });
+
+        await _vm.ActivateAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_vm.Items.All(i => i.Note == "Current session"), Is.True);
+            Assert.That(_vm.HasUnsavedChanges, Is.False);
+            Assert.That(_vm.IsCurrentOwner, Is.True);
+            Assert.That(_vm.CanSave, Is.False);
+        });
+        _service.Verify(s => s.GetAsync("room-1", newOwner, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Save_BindsRequestToDraftOwnerAndIgnoresResultAfterSilentSessionChange()
+    {
+        var draftOwner = (_user!.Id, _epoch);
+        await _vm.ActivateAsync();
+        _vm.Items[0].Note = "Private draft";
+        _service.Setup(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+                draftOwner, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                _user = _user! with { Id = Guid.NewGuid() };
+                _epoch++;
+                return InspectionChecklistServiceTests.Checklist();
+            });
+
+        await _vm.SaveAsync();
+
+        _service.Verify(s => s.SaveAsync("room-1", It.IsAny<IReadOnlyList<SaveInspectionChecklistItem>>(),
+            draftOwner, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(_vm.Items[0].Note, Is.EqualTo("Private draft"));
+        Assert.That(_vm.HasUnsavedChanges, Is.True);
+        Assert.That(_vm.CanSave, Is.False);
     }
 }
