@@ -50,11 +50,9 @@ public sealed class CosmosDbOptions
 
     public string ViewingAppointmentsContainerName { get; set; } = "ViewingAppointments";
 
-<<<<<<< HEAD
     public string InspectionChecklistsContainerName { get; set; } = "InspectionChecklists";
-=======
+
     public string RentalCostEstimatesContainerName { get; set; } = "RentalCostEstimates";
->>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
 
     private string _roomsContainerName = "Rooms";
     private string? _containerName;
