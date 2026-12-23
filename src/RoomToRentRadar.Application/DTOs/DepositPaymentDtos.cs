@@ -45,6 +45,7 @@ public sealed record DepositSettlementNotification(
 
         return ticks.Length == 19 && ticks.All(char.IsAsciiDigit) &&
             long.TryParse(ticks, out var time) && time <= DateTimeOffset.MaxValue.UtcTicks &&
+            id.Equals(id.ToLowerInvariant(), StringComparison.Ordinal) &&
             Guid.TryParseExact(id, "N", out var transactionId) && transactionId != Guid.Empty &&
             state.Length == 1 && char.IsAsciiDigit(state[0]) &&
             (DepositTransactionStatus)(state[0] - '0') is DepositTransactionStatus.Succeeded
