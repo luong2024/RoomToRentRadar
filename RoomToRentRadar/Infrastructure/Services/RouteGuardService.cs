@@ -69,7 +69,8 @@ public class RouteGuardService : IRouteGuardService
             [],
             IsRelativeStackRoute: true),
         new(
-            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail],
+            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail,
+                AppRoutes.InspectionChecklist],
             [],
             RouteRequirement.Roles,
             [UserRoleConstants.Student],

@@ -7,6 +7,7 @@ public static class AppRoutes
 {
     public const string Home = "home";
     public const string RoomDetail = "room-detail";
+    public const string InspectionChecklist = "inspection-checklist";
     public const string PhotoViewer = "room-photo-viewer";
     public const string PanoramaViewer = "room-360-viewer";
     public const string ManageRoomMedia = "manage-room-media";

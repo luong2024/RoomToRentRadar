@@ -118,6 +118,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
         services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
         services.AddDepositPaymentInfrastructure();
+        services.AddInspectionChecklistInfrastructure();
         return services;
     }
 
@@ -194,6 +195,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListingLocationPickerPage>();
         services.AddAdminModerationFeature();
         services.AddDepositPaymentFeature();
+        services.AddInspectionChecklistFeature();
         return services;
     }
 
