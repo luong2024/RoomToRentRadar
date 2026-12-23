@@ -2,14 +2,14 @@
 
 <!--
 CONTEXT NOTE (2026-11-12): the visual target for every SCR-* is the Claude Design canvas linked in AGENTS.md (frames named
-"TASK (owner) · screen · US · SCR-id"). The canvas draws screens in English; US15 requires every screen in EN and VI (row 7 shows the rules).
+"TASK (owner) · screen · US · SCR-id"). The canvas draws screens in English; NFR-08 requires every screen in EN and VI (row 7 shows the rules).
 Icons in the canvas are stroke placeholders — the app uses Fluent System Icons, never emoji. Colours come only from §3 tokens.
 -->
 
 | Field | Value |
 |---|---|
 | Status | Draft v1.0 — 2026-11-11 |
-| Platform | .NET MAUI 10 · Android first (ADR-013) · bilingual UI: English (en-US) + Vietnamese (vi-VN), switchable in-app (US15) |
+| Platform | .NET MAUI 10 · Android first (ADR-013) · bilingual UI: English (en-US) + Vietnamese (vi-VN), switchable in-app (NFR-08) |
 | Detailed method skills | `.agents/skills/ui/01…08` (this spec applies them to our screens) |
 | Inputs | [use-cases.md](use-cases.md) (UC-*), [business-analysis.md](business-analysis.md) (BR-*) |
 
@@ -287,7 +287,7 @@ List: listing thumb, other party name, last message, time, unread badge. Convers
 
 ### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language · SCR-ACC-04 My Reports
 Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), *Personal details*, *Saved searches*, *Notifications*, *My reports* (signed-in only, opens `SCR-ACC-04`), *Help, terms & privacy* (opens SCR-AUTH-03 in read-only mode), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus*, *Language* and *Help, terms & privacy* rows. API: `getCurrentUser`, `updateMyProfile`. US13, US18.
-Language (SCR-ACC-03): bottom sheet titled "Language / Ngôn ngữ" (always bilingual so a user who picked the wrong language can find it), two radio rows each written in its own language — *English*, *Tiếng Việt* — current one checked; selecting applies immediately and closes the sheet. API: `updateMyProfile { preferredLanguage }` when signed in. US15, UC-25.
+Language (SCR-ACC-03): bottom sheet titled "Language / Ngôn ngữ" (always bilingual so a user who picked the wrong language can find it), two radio rows each written in its own language — *English*, *Tiếng Việt* — current one checked; selecting applies immediately and closes the sheet. API: `updateMyProfile { preferredLanguage }` when signed in. NFR-08, UC-25.
 My Reports (SCR-ACC-04, route `my-reports` / `my-reports?reportId=`): signed-in report history ordered newest first, with server-side status (*All · Open · Action taken · Dismissed*) and type (*All types · Listing · User*) filter chips, pull-to-refresh, infinite pagination, and distinct empty vs filtered-empty (*Clear filters*) states. Each inline card displays type pill, status pill, target summary, localized reason, submitted timestamp, reporter's note (when present), highlighted *Admin response* box with resolution note & resolved timestamp when resolved, and a *View listing* action on Listing reports; deep-links from `ReportResolved` notifications (`targetType = Report`) highlight the matching report card. API: `listMyReports`. US18 AC3–AC4, UC-26.
 
 ### SCR-LL-01 My listings (landlord)
