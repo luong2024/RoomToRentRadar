@@ -503,10 +503,15 @@
   <data name="Rental_DecisionConflict" xml:space="preserve"><value>Hồ sơ đã thay đổi. Hãy kiểm tra bản mới nhất trước khi quyết định.</value></data>
   <data name="Rental_StatusConfirmed" xml:space="preserve"><value>Đã xác nhận</value></data>
   <data name="Rental_StatusRejected" xml:space="preserve"><value>Đã từ chối</value></data>
-  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung</value></data>
-  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối</value></data>
-  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận đã giao phòng</value></data>
+  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung thông tin</value></data>
+  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối yêu cầu</value></data>
+  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận nhận phòng</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_ReviewSubmitted" xml:space="preserve"><value>Đã gửi vào {0:d}</value></data>
+  <data name="Rental_ReviewTenantInfo" xml:space="preserve"><value>Thông tin người thuê</value></data>
+  <data name="Rental_ReviewTenantUnavailable" xml:space="preserve"><value>Chưa có tên người thuê</value></data>
+  <data name="Rental_ReviewReasonLabel" xml:space="preserve"><value>Lý do bổ sung thông tin hoặc từ chối</value></data>
+  <data name="Rental_ReviewReasonPlaceholder" xml:space="preserve"><value>Nhập lý do yêu cầu bổ sung hoặc từ chối…</value></data>
   <data name="Rental_DecisionReason" xml:space="preserve"><value>Lý do</value></data>
   <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Hồ sơ sẽ được chuyển đến bên cho thuê khi có người phụ trách.</value></data>
   <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Hồ sơ đã được giao cho bên cho thuê. Bạn sẽ nhận thông báo trong ứng dụng khi có kết quả.</value></data>

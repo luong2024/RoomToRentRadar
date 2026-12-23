@@ -435,6 +435,11 @@
   <data name="Rental_Reject" xml:space="preserve"><value>Reject</value></data>
   <data name="Rental_Confirm" xml:space="preserve"><value>Confirm move-in</value></data>
   <data name="Rental_DecisionAt" xml:space="preserve"><value>Decision time</value></data>
+  <data name="Rental_ReviewSubmitted" xml:space="preserve"><value>Submitted on {0:d}</value></data>
+  <data name="Rental_ReviewTenantInfo" xml:space="preserve"><value>Tenant information</value></data>
+  <data name="Rental_ReviewTenantUnavailable" xml:space="preserve"><value>Tenant name unavailable</value></data>
+  <data name="Rental_ReviewReasonLabel" xml:space="preserve"><value>Reason for requesting information or rejecting</value></data>
+  <data name="Rental_ReviewReasonPlaceholder" xml:space="preserve"><value>Enter a reason…</value></data>
   <data name="Rental_DecisionReason" xml:space="preserve"><value>Reason</value></data>
   <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Your request will be sent to the rental provider when one is assigned.</value></data>
   <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Your request is with the rental provider. We’ll notify you here when there’s a decision.</value></data>
