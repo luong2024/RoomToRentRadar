@@ -7,6 +7,21 @@ namespace RoomToRentRadar.ViewModels.Deposits;
 
 public sealed partial class DepositPaymentResultViewModel
 {
+    private bool TryKeepActiveDemoQr(DepositTransactionDto transaction)
+    {
+        if (!string.Equals(transaction.Provider, "Demo", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(transaction.Environment, DepositTransactionDto.SandboxEnvironmentValue,
+                StringComparison.OrdinalIgnoreCase) ||
+            transaction.ExpiresAtUtc <= TimeProvider.GetUtcNow())
+        {
+            return false;
+        }
+
+        PaymentQrPayload = $"https://demo.invalid/deposits/{transaction.TransactionId:D}";
+        PaymentDetailsError = null;
+        return true;
+    }
+
     [ObservableProperty]
     public partial string? PaymentQrPayload { get; private set; }
 
@@ -30,10 +45,7 @@ public sealed partial class DepositPaymentResultViewModel
         var stamp = ActiveSession;
         PaymentDetailsError = null;
         var demoMarker = $"https://demo.invalid/deposits/{transaction.TransactionId:D}";
-        var isActiveDemoTransaction = string.Equals(transaction.Provider, "Demo", StringComparison.OrdinalIgnoreCase) &&
-                                      string.Equals(transaction.Environment, DepositTransactionDto.SandboxEnvironmentValue,
-                                          StringComparison.OrdinalIgnoreCase) &&
-                                      transaction.ExpiresAtUtc > TimeProvider.GetUtcNow();
+        var isActiveDemoTransaction = TryKeepActiveDemoQr(transaction);
 
         // A Development Demo QR is derived from the transaction already returned by the create
         // endpoint. It must remain visible when Cosmos is temporarily unavailable while loading
