@@ -89,6 +89,15 @@ public sealed class ReorderRoomPhotosUseCase : IReorderRoomPhotosUseCase
         }
 
         var legacySeedPhotos = _gallerySyncService?.BuildLegacySeedPhotos(room);
+        var preReorderPhotos = (_gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken))
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.UploadedAtUtc)
+            .ToList();
+        var preReorderOrderIds = preReorderPhotos.Select(p => p.Id).ToList();
+        var preReorderCoverId = preReorderPhotos.FirstOrDefault(p => p.IsCover && !p.Is360)?.Id;
+
         var updatedPhotos = await _photoRepository.ReorderAsync(
             canonicalRoomId,
             orderedIds,
@@ -98,14 +107,68 @@ public sealed class ReorderRoomPhotosUseCase : IReorderRoomPhotosUseCase
 
         if (_gallerySyncService is not null)
         {
-            await _gallerySyncService.SyncRoomFromGalleryAsync(
+            var syncOutcome = await _gallerySyncService.SyncRoomFromGalleryAsync(
                 canonicalRoomId,
                 invalidatesVerification: false,
-                blockIfRejectedForNonAdmin: false,
+                blockIfRejectedForNonAdmin: !command.IsAdmin,
                 throwOnProjectionSyncFailure: false,
                 cancellationToken);
+
+            if (!command.IsAdmin &&
+                (syncOutcome.WasRejectedByModeration ||
+                 syncOutcome.UpdatedRoom?.ModerationStatus is ModerationStatus.Removed or ModerationStatus.Rejected))
+            {
+                await RollbackReorderBestEffortAsync(canonicalRoomId, preReorderOrderIds, preReorderCoverId);
+                if (syncOutcome.UpdatedRoom?.ModerationStatus == ModerationStatus.Removed)
+                {
+                    syncOutcome.UpdatedRoom.EnsureEditableByLandlord();
+                }
+
+                throw new InvalidRoomModerationTransitionException(
+                    "Rejected listings cannot be modified by the landlord.");
+            }
+        }
+        else if (!command.IsAdmin)
+        {
+            var latestRoom = await _roomRepository.GetByIdAsync(canonicalRoomId, cancellationToken);
+            if (latestRoom is not null &&
+                latestRoom.ModerationStatus is ModerationStatus.Removed or ModerationStatus.Rejected)
+            {
+                await RollbackReorderBestEffortAsync(canonicalRoomId, preReorderOrderIds, preReorderCoverId);
+                if (latestRoom.ModerationStatus == ModerationStatus.Removed)
+                {
+                    latestRoom.EnsureEditableByLandlord();
+                }
+
+                throw new InvalidRoomModerationTransitionException(
+                    "Rejected listings cannot be modified by the landlord.");
+            }
         }
 
         return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, updatedPhotos);
+    }
+
+    private async Task RollbackReorderBestEffortAsync(
+        string roomId,
+        IReadOnlyList<string> previousOrderIds,
+        string? previousCoverId)
+    {
+        if (previousOrderIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _photoRepository.ReorderAsync(
+                roomId,
+                previousOrderIds,
+                previousCoverId,
+                CancellationToken.None);
+        }
+        catch
+        {
+            // Preserve the moderation/removal error even if rollback fails transiently.
+        }
     }
 }

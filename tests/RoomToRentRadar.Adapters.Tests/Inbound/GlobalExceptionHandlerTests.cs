@@ -63,6 +63,9 @@ public class GlobalExceptionHandlerTests
             new RentalCostEstimateAccessDeniedException(Guid.NewGuid()),
             StatusCodes.Status403Forbidden);
         yield return new TestCaseData(
+            new RentalCostEstimateQuotaExceededException(50),
+            StatusCodes.Status409Conflict);
+        yield return new TestCaseData(
             new RouteNotFoundException(),
             StatusCodes.Status404NotFound);
         yield return new TestCaseData(

@@ -172,6 +172,44 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         return results;
     }
 
+    public async Task<CosmosQueryPage<T>> QueryPageAsync(
+        CosmosReadQuery<T> query,
+        int pageSize,
+        string? continuationToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = new QueryRequestOptions
+        {
+            MaxItemCount = pageSize,
+            PartitionKey = query.PartitionKey is not null ? new PartitionKey(query.PartitionKey) : null
+        };
+
+        var token = string.IsNullOrWhiteSpace(continuationToken) ? null : continuationToken;
+        using var iterator = _container.GetItemQueryIterator<T>(
+            query.Definition,
+            continuationToken: token,
+            requestOptions: requestOptions);
+
+        var items = new List<T>(pageSize);
+        string? nextToken = null;
+        while (iterator.HasMoreResults && items.Count == 0)
+        {
+            var response = await iterator.ReadNextAsync(cancellationToken);
+            items.AddRange(response);
+            nextToken = response.ContinuationToken;
+            if (string.IsNullOrEmpty(nextToken))
+            {
+                break;
+            }
+        }
+
+        return new CosmosQueryPage<T>(items, string.IsNullOrEmpty(nextToken) ? null : nextToken);
+    }
+
     public async Task<int> CountAsync(
         CosmosReadQuery<T> query,
         CancellationToken cancellationToken = default)

@@ -540,6 +540,97 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             $"Photo '{normalizedPhotoId}' in room '{normalizedRoomId}' could not be deleted due to concurrent updates. Please retry.");
     }
 
+    public async Task RestorePendingDeletionAsync(
+        string roomId,
+        string photoId,
+        bool restoreAsCover,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || string.IsNullOrWhiteSpace(photoId))
+        {
+            return;
+        }
+
+        await _dbContext.EnsureRoomPhotosContainerAsync(cancellationToken);
+
+        var normalizedRoomId = roomId.Trim();
+        var normalizedPhotoId = photoId.Trim();
+        var stateId = BuildGalleryStateDocumentId(normalizedRoomId);
+
+        for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
+        {
+            var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
+            var targetDoc = await _dbContext.RoomPhotos.ReadItemAsync(normalizedPhotoId, normalizedRoomId, cancellationToken);
+            if (targetDoc is null ||
+                !targetDoc.IsDeleted ||
+                string.Equals(targetDoc.DocumentType, RoomPhotoDocument.GalleryStateDocumentType, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var activeDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
+            var shouldBeCover = restoreAsCover && !targetDoc.Is360;
+            var targetEtag = targetDoc.ETag;
+
+            targetDoc.IsDeleted = false;
+            targetDoc.IsCover = shouldBeCover;
+
+            var demotedCovers = new List<(RoomPhotoDocument Doc, string? OriginalEtag)>();
+            if (shouldBeCover)
+            {
+                foreach (var activeDoc in activeDocs.Where(d => d.IsCover))
+                {
+                    var originalEtag = activeDoc.ETag;
+                    activeDoc.IsCover = false;
+                    demotedCovers.Add((activeDoc, originalEtag));
+                }
+            }
+
+            var coverPhotoId = shouldBeCover
+                ? targetDoc.Id
+                : activeDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id;
+
+            var updatedState = new RoomPhotoDocument
+            {
+                Id = stateId,
+                RoomId = normalizedRoomId,
+                DocumentType = RoomPhotoDocument.GalleryStateDocumentType,
+                PhotoCount = activeDocs.Count + 1,
+                NextDisplayOrder = Math.Max(
+                    Math.Max(targetDoc.DisplayOrder + 1, activeDocs.Count == 0 ? 0 : activeDocs.Max(d => d.DisplayOrder) + 1),
+                    stateDoc?.NextDisplayOrder ?? 0),
+                CoverPhotoId = coverPhotoId,
+                StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
+                MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
+                LegacyUrlsMerged = stateDoc?.LegacyUrlsMerged ?? false,
+                LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
+            };
+
+            var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
+            {
+                stateDoc is null
+                    ? CosmosBatchOperation<RoomPhotoDocument>.Create(stateId, updatedState)
+                    : CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, updatedState, stateDoc.ETag),
+                CosmosBatchOperation<RoomPhotoDocument>.Replace(targetDoc.Id, targetDoc, targetEtag)
+            };
+
+            foreach (var (doc, originalEtag) in demotedCovers)
+            {
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(doc.Id, doc, originalEtag));
+            }
+
+            try
+            {
+                await _dbContext.RoomPhotos.ExecuteTransactionalBatchAsync(normalizedRoomId, batch, cancellationToken);
+                return;
+            }
+            catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode) && attempt < MaxConcurrencyRetries)
+            {
+                // Retry restoration with fresh ETags.
+            }
+        }
+    }
+
     public async Task<GallerySnapshot> GetGallerySnapshotAsync(
         string roomId,
         CancellationToken cancellationToken = default)

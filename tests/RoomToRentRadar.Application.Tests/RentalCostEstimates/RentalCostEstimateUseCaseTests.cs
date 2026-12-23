@@ -164,6 +164,73 @@ public class RentalCostEstimateUseCaseTests
         });
     }
 
+    [Test]
+    public async Task Create_WhenTenantReachesMaxQuota_ThrowsRentalCostEstimateQuotaExceededException()
+    {
+        var tenantId = Guid.NewGuid();
+        for (var i = 0; i < RentalCostEstimate.MaxEstimatesPerTenant; i++)
+        {
+            await _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 1_500_000m + i, Title: $"Estimate {i}"));
+        }
+
+        Assert.ThrowsAsync<RentalCostEstimateQuotaExceededException>(() =>
+            _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 2_000_000m, Title: "Overflow")));
+    }
+
+    [Test]
+    public async Task GetMyEstimates_WithPaginationAndContinuationToken_TraversesAllPagesInOrder()
+    {
+        var tenantId = Guid.NewGuid();
+        var createdIds = new List<Guid>();
+        for (var i = 0; i < 5; i++)
+        {
+            var created = await _createUseCase.ExecuteAsync(
+                tenantId,
+                new CreateRentalCostEstimateCommand(MonthlyRent: 1_000_000m + i * 100_000m, Title: $"Item {i}"));
+            createdIds.Add(created.Id);
+            _timeProvider.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var page1 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 2);
+        var page2 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 2, continuationToken: page1.ContinuationToken);
+        var page3 = await _getMyUseCase.ExecuteAsync(tenantId, pageSize: 2, continuationToken: page2.ContinuationToken);
+
+        var expectedOrder = createdIds.AsEnumerable().Reverse().ToList();
+        var actualOrder = page1.Items.Concat(page2.Items).Concat(page3.Items).Select(x => x.Id).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page1.Items, Has.Count.EqualTo(2));
+            Assert.That(page1.HasMore, Is.True);
+            Assert.That(page1.ContinuationToken, Is.Not.Null.And.Not.Empty);
+
+            Assert.That(page2.Items, Has.Count.EqualTo(2));
+            Assert.That(page2.HasMore, Is.True);
+            Assert.That(page2.ContinuationToken, Is.Not.Null.And.Not.Empty);
+
+            Assert.That(page3.Items, Has.Count.EqualTo(1));
+            Assert.That(page3.HasMore, Is.False);
+            Assert.That(page3.ContinuationToken, Is.Null);
+
+            Assert.That(actualOrder, Is.EqualTo(expectedOrder));
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(-5)]
+    [TestCase(51)]
+    public void GetMyEstimates_WhenPageSizeOutOfRange_ThrowsRequestValidationException(int invalidPageSize)
+    {
+        var ex = Assert.ThrowsAsync<RequestValidationException>(() =>
+            _getMyUseCase.ExecuteAsync(Guid.NewGuid(), pageSize: invalidPageSize));
+
+        Assert.That(ex!.Errors.ContainsKey("pageSize"), Is.True);
+    }
+
     private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _currentUtc = initialUtc;
@@ -181,12 +248,46 @@ public class RentalCostEstimateUseCaseTests
             return Task.FromResult(estimate);
         }
 
+        public Task<int> CountByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.Count(e => e.TenantId == tenantId));
+
         public Task<IReadOnlyList<RentalCostEstimate>> GetByTenantIdAsync(Guid tenantId, CancellationToken cancellationToken = default)
         {
             IReadOnlyList<RentalCostEstimate> result = Items
                 .Where(e => e.TenantId == tenantId)
+                .OrderByDescending(e => e.CreatedAt)
+                .ThenBy(e => e.Id)
                 .ToList();
             return Task.FromResult(result);
+        }
+
+        public Task<RentalCostEstimatePage> GetPageByTenantIdAsync(
+            Guid tenantId,
+            int pageSize,
+            string? continuationToken = null,
+            CancellationToken cancellationToken = default)
+        {
+            var ordered = Items
+                .Where(e => e.TenantId == tenantId)
+                .OrderByDescending(e => e.CreatedAt)
+                .ThenBy(e => e.Id)
+                .ToList();
+
+            var offset = 0;
+            if (!string.IsNullOrWhiteSpace(continuationToken))
+            {
+                if (!int.TryParse(continuationToken, out offset) || offset < 0 || offset > ordered.Count)
+                {
+                    throw new RequestValidationException("continuationToken", "continuationToken is invalid or malformed.");
+                }
+            }
+
+            var pageItems = ordered.Skip(offset).Take(pageSize).ToList();
+            var nextOffset = offset + pageItems.Count;
+            var hasMore = nextOffset < ordered.Count;
+            var nextToken = hasMore ? nextOffset.ToString() : null;
+
+            return Task.FromResult(new RentalCostEstimatePage(pageItems, nextToken, hasMore));
         }
 
         public Task<RentalCostEstimate?> GetByIdAsync(Guid tenantId, Guid estimateId, CancellationToken cancellationToken = default)

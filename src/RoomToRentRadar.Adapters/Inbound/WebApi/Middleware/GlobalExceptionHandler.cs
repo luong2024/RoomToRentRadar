@@ -364,6 +364,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 rentalCostAccessDeniedEx.Message,
                 null),
 
+            RentalCostEstimateQuotaExceededException rentalCostQuotaEx => (
+                StatusCodes.Status409Conflict,
+                "Rental Cost Estimate Quota Exceeded",
+                rentalCostQuotaEx.Message,
+                null),
+
             SavedSearchQuotaExceededException savedSearchQuotaEx => (
                 StatusCodes.Status409Conflict,
                 "Saved Search Quota Exceeded",

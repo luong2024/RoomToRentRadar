@@ -19,6 +19,8 @@ public interface IGetMyRentalCostEstimatesUseCase
 {
     Task<RentalCostEstimateListResultDto> ExecuteAsync(
         Guid tenantId,
+        int? pageSize = null,
+        string? continuationToken = null,
         CancellationToken cancellationToken = default);
 }
 

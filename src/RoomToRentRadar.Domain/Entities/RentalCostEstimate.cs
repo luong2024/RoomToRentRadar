@@ -10,6 +10,7 @@ public sealed class RentalCostEstimate
 {
     public const int MaxTitleLength = 200;
     public const int MaxRoomIdLength = 128;
+    public const int MaxEstimatesPerTenant = 50;
 
     public Guid Id { get; }
     public Guid TenantId { get; }

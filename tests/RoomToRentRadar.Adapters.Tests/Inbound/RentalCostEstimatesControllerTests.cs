@@ -2,10 +2,12 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Moq;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
+using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 
@@ -22,6 +24,16 @@ public sealed class RentalCostEstimatesControllerTests
             .Cast<AuthorizeAttribute>();
 
         Assert.That(attributes.Select(a => a.Policy), Does.Contain(AuthorizationPolicies.StudentOnly));
+    }
+
+    [Test]
+    public void Controller_AppliesRentalCostEstimatesRateLimitingPolicy()
+    {
+        var attributes = typeof(RentalCostEstimatesController)
+            .GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true)
+            .Cast<EnableRateLimitingAttribute>();
+
+        Assert.That(attributes.Select(a => a.PolicyName), Does.Contain(RateLimitingPolicies.RentalCostEstimates));
     }
 
     [Test]

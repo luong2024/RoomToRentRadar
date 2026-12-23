@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
@@ -34,6 +36,32 @@ public sealed class CosmosRentalCostEstimateRepository : IRentalCostEstimateRepo
         return created.ToDomain();
     }
 
+    public async Task<int> CountByTenantIdAsync(
+        Guid tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            return 0;
+        }
+
+        await _containerProvider.EnsureRentalCostEstimatesContainerAsync(cancellationToken);
+
+        var tenantIdText = tenantId.ToString("D");
+        var queryDefinition = new QueryDefinition(
+            "SELECT VALUE COUNT(1) FROM c WHERE c.tenantId = @tenantId")
+            .WithParameter("@tenantId", tenantIdText);
+
+        var query = new CosmosReadQuery<RentalCostEstimateDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d => string.Equals(d.Value<string>("tenantId"), tenantIdText, StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            partitionKey: tenantIdText);
+
+        return await _containerProvider.RentalCostEstimates.CountAsync(query, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<RentalCostEstimate>> GetByTenantIdAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default)
@@ -45,12 +73,57 @@ public sealed class CosmosRentalCostEstimateRepository : IRentalCostEstimateRepo
 
         await _containerProvider.EnsureRentalCostEstimatesContainerAsync(cancellationToken);
 
+        var query = BuildTenantOrderedQuery(tenantId);
+        var docs = await _containerProvider.RentalCostEstimates.QueryAsync(query, cancellationToken);
+        return docs.Select(d => d.ToDomain()).ToList();
+    }
+
+    public async Task<RentalCostEstimatePage> GetPageByTenantIdAsync(
+        Guid tenantId,
+        int pageSize,
+        string? continuationToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            return new RentalCostEstimatePage([], null, false);
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        await _containerProvider.EnsureRentalCostEstimatesContainerAsync(cancellationToken);
+
+        var query = BuildTenantOrderedQuery(tenantId);
+        try
+        {
+            var page = await _containerProvider.RentalCostEstimates.QueryPageAsync(
+                query,
+                pageSize,
+                continuationToken,
+                cancellationToken);
+
+            var items = page.Items.Select(d => d.ToDomain()).ToList();
+            return new RentalCostEstimatePage(
+                Items: items,
+                ContinuationToken: page.ContinuationToken,
+                HasMore: !string.IsNullOrEmpty(page.ContinuationToken));
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            throw new RequestValidationException(
+                "continuationToken",
+                "continuationToken is invalid or malformed.");
+        }
+    }
+
+    private static CosmosReadQuery<RentalCostEstimateDocument> BuildTenantOrderedQuery(Guid tenantId)
+    {
         var tenantIdText = tenantId.ToString("D");
         var queryDefinition = new QueryDefinition(
             "SELECT * FROM c WHERE c.tenantId = @tenantId ORDER BY c.createdAt DESC, c.id ASC")
             .WithParameter("@tenantId", tenantIdText);
 
-        var query = new CosmosReadQuery<RentalCostEstimateDocument>(
+        return new CosmosReadQuery<RentalCostEstimateDocument>(
             queryDefinition,
             docs => docs
                 .Where(d => string.Equals(d.Value<string>("tenantId"), tenantIdText, StringComparison.OrdinalIgnoreCase))
@@ -58,9 +131,6 @@ public sealed class CosmosRentalCostEstimateRepository : IRentalCostEstimateRepo
                 .ThenBy(d => d.Value<string>("id"), StringComparer.Ordinal)
                 .ToList(),
             partitionKey: tenantIdText);
-
-        var docs = await _containerProvider.RentalCostEstimates.QueryAsync(query, cancellationToken);
-        return docs.Select(d => d.ToDomain()).ToList();
     }
 
     public async Task<RentalCostEstimate?> GetByIdAsync(

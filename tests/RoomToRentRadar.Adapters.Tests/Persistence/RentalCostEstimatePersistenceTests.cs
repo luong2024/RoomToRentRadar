@@ -1,6 +1,8 @@
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Tests.Persistence;
 
@@ -113,5 +115,91 @@ public class RentalCostEstimatePersistenceTests
             Assert.That(deleteByB, Is.False);
             Assert.That(stillExistsForA, Is.Not.Null);
         });
+    }
+
+    [Test]
+    public async Task CreateAndGetById_AtMaxCostAmountVnd_RoundTripsExactValuesWithoutPrecisionLoss()
+    {
+        var tenantId = Guid.NewGuid();
+        var max = RentalCostBreakdown.MaxCostAmountVnd;
+        var estimate = RentalCostEstimate.Create(
+            tenantId: tenantId,
+            monthlyRent: max,
+            electricityCost: max,
+            waterCost: max,
+            internetCost: max,
+            serviceFee: max,
+            otherMonthlyFee: max,
+            securityDeposit: max,
+            movingFee: max,
+            otherUpfrontFee: max,
+            title: "Boundary Max VND");
+
+        await _repository.CreateAsync(estimate);
+        var loaded = await _repository.GetByIdAsync(tenantId, estimate.Id);
+
+        Assert.That(loaded, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded!.MonthlyRent, Is.EqualTo(max));
+            Assert.That(loaded.ElectricityCost, Is.EqualTo(max));
+            Assert.That(loaded.WaterCost, Is.EqualTo(max));
+            Assert.That(loaded.InternetCost, Is.EqualTo(max));
+            Assert.That(loaded.ServiceFee, Is.EqualTo(max));
+            Assert.That(loaded.OtherMonthlyFee, Is.EqualTo(max));
+            Assert.That(loaded.SecurityDeposit, Is.EqualTo(max));
+            Assert.That(loaded.MovingFee, Is.EqualTo(max));
+            Assert.That(loaded.OtherUpfrontFee, Is.EqualTo(max));
+            Assert.That(loaded.TotalMonthlyCost, Is.EqualTo(6_000_000_000m));
+            Assert.That(loaded.TotalUpfrontCost, Is.EqualTo(3_000_000_000m));
+        });
+    }
+
+    [Test]
+    public async Task CountAndContinuationTokenPagination_ReturnsOrderedPagesAndRejectsMalformedToken()
+    {
+        var tenantId = Guid.NewGuid();
+        var otherTenantId = Guid.NewGuid();
+        var baseTime = new DateTimeOffset(2026, 12, 23, 9, 0, 0, TimeSpan.Zero);
+
+        var createdIds = new List<Guid>();
+        for (var i = 0; i < 5; i++)
+        {
+            var est = RentalCostEstimate.Create(
+                tenantId: tenantId,
+                monthlyRent: 2_000_000m + i * 100_000m,
+                title: $"Est {i}",
+                nowUtc: baseTime.AddMinutes(i));
+            await _repository.CreateAsync(est);
+            createdIds.Add(est.Id);
+        }
+
+        await _repository.CreateAsync(RentalCostEstimate.Create(tenantId: otherTenantId, monthlyRent: 5_000_000m));
+
+        var count = await _repository.CountByTenantIdAsync(tenantId);
+        var page1 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 2);
+        var page2 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 2, continuationToken: page1.ContinuationToken);
+        var page3 = await _repository.GetPageByTenantIdAsync(tenantId, pageSize: 2, continuationToken: page2.ContinuationToken);
+
+        var expected = createdIds.AsEnumerable().Reverse().ToList();
+        var actual = page1.Items.Concat(page2.Items).Concat(page3.Items).Select(x => x.Id).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.EqualTo(5));
+            Assert.That(page1.Items, Has.Count.EqualTo(2));
+            Assert.That(page1.HasMore, Is.True);
+            Assert.That(page1.ContinuationToken, Is.Not.Null.And.Not.Empty);
+            Assert.That(page2.Items, Has.Count.EqualTo(2));
+            Assert.That(page2.HasMore, Is.True);
+            Assert.That(page3.Items, Has.Count.EqualTo(1));
+            Assert.That(page3.HasMore, Is.False);
+            Assert.That(page3.ContinuationToken, Is.Null);
+            Assert.That(actual, Is.EqualTo(expected));
+        });
+
+        var invalidEx = Assert.ThrowsAsync<RequestValidationException>(() =>
+            _repository.GetPageByTenantIdAsync(tenantId, pageSize: 2, continuationToken: "!!!invalid-token!!!"));
+        Assert.That(invalidEx!.Errors.ContainsKey("continuationToken"), Is.True);
     }
 }

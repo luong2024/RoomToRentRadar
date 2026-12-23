@@ -7,6 +7,9 @@ namespace RoomToRentRadar.Application.UseCases.RentalCostEstimates;
 
 public sealed class GetMyRentalCostEstimatesUseCase : IGetMyRentalCostEstimatesUseCase
 {
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 50;
+
     private readonly IRentalCostEstimateRepository _repository;
 
     public GetMyRentalCostEstimatesUseCase(IRentalCostEstimateRepository repository)
@@ -16,6 +19,8 @@ public sealed class GetMyRentalCostEstimatesUseCase : IGetMyRentalCostEstimatesU
 
     public async Task<RentalCostEstimateListResultDto> ExecuteAsync(
         Guid tenantId,
+        int? pageSize = null,
+        string? continuationToken = null,
         CancellationToken cancellationToken = default)
     {
         if (tenantId == Guid.Empty)
@@ -23,13 +28,32 @@ public sealed class GetMyRentalCostEstimatesUseCase : IGetMyRentalCostEstimatesU
             throw new RequestValidationException("tenantId", "Tenant identifier cannot be empty.");
         }
 
-        var estimates = await _repository.GetByTenantIdAsync(tenantId, cancellationToken);
-        var items = estimates
-            .OrderByDescending(e => e.CreatedAt)
-            .ThenBy(e => e.Id)
+        var resolvedPageSize = pageSize ?? DefaultPageSize;
+        if (resolvedPageSize < 1 || resolvedPageSize > MaxPageSize)
+        {
+            throw new RequestValidationException(
+                "pageSize",
+                $"pageSize must be between 1 and {MaxPageSize}.");
+        }
+
+        var normalizedToken = string.IsNullOrWhiteSpace(continuationToken)
+            ? null
+            : continuationToken.Trim();
+
+        var page = await _repository.GetPageByTenantIdAsync(
+            tenantId,
+            resolvedPageSize,
+            normalizedToken,
+            cancellationToken);
+
+        var items = page.Items
             .Select(RentalCostEstimateMapper.ToDto)
             .ToList();
 
-        return new RentalCostEstimateListResultDto(items, items.Count);
+        return new RentalCostEstimateListResultDto(
+            Items: items,
+            TotalCount: items.Count,
+            ContinuationToken: page.ContinuationToken,
+            HasMore: page.HasMore);
     }
 }

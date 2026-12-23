@@ -153,6 +153,81 @@ public class RentalCostEstimateTests
     }
 
     [Test]
+    public void Calculate_AtMaxCostAmountVnd_SucceedsWithinIeee754SafePrecision()
+    {
+        var max = RentalCostBreakdown.MaxCostAmountVnd;
+        var breakdown = RentalCostBreakdown.Calculate(
+            monthlyRent: max,
+            electricityCost: max,
+            waterCost: max,
+            internetCost: max,
+            serviceFee: max,
+            otherMonthlyFee: max,
+            securityDeposit: max,
+            movingFee: max,
+            otherUpfrontFee: max);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(breakdown.TotalMonthlyCost, Is.EqualTo(max * 6m));
+            Assert.That(breakdown.TotalUpfrontCost, Is.EqualTo(max * 3m));
+            Assert.That(breakdown.TotalMonthlyCost, Is.LessThanOrEqualTo(9_007_199_254_740_991m));
+            Assert.That(breakdown.TotalUpfrontCost, Is.LessThanOrEqualTo(9_007_199_254_740_991m));
+        });
+    }
+
+    [Test]
+    public void Calculate_AboveMaxCostAmountVndOrUnsafeIeee754Integer_ThrowsWithExactFieldErrors()
+    {
+        var justAboveMax = RentalCostBreakdown.MaxCostAmountVnd + 1m;
+        var ex = Assert.Throws<RentalCostValidationException>(() => RentalCostBreakdown.Calculate(
+            monthlyRent: justAboveMax,
+            electricityCost: 9_007_199_254_740_993m,
+            securityDeposit: justAboveMax));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Errors.ContainsKey("monthlyRent"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("electricityCost"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("securityDeposit"), Is.True);
+        });
+    }
+
+    [Test]
+    public void Calculate_WithFractionalVndAmount_ThrowsWithExactFieldErrors()
+    {
+        var ex = Assert.Throws<RentalCostValidationException>(() => RentalCostBreakdown.Calculate(
+            monthlyRent: 2_500_000.5m,
+            waterCost: 100_000.25m,
+            movingFee: 50_000.001m));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Errors.ContainsKey("monthlyRent"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("waterCost"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("movingFee"), Is.True);
+        });
+    }
+
+    [Test]
+    public void Calculate_WithWholeVndTrailingZeroDecimals_SucceedsAndNormalizes()
+    {
+        var breakdown = RentalCostBreakdown.Calculate(
+            monthlyRent: 2_500_000.00m,
+            electricityCost: 200_000.0m,
+            securityDeposit: 5_000_000.00m);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(breakdown.MonthlyRent, Is.EqualTo(2_500_000m));
+            Assert.That(breakdown.ElectricityCost, Is.EqualTo(200_000m));
+            Assert.That(breakdown.SecurityDeposit, Is.EqualTo(5_000_000m));
+            Assert.That(breakdown.TotalMonthlyCost, Is.EqualTo(2_700_000m));
+            Assert.That(breakdown.TotalUpfrontCost, Is.EqualTo(5_000_000m));
+        });
+    }
+
+    [Test]
     public void Create_WithMetadataAndWhitespace_TrimsAndNormalizesFields()
     {
         var tenantId = Guid.NewGuid();

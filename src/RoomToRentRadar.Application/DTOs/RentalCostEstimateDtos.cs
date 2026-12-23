@@ -58,4 +58,6 @@ public sealed record RentalCostEstimateDto(
 
 public sealed record RentalCostEstimateListResultDto(
     IReadOnlyList<RentalCostEstimateDto> Items,
-    int TotalCount);
+    int TotalCount,
+    string? ContinuationToken = null,
+    bool HasMore = false);

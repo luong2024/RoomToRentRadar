@@ -7,6 +7,12 @@ namespace RoomToRentRadar.Domain.ValueObjects;
 /// </summary>
 public sealed record RentalCostBreakdown
 {
+    /// <summary>
+    /// Maximum allowed value per cost field in VND (1 billion VND).
+    /// Keeps individual fields and summed totals well within IEEE 754 binary64 exact integer precision for Cosmos DB JSON.
+    /// </summary>
+    public const decimal MaxCostAmountVnd = 1_000_000_000m;
+
     public decimal MonthlyRent { get; }
     public decimal ElectricityCost { get; }
     public decimal WaterCost { get; }
@@ -89,6 +95,7 @@ public sealed record RentalCostBreakdown
         decimal? otherUpfrontFee,
         IDictionary<string, string[]> errors)
     {
+        decimal normalizedRent = 0m;
         if (!monthlyRent.HasValue)
         {
             errors["monthlyRent"] = ["monthlyRent is required and must be greater than 0."];
@@ -96,6 +103,18 @@ public sealed record RentalCostBreakdown
         else if (monthlyRent.Value <= 0m)
         {
             errors["monthlyRent"] = ["monthlyRent must be greater than 0."];
+        }
+        else if (monthlyRent.Value > MaxCostAmountVnd)
+        {
+            errors["monthlyRent"] = [$"monthlyRent must not exceed {MaxCostAmountVnd:N0} VND."];
+        }
+        else if (decimal.Truncate(monthlyRent.Value) != monthlyRent.Value)
+        {
+            errors["monthlyRent"] = ["monthlyRent must be a whole VND amount."];
+        }
+        else
+        {
+            normalizedRent = decimal.Truncate(monthlyRent.Value);
         }
 
         var normalizedElectricity = NormalizeOptionalCost(electricityCost, "electricityCost", errors);
@@ -113,7 +132,7 @@ public sealed record RentalCostBreakdown
             return null;
         }
 
-        var rent = monthlyRent!.Value;
+        var rent = normalizedRent;
         decimal totalMonthlyCost = 0m;
         decimal totalUpfrontCost = 0m;
 
@@ -183,6 +202,18 @@ public sealed record RentalCostBreakdown
             return 0m;
         }
 
-        return value.Value;
+        if (value.Value > MaxCostAmountVnd)
+        {
+            errors[fieldName] = [$"{fieldName} must not exceed {MaxCostAmountVnd:N0} VND."];
+            return 0m;
+        }
+
+        if (decimal.Truncate(value.Value) != value.Value)
+        {
+            errors[fieldName] = [$"{fieldName} must be a whole VND amount."];
+            return 0m;
+        }
+
+        return decimal.Truncate(value.Value);
     }
 }

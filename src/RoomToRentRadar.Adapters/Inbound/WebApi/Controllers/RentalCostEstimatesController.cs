@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -15,6 +17,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 [ApiController]
 [Route("api/v1/rental-cost-estimates")]
 [Authorize(Policy = AuthorizationPolicies.StudentOnly)]
+[EnableRateLimiting(RateLimitingPolicies.RentalCostEstimates)]
 [RentalCostModelValidationFilter]
 [Produces("application/json")]
 public sealed class RentalCostEstimatesController : ControllerBase
@@ -65,6 +68,8 @@ public sealed class RentalCostEstimatesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Create(
         [FromBody] CreateRentalCostEstimateRequest? request,
         CancellationToken cancellationToken)
@@ -85,16 +90,21 @@ public sealed class RentalCostEstimatesController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(RentalCostEstimateListResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetMyEstimates(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> GetMyEstimates(
+        [FromQuery] int? pageSize = null,
+        [FromQuery] string? continuationToken = null,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetCurrentUserId(out var tenantId, out var authError))
         {
             return authError!;
         }
 
-        var result = await _getMyUseCase.ExecuteAsync(tenantId, cancellationToken);
+        var result = await _getMyUseCase.ExecuteAsync(tenantId, pageSize, continuationToken, cancellationToken);
         return Ok(result);
     }
 
@@ -176,7 +186,8 @@ internal sealed class RentalCostModelValidationFilterAttribute : ActionFilterAtt
         "otherMonthlyFee",
         "securityDeposit",
         "movingFee",
-        "otherUpfrontFee"
+        "otherUpfrontFee",
+        "pageSize"
     };
 
     private static readonly HashSet<string> StringFields = new(StringComparer.Ordinal)

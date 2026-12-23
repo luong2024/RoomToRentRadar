@@ -824,6 +824,45 @@ public class HouseRulesUseCasesTests
         Assert.ThrowsAsync<NotFoundException>(() => getHistoryUseCase.ExecuteAsync(room.Id));
     }
 
+    [Test]
+    public async Task UpdateRoomHouseRules_WhenRoomIsRemovedByAdmin_ForLandlord_ThrowsInvalidRoomModerationTransitionAndDoesNotSaveNewVersion()
+    {
+        var landlordId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = "room-hr-removed-put",
+            LandlordId = landlordId,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+        _roomRepo.Seed(room);
+
+        var policy = HouseRulesPolicy.Create("22:00", "No guests", "Electric only", "1 bike");
+        var (existing, rev1) = RoomHouseRules.CreateInitial(room.Id, landlordId, policy, landlordId, false, "v1", DateTimeOffset.UtcNow);
+        await _houseRulesRepo.SaveAsync(existing, rev1);
+
+        room.RemoveByAdmin(Guid.NewGuid(), "Vi phạm quy định", DateTimeOffset.UtcNow);
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        var command = new UpdateHouseRulesCommand(
+            room.Id,
+            landlordId,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "23:00",
+            "Guests allowed",
+            "Gas allowed",
+            "2 bikes",
+            null,
+            "Attempted edit after removal");
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() => updateUseCase.ExecuteAsync(command));
+
+        var current = await _houseRulesRepo.GetByRoomIdAsync(room.Id);
+        Assert.That(current?.CurrentVersion, Is.EqualTo(1));
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);

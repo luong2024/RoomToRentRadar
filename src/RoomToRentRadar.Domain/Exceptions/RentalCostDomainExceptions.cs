@@ -47,3 +47,11 @@ public sealed class RentalCostEstimateAccessDeniedException : RentalCostDomainEx
     {
     }
 }
+
+public sealed class RentalCostEstimateQuotaExceededException : RentalCostDomainException
+{
+    public RentalCostEstimateQuotaExceededException(int maxAllowed)
+        : base($"You cannot have more than {maxAllowed} saved rental cost estimates.")
+    {
+    }
+}

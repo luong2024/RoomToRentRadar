@@ -589,6 +589,67 @@ public class HouseRulesIntegrationTests
         });
     }
 
+    [Test]
+    public async Task PutHouseRules_WhenRoomRemovedByAdmin_ForLandlord_Returns409ConflictAndDoesNotCreateNewVersion()
+    {
+        var landlordAuth = await RegisterAndLoginAsync($"landlord.hr.removed.put.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var adminToken = await CreateAdminAccessTokenAsync();
+
+        var room = new Room
+        {
+            Id = $"room-hr-removed-put-{Guid.NewGuid():N}",
+            CampusId = "campus-ictu",
+            Title = "Phòng bị gỡ không cho sửa nội quy",
+            Price = 2_100_000m,
+            Area = 21,
+            Address = "Đường Z115",
+            LandlordId = landlordAuth.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true,
+            ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus.Approved
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var initialPutRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "22:00 - 06:00",
+                GuestPolicy: "No overnight guests",
+                CookingRules: "Electric cooker allowed",
+                ParkingRules: "Free 1 motorbike",
+                ChangeNote: "Initial rules",
+                ExpectedVersion: 0));
+        Assert.That(initialPutRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var removeRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/rooms/{room.Id}/remove")
+        {
+            Content = JsonContent.Create(new RemoveReportedListingRequest("Tin đăng vi phạm"))
+        };
+        removeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var removeRes = await _client.SendAsync(removeRequest);
+        Assert.That(removeRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var updateAfterRemovalRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/house-rules",
+            landlordAuth.AccessToken,
+            new UpdateHouseRulesRequest(
+                QuietHours: "23:00 - 06:00",
+                GuestPolicy: "Updated policy",
+                CookingRules: "Updated cooking",
+                ParkingRules: "Updated parking",
+                ChangeNote: "Should be blocked",
+                ExpectedVersion: 1));
+
+        Assert.That(updateAfterRemovalRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        using var scope = _factory.Services.CreateScope();
+        var houseRulesRepo = scope.ServiceProvider.GetRequiredService<IHouseRulesRepository>();
+        var stored = await houseRulesRepo.GetByRoomIdAsync(room.Id);
+        Assert.That(stored?.CurrentVersion, Is.EqualTo(1));
+    }
+
     private async Task<string> CreateAdminAccessTokenAsync()
     {
         using var scope = _factory.Services.CreateScope();

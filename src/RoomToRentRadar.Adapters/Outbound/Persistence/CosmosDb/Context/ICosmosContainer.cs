@@ -38,6 +38,10 @@ public sealed record CosmosBatchOperation<T>(
         new(CosmosBatchOperationType.Delete, id, null, ifMatchEtag);
 }
 
+public sealed record CosmosQueryPage<T>(
+    IReadOnlyList<T> Items,
+    string? ContinuationToken);
+
 public interface ICosmosContainer<T> where T : class
 {
     Task<T> CreateItemAsync(T item, string partitionKey, CancellationToken cancellationToken = default);
@@ -68,6 +72,13 @@ public interface ICosmosContainer<T> where T : class
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<T>> QueryAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default);
+
+    Task<CosmosQueryPage<T>> QueryPageAsync(
+        CosmosReadQuery<T> query,
+        int pageSize,
+        string? continuationToken = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"Paged continuation-token queries are not supported by '{GetType().Name}'.");
 
     Task<int> CountAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default);
 }

@@ -548,6 +548,82 @@ public class RoomGalleryUseCaseTests
         });
     }
 
+    [Test]
+    public async Task DeleteRoomPhoto_WhenRoomRemovedMidFlight_AbortsStorageDeleteRestoresDbAndThrowsInvalidRoomModerationTransition()
+    {
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compressionService, _storageService);
+        var p1 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "1.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF], IsCover: true));
+        var p2 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "2.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]));
+
+        var room = (await _roomRepo.GetByIdAsync("room-001"))!;
+        var midFlightSync = new MidFlightRemovingGallerySyncService(room, _photoRepo);
+        var deleteUseCase = new DeleteRoomPhotoUseCase(_roomRepo, _photoRepo, _storageService, gallerySyncService: midFlightSync);
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() =>
+            deleteUseCase.ExecuteAsync("room-001", p1.Id, _ownerLandlordId));
+
+        var photosAfter = await _photoRepo.GetByRoomIdAsync("room-001");
+        var pendingAfter = await _photoRepo.GetPendingDeletionAsync("room-001");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_storageService.DeleteAttemptCount, Is.EqualTo(0), "Physical storage must not be deleted when room is removed mid-flight.");
+            Assert.That(pendingAfter, Is.Empty, "Pending deletion tombstone must be rolled back.");
+            Assert.That(photosAfter.Select(p => p.Id), Is.EquivalentTo(new[] { p1.Id, p2.Id }));
+            Assert.That(photosAfter.Single(p => p.Id == p1.Id).IsCover, Is.True, "Original cover flag must be restored.");
+            Assert.That(photosAfter.Single(p => p.Id == p2.Id).IsCover, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReorderRoomPhotos_WhenRoomRemovedMidFlight_RollsBackOrderAndCoverAndThrowsInvalidRoomModerationTransition()
+    {
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compressionService, _storageService);
+        var p1 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "1.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF], IsCover: true));
+        var p2 = await uploadUseCase.ExecuteAsync(new UploadRoomPhotoCommand(
+            "room-001", _ownerLandlordId, "2.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]));
+
+        var room = (await _roomRepo.GetByIdAsync("room-001"))!;
+        var midFlightSync = new MidFlightRemovingGallerySyncService(room, _photoRepo);
+        var reorderUseCase = new ReorderRoomPhotosUseCase(_roomRepo, _photoRepo, gallerySyncService: midFlightSync);
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() =>
+            reorderUseCase.ExecuteAsync(new ReorderRoomPhotosCommand("room-001", _ownerLandlordId, [p2.Id, p1.Id], p2.Id)));
+
+        var photosAfter = await _photoRepo.GetByRoomIdAsync("room-001");
+        Assert.Multiple(() =>
+        {
+            Assert.That(photosAfter.Select(p => p.Id), Is.EqualTo(new[] { p1.Id, p2.Id }), "Original photo order must be restored.");
+            Assert.That(photosAfter.Single(p => p.Id == p1.Id).IsCover, Is.True, "Original cover must be restored.");
+            Assert.That(photosAfter.Single(p => p.Id == p2.Id).IsCover, Is.False);
+        });
+    }
+
+    private sealed class MidFlightRemovingGallerySyncService(Room room, IRoomPhotoRepository photoRepo) : IListingGallerySyncService
+    {
+        public IReadOnlyList<RoomPhoto> BuildLegacySeedPhotos(Room targetRoom) => [];
+
+        public Task<IReadOnlyList<RoomPhoto>> ResolveEffectiveGalleryAsync(Room targetRoom, CancellationToken cancellationToken = default) =>
+            photoRepo.GetByRoomIdAsync(targetRoom.Id, cancellationToken);
+
+        public Task<GallerySyncOutcome> SyncRoomFromGalleryAsync(
+            string roomId,
+            bool invalidatesVerification,
+            bool blockIfRejectedForNonAdmin = false,
+            bool throwOnProjectionSyncFailure = false,
+            CancellationToken cancellationToken = default)
+        {
+            // Simulate Admin removing the room concurrently right after DB gallery mutation.
+            room.RemoveByAdmin(Guid.NewGuid(), "Admin removed room mid-flight", DateTimeOffset.UtcNow);
+            return Task.FromResult(new GallerySyncOutcome(
+                Synced: false,
+                WasRejectedByModeration: blockIfRejectedForNonAdmin,
+                UpdatedRoom: room));
+        }
+    }
+
     private sealed class StubRemovedReloadGallerySyncService(Room reloadedRoom) : IListingGallerySyncService
     {
         public Task<PendingGallerySyncResult?> CompletePendingGallerySyncAsync(Room room, CancellationToken cancellationToken = default) =>
@@ -783,6 +859,32 @@ public class RoomGalleryUseCaseTests
             lock (_sync)
             {
                 return Task.FromResult<IReadOnlyList<RoomPhoto>>(_pendingDeletion.Where(p => p.RoomId == roomId).ToList());
+            }
+        }
+
+        public Task RestorePendingDeletionAsync(string roomId, string photoId, bool restoreAsCover, CancellationToken cancellationToken = default)
+        {
+            lock (_sync)
+            {
+                var target = _pendingDeletion.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId);
+                if (target is null)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _pendingDeletion.Remove(target);
+                if (restoreAsCover && !target.Is360)
+                {
+                    foreach (var photo in _photos.Where(p => p.RoomId == roomId))
+                    {
+                        photo.SetAsCover(false);
+                    }
+
+                    target.SetAsCover(true);
+                }
+
+                _photos.Add(target);
+                return Task.CompletedTask;
             }
         }
 

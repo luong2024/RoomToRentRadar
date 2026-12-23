@@ -3,8 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.IntegrationTests;
 
@@ -281,6 +284,163 @@ public class RentalCostEstimatesIntegrationTests
         using var getAfterDelReq = CreateAuthorizedRequest(HttpMethod.Get, $"/api/v1/rental-cost-estimates/{created1.Id}", tenantA.AccessToken);
         var getAfterDelRes = await _client.SendAsync(getAfterDelReq);
         Assert.That(getAfterDelRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task Pagination_WithPageSizeAndContinuationToken_TraversesAllSavedEstimates()
+    {
+        var student = await RegisterAndLoginAsync($"student.page.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var createdIds = new List<Guid>();
+
+        for (var i = 0; i < 5; i++)
+        {
+            using var createReq = CreateAuthorizedJsonRequest(
+                HttpMethod.Post,
+                "/api/v1/rental-cost-estimates",
+                student.AccessToken,
+                new { title = $"Estimate {i}", monthlyRent = 1_500_000m + i * 100_000m });
+            var res = await _client.SendAsync(createReq);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            var dto = (await res.Content.ReadFromJsonAsync<RentalCostEstimateDto>())!;
+            createdIds.Add(dto.Id);
+            await Task.Delay(15);
+        }
+
+        using var p1Req = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/rental-cost-estimates?pageSize=2", student.AccessToken);
+        var p1Res = await _client.SendAsync(p1Req);
+        Assert.That(p1Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var p1 = (await p1Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        using var p2Req = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/rental-cost-estimates?pageSize=2&continuationToken={Uri.EscapeDataString(p1.ContinuationToken!)}",
+            student.AccessToken);
+        var p2Res = await _client.SendAsync(p2Req);
+        var p2 = (await p2Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        using var p3Req = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/rental-cost-estimates?pageSize=2&continuationToken={Uri.EscapeDataString(p2.ContinuationToken!)}",
+            student.AccessToken);
+        var p3Res = await _client.SendAsync(p3Req);
+        var p3 = (await p3Res.Content.ReadFromJsonAsync<RentalCostEstimateListResultDto>())!;
+
+        // Invalid pageSize & invalid continuationToken -> 400 Bad Request
+        using var badSizeReq = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/rental-cost-estimates?pageSize=100", student.AccessToken);
+        var badSizeRes = await _client.SendAsync(badSizeReq);
+
+        using var badTokenReq = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/rental-cost-estimates?continuationToken=not-valid-token", student.AccessToken);
+        var badTokenRes = await _client.SendAsync(badTokenReq);
+
+        var expectedOrder = createdIds.AsEnumerable().Reverse().ToList();
+        var actualOrder = p1.Items.Concat(p2.Items).Concat(p3.Items).Select(x => x.Id).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p1.Items, Has.Count.EqualTo(2));
+            Assert.That(p1.HasMore, Is.True);
+            Assert.That(p1.ContinuationToken, Is.Not.Null.And.Not.Empty);
+
+            Assert.That(p2.Items, Has.Count.EqualTo(2));
+            Assert.That(p2.HasMore, Is.True);
+            Assert.That(p2.ContinuationToken, Is.Not.Null.And.Not.Empty);
+
+            Assert.That(p3.Items, Has.Count.EqualTo(1));
+            Assert.That(p3.HasMore, Is.False);
+            Assert.That(p3.ContinuationToken, Is.Null);
+
+            Assert.That(actualOrder, Is.EqualTo(expectedOrder));
+            Assert.That(badSizeRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badTokenRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Test]
+    public async Task Validation_ExcessiveCapOrFractionalVnd_Returns400WithFieldErrors()
+    {
+        var student = await RegisterAndLoginAsync($"student.vnd.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        using var req = CreateAuthorizedJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/rental-cost-estimates/calculate",
+            student.AccessToken,
+            new
+            {
+                monthlyRent = RentalCostBreakdown.MaxCostAmountVnd + 1m,
+                electricityCost = 123_456.78m
+            });
+
+        var res = await _client.SendAsync(req);
+        using var json = await ReadJsonAsync(res);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(json.RootElement.GetProperty("errors").TryGetProperty("monthlyRent", out _), Is.True);
+            Assert.That(json.RootElement.GetProperty("errors").TryGetProperty("electricityCost", out _), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Quota_ExceedingMaxEstimatesPerTenant_Returns409Conflict()
+    {
+        var student = await RegisterAndLoginAsync($"student.quota.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        for (var i = 0; i < RentalCostEstimate.MaxEstimatesPerTenant; i++)
+        {
+            using var createReq = CreateAuthorizedJsonRequest(
+                HttpMethod.Post,
+                "/api/v1/rental-cost-estimates",
+                student.AccessToken,
+                new { title = $"Quota {i}", monthlyRent = 1_500_000m });
+            var res = await _client.SendAsync(createReq);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        using var overflowReq = CreateAuthorizedJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/rental-cost-estimates",
+            student.AccessToken,
+            new { title = "Overflow", monthlyRent = 1_500_000m });
+        var overflowRes = await _client.SendAsync(overflowReq);
+        Assert.That(overflowRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+    }
+
+    [Test]
+    public async Task RateLimiting_ExceedingPermitLimit_Returns429TooManyRequests()
+    {
+        using var limitedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["RateLimiting:RentalCostEstimatePermitLimit"] = "2",
+                    ["RateLimiting:RentalCostEstimateWindowSeconds"] = "60"
+                });
+            });
+        });
+        using var limitedClient = limitedFactory.CreateClient();
+
+        var email = $"student.rl.{Guid.NewGuid():N}@ictu.edu.vn";
+        await limitedClient.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT"));
+        var loginRes = await limitedClient.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
+        var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
+
+        using var req1 = CreateAuthorizedJsonRequest(HttpMethod.Post, "/api/v1/rental-cost-estimates/calculate", session.AccessToken, new { monthlyRent = 2_000_000m });
+        using var req2 = CreateAuthorizedJsonRequest(HttpMethod.Post, "/api/v1/rental-cost-estimates/calculate", session.AccessToken, new { monthlyRent = 2_000_000m });
+        using var req3 = CreateAuthorizedJsonRequest(HttpMethod.Post, "/api/v1/rental-cost-estimates/calculate", session.AccessToken, new { monthlyRent = 2_000_000m });
+
+        var res1 = await limitedClient.SendAsync(req1);
+        var res2 = await limitedClient.SendAsync(req2);
+        var res3 = await limitedClient.SendAsync(req3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res1.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(res2.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(res3.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        });
     }
 
     private async Task<(Guid UserId, string AccessToken)> RegisterAndLoginAsync(string email, string role)
