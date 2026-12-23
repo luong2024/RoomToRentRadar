@@ -24,19 +24,21 @@ public sealed partial class RentalConfirmationDetailViewModel(
 
     public bool HasRequest => Request is not null;
     public bool CanResubmit => Request?.NeedsMoreInformation == true;
-    public string? StatusText => Request is { } request ? RentalHistoryItem.StatusText(request.Status) : null;
-    public string? StatusHelpText => Request?.Status switch
+    public string? StatusText => Request is { } request ? RentalHistoryItem.StatusText(request.RequestStatus) : null;
+    public string? StatusHelpText => Request?.RequestStatus switch
     {
-        "awaitingAssignment" => Text("Rental_AwaitingAssignmentHelp"),
-        "pendingConfirmation" => Text("Rental_PendingConfirmationHelp"),
+        RentalRequestStatus.AwaitingAssignment => Text("Rental_AwaitingAssignmentHelp"),
+        RentalRequestStatus.PendingConfirmation => Text("Rental_PendingConfirmationHelp"),
         _ => null
     };
     public bool HasStatusHelp => StatusHelpText is not null;
     public string? ReasonText => Request switch
     {
-        { NeedsMoreInformation: true, NeedsMoreInformationReason: { } reason } when !string.IsNullOrWhiteSpace(reason) => reason,
-        { Status: "needsMoreInformation" or "rejected", DecisionReason: { } reason } when !string.IsNullOrWhiteSpace(reason) => reason,
-        { NeedsMoreInformation: true } => Text("Rental_ReasonUnavailable"),
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation or RentalRequestStatus.Rejected, DecisionReason: { } reason }
+            when !string.IsNullOrWhiteSpace(reason) => reason,
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation, NeedsMoreInformationReason: { } reason }
+            when !string.IsNullOrWhiteSpace(reason) => reason,
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation } => Text("Rental_ReasonUnavailable"),
         _ => null
     };
     public bool HasReason => ReasonText is not null;

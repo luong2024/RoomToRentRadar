@@ -461,10 +461,12 @@ public sealed class RentalConfirmationUiTests
     [TestCase("awaitingAssignment", null, null, false, null, false, true)]
     [TestCase("pendingConfirmation", null, null, false, null, false, true)]
     [TestCase("confirmed", null, null, true, null, false, false)]
-    [TestCase("rejected", null, "Room mismatch", true, "Room mismatch", false, false)]
-    [TestCase("rejected", null, " ", false, null, false, false)]
+    [TestCase("rejected", "Old supplement reason", "Room mismatch", true, "Room mismatch", false, false)]
+    [TestCase("rejected", "Old supplement reason", " ", false, null, false, false)]
     [TestCase("needsMoreInformation", null, "Upload the signed page", true, "Upload the signed page", true, false)]
+    [TestCase("needsMoreInformation", "Old reason", "Update the move-in date", true, "Update the move-in date", true, false)]
     [TestCase("needsMoreInformation", "Legacy reason", null, false, "Legacy reason", true, false)]
+    [TestCase("futureStatus", "Old reason", "Another reason", false, null, false, false)]
     public async Task Detail_DisplaysOutcomeForTheCurrentRequest(string status, string? legacyReason,
         string? decisionReason, bool decided, string? displayReason, bool canResubmit, bool hasStatusHelp)
     {
@@ -484,7 +486,7 @@ public sealed class RentalConfirmationUiTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(vm.StatusText, Is.EqualTo(RentalHistoryItem.StatusText(status)));
+            Assert.That(vm.StatusText, Is.EqualTo(RentalHistoryItem.StatusText(request.RequestStatus)));
             Assert.That(vm.HasStatusHelp, Is.EqualTo(hasStatusHelp));
             Assert.That(vm.ReasonText, Is.EqualTo(displayReason));
             Assert.That(vm.HasReason, Is.EqualTo(displayReason is not null));
