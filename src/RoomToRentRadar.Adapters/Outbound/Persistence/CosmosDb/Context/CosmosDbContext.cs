@@ -6,7 +6,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 
-public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsContainerProvider
+public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsContainerProvider, IRentalCostEstimatesContainerProvider
 {
     private readonly CosmosClient? _cosmosClient;
     private readonly CosmosDbOptions _options;
@@ -20,6 +20,8 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     private volatile bool _roomPhotosContainerEnsured;
     private readonly SemaphoreSlim _savedSearchesInitLock = new(1, 1);
     private volatile bool _savedSearchesContainersEnsured;
+    private readonly SemaphoreSlim _rentalCostEstimatesInitLock = new(1, 1);
+    private volatile bool _rentalCostEstimatesContainerEnsured;
 
     private readonly ICosmosContainer<UserDocument> _usersContainer;
     private readonly ICosmosContainer<RefreshTokenDocument> _refreshTokensContainer;
@@ -36,6 +38,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
     private readonly ICosmosContainer<ViewingAppointmentDocument> _viewingAppointmentsContainer;
     private readonly ICosmosContainer<InspectionChecklistDocument> _inspectionChecklistsContainer;
+    private readonly ICosmosContainer<RentalCostEstimateDocument> _rentalCostEstimatesContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
@@ -47,6 +50,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
     public const string ViewingAppointmentsPartitionKeyPath = "/roomId";
     public const string InspectionChecklistsPartitionKeyPath = "/tenantId";
+    public const string RentalCostEstimatesPartitionKeyPath = "/tenantId";
     public const string UniqueTokenHashPath = "/tokenHash";
 
     public CosmosDbContext(IOptions<CosmosDbOptions> options)
@@ -85,10 +89,12 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
             _viewingAppointmentsContainer = new InMemoryCosmosContainer<ViewingAppointmentDocument>();
             _inspectionChecklistsContainer = new InMemoryCosmosContainer<InspectionChecklistDocument>();
+            _rentalCostEstimatesContainer = new InMemoryCosmosContainer<RentalCostEstimateDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
             _savedSearchesContainersEnsured = true;
+            _rentalCostEstimatesContainerEnsured = true;
         }
         else
         {
@@ -171,6 +177,9 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             var inspectionChecklistsContainerName = string.IsNullOrWhiteSpace(options.InspectionChecklistsContainerName)
                 ? "InspectionChecklists"
                 : options.InspectionChecklistsContainerName;
+            var rentalCostEstimatesContainerName = string.IsNullOrWhiteSpace(options.RentalCostEstimatesContainerName)
+                ? "RentalCostEstimates"
+                : options.RentalCostEstimatesContainerName;
 
             var usersCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UsersContainerName);
             var refreshTokensCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RefreshTokensContainerName);
@@ -192,6 +201,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
             var viewingAppointmentsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, viewingAppointmentsContainerName);
             var inspectionChecklistsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, inspectionChecklistsContainerName);
+            var rentalCostEstimatesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, rentalCostEstimatesContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -210,6 +220,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
             _viewingAppointmentsContainer = new CosmosContainer<ViewingAppointmentDocument>(viewingAppointmentsCosmosContainer);
             _inspectionChecklistsContainer = new CosmosContainer<InspectionChecklistDocument>(inspectionChecklistsCosmosContainer);
+            _rentalCostEstimatesContainer = new CosmosContainer<RentalCostEstimateDocument>(rentalCostEstimatesCosmosContainer);
         }
     }
 
@@ -242,6 +253,8 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     public ICosmosContainer<ViewingAppointmentDocument> ViewingAppointments => _viewingAppointmentsContainer;
 
     public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => _inspectionChecklistsContainer;
+
+    public ICosmosContainer<RentalCostEstimateDocument> RentalCostEstimates => _rentalCostEstimatesContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -447,9 +460,11 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
                     : _options.InspectionChecklistsContainerName,
                 InspectionChecklistsPartitionKeyPath),
             cancellationToken: cancellationToken);
+        await EnsureRentalCostEstimatesContainerOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
         _savedSearchesContainersEnsured = true;
+        _rentalCostEstimatesContainerEnsured = true;
 
         var roomsContainerName = string.IsNullOrWhiteSpace(_options.RoomsContainerName) ? "Rooms" : _options.RoomsContainerName;
         var roomsContainerProperties = new ContainerProperties(roomsContainerName, PartitionKeyPath);
@@ -839,6 +854,107 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             cancellationToken: cancellationToken);
     }
 
+    public async Task EnsureRentalCostEstimatesContainerAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _rentalCostEstimatesContainerEnsured)
+        {
+            return;
+        }
+
+        await _rentalCostEstimatesInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_rentalCostEstimatesContainerEnsured)
+            {
+                return;
+            }
+
+            var databaseResponse = await _cosmosClient.CreateDatabaseIfNotExistsAsync(
+                _options.DatabaseName,
+                cancellationToken: cancellationToken);
+
+            await EnsureRentalCostEstimatesContainerOnDatabaseAsync(databaseResponse.Database, cancellationToken);
+            _rentalCostEstimatesContainerEnsured = true;
+        }
+        finally
+        {
+            _rentalCostEstimatesInitLock.Release();
+        }
+    }
+
+    private async Task EnsureRentalCostEstimatesContainerOnDatabaseAsync(
+        Database database,
+        CancellationToken cancellationToken)
+    {
+        var containerName = string.IsNullOrWhiteSpace(_options.RentalCostEstimatesContainerName)
+            ? "RentalCostEstimates"
+            : _options.RentalCostEstimatesContainerName;
+
+        var properties = new ContainerProperties(containerName, RentalCostEstimatesPartitionKeyPath)
+        {
+            IndexingPolicy = new IndexingPolicy
+            {
+                CompositeIndexes =
+                {
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    }
+                }
+            }
+        };
+
+        var response = await database.CreateContainerIfNotExistsAsync(properties, cancellationToken: cancellationToken);
+        await EnsureRentalCostEstimatesCompositeIndexesAsync(response.Container, response.Resource, cancellationToken);
+    }
+
+    private static async Task EnsureRentalCostEstimatesCompositeIndexesAsync(
+        Container container,
+        ContainerProperties properties,
+        CancellationToken cancellationToken)
+    {
+        var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
+        properties.IndexingPolicy = indexingPolicy;
+        var modified = false;
+
+        if (!HasCompositeIndex(indexingPolicy, "/createdAt", CompositePathSortOrder.Descending, "/id", CompositePathSortOrder.Ascending))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/createdAt", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (modified)
+        {
+            await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+        }
+    }
+
     private static async Task EnsureSpatialIndexesAsync(
         Container container,
         ContainerProperties properties,
@@ -993,6 +1109,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
         _chatInitLock.Dispose();
         _roomPhotosInitLock.Dispose();
         _savedSearchesInitLock.Dispose();
+        _rentalCostEstimatesInitLock.Dispose();
         if (_ownsCosmosClient)
         {
             _cosmosClient?.Dispose();

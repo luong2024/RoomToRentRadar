@@ -23,7 +23,8 @@ builder.Services
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
     .AddViewingAppointmentsFeature()
     .AddInspectionChecklistFeature()
-    .AddDepositPaymentFeature(builder.Configuration, builder.Environment);
+    .AddDepositPaymentFeature(builder.Configuration, builder.Environment)
+    .AddRentalCostEstimatesFeature();
 
 var app = builder.Build();
 

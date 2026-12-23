@@ -182,15 +182,17 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                         }
 
                         var newEtag = Guid.NewGuid().ToString("N");
-                        SetItemETag(item, newEtag);
-                        staged[id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
+                        var clone = Clone(item);
+                        SetItemETag(clone, newEtag);
+                        staged[id] = new StoredEntry(JsonConvert.SerializeObject(clone), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
                     case CosmosBatchOperationType.Replace:
                     {
                         var item = op.Item ?? throw new ArgumentException($"Replace operation for '{op.Id}' requires an item.");
-                        if (!staged.TryGetValue(op.Id, out var existing))
+                        if (!staged.TryGetValue(op.Id, out var existing) ||
+                            (existing.PartitionKey is not null && !string.Equals(existing.PartitionKey, partitionKey, StringComparison.Ordinal)))
                         {
                             throw new CosmosException(
                                 $"Document with id '{op.Id}' was not found.",
@@ -211,14 +213,16 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                         }
 
                         var newEtag = Guid.NewGuid().ToString("N");
-                        SetItemETag(item, newEtag);
-                        staged[op.Id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
+                        var clone = Clone(item);
+                        SetItemETag(clone, newEtag);
+                        staged[op.Id] = new StoredEntry(JsonConvert.SerializeObject(clone), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
                     case CosmosBatchOperationType.Delete:
                     {
-                        if (!staged.TryGetValue(op.Id, out var existing))
+                        if (!staged.TryGetValue(op.Id, out var existing) ||
+                            (existing.PartitionKey is not null && !string.Equals(existing.PartitionKey, partitionKey, StringComparison.Ordinal)))
                         {
                             throw new CosmosException(
                                 $"Document with id '{op.Id}' was not found.",
@@ -251,6 +255,11 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             foreach (var kvp in staged)
             {
                 _storage[kvp.Key] = kvp.Value;
+            }
+
+            foreach (var (item, etag) in stagedItemsToUpdateETag)
+            {
+                SetItemETag(item, etag);
             }
         }
     }
@@ -297,6 +306,114 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         }
 
         return Task.FromResult<IReadOnlyList<T>>(results);
+    }
+
+    public Task<CosmosQueryPage<T>> QueryPageAsync(
+        CosmosReadQuery<T> query,
+        int pageSize,
+        string? continuationToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var offset = ParseInMemoryContinuationToken(continuationToken);
+
+        List<(JObject Document, string ETag)> entries;
+        lock (_syncRoot)
+        {
+            entries = _storage.Values
+                .Where(entry =>
+                    query.PartitionKey is null ||
+                    entry.PartitionKey is null ||
+                    string.Equals(entry.PartitionKey, query.PartitionKey, StringComparison.Ordinal))
+                .Select(entry => (Document: JObject.Parse(entry.Json), entry.ETag))
+                .ToList();
+        }
+
+        var rawDocuments = entries.Select(entry => entry.Document).ToList();
+        var etagsByDocument = new Dictionary<JObject, string>(entries.Count, ReferenceEqualityComparer.Instance);
+        foreach (var entry in entries)
+        {
+            etagsByDocument[entry.Document] = entry.ETag;
+        }
+
+        var matched = query.EvaluateInMemory(rawDocuments);
+        if (offset > matched.Count)
+        {
+            throw new CosmosException(
+                "Invalid continuation token: offset is out of range.",
+                HttpStatusCode.BadRequest,
+                0,
+                Guid.NewGuid().ToString("N"),
+                1.0);
+        }
+
+        var pageRaw = matched.Skip(offset).Take(pageSize).ToList();
+        var results = new List<T>(pageRaw.Count);
+        foreach (var raw in pageRaw)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var doc = raw.ToObject<T>()
+                ?? throw new InvalidOperationException($"Failed to deserialize query result into '{typeof(T).Name}'.");
+            if (etagsByDocument.TryGetValue(raw, out var etag))
+            {
+                SetItemETag(doc, etag);
+            }
+
+            results.Add(doc);
+        }
+
+        var nextOffset = offset + results.Count;
+        var nextToken = nextOffset < matched.Count
+            ? EncodeInMemoryContinuationToken(nextOffset)
+            : null;
+
+        return Task.FromResult(new CosmosQueryPage<T>(results, nextToken));
+    }
+
+    private static string EncodeInMemoryContinuationToken(int offset)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes($"offset:{offset}");
+        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static int ParseInMemoryContinuationToken(string? continuationToken)
+    {
+        if (string.IsNullOrWhiteSpace(continuationToken))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var normalized = continuationToken.Trim().Replace('-', '+').Replace('_', '/');
+            var padding = (4 - (normalized.Length % 4)) % 4;
+            if (padding > 0)
+            {
+                normalized = normalized.PadRight(normalized.Length + padding, '=');
+            }
+
+            var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(normalized));
+            if (decoded.StartsWith("offset:", StringComparison.Ordinal) &&
+                int.TryParse(decoded["offset:".Length..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
+                parsed >= 0)
+            {
+                return parsed;
+            }
+        }
+        catch (FormatException)
+        {
+            // Fall through to throw BadRequest CosmosException below.
+        }
+
+        throw new CosmosException(
+            "Invalid continuation token format.",
+            HttpStatusCode.BadRequest,
+            0,
+            Guid.NewGuid().ToString("N"),
+            1.0);
     }
 
     public Task<int> CountAsync(

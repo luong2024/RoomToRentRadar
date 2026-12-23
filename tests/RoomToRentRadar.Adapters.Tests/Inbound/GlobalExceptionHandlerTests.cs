@@ -54,6 +54,18 @@ public class GlobalExceptionHandlerTests
             new NotFoundException("Room was not found."),
             StatusCodes.Status404NotFound);
         yield return new TestCaseData(
+            new RentalCostValidationException("monthlyRent", "monthlyRent must be greater than 0."),
+            StatusCodes.Status400BadRequest);
+        yield return new TestCaseData(
+            new RentalCostEstimateNotFoundException(Guid.NewGuid()),
+            StatusCodes.Status404NotFound);
+        yield return new TestCaseData(
+            new RentalCostEstimateAccessDeniedException(Guid.NewGuid()),
+            StatusCodes.Status403Forbidden);
+        yield return new TestCaseData(
+            new RentalCostEstimateQuotaExceededException(50),
+            StatusCodes.Status409Conflict);
+        yield return new TestCaseData(
             new RouteNotFoundException(),
             StatusCodes.Status404NotFound);
         yield return new TestCaseData(
