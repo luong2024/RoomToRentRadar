@@ -941,4 +941,14 @@
   <data name="Comparison_Selected" xml:space="preserve"><value>Đã thêm</value></data>
   <data name="Comparison_ViewButton" xml:space="preserve"><value>Xem so sánh</value></data>
   <data name="Rental_EntryHelp" xml:space="preserve"><value>Dành cho người đã nhận phòng để xác thực hợp đồng.</value></data>
+  <data name="Rental_RoomCode" xml:space="preserve"><value>Mã phòng: {0}</value></data>
+  <data name="Rental_RoomUnit" xml:space="preserve"><value>Số phòng: {0}</value></data>
+  <data name="Rental_DateHelp" xml:space="preserve"><value>Chỉ chọn ngày hiện tại hoặc quá khứ.</value></data>
+  <data name="Rental_FileSelected" xml:space="preserve"><value>Đã chọn tệp</value></data>
+  <data name="Rental_ReplaceFile" xml:space="preserve"><value>Thay tệp</value></data>
+  <data name="Rental_ChooseFileAction" xml:space="preserve"><value>Chọn tệp</value></data>
+  <data name="Rental_RemoveFileAction" xml:space="preserve"><value>Bỏ tệp</value></data>
+  <data name="Rental_SubmitConfirmation" xml:space="preserve"><value>Gửi yêu cầu xác nhận</value></data>
+  <data name="Rental_SubmissionHelp" xml:space="preserve"><value>Kiểm tra ngày nhận phòng và hợp đồng trước khi gửi.</value></data>
+  <data name="Rental_HistoryAction" xml:space="preserve"><value>Xem lịch sử yêu cầu</value></data>
 </root>

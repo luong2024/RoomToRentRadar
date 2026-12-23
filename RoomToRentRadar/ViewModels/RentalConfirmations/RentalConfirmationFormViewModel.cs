@@ -25,10 +25,13 @@ public sealed partial class RentalConfirmationFormViewModel(
     private RentalSubmission? _attempt;
     private DateTimeOffset? _retryAfter;
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft), nameof(HasRoom))] private RentalRoom? _room;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft), nameof(HasRoom), nameof(RoomMetadata))]
+    private RentalRoom? _room;
+    [ObservableProperty] private string? _roomPhotoUrl;
+    [ObservableProperty] private string? _roomPriceText;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private RentalConfirmation? _request;
     [ObservableProperty] private DateTime? _moveInDate;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedFileText), nameof(HasReplacement))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedFileText), nameof(SelectedFileSize), nameof(HasReplacement))]
     private RentalUpload? _upload;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _isSubmitting;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanChangeDraft))] private bool _uncertain;
@@ -46,10 +49,27 @@ public sealed partial class RentalConfirmationFormViewModel(
     public bool CanChangeDraft => CanEdit && !Uncertain;
     public bool HasSavedRequest => Saved is not null;
     public bool HasRoom => Room is not null;
+    public string? RoomMetadata
+    {
+        get
+        {
+            if (Room is not { } room)
+                return null;
+
+            var code = string.Format(Text("Rental_RoomCode"), room.RoomId);
+            return string.IsNullOrWhiteSpace(room.UnitLabel)
+                ? code
+                : $"{code} · {string.Format(Text("Rental_RoomUnit"), room.UnitLabel)}";
+        }
+    }
+
     public bool HasReplacement => Upload is not null;
     public string SelectedFileText => Upload is { } file
-        ? $"{file.FileName} ({file.Data.Length / 1024d:N1} KiB)"
+        ? file.FileName
         : Request is null ? Text("Rental_NoFile") : Text("Rental_KeepFile");
+    public string? SelectedFileSize => Upload is not { } file ? null
+        : file.Data.Length >= 1024 * 1024 ? $"{file.Data.Length / (1024d * 1024):N1} MiB"
+        : $"{file.Data.Length / 1024d:N1} KiB";
 
     partial void OnRequestChanged(RentalConfirmation? value) => OnPropertyChanged(nameof(SelectedFileText));
     partial void OnMoveInDateChanged(DateTime? value) => DateError = null;
@@ -120,6 +140,8 @@ public sealed partial class RentalConfirmationFormViewModel(
                     LoadError = Text("Rental_NotFound");
                 else
                 {
+                    RoomPhotoUrl = room.ImageUrls.FirstOrDefault(url => !string.IsNullOrWhiteSpace(url));
+                    RoomPriceText = string.Format(Text("Room_PriceFormat"), room.Price);
                     Room = new RentalRoom(room.Id, room.Title, room.Address, room.UnitLabel);
                     RestorePendingSubmission();
                 }
@@ -263,6 +285,8 @@ public sealed partial class RentalConfirmationFormViewModel(
     {
         _submissionCancellation?.Cancel();
         Room = null;
+        RoomPhotoUrl = null;
+        RoomPriceText = null;
         Request = null;
         MoveInDate = null;
         Upload = null;
