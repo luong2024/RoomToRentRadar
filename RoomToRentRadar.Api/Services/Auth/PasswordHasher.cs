@@ -11,6 +11,20 @@ public static class PasswordHasher
     private const int SaltSize = 16;
     private const int KeySize = 32;
 
+    private static readonly Lazy<(string Hash, string Salt)> DummyCredential =
+        new(() => HashPassword("RoomToRentRadar-timing-dummy"));
+
+    /// <summary>
+    /// Chạy PBKDF2 đủ số vòng dù email không tồn tại, để thời gian phản hồi không tiết lộ email nào đã đăng ký.
+    /// Luôn trả về false.
+    /// </summary>
+    public static bool VerifyAgainstDummy(string password)
+    {
+        var (hash, salt) = DummyCredential.Value;
+        VerifyPassword(string.IsNullOrEmpty(password) ? " " : password, hash, salt);
+        return false;
+    }
+
     public static (string Hash, string Salt) HashPassword(string password)
     {
         ArgumentException.ThrowIfNullOrEmpty(password);

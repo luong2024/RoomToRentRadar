@@ -107,7 +107,10 @@ public sealed class AuthService(
         }
 
         var user = await userRepository.GetByEmailAsync(email, cancellationToken);
-        if (user is null || !PasswordHasher.VerifyPassword(password, user.PasswordHash, user.PasswordSalt))
+        var passwordOk = user is null
+            ? PasswordHasher.VerifyAgainstDummy(password)
+            : PasswordHasher.VerifyPassword(password, user.PasswordHash, user.PasswordSalt);
+        if (user is null || !passwordOk)
         {
             // Email không tồn tại cũng bị đếm để không lộ email nào đã đăng ký.
             _loginAttempts.RecordFailure(attemptKey);

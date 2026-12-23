@@ -93,4 +93,12 @@ public sealed class AuthLoginHardeningTests
 
         StatusOf(await controller.Login(unknown)).Should().Be(StatusCodes.Status429TooManyRequests);
     }
+
+    [Fact]
+    public void PasswordHasher_VerifyAgainstDummy_AlwaysFailsForAnyPassword()
+    {
+        PasswordHasher.VerifyAgainstDummy("RoomToRentRadar-timing-dummy").Should().BeFalse();
+        PasswordHasher.VerifyAgainstDummy("123456").Should().BeFalse();
+        PasswordHasher.VerifyAgainstDummy(string.Empty).Should().BeFalse();
+    }
 }
