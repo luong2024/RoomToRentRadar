@@ -938,4 +938,7 @@
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
   <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>QR mô phỏng – không chuyển tiền</value></data>
+  <data name="Comparison_Selected" xml:space="preserve"><value>Đã thêm</value></data>
+  <data name="Comparison_ViewButton" xml:space="preserve"><value>Xem so sánh</value></data>
+  <data name="Rental_EntryHelp" xml:space="preserve"><value>Dành cho người đã nhận phòng để xác thực hợp đồng.</value></data>
 </root>

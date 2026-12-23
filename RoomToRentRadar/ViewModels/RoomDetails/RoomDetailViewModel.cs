@@ -107,6 +107,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
     [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
+    [NotifyPropertyChangedFor(nameof(IsRoomInComparison))]
     [NotifyPropertyChangedFor(nameof(BookButtonText))]
     [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
     [NotifyPropertyChangedFor(nameof(AdditionalDetailsDisplay))]
@@ -148,6 +149,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public bool HasComparison => _comparisonSelection is not null;
     public bool CanAddToComparison => HasComparison && !IsBusy && Room is not null;
+    public bool IsRoomInComparison => Room is { Id: { } roomId } &&
+        _comparisonSelection?.GetRooms().Any(item => item.Id == roomId.Trim()) == true;
+    public string ComparisonCount => $"{_comparisonSelection?.GetRooms().Count ?? 0}/{RoomComparisonSelection.MaximumRooms}";
+
     public string ViewComparisonText => string.Format(
         LocalizationResourceManager.Instance.CurrentCulture,
         LocalizationResourceManager.Instance["Comparison_View"],
@@ -162,7 +167,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public void RefreshComparison()
     {
         SetComparisonMessage(null);
-        OnPropertyChanged(nameof(ViewComparisonText));
+        NotifyComparisonSelectionChanged();
     }
 
     [RelayCommand]
@@ -180,6 +185,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             AddRoomToComparisonResult.LimitReached => "Comparison_LimitReached",
             _ => "Comparison_UnavailableRoom"
         });
+        NotifyComparisonSelectionChanged();
+    }
+
+    private void NotifyComparisonSelectionChanged()
+    {
+        OnPropertyChanged(nameof(IsRoomInComparison));
+        OnPropertyChanged(nameof(ComparisonCount));
         OnPropertyChanged(nameof(ViewComparisonText));
     }
 
