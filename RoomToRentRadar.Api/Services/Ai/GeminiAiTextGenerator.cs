@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,7 @@ public sealed class GeminiAiTextGenerator(
 {
     private const string DefaultModel = "gemini-2.5-flash";
     public const string ApiKeyHeader = "x-goog-api-key";
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
     private readonly AiOptions _options = options.Value;
 
     public bool IsEnabled => true;
@@ -63,13 +65,17 @@ public sealed class GeminiAiTextGenerator(
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            var response = await SendAsync(url, apiKey, payload, timeout.Token);
+            if (IsTransient(response.StatusCode))
             {
-                Content = JsonContent.Create(payload)
-            };
-            request.Headers.Add(ApiKeyHeader, apiKey);
+                // Free tier hay trả 429/503 thoáng qua: thử lại đúng 1 lần, vẫn trong hạn mức TimeoutSeconds.
+                logger.LogInformation("Gemini returned HTTP {StatusCode}; retrying once.", (int)response.StatusCode);
+                response.Dispose();
+                await Task.Delay(RetryDelay, timeout.Token);
+                response = await SendAsync(url, apiKey, payload, timeout.Token);
+            }
 
-            using var response = await httpClient.SendAsync(request, timeout.Token);
+            using var _ = response;
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Gemini returned HTTP {StatusCode} for model {Model}; using rule-based answer.", (int)response.StatusCode, model);
@@ -113,6 +119,20 @@ public sealed class GeminiAiTextGenerator(
             return null;
         }
     }
+
+    private Task<HttpResponseMessage> SendAsync(string url, string apiKey, object payload, CancellationToken cancellationToken)
+    {
+        // HttpRequestMessage không gửi lại được nên mỗi lần thử tạo request mới.
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add(ApiKeyHeader, apiKey);
+        return httpClient.SendAsync(request, cancellationToken);
+    }
+
+    private static bool IsTransient(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable;
 
     /// <summary>
     /// gemini-2.5-flash bật "thinking" mặc định và token suy nghĩ bị tính chung vào maxOutputTokens (<= 1024 ở đây),
