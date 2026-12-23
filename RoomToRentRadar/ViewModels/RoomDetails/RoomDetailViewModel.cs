@@ -137,6 +137,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(RoomTotalDisplay))]
     [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
     [NotifyPropertyChangedFor(nameof(ShowDepositAction))]
+    [NotifyPropertyChangedFor(nameof(ShowInspectionChecklistAction))]
     [NotifyPropertyChangedFor(nameof(CanStartDeposit))]
     [NotifyPropertyChangedFor(nameof(DepositActionButtonText))]
     public partial RoomDetailModel? Room { get; set; }
@@ -192,6 +193,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         !IsBusy && Room is { } room && !string.IsNullOrWhiteSpace(room.Id)
             ? NavigateAsync($"{AppRoutes.RentalConfirmationForm}?roomId={Uri.EscapeDataString(room.Id)}")
             : Task.CompletedTask;
+
+    public bool ShowInspectionChecklistAction => HasRoom && _sessionService.IsAuthenticated &&
+        string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase);
+
+    [RelayCommand]
+    private Task OpenInspectionChecklistAsync() => ShowInspectionChecklistAction && !IsBusy && Room is { } room
+        ? NavigateAsync($"{AppRoutes.InspectionChecklist}?roomId={Uri.EscapeDataString(room.Id)}" +
+            $"&title={Uri.EscapeDataString(room.Title ?? string.Empty)}&address={Uri.EscapeDataString(DisplayAddress ?? string.Empty)}")
+        : Task.CompletedTask;
 
     public bool ShowDepositAction =>
         HasRoom &&
@@ -702,6 +712,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(LandlordTypeDisplay));
         OnPropertyChanged(nameof(HasLandlordType));
         OnPropertyChanged(nameof(ShowDepositAction));
+        OnPropertyChanged(nameof(ShowInspectionChecklistAction));
         OnPropertyChanged(nameof(CanStartDeposit));
         OnPropertyChanged(nameof(DepositActionButtonText));
         _ = RefreshActiveDepositStatusAsync();
@@ -2084,6 +2095,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(HasHouseRulesHistory));
         OnPropertyChanged(nameof(HasHouseRulesEditError));
         OnPropertyChanged(nameof(ShowDepositAction));
+        OnPropertyChanged(nameof(ShowInspectionChecklistAction));
         OnPropertyChanged(nameof(HasActiveDepositAttempt));
         OnPropertyChanged(nameof(CanStartDeposit));
         OnPropertyChanged(nameof(DepositActionButtonText));

@@ -621,6 +621,9 @@
 
                             <Button Text="{loc:Translate Rental_FormTitle}" Style="{StaticResource SecondaryButton}"
                                     Command="{Binding OpenRentalConfirmationCommand}" />
+                            <Button Text="{loc:Translate Inspection_Open}" Style="{StaticResource SecondaryButton}"
+                                    CornerRadius="14" MinimumHeightRequest="48" IsVisible="{Binding ShowInspectionChecklistAction}"
+                                    Command="{Binding OpenInspectionChecklistCommand}" AutomationId="OpenInspectionChecklist" />
                             <VerticalStackLayout IsVisible="{Binding HasComparison}" Spacing="8">
                                 <Button Text="{loc:Translate Key=Comparison_Add}"
                                         Style="{StaticResource MainScreenPrimaryAction}" CornerRadius="14" MinimumHeightRequest="48"
