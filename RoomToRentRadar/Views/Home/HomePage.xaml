@@ -102,17 +102,10 @@
                                 Text="{x:Static f:FluentUI.alert_20_regular}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
                                 VerticalOptions="Center" />
-                            <!-- Subtle Unread Dot -->
-                            <Border
-                                Margin="0,9,10,0"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}"
-                                HeightRequest="8"
-                                HorizontalOptions="End"
-                                Stroke="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
-                                StrokeShape="RoundRectangle 4"
-                                StrokeThickness="1.5"
-                                VerticalOptions="Start"
-                                WidthRequest="8" />
+                            <Border x:Name="NotificationUnreadDot" Margin="0,9,10,0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}"
+                                    HeightRequest="8" WidthRequest="8" StrokeShape="RoundRectangle 4"
+                                    HorizontalOptions="End" VerticalOptions="Start" IsVisible="False" />
                         </Grid>
                     </Border>
 

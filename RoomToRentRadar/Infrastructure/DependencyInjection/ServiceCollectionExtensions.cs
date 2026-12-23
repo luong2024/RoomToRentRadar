@@ -87,12 +87,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRentalContractPicker, RentalContractPicker>();
         services.AddSingleton<PendingRentalSubmissions>();
-        services.AddSingleton<IRentalConfirmationService>(sp =>
+        services.AddSingleton<RentalConfirmationService>(sp =>
             new RentalConfirmationService(new HttpClient(sp.GetRequiredService<AuthenticationHeaderHandler>())
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
                 Timeout = ApiClient.DefaultMultipartTimeout
             }));
+        services.AddSingleton<IRentalConfirmationService>(sp => sp.GetRequiredService<RentalConfirmationService>());
+        services.AddSingleton<IRentalWorkspaceService>(sp => sp.GetRequiredService<RentalConfirmationService>());
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
         services.AddSingleton<IRoomMediaFilePicker, MauiRoomMediaFilePicker>();
@@ -147,6 +149,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailsPage>();
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
+        services.AddTransient<RentalInboxViewModel>();
+        services.AddTransient<RentalInboxBadge>();
+        services.AddTransient<RentalInboxPage>();
+        services.AddTransient<RentalReviewDetailViewModel>();
+        services.AddTransient<RentalReviewDetailPage>();
         services.AddTransient<RentalConfirmationFormViewModel>();
         services.AddTransient<RentalConfirmationFormPage>();
         services.AddTransient<RentalConfirmationHistoryViewModel>();

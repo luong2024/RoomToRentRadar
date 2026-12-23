@@ -11,6 +11,7 @@
             <Label Text="{Binding LoadError}" />
             <Button Text="{loc:Translate Rental_Retry}" Command="{Binding RefreshCommand}" IsVisible="{Binding HasLoadError}" />
             <VerticalStackLayout Spacing="8" IsVisible="{Binding HasRequest}">
+                <Label Text="{Binding NoticeText}" />
                 <Label Text="{Binding StatusText}" Style="{StaticResource MainScreenSectionTitle}" />
                 <Label Text="{loc:Translate Rental_RoomLabel}" />
                 <Label Text="{Binding Request.Room.Title}" />
@@ -21,7 +22,9 @@
                 <Label Text="{Binding MoveInDateText}" />
                 <Label Text="{loc:Translate Rental_SubmittedAt}" />
                 <Label Text="{Binding SubmittedAtText}" />
-                <Label Text="{Binding ReasonText}" IsVisible="{Binding CanResubmit}" />
+                <Label Text="{Binding ReasonText}" IsVisible="{Binding HasReason}" />
+                <Label Text="{loc:Translate Rental_DecisionAt}" IsVisible="{Binding HasDecision}" />
+                <Label Text="{Binding DecisionAtText}" IsVisible="{Binding HasDecision}" />
                 <Button Text="{loc:Translate Rental_Resubmit}" Command="{Binding OpenResubmitCommand}" IsVisible="{Binding CanResubmit}" />
                 <Button Text="{loc:Translate Rental_Refresh}" Command="{Binding RefreshCommand}" />
             </VerticalStackLayout>

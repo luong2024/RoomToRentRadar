@@ -493,6 +493,28 @@
   <data name="Rental_Empty" xml:space="preserve">
     <value>Bạn chưa có yêu cầu xác nhận thuê nào.</value>
   </data>
+  <data name="Rental_Unread" xml:space="preserve"><value>Chưa đọc</value></data>
+  <data name="Rental_ReviewQueue" xml:space="preserve"><value>Yêu cầu chờ xác nhận</value></data>
+  <data name="Rental_ReviewNotice" xml:space="preserve"><value>Có yêu cầu xác nhận nhận phòng mới</value></data>
+  <data name="Rental_DecisionNotice" xml:space="preserve"><value>Có kết quả xác nhận nhận phòng</value></data>
+  <data name="Rental_InboxEmpty" xml:space="preserve"><value>Chưa có mục nào</value></data>
+  <data name="Rental_Tenant" xml:space="preserve"><value>Người thuê</value></data>
+  <data name="Rental_DecisionReasonRequired" xml:space="preserve"><value>Nhập lý do khi yêu cầu bổ sung hoặc từ chối</value></data>
+  <data name="Rental_DecisionConflict" xml:space="preserve"><value>Hồ sơ đã thay đổi. Hãy kiểm tra bản mới nhất trước khi quyết định.</value></data>
+  <data name="Rental_StatusConfirmed" xml:space="preserve"><value>Đã xác nhận</value></data>
+  <data name="Rental_StatusRejected" xml:space="preserve"><value>Đã từ chối</value></data>
+  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung</value></data>
+  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối</value></data>
+  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận đã giao phòng</value></data>
+  <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Chờ phân công bên cho thuê</value></data>
+  <data name="Rental_NoticeVersion" xml:space="preserve"><value>Phiên bản {0}</value></data>
+  <data name="Rental_NoticeOutdated" xml:space="preserve"><value>Thông báo này thuộc phiên bản {0}. Bạn đang xem phiên bản {1}.</value></data>
+  <data name="Rental_ViewContract" xml:space="preserve"><value>Xem hợp đồng</value></data>
+  <data name="Rental_CloseContract" xml:space="preserve"><value>Đóng</value></data>
+  <data name="Rental_PreviousContractPage" xml:space="preserve"><value>Trang trước</value></data>
+  <data name="Rental_NextContractPage" xml:space="preserve"><value>Trang sau</value></data>
+  <data name="Rental_ContractPreviewError" xml:space="preserve"><value>Không mở được hợp đồng. Hãy làm mới hồ sơ rồi thử lại.</value></data>
   <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
     <value>Đặt cọc phòng</value>
   </data>
