@@ -51,6 +51,33 @@ public sealed class DepositPaymentServiceTests
     }
 
     [Test]
+    public async Task Notifications_RequestsOnlyTheServerCursorAndReadsSettlement()
+    {
+        var notice = new DepositNotificationDto(SampleTxId, "DEP123", "Studio", "Succeeded", DateTimeOffset.UtcNow);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/deposits/notifications?before=abc%2F123"));
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK,
+                JsonSerializer.Serialize(new DepositNotificationsPageDto([notice], "next"))));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var page = await new DepositPaymentService(client).GetNotificationsAsync("abc/123");
+        Assert.That(page.Items.Single(), Is.EqualTo(notice));
+        Assert.That(page.NextCursor, Is.EqualTo("next"));
+    }
+
+    [Test]
+    public void Notifications_RejectsNonSettlementInsteadOfDisplayingPaymentConfirmation()
+    {
+        var pending = new DepositNotificationDto(SampleTxId, "DEP123", "Studio", "Pending", DateTimeOffset.UtcNow);
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK,
+            JsonSerializer.Serialize(new DepositNotificationsPageDto([pending], null)))));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        Assert.ThrowsAsync<JsonException>(() => new DepositPaymentService(client).GetNotificationsAsync(null));
+    }
+
+    [Test]
     public async Task GetHistory_SendsBothCursorFieldsAndParsesEmptyPage()
     {
         var cursor = new DepositHistoryCursor(new DateTimeOffset(2026, 12, 20, 8, 0, 0, TimeSpan.Zero), SampleTxId);

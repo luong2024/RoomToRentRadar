@@ -75,7 +75,7 @@ public class RouteGuardService : IRouteGuardService
             [UserRoleConstants.Student],
             IsRelativeStackRoute: true),
         new(
-            [AppRoutes.RentalInbox],
+            [AppRoutes.RentalInbox, AppRoutes.DepositNotifications],
             [],
             RouteRequirement.Roles,
             [UserRoleConstants.Student, UserRoleConstants.Landlord],

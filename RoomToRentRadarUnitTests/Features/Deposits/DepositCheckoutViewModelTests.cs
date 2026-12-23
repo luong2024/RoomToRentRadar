@@ -115,6 +115,28 @@ public sealed class DepositCheckoutViewModelTests
     }
 
     [Test]
+    public async Task LoadCheckout_StorageUnavailable_BlocksCreationUntilRetrySucceeds()
+    {
+        var ctx = CreateContext(BuildEligibleRoom());
+        ctx.PaymentService.SetupSequence(s => s.GetActiveDepositAsync("room-101", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DepositApiException(HttpStatusCode.ServiceUnavailable, "deposit_storage_unavailable"))
+            .ReturnsAsync((DepositSummaryDto?)null);
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room-101" });
+        ctx.ViewModel.Activate();
+
+        await ctx.ViewModel.LoadCheckoutAsync();
+        Assert.That(ctx.ViewModel.LoadError, Is.EqualTo(LocalizationResourceManager.Instance["Deposit_Error_ServiceUnavailable"]));
+        Assert.That(ctx.ViewModel.CanConfirmPayment, Is.False);
+        await ctx.ViewModel.ConfirmAndPayAsync();
+
+        await ctx.ViewModel.LoadCheckoutAsync();
+        Assert.That(ctx.ViewModel.HasLoadError, Is.False);
+        Assert.That(ctx.ViewModel.CanConfirmPayment, Is.True);
+        ctx.PaymentService.Verify(s => s.CreateDepositTransactionAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
     public async Task LoadCheckout_ResumesServerDepositWithoutLocalAttemptOrNewCreate()
     {
         var ctx = CreateContext(BuildEligibleRoom());

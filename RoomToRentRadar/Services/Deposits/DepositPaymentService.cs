@@ -107,6 +107,27 @@ public sealed class DepositPaymentService : IDepositPaymentService
         return await SendTransactionRequestAsync(request, cancellationToken);
     }
 
+    public async Task<DepositNotificationsPageDto> GetNotificationsAsync(
+        string? cursor, CancellationToken cancellationToken = default)
+    {
+        var endpoint = $"{DepositsEndpoint}/notifications";
+        if (cursor is not null)
+        {
+            endpoint += $"?before={Uri.EscapeDataString(cursor)}";
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        var page = await SendDepositRequestAsync<DepositNotificationsPageDto>(request, cancellationToken);
+        if (page?.Items is null || page.Items.Any(item => item is null || item.TransactionId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(item.RoomTitle) || string.IsNullOrWhiteSpace(item.TransactionCode) ||
+            item.CreatedAtUtc == default || item.Status is not ("Succeeded" or "Expired" or "RequiresManualReview")))
+        {
+            throw new JsonException("Invalid deposit notification response.");
+        }
+
+        return page;
+    }
+
     public async Task<DepositHistoryPageDto> GetHistoryAsync(
         DepositHistoryCursor? cursor, CancellationToken cancellationToken = default)
     {

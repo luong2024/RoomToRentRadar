@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -78,7 +79,37 @@ public sealed class CosmosDepositTransactionsContainerProvider : IDepositTransac
                 return;
             }
 
-            var dbResponse = await _cosmosClient.CreateDatabaseIfNotExistsAsync(_databaseName, cancellationToken: cancellationToken);
+            try
+            {
+                await OpenOrCreateAsync(_cosmosClient, cancellationToken);
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                                             ex.RetryAfter.GetValueOrDefault() <= TimeSpan.FromSeconds(2))
+            {
+                // A create may have reached Cosmos even if its response failed. Recheck before provisioning.
+                await Task.Delay(ex.RetryAfter ?? TimeSpan.FromSeconds(1), cancellationToken);
+                await OpenOrCreateAsync(_cosmosClient, cancellationToken);
+            }
+
+            _containerEnsured = true;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
+    private async Task OpenOrCreateAsync(CosmosClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.GetContainer(_databaseName, _containerName).ReadContainerAsync(cancellationToken: cancellationToken);
+            return;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Only a confirmed missing resource should trigger provisioning.
+            var dbResponse = await client.CreateDatabaseIfNotExistsAsync(_databaseName, cancellationToken: cancellationToken);
             var properties = new ContainerProperties(_containerName, PartitionKeyPath)
             {
                 IndexingPolicy = new IndexingPolicy
@@ -108,11 +139,6 @@ public sealed class CosmosDepositTransactionsContainerProvider : IDepositTransac
             };
 
             await dbResponse.Database.CreateContainerIfNotExistsAsync(properties, cancellationToken: cancellationToken);
-            _containerEnsured = true;
-        }
-        finally
-        {
-            _initLock.Release();
         }
     }
 

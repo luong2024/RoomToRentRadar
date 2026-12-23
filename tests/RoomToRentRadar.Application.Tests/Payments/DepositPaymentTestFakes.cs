@@ -35,6 +35,7 @@ internal sealed class FakeDepositTransactionRepository(
     private readonly Dictionary<Guid, DepositTransaction> _transactions = [];
     private readonly Dictionary<string, Dictionary<string, Guid>> _activeRoomSlots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<Guid>> _succeededRoomSlots = new(StringComparer.Ordinal);
+    private readonly List<(Guid Recipient, DepositSettlementNotification Notice)> _notifications = [];
     private readonly HashSet<string> _webhookEvents = new(StringComparer.Ordinal);
 
     public Func<DepositTransaction, Task>? OnBeforeCreateInitiatingAsync { get; set; }
@@ -274,6 +275,29 @@ internal sealed class FakeDepositTransactionRepository(
         }
     }
 
+    public Task<IReadOnlyList<DepositSettlementNotification>> ListNotificationsAsync(
+        Guid recipientId, int limit, string? before, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            return Task.FromResult<IReadOnlyList<DepositSettlementNotification>>(_notifications
+                .Where(n => n.Recipient == recipientId && (before is null || string.CompareOrdinal(n.Notice.OrderKey, before) < 0))
+                .Select(n => n.Notice).OrderByDescending(n => n.OrderKey, StringComparer.Ordinal)
+                .Take(limit).ToArray());
+        }
+    }
+
+    private void RecordSettlement(DepositTransaction transaction)
+    {
+        if (transaction.HasNewSettlement)
+        {
+            var notice = new DepositSettlementNotification(transaction.Id, transaction.TransactionCode,
+                transaction.RoomTitleSnapshot, transaction.Status, transaction.UpdatedAtUtc);
+            _notifications.Add((transaction.StudentId, notice));
+            _notifications.Add((transaction.LandlordId, notice));
+        }
+    }
+
     public Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
         Guid studentId, int limit, DepositHistoryCursor? before, CancellationToken cancellationToken = default)
     {
@@ -318,6 +342,7 @@ internal sealed class FakeDepositTransactionRepository(
                 return Task.FromResult(false);
             }
 
+            RecordSettlement(transaction);
             var stored = Clone(transaction);
             var newEtag = Guid.NewGuid().ToString("N");
             stored.SetConcurrencyToken(newEtag);
@@ -350,6 +375,7 @@ internal sealed class FakeDepositTransactionRepository(
             }
 
             _webhookEvents.Add(eventId);
+            RecordSettlement(transaction);
             var stored = Clone(transaction);
             var newEtag = Guid.NewGuid().ToString("N");
             stored.SetConcurrencyToken(newEtag);

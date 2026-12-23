@@ -486,6 +486,34 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
         return matches.Count > 0 ? matches[0].ToDomain() : null;
     }
 
+    public async Task<IReadOnlyList<DepositSettlementNotification>> ListNotificationsAsync(
+        Guid recipientId, int limit, string? before, CancellationToken cancellationToken = default)
+    {
+        await _containerProvider.EnsureContainerAsync(cancellationToken);
+        var range = before is null ? string.Empty : " AND c.notificationOrder < @before";
+        var query = new QueryDefinition(
+            $"SELECT TOP @take * FROM c WHERE c.kind = @kind AND c.recipientId = @recipientId{range} ORDER BY c.notificationOrder DESC")
+            .WithParameter("@take", limit)
+            .WithParameter("@kind", DepositTransactionDocument.NotificationKind)
+            .WithParameter("@recipientId", recipientId);
+        if (before is not null)
+        {
+            query.WithParameter("@before", before);
+        }
+
+        var documents = await Container.QueryAsync(new CosmosReadQuery<DepositTransactionDocument>(
+            query, docs => docs.Where(doc =>
+                    (string?)doc["kind"] == DepositTransactionDocument.NotificationKind &&
+                    Guid.TryParse((string?)doc["recipientId"], out var owner) && owner == recipientId &&
+                    (before is null || string.CompareOrdinal((string?)doc["notificationOrder"], before) < 0))
+                .OrderByDescending(doc => (string?)doc["notificationOrder"], StringComparer.Ordinal)
+                .Take(limit).ToArray()), cancellationToken);
+
+        return documents.Select(doc => new DepositSettlementNotification(
+            doc.TransactionId!.Value, doc.TransactionCode!, doc.RoomTitleSnapshot!,
+            (DepositTransactionStatus)doc.Status!.Value, doc.CreatedAtUtc!.Value)).ToArray();
+    }
+
     public async Task<IReadOnlyList<DepositTransaction>> ListStudentHistoryAsync(
         Guid studentId,
         int limit,
@@ -609,6 +637,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             CosmosBatchOperation<DepositTransactionDocument>.Replace(txDocId, txDoc, transaction.ConcurrencyToken)
         };
 
+        AppendSettlementNotifications(transaction, roomPartition, operations);
         await AppendCapacitySyncIfNeededAsync(roomPartition, transaction, operations, cancellationToken);
 
         try
@@ -664,6 +693,7 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
             CosmosBatchOperation<DepositTransactionDocument>.Replace(txDocId, txDoc, transaction.ConcurrencyToken)
         };
 
+        AppendSettlementNotifications(transaction, roomPartition, operations);
         await AppendCapacitySyncIfNeededAsync(roomPartition, transaction, operations, cancellationToken);
 
         try
@@ -803,6 +833,38 @@ public sealed class CosmosDepositTransactionRepository : IDepositTransactionRepo
 
         var documents = await Container.QueryAsync(query, cancellationToken);
         return documents.Select(d => d.ToDomain()).ToArray();
+    }
+
+    private static void AppendSettlementNotifications(
+        DepositTransaction transaction,
+        string roomPartition,
+        List<CosmosBatchOperation<DepositTransactionDocument>> operations)
+    {
+        if (!transaction.HasNewSettlement)
+        {
+            return;
+        }
+
+        var notice = new DepositSettlementNotification(transaction.Id, transaction.TransactionCode,
+            transaction.RoomTitleSnapshot, transaction.Status, transaction.UpdatedAtUtc);
+        foreach (var recipient in new[] { transaction.StudentId, transaction.LandlordId })
+        {
+            var id = $"notice:{transaction.Id:N}:{(int)transaction.Status}:{recipient:N}";
+            var document = new DepositTransactionDocument
+            {
+                Id = id,
+                PartitionKey = roomPartition,
+                Kind = DepositTransactionDocument.NotificationKind,
+                RecipientId = recipient,
+                NotificationOrder = notice.OrderKey,
+                TransactionId = notice.TransactionId,
+                TransactionCode = notice.TransactionCode,
+                Status = (int)notice.Status,
+                RoomTitleSnapshot = notice.RoomTitle,
+                CreatedAtUtc = notice.CreatedAtUtc
+            };
+            operations.Add(CosmosBatchOperation<DepositTransactionDocument>.Create(id, document));
+        }
     }
 
     private async Task AppendCapacitySyncIfNeededAsync(

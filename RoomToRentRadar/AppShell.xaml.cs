@@ -114,6 +114,12 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
             Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
             Routing.RegisterRoute(AppRoutes.DepositHistory, typeof(DepositHistoryPage));
+            Routing.RegisterRoute(AppRoutes.DepositNotifications, typeof(DepositNotificationsPage));
+
+            var notificationsMenu = new MenuItem();
+            notificationsMenu.SetBinding(MenuItem.TextProperty, new Binding(
+                "[Deposit_NotificationsTitle]", source: LocalizationResourceManager.Instance));
+            ShellItem notificationsItem = notificationsMenu;
 
             var historyMenu = new MenuItem();
             historyMenu.SetBinding(MenuItem.TextProperty, new Binding(
@@ -126,10 +132,22 @@ namespace RoomToRentRadar
                     _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositHistory, _sessionService.CurrentUser)
                         == RouteAccessStatus.Allowed;
                 Shell.SetFlyoutItemIsVisible(historyItem, visible);
+                Shell.SetFlyoutItemIsVisible(notificationsItem, _sessionService?.IsAuthenticated == true &&
+                    _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositNotifications, _sessionService.CurrentUser)
+                        == RouteAccessStatus.Allowed);
             }
 
             UpdateVisibility();
             Items.Add(historyItem);
+            Items.Add(notificationsItem);
+            notificationsMenu.Clicked += async (_, _) =>
+            {
+                FlyoutIsPresented = false;
+                if (CurrentPage is not DepositNotificationsPage)
+                {
+                    await NavigateProtectedTabAsync(AppRoutes.DepositNotifications);
+                }
+            };
             if (_sessionService is { } session)
             {
                 session.CurrentUserChanged += (_, _) => Dispatcher.Dispatch(UpdateVisibility);

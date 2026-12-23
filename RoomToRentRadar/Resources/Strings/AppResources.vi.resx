@@ -878,6 +878,27 @@
   <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
     <value>Chưa có thông tin thanh toán. Hãy kiểm tra trạng thái giao dịch rồi thử lại.</value>
   </data>
+  <data name="Deposit_NotificationsTitle" xml:space="preserve">
+    <value>Thông báo đặt cọc</value>
+  </data>
+  <data name="Deposit_NotificationsRefresh" xml:space="preserve">
+    <value>Làm mới</value>
+  </data>
+  <data name="Deposit_NotificationsSandbox" xml:space="preserve">
+    <value>Chỉ áp dụng cho thanh toán thử nghiệm</value>
+  </data>
+  <data name="Deposit_NotificationsEmpty" xml:space="preserve">
+    <value>Chưa có thông báo đặt cọc.</value>
+  </data>
+  <data name="Deposit_NotificationsSucceeded" xml:space="preserve">
+    <value>Đã xác nhận thanh toán tiền cọc</value>
+  </data>
+  <data name="Deposit_NotificationsExpired" xml:space="preserve">
+    <value>Đã hết hạn thanh toán tiền cọc</value>
+  </data>
+  <data name="Deposit_NotificationsReview" xml:space="preserve">
+    <value>Khoản thanh toán muộn cần được kiểm tra</value>
+  </data>
   <data name="Deposit_HistoryTitle" xml:space="preserve">
     <value>Lịch sử đặt cọc</value>
   </data>
@@ -913,4 +934,5 @@
   <data name="Room_ContactSignInButton" xml:space="preserve"><value>Đăng nhập</value></data>
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
+  <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>QR mô phỏng – không chuyển tiền</value></data>
 </root>

@@ -878,6 +878,27 @@
   <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
     <value>Payment details are unavailable. Check the transaction status and try again.</value>
   </data>
+  <data name="Deposit_NotificationsTitle" xml:space="preserve">
+    <value>Deposit notifications</value>
+  </data>
+  <data name="Deposit_NotificationsRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Deposit_NotificationsSandbox" xml:space="preserve">
+    <value>Sandbox payments only</value>
+  </data>
+  <data name="Deposit_NotificationsEmpty" xml:space="preserve">
+    <value>No deposit updates yet.</value>
+  </data>
+  <data name="Deposit_NotificationsSucceeded" xml:space="preserve">
+    <value>Deposit payment confirmed</value>
+  </data>
+  <data name="Deposit_NotificationsExpired" xml:space="preserve">
+    <value>Deposit payment window expired</value>
+  </data>
+  <data name="Deposit_NotificationsReview" xml:space="preserve">
+    <value>Late payment needs review</value>
+  </data>
   <data name="Deposit_HistoryTitle" xml:space="preserve">
     <value>Deposit history</value>
   </data>
@@ -913,4 +934,5 @@
   <data name="Room_ContactSignInButton" xml:space="preserve"><value>Sign in</value></data>
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Address is temporarily hidden</value></data>
+  <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>Simulated QR – do not transfer money</value></data>
 </root>
