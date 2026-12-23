@@ -8,14 +8,20 @@ public sealed class AiOptions
     /// <summary>false (mặc định) = không gọi LLM, các API dùng câu trả lời sinh theo luật (deterministic).</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>Nhà cung cấp LLM: "Claude" (mặc định) hoặc "Gemini" (Google AI Studio).</summary>
+    /// <summary>
+    /// Nhà cung cấp LLM: "Claude" (mặc định) hoặc "Gemini" (Google AI Studio, US19 T19.1).
+    /// Bật Gemini lúc chạy bằng biến môi trường, không sửa appsettings:
+    /// <c>Ai__Enabled=true</c>, <c>Ai__Provider=Gemini</c>, <c>Ai__Model=gemini-2.5-flash</c>,
+    /// <c>Ai__ApiKey=&lt;key&gt;</c> (hoặc <c>GEMINI_API_KEY</c>). Thiếu key/lỗi mạng => tự fallback trả lời theo luật.
+    /// </summary>
     public string Provider { get; set; } = "Claude";
 
     public string Model { get; set; } = "claude-opus-5-5";
 
     /// <summary>
-    /// Không đặt key trong appsettings.json. Để trống thì SDK tự đọc biến môi trường ANTHROPIC_API_KEY
-    /// (hoặc đặt bằng <c>dotnet user-secrets set "Ai:ApiKey" "..."</c> khi chạy local).
+    /// Không đặt key trong appsettings.json hay source. Đặt qua biến môi trường <c>Ai__ApiKey</c>
+    /// hoặc <c>dotnet user-secrets set "Ai:ApiKey" "..."</c> khi chạy local. Để trống thì Claude đọc
+    /// ANTHROPIC_API_KEY, Gemini đọc GEMINI_API_KEY.
     /// </summary>
     public string? ApiKey { get; set; }
 
