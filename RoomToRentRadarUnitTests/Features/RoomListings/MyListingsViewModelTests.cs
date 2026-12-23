@@ -173,18 +173,18 @@ public sealed class MyListingsViewModelTests
         _viewModel.Listings.Add(rejected);
         _viewModel.Listings.Add(resubmittedPendingAdmin);
 
-        // Rejected and resubmitted PendingReview (RequiresAdminApproval) listings cannot be published via MyListingsViewModel
+     
         await _viewModel.PublishListingAsync(rejected);
         await _viewModel.PublishListingAsync(resubmittedPendingAdmin);
         _mockService.Verify(s => s.PublishListingAsync("listing-rejected", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockService.Verify(s => s.PublishListingAsync("listing-pending-admin", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Cancelled confirmation does not invoke API
+
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(false);
         await _viewModel.PublishListingAsync(hidden);
         _mockService.Verify(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Confirmed publish failure retains hidden state and shows error
+       
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
         _mockService
             .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
@@ -197,7 +197,6 @@ public sealed class MyListingsViewModelTests
             Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
         });
 
-        // Confirmed publish success updates card to Published & visible
         _mockService
             .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ListingManagementOperationResult.Success("listing-hidden", isPublished: true));
@@ -263,7 +262,7 @@ public sealed class MyListingsViewModelTests
 
         var inFlight = _viewModel.EditListingCommand.ExecuteAsync(first);
 
-        // Other rows' Edit Listing buttons must stay visually enabled rather than dimming together.
+      
         Assert.That(_viewModel.EditListingCommand.CanExecute(second), Is.True);
 
         await _viewModel.EditListingCommand.ExecuteAsync(second);
