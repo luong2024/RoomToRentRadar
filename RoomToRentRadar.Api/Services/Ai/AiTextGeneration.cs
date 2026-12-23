@@ -8,6 +8,9 @@ public sealed class AiOptions
     /// <summary>false (mặc định) = không gọi LLM, các API dùng câu trả lời sinh theo luật (deterministic).</summary>
     public bool Enabled { get; set; }
 
+    /// <summary>Nhà cung cấp LLM: "Claude" (mặc định) hoặc "Gemini" (Google AI Studio).</summary>
+    public string Provider { get; set; } = "Claude";
+
     public string Model { get; set; } = "claude-opus-5-5";
 
     /// <summary>
