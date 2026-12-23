@@ -50,8 +50,85 @@ public class RoomDetailServiceTests
             Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "theo kWh" : "per kWh"));
             Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Tiền nước: Miễn phí" : "Water: Free"));
             Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Máy giặt: Dùng chung" : "Washing machine: Shared"));
-            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Cho phép thú cưng: Không" : "Pets allowed: No"));
+            Assert.That(room.AdditionalDetails, Does.Not.Contain(vietnamese ? "Cho phép thú cưng" : "Pets allowed"));
+            Assert.That(room.RentalRules?.AllowsPets, Is.False);
             Assert.That(room.AdditionalDetails, Does.Not.Contain(vietnamese ? "Zalo liên hệ" : "Zalo contact"));
+        });
+    }
+
+    [Test]
+    public void RoomHouseRulesApiDto_DeserializesBothIntegerAndStringEnumsAndFormatsDisplay()
+    {
+        const string json = """
+            {
+              "roomId": "room-1",
+              "version": 2,
+              "quietHours": "22:30 - 06:00",
+              "guestPolicy": "Before 21:30",
+              "cookingRules": "Cooking allowed",
+              "parkingRules": "Free parking",
+              "accessHoursType": 2,
+              "curfewTime": "23:00",
+              "livesWithLandlord": false,
+              "allowsPets": false,
+              "allowsCooking": true,
+              "visitorPolicy": "Conditional",
+              "visitorConditions": "Before 21:30",
+              "tenantGenderPreference": 3,
+              "minimumLeaseMonths": 6,
+              "paymentCycleMonths": 3,
+              "hasRentalContract": true
+            }
+            """;
+
+        var dto = System.Text.Json.JsonSerializer.Deserialize<RoomHouseRulesApiDto>(
+            json,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+
+        var model = new RoomHouseRulesModel
+        {
+            RoomId = dto.RoomId,
+            Version = dto.Version,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.AccessHoursType, Is.EqualTo(HouseRulesAccessHoursType.Curfew));
+            Assert.That(model.VisitorPolicy, Is.EqualTo(HouseRulesVisitorPolicy.Conditional));
+            Assert.That(model.TenantGenderPreference, Is.EqualTo(HouseRulesTenantGenderPreference.Female));
+            Assert.That(model.AccessHoursDisplay, Is.EqualTo("Curfew at 23:00"));
+            Assert.That(model.GuestAndPetSummary, Is.EqualTo("Visitors: Before 21:30 • No pets"));
+            Assert.That(model.TenantPreferenceDisplay, Is.EqualTo("Female only • Separate from landlord"));
+            Assert.That(model.LeaseTermsDisplay, Is.EqualTo("Min lease: 6 months • Written contract"));
+            Assert.That(model.PaymentCycleDisplay, Is.EqualTo("Pay every 3 months"));
+            Assert.That(model.HasStructuredDetails, Is.True);
+        });
+    }
+
+    [Test]
+    public void RoomHouseRulesApiDto_WithUnsupportedEnumValue_ThrowsJsonException()
+    {
+        const string badStringJson = """{"roomId":"room-1","accessHoursType":"BiometricGate"}""";
+        const string badNumberJson = """{"roomId":"room-1","visitorPolicy":99}""";
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize<RoomHouseRulesApiDto>(badStringJson, options));
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize<RoomHouseRulesApiDto>(badNumberJson, options));
         });
     }
 

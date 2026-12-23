@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -353,6 +354,93 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     public partial string EditChangeNote { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditCurfewTimeVisible))]
+    public partial int EditAccessHoursIndex { get; set; }
+
+    [ObservableProperty]
+    public partial string EditCurfewTimeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditVisitorConditionsVisible))]
+    public partial int EditVisitorPolicyIndex { get; set; }
+
+    [ObservableProperty]
+    public partial string EditVisitorConditions { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial int EditAllowsPetsIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditAllowsCookingIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditLivesWithLandlordIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditTenantGenderIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditMinimumLeaseIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditPaymentCycleIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int EditHasRentalContractIndex { get; set; }
+
+    public bool IsEditCurfewTimeVisible => EditAccessHoursIndex == 2;
+    public bool IsEditVisitorConditionsVisible => EditVisitorPolicyIndex == 3;
+
+    private bool _isPopulatingHouseRulesEdit;
+
+    private static bool IsDefaultGuestPolicyText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        string.Equals(value.Trim(), "Visitors allowed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value.Trim(), "No visitors allowed", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDefaultCookingRulesText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        string.Equals(value.Trim(), "Cooking allowed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value.Trim(), "No cooking", StringComparison.OrdinalIgnoreCase);
+
+    partial void OnEditVisitorPolicyIndexChanged(int value)
+    {
+        if (_isPopulatingHouseRulesEdit || !IsDefaultGuestPolicyText(EditGuestPolicy))
+        {
+            return;
+        }
+
+        EditGuestPolicy = value switch
+        {
+            1 => "Visitors allowed",
+            2 => "No visitors allowed",
+            _ => EditGuestPolicy
+        };
+    }
+
+    partial void OnEditAllowsCookingIndexChanged(int value)
+    {
+        if (_isPopulatingHouseRulesEdit || !IsDefaultCookingRulesText(EditCookingRules))
+        {
+            return;
+        }
+
+        EditCookingRules = value switch
+        {
+            1 => "Cooking allowed",
+            2 => "No cooking",
+            _ => EditCookingRules
+        };
+    }
+
+    public IReadOnlyList<string> AccessHoursPickerOptions { get; } = ["Not specified", "Unrestricted (24/7)", "Curfew"];
+    public IReadOnlyList<string> VisitorPolicyPickerOptions { get; } = ["Not specified", "Allowed", "Not allowed", "Conditional"];
+    public IReadOnlyList<string> YesNoPickerOptions { get; } = ["Not specified", "Yes", "No"];
+    public IReadOnlyList<string> TenantGenderPickerOptions { get; } = ["Not specified", "Any", "Male", "Female"];
+    public IReadOnlyList<string> MinimumLeasePickerOptions { get; } = ["Not specified", "No minimum", "3 months", "6 months", "12 months"];
+    public IReadOnlyList<string> PaymentCyclePickerOptions { get; } = ["Not specified", "1 month", "3 months", "6 months"];
+
     public bool HasRoom => Room is not null;
     public bool IsLoadStateVisible => IsNotFound || HasLoadError;
 
@@ -454,9 +542,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     // House Rules & Versioning (US11)
     public bool HasStructuredHouseRules => HouseRules is not null && !HouseRules.IsLegacyFallback;
+    public bool ShowStructuredPolicies => HouseRules?.HasStructuredDetails == true && !HasExtendedRuleDetails;
     public bool ShowLegacyHouseRulesFallback =>
-        !HasStructuredHouseRules && ((HouseRules?.AdditionalRules.Count ?? 0) > 0 || (Room?.HouseRules.Count ?? 0) > 0);
-    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback;
+        !HasStructuredHouseRules && (Room?.HouseRules.Count ?? 0) > 0;
+    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback && !ShowStructuredPolicies && !HasExtendedRuleDetails;
     public string HouseRulesVersionText => HouseRules?.VersionBadgeText ?? "Legacy";
     public string HouseRulesSubtitleText => HasStructuredHouseRules
         ? HouseRules!.NaturalStatusText
@@ -843,6 +932,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             if (room.StructuredHouseRules is not null)
             {
                 HouseRules = room.StructuredHouseRules;
+                SyncRoomRentalRulesFromHouseRules(room, room.StructuredHouseRules);
             }
             else
             {
@@ -856,6 +946,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     }
 
                     HouseRules = loadedHouseRules;
+                    SyncRoomRentalRulesFromHouseRules(room, loadedHouseRules);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -1457,6 +1548,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             EditCookingRules = HouseRules.CookingRules;
             EditParkingRules = HouseRules.ParkingRules;
             EditAdditionalRulesText = string.Join(Environment.NewLine, HouseRules.AdditionalRules);
+            PopulateStructuredEditFieldsFromHouseRules(HouseRules);
         }
         else
         {
@@ -1467,6 +1559,18 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             EditAdditionalRulesText = Room is not null
                 ? string.Join(Environment.NewLine, Room.HouseRules)
                 : string.Empty;
+            if (HouseRules is not null && HouseRules.HasStructuredDetails)
+            {
+                PopulateStructuredEditFieldsFromHouseRules(HouseRules);
+            }
+            else if (Room?.RentalRules is { } legacyRentalRules)
+            {
+                PopulateStructuredEditFieldsFromRentalRules(legacyRentalRules);
+            }
+            else
+            {
+                ResetStructuredEditFields();
+            }
         }
 
         EditChangeNote = string.Empty;
@@ -1476,6 +1580,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public void CloseEditHouseRules()
     {
+        if (IsSavingHouseRules)
+        {
+            return;
+        }
+
         IsEditHouseRulesVisible = false;
         HouseRulesEditError = string.Empty;
         OnPropertyChanged(nameof(HasHouseRulesEditError));
@@ -1500,6 +1609,108 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
+        if (EditQuietHours.Trim().Length > 200)
+        {
+            HouseRulesEditError = "Quiet hours must not exceed 200 characters.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        if (EditGuestPolicy.Trim().Length > 300 ||
+            EditCookingRules.Trim().Length > 300 ||
+            EditParkingRules.Trim().Length > 300)
+        {
+            HouseRulesEditError = "Guest policy, cooking rules, and parking rules must not exceed 300 characters each.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(EditChangeNote) && EditChangeNote.Trim().Length > 250)
+        {
+            HouseRulesEditError = "Change note must not exceed 250 characters.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        var additional = EditAdditionalRulesText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (additional.Count > 10)
+        {
+            HouseRulesEditError = "A maximum of 10 additional rules is allowed.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        if (additional.Any(r => r.Length > 200))
+        {
+            HouseRulesEditError = "Each additional rule must not exceed 200 characters.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        var accessHoursType = EditAccessHoursIndex switch
+        {
+            1 => HouseRulesAccessHoursType.Unrestricted,
+            2 => HouseRulesAccessHoursType.Curfew,
+            _ => (HouseRulesAccessHoursType?)null
+        };
+
+        string? normalizedCurfewTime = null;
+        if (accessHoursType == HouseRulesAccessHoursType.Curfew)
+        {
+            if (string.IsNullOrWhiteSpace(EditCurfewTimeText) ||
+                !TimeOnly.TryParseExact(
+                    EditCurfewTimeText.Trim(),
+                    ["HH:mm", "H:mm"],
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var parsedCurfew))
+            {
+                HouseRulesEditError = "Please enter a valid curfew time in HH:mm format (e.g., 23:00).";
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+                return;
+            }
+
+            normalizedCurfewTime = parsedCurfew.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        var visitorPolicy = EditVisitorPolicyIndex switch
+        {
+            1 => HouseRulesVisitorPolicy.Allowed,
+            2 => HouseRulesVisitorPolicy.NotAllowed,
+            3 => HouseRulesVisitorPolicy.Conditional,
+            _ => (HouseRulesVisitorPolicy?)null
+        };
+
+        string? visitorConditions = null;
+        if (visitorPolicy == HouseRulesVisitorPolicy.Conditional)
+        {
+            if (string.IsNullOrWhiteSpace(EditVisitorConditions))
+            {
+                HouseRulesEditError = "Visitor conditions are required when visitor policy is Conditional.";
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+                return;
+            }
+
+            visitorConditions = EditVisitorConditions.Trim();
+            if (visitorConditions.Length > 500)
+            {
+                HouseRulesEditError = "Visitor conditions must not exceed 500 characters.";
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+                return;
+            }
+        }
+
+        if (HasClearedExistingStructuredField())
+        {
+            HouseRulesEditError = "Previously configured structured policies cannot be cleared back to 'Not specified'.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        var allowsCooking = IndexToNullableBool(EditAllowsCookingIndex);
+
         var roomId = RoomId;
         var currentCts = new CancellationTokenSource();
         Interlocked.Exchange(ref _houseRulesSaveCts, currentCts)?.Cancel();
@@ -1510,10 +1721,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
         try
         {
-            var additional = EditAdditionalRulesText
-                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-
             var expectedVersion = HouseRules is not null && !HouseRules.IsLegacyFallback
                 ? HouseRules.Version
                 : 0;
@@ -1525,7 +1732,37 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 ParkingRules: EditParkingRules.Trim(),
                 AdditionalRules: additional,
                 ChangeNote: string.IsNullOrWhiteSpace(EditChangeNote) ? null : EditChangeNote.Trim(),
-                ExpectedVersion: expectedVersion);
+                ExpectedVersion: expectedVersion,
+                AccessHoursType: accessHoursType,
+                CurfewTime: normalizedCurfewTime,
+                LivesWithLandlord: IndexToNullableBool(EditLivesWithLandlordIndex),
+                AllowsPets: IndexToNullableBool(EditAllowsPetsIndex),
+                AllowsCooking: allowsCooking,
+                VisitorPolicy: visitorPolicy,
+                VisitorConditions: visitorConditions,
+                TenantGenderPreference: EditTenantGenderIndex switch
+                {
+                    1 => HouseRulesTenantGenderPreference.Any,
+                    2 => HouseRulesTenantGenderPreference.Male,
+                    3 => HouseRulesTenantGenderPreference.Female,
+                    _ => null
+                },
+                MinimumLeaseMonths: EditMinimumLeaseIndex switch
+                {
+                    1 => 0,
+                    2 => 3,
+                    3 => 6,
+                    4 => 12,
+                    _ => null
+                },
+                PaymentCycleMonths: EditPaymentCycleIndex switch
+                {
+                    1 => 1,
+                    2 => 3,
+                    3 => 6,
+                    _ => null
+                },
+                HasRentalContract: IndexToNullableBool(EditHasRentalContractIndex));
 
             var updated = await _roomDetailService.UpdateHouseRulesAsync(room.Id, request, currentCts.Token);
             if (currentCts.IsCancellationRequested ||
@@ -1544,6 +1781,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             HouseRules = updated;
             room.StructuredHouseRules = updated;
+            SyncRoomRentalRulesFromHouseRules(room, updated, forceOverwrite: true);
             room.HouseRules =
             [
                 $"Quiet hours: {updated.QuietHours}",
@@ -1589,6 +1827,190 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             currentCts.Dispose();
         }
     }
+
+    private void PopulateStructuredEditFieldsFromHouseRules(RoomHouseRulesModel rules)
+    {
+        _isPopulatingHouseRulesEdit = true;
+        try
+        {
+            EditAccessHoursIndex = rules.AccessHoursType switch
+            {
+                HouseRulesAccessHoursType.Unrestricted => 1,
+                HouseRulesAccessHoursType.Curfew => 2,
+                _ => 0
+            };
+            EditCurfewTimeText = HouseRulesFormattingHelper.NormalizeCurfewTime(rules.CurfewTime);
+            EditVisitorPolicyIndex = rules.VisitorPolicy switch
+            {
+                HouseRulesVisitorPolicy.Allowed => 1,
+                HouseRulesVisitorPolicy.NotAllowed => 2,
+                HouseRulesVisitorPolicy.Conditional => 3,
+                _ => 0
+            };
+            EditVisitorConditions = rules.VisitorConditions ?? string.Empty;
+            EditAllowsPetsIndex = NullableBoolToIndex(rules.AllowsPets);
+            EditAllowsCookingIndex = NullableBoolToIndex(rules.AllowsCooking);
+            EditLivesWithLandlordIndex = NullableBoolToIndex(rules.LivesWithLandlord);
+            EditTenantGenderIndex = rules.TenantGenderPreference switch
+            {
+                HouseRulesTenantGenderPreference.Any => 1,
+                HouseRulesTenantGenderPreference.Male => 2,
+                HouseRulesTenantGenderPreference.Female => 3,
+                _ => 0
+            };
+            EditMinimumLeaseIndex = rules.MinimumLeaseMonths switch
+            {
+                0 => 1,
+                3 => 2,
+                6 => 3,
+                12 => 4,
+                _ => 0
+            };
+            EditPaymentCycleIndex = rules.PaymentCycleMonths switch
+            {
+                1 => 1,
+                3 => 2,
+                6 => 3,
+                _ => 0
+            };
+            EditHasRentalContractIndex = NullableBoolToIndex(rules.HasRentalContract);
+        }
+        finally
+        {
+            _isPopulatingHouseRulesEdit = false;
+        }
+    }
+
+    private void ResetStructuredEditFields()
+    {
+        _isPopulatingHouseRulesEdit = true;
+        try
+        {
+            EditAccessHoursIndex = 0;
+            EditCurfewTimeText = string.Empty;
+            EditVisitorPolicyIndex = 0;
+            EditVisitorConditions = string.Empty;
+            EditAllowsPetsIndex = 0;
+            EditAllowsCookingIndex = 0;
+            EditLivesWithLandlordIndex = 0;
+            EditTenantGenderIndex = 0;
+            EditMinimumLeaseIndex = 0;
+            EditPaymentCycleIndex = 0;
+            EditHasRentalContractIndex = 0;
+        }
+        finally
+        {
+            _isPopulatingHouseRulesEdit = false;
+        }
+    }
+
+    private void PopulateStructuredEditFieldsFromRentalRules(RentalRulesApiDto rules)
+    {
+        var model = new RoomHouseRulesModel
+        {
+            AccessHoursType = Enum.TryParse<HouseRulesAccessHoursType>(rules.AccessHoursType, ignoreCase: true, out var access) && Enum.IsDefined(access)
+                ? access
+                : null,
+            CurfewTime = rules.CurfewTime,
+            LivesWithLandlord = rules.LivesWithLandlord,
+            AllowsPets = rules.AllowsPets,
+            AllowsCooking = rules.AllowsCooking,
+            VisitorPolicy = Enum.TryParse<HouseRulesVisitorPolicy>(rules.VisitorPolicy, ignoreCase: true, out var visitor) && Enum.IsDefined(visitor)
+                ? visitor
+                : null,
+            VisitorConditions = rules.VisitorConditions,
+            TenantGenderPreference = Enum.TryParse<HouseRulesTenantGenderPreference>(rules.TenantGenderPreference, ignoreCase: true, out var gender) && Enum.IsDefined(gender)
+                ? gender
+                : null,
+            MinimumLeaseMonths = rules.MinimumLeaseMonths,
+            PaymentCycleMonths = rules.PaymentCycleMonths,
+            HasRentalContract = rules.HasRentalContract
+        };
+        PopulateStructuredEditFieldsFromHouseRules(model);
+    }
+
+    private void SyncRoomRentalRulesFromHouseRules(
+        RoomDetailModel room,
+        RoomHouseRulesModel? houseRules,
+        bool forceOverwrite = false)
+    {
+        if (houseRules is null || houseRules.IsLegacyFallback || !houseRules.HasStructuredDetails)
+        {
+            return;
+        }
+
+        // Only gate on timestamps during load; a just-committed Save response is always authoritative.
+        if (!forceOverwrite && room.LastUpdated is { } roomUpdated && houseRules.UpdatedAtUtc is { } rulesUpdated)
+        {
+            var utcDateTime = roomUpdated.Kind switch
+            {
+                DateTimeKind.Utc => roomUpdated,
+                DateTimeKind.Local => roomUpdated.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(roomUpdated, DateTimeKind.Utc)
+            };
+            var roomUpdatedUtc = new DateTimeOffset(utcDateTime, TimeSpan.Zero);
+            if (roomUpdatedUtc > rulesUpdated)
+            {
+                return;
+            }
+        }
+
+        room.RentalRules = houseRules.ToRentalRulesApiDto(room.RentalRules);
+        OnPropertyChanged(nameof(ExtendedRuleItems));
+        OnPropertyChanged(nameof(HasExtendedRuleDetails));
+    }
+
+    private bool HasClearedExistingStructuredField()
+    {
+        var rules = HouseRules;
+        if (rules is not null && rules.HasStructuredDetails)
+        {
+            var isPresetMinimumLease = rules.MinimumLeaseMonths is 0 or 3 or 6 or 12;
+            var isPresetPaymentCycle = rules.PaymentCycleMonths is 1 or 3 or 6;
+
+            return (rules.AccessHoursType.HasValue && EditAccessHoursIndex == 0) ||
+                   (rules.VisitorPolicy.HasValue && EditVisitorPolicyIndex == 0) ||
+                   (rules.AllowsPets.HasValue && EditAllowsPetsIndex == 0) ||
+                   (rules.AllowsCooking.HasValue && EditAllowsCookingIndex == 0) ||
+                   (rules.LivesWithLandlord.HasValue && EditLivesWithLandlordIndex == 0) ||
+                   (rules.TenantGenderPreference.HasValue && EditTenantGenderIndex == 0) ||
+                   (isPresetMinimumLease && EditMinimumLeaseIndex == 0) ||
+                   (isPresetPaymentCycle && EditPaymentCycleIndex == 0) ||
+                   (rules.HasRentalContract.HasValue && EditHasRentalContractIndex == 0);
+        }
+
+        if (Room?.RentalRules is { } legacyRules)
+        {
+            var isPresetMinimumLease = legacyRules.MinimumLeaseMonths is 0 or 3 or 6 or 12;
+            var isPresetPaymentCycle = legacyRules.PaymentCycleMonths is 1 or 3 or 6;
+
+            return (!string.IsNullOrWhiteSpace(legacyRules.AccessHoursType) && EditAccessHoursIndex == 0) ||
+                   (!string.IsNullOrWhiteSpace(legacyRules.VisitorPolicy) && EditVisitorPolicyIndex == 0) ||
+                   (legacyRules.AllowsPets.HasValue && EditAllowsPetsIndex == 0) ||
+                   (legacyRules.AllowsCooking.HasValue && EditAllowsCookingIndex == 0) ||
+                   (legacyRules.LivesWithLandlord.HasValue && EditLivesWithLandlordIndex == 0) ||
+                   (!string.IsNullOrWhiteSpace(legacyRules.TenantGenderPreference) && EditTenantGenderIndex == 0) ||
+                   (isPresetMinimumLease && EditMinimumLeaseIndex == 0) ||
+                   (isPresetPaymentCycle && EditPaymentCycleIndex == 0) ||
+                   (legacyRules.HasRentalContract.HasValue && EditHasRentalContractIndex == 0);
+        }
+
+        return false;
+    }
+
+    private static int NullableBoolToIndex(bool? value) => value switch
+    {
+        true => 1,
+        false => 2,
+        null => 0
+    };
+
+    private static bool? IndexToNullableBool(int index) => index switch
+    {
+        1 => true,
+        2 => false,
+        _ => null
+    };
 
     private bool IsSameRoomContext(RoomDetailModel room, string? expectedRoomId) =>
         ReferenceEquals(Room, room) &&
@@ -1663,6 +2085,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(LandlordZaloDisplay));
         OnPropertyChanged(nameof(HasLandlordZalo));
         OnPropertyChanged(nameof(HasStructuredHouseRules));
+        OnPropertyChanged(nameof(ShowStructuredPolicies));
         OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
         OnPropertyChanged(nameof(ShowEmptyHouseRulesState));
         OnPropertyChanged(nameof(HouseRulesVersionText));
