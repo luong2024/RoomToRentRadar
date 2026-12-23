@@ -68,7 +68,10 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AuthUserDto>> GetMe(CancellationToken cancellationToken = default)
     {
-        var userId = ControllerIdentityHelper.GetExplicitUserId(this);
+        // Hồ sơ chứa email/SĐT: chỉ trả về cho chủ JWT, không chấp nhận header X-User-Id (chống IDOR).
+        var userId = ControllerIdentityHelper.IsJwtAuthenticated(this)
+            ? ControllerIdentityHelper.GetExplicitUserId(this)
+            : null;
         if (string.IsNullOrWhiteSpace(userId))
         {
             return Problem(
