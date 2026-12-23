@@ -35,6 +35,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     private readonly ICosmosContainer<SavedSearchDocument> _savedSearchesContainer;
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
     private readonly ICosmosContainer<ViewingAppointmentDocument> _viewingAppointmentsContainer;
+    private readonly ICosmosContainer<InspectionChecklistDocument> _inspectionChecklistsContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
@@ -45,6 +46,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     public const string SavedSearchesPartitionKeyPath = "/userId";
     public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
     public const string ViewingAppointmentsPartitionKeyPath = "/roomId";
+    public const string InspectionChecklistsPartitionKeyPath = "/tenantId";
     public const string UniqueTokenHashPath = "/tokenHash";
 
     public CosmosDbContext(IOptions<CosmosDbOptions> options)
@@ -82,6 +84,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _savedSearchesContainer = new InMemoryCosmosContainer<SavedSearchDocument>();
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
             _viewingAppointmentsContainer = new InMemoryCosmosContainer<ViewingAppointmentDocument>();
+            _inspectionChecklistsContainer = new InMemoryCosmosContainer<InspectionChecklistDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
@@ -165,6 +168,9 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             var viewingAppointmentsContainerName = string.IsNullOrWhiteSpace(options.ViewingAppointmentsContainerName)
                 ? "ViewingAppointments"
                 : options.ViewingAppointmentsContainerName;
+            var inspectionChecklistsContainerName = string.IsNullOrWhiteSpace(options.InspectionChecklistsContainerName)
+                ? "InspectionChecklists"
+                : options.InspectionChecklistsContainerName;
 
             var usersCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UsersContainerName);
             var refreshTokensCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RefreshTokensContainerName);
@@ -185,6 +191,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             var savedSearchesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchesContainerName);
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
             var viewingAppointmentsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, viewingAppointmentsContainerName);
+            var inspectionChecklistsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, inspectionChecklistsContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -202,6 +209,7 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             _savedSearchesContainer = new CosmosContainer<SavedSearchDocument>(savedSearchesCosmosContainer);
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
             _viewingAppointmentsContainer = new CosmosContainer<ViewingAppointmentDocument>(viewingAppointmentsCosmosContainer);
+            _inspectionChecklistsContainer = new CosmosContainer<InspectionChecklistDocument>(inspectionChecklistsCosmosContainer);
         }
     }
 
@@ -232,6 +240,8 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => _savedSearchAlertsContainer;
 
     public ICosmosContainer<ViewingAppointmentDocument> ViewingAppointments => _viewingAppointmentsContainer;
+
+    public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => _inspectionChecklistsContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -430,6 +440,13 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
 
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         await EnsureViewingAppointmentsContainerOnDatabaseAsync(database, cancellationToken);
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(
+                string.IsNullOrWhiteSpace(_options.InspectionChecklistsContainerName)
+                    ? "InspectionChecklists"
+                    : _options.InspectionChecklistsContainerName,
+                InspectionChecklistsPartitionKeyPath),
+            cancellationToken: cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
         _savedSearchesContainersEnsured = true;
