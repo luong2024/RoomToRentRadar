@@ -57,14 +57,17 @@ public partial class InspectionChecklistPage : ContentPage
     {
         if (_confirming || _viewModel.IsSaving || _viewModel.IsLoading) return;
         var items = _viewModel.Items;
-        _confirming = true;
-        try
+        if (_viewModel.HasUnsavedChanges)
         {
-            if (_viewModel.HasUnsavedChanges && !await DisplayAlertAsync(Text("Inspection_ReloadTitle"),
-                Text("Inspection_ReloadMessage"), Text("Inspection_Reload"), Text("Inspection_KeepEditing"))) return;
-            if (ReferenceEquals(items, _viewModel.Items)) await _viewModel.ReloadAsync();
+            _confirming = true;
+            try
+            {
+                if (!await DisplayAlertAsync(Text("Inspection_ReloadTitle"), Text("Inspection_ReloadMessage"),
+                    Text("Inspection_Reload"), Text("Inspection_KeepEditing"))) return;
+            }
+            finally { _confirming = false; }
         }
-        finally { _confirming = false; }
+        if (ReferenceEquals(items, _viewModel.Items)) await _viewModel.ReloadAsync();
     }
 
     private async void OnNoteFocused(object? sender, FocusEventArgs args)
