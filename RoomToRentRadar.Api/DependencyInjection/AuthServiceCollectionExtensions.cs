@@ -30,6 +30,8 @@ public static class AuthServiceCollectionExtensions
         // Tài khoản demo (mật khẩu 123456, gồm cả Moderator) chỉ tồn tại ở Development.
         services.AddSingleton<IUserAccountRepository>(_ => new InMemoryUserAccountRepository(seedDemoAccounts: isDevelopment));
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        // Singleton: AuthService là Scoped, bộ đếm sai mật khẩu phải sống xuyên request.
+        services.AddSingleton<ILoginAttemptTracker>(_ => new InMemoryLoginAttemptTracker());
         services.AddScoped<IAuthService, AuthService>();
 
         services

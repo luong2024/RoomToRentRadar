@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Api.Services.Auth;
@@ -42,6 +43,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<AuthResponseDto>> Login(
         [FromBody] LoginRequestDto request,
         CancellationToken cancellationToken = default)
@@ -58,6 +60,11 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         catch (AuthUnauthorizedException ex)
         {
             return Problem(detail: ex.Message, statusCode: StatusCodes.Status401Unauthorized, title: "Đăng nhập thất bại");
+        }
+        catch (AuthLockedOutException ex)
+        {
+            Response.Headers.RetryAfter = ((int)Math.Ceiling(ex.RetryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status429TooManyRequests, title: "Tạm khoá đăng nhập");
         }
     }
 

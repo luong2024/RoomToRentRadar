@@ -8,9 +8,11 @@ namespace RoomToRentRadar.Api.Services.Auth;
 public sealed class AuthService(
     IUserAccountRepository userRepository,
     IJwtTokenService jwtTokenService,
-    TimeProvider? timeProvider = null) : IAuthService
+    TimeProvider? timeProvider = null,
+    ILoginAttemptTracker? loginAttemptTracker = null) : IAuthService
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly ILoginAttemptTracker _loginAttempts = loginAttemptTracker ?? new InMemoryLoginAttemptTracker(timeProvider);
 
     public async Task<AuthResponseDto> RegisterAsync(
         RegisterRequestDto request,
@@ -96,12 +98,23 @@ public sealed class AuthService(
             throw new AuthValidationException("Vui lòng nhập đầy đủ email và mật khẩu.");
         }
 
+        var attemptKey = InMemoryUserAccountRepository.NormalizeEmail(email);
+        if (_loginAttempts.GetRemainingLockout(attemptKey) is { } remaining)
+        {
+            throw new AuthLockedOutException(
+                $"Bạn đã nhập sai quá {InMemoryLoginAttemptTracker.MaxFailedAttempts} lần. Vui lòng thử lại sau {Math.Ceiling(remaining.TotalMinutes)} phút.",
+                remaining);
+        }
+
         var user = await userRepository.GetByEmailAsync(email, cancellationToken);
         if (user is null || !PasswordHasher.VerifyPassword(password, user.PasswordHash, user.PasswordSalt))
         {
+            // Email không tồn tại cũng bị đếm để không lộ email nào đã đăng ký.
+            _loginAttempts.RecordFailure(attemptKey);
             throw new AuthUnauthorizedException("Email hoặc mật khẩu không chính xác.");
         }
 
+        _loginAttempts.Reset(attemptKey);
         return BuildAuthResponse(user);
     }
 
