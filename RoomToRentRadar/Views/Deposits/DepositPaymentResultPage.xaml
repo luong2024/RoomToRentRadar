@@ -60,6 +60,32 @@
                 Spacing="14"
                 WidthRequest="{OnIdiom Phone=-1, Tablet=640, Desktop=660}">
 
+                <VerticalStackLayout IsVisible="{Binding ShowPaymentOptions}" Spacing="8">
+                    <Label FontAttributes="Bold" Text="{loc:Translate Deposit_PaymentOptionsTitle}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding Transaction.Provider}" Value="Demo">
+                                <Setter Property="Text" Value="{loc:Translate Deposit_DemoQrTitle}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                    <depositViews:DepositQrView
+                        HeightRequest="240"
+                        HorizontalOptions="Center"
+                        Payload="{Binding PaymentQrPayload}"
+                        SemanticProperties.Description="{loc:Translate Deposit_PaymentQrDescription}"
+                        WidthRequest="240" />
+                    <VerticalStackLayout IsVisible="{Binding ShowSimulatedBankDetails}" Spacing="4">
+                        <Label FontAttributes="Bold" Text="{loc:Translate Deposit_SimulatedBankTitle}" />
+                        <Label Text="{Binding SimulatedBankDetails.BankName}" />
+                        <Label Text="{Binding SimulatedBankDetails.AccountNumber}" />
+                        <Label Text="{Binding SimulatedBankDetails.AccountHolder}" />
+                    </VerticalStackLayout>
+                    <Label Text="{Binding PaymentDetailsError}" />
+                    <Button
+                        Command="{Binding LoadPaymentDetailsCommand}"
+                        Style="{StaticResource SecondaryButton}"
+                        Text="{loc:Translate Deposit_ReloadPaymentOptions}" />
+                </VerticalStackLayout>
                 <!-- Verifying / Reconciling Progress Indicator -->
                 <Border
                     Padding="16"
@@ -423,26 +449,6 @@
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
-                <VerticalStackLayout IsVisible="{Binding ShowPaymentOptions}" Spacing="8">
-                    <Label FontAttributes="Bold" Text="{loc:Translate Deposit_PaymentOptionsTitle}" />
-                    <depositViews:DepositQrView
-                        HeightRequest="240"
-                        HorizontalOptions="Center"
-                        Payload="{Binding PaymentQrPayload}"
-                        SemanticProperties.Description="{loc:Translate Deposit_PaymentQrDescription}"
-                        WidthRequest="240" />
-                    <VerticalStackLayout IsVisible="{Binding ShowSimulatedBankDetails}" Spacing="4">
-                        <Label FontAttributes="Bold" Text="{loc:Translate Deposit_SimulatedBankTitle}" />
-                        <Label Text="{Binding SimulatedBankDetails.BankName}" />
-                        <Label Text="{Binding SimulatedBankDetails.AccountNumber}" />
-                        <Label Text="{Binding SimulatedBankDetails.AccountHolder}" />
-                    </VerticalStackLayout>
-                    <Label Text="{Binding PaymentDetailsError}" />
-                    <Button
-                        Command="{Binding LoadPaymentDetailsCommand}"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="{loc:Translate Deposit_ReloadPaymentOptions}" />
-                </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
 

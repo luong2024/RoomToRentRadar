@@ -15,6 +15,16 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "applicationUrl": "https://localhost:57237;http://localhost:57238"
+    },
+    "DepositDemo": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:49968",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DepositPayment__Mode": "Demo",
+        "DepositPayment__Enabled": "true",
+        "DepositPayment__EnableBackgroundReconciliation": "false"
+      }
     }
   }
 }

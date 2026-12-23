@@ -104,6 +104,9 @@ public sealed class ReconcileDepositTransactionUseCase : IReconcileDepositTransa
         }
 
         // Perform external provider query strictly outside any DB transaction/lock.
+        if (!string.Equals(initial.Provider, _paymentGateway.ProviderName, StringComparison.OrdinalIgnoreCase))
+            throw new DepositGatewayUnavailableException("deposit_provider_mismatch",
+                "This transaction belongs to a different payment provider.");
         GatewayQueryTransactionResult queryResult;
         try
         {

@@ -912,4 +912,5 @@
   <data name="Room_ContactSignInButton" xml:space="preserve"><value>Đăng nhập</value></data>
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
+  <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>QR mô phỏng – không chuyển tiền</value></data>
 </root>
