@@ -6,9 +6,11 @@ using RoomToRentRadar.Services.RentalConfirmations;
 
 namespace RoomToRentRadar.ViewModels.RentalConfirmations;
 
-public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService service, IAuthSessionState session)
-    : RentalScreenViewModel(session), IQueryAttributable
+public sealed partial class RentalReviewDetailViewModel : RentalScreenViewModel, IQueryAttributable
 {
+    private readonly IRentalWorkspaceService _service;
+    private readonly Func<string, byte[], int, CancellationToken, Task<RentalContractPreview.Page>> _renderContract;
+    private (Guid RequestId, int Version, (Guid? UserId, long Epoch) Session, byte[] Content)? _previewDocument;
     private Guid _requestId;
     private int? _notificationVersion;
     [ObservableProperty]
@@ -22,6 +24,18 @@ public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService 
     [ObservableProperty] private bool _hasPreviousContractPage;
     [ObservableProperty] private bool _hasNextContractPage;
     private int _contractPage;
+
+    public RentalReviewDetailViewModel(IRentalWorkspaceService service, IAuthSessionState session)
+        : this(service, session, RentalContractPreview.RenderAsync)
+    {
+    }
+
+    internal RentalReviewDetailViewModel(IRentalWorkspaceService service, IAuthSessionState session,
+        Func<string, byte[], int, CancellationToken, Task<RentalContractPreview.Page>> renderContract) : base(session)
+    {
+        _service = service;
+        _renderContract = renderContract;
+    }
 
     public bool HasReview => Review is not null;
     public bool CanDecide => Review?.Status == "pendingConfirmation";
@@ -56,7 +70,7 @@ public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService 
             {
                 try
                 {
-                    return await service.GetReviewAsync(_requestId, stamp, token);
+                    return await _service.GetReviewAsync(_requestId, stamp, token);
                 }
                 catch (RentalRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound)
                 {
@@ -90,12 +104,12 @@ public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService 
         {
             try
             {
-                return await service.DecideAsync(current.RequestId, new(current.SubmissionVersion, decision, reason), stamp, token);
+                return await _service.DecideAsync(current.RequestId, new(current.SubmissionVersion, decision, reason), stamp, token);
             }
             catch (RentalRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
                 stale = true;
-                return await service.GetReviewAsync(current.RequestId, stamp, token);
+                return await _service.GetReviewAsync(current.RequestId, stamp, token);
             }
         }, updated =>
         {
@@ -128,13 +142,17 @@ public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService 
         if (Review is not { Status: "pendingConfirmation", Contract: { } contract } request || IsLoading)
             return Task.CompletedTask;
         var stamp = ActiveSession;
-        ClearPreview();
+        PreviewError = null;
+        var cached = _previewDocument is { } document && document.RequestId == request.RequestId &&
+            document.Version == request.SubmissionVersion && document.Session == stamp
+            ? document.Content : null;
         return LoadAsync(async token =>
         {
             try
             {
-                var content = await service.GetReviewContractAsync(request.RequestId, request.SubmissionVersion, stamp, token);
-                return await RentalContractPreview.RenderAsync(contract.MediaType, content, page, token);
+                var content = cached ?? await _service.GetReviewContractAsync(request.RequestId, request.SubmissionVersion, stamp, token);
+                var rendered = await _renderContract(contract.MediaType, content, page, token);
+                return (Document: content, Page: rendered);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -148,24 +166,27 @@ public sealed partial class RentalReviewDetailViewModel(IRentalWorkspaceService 
                 )
             {
                 // Preview failures can originate in the network or in a platform PDF renderer.
-                return null;
+                return (Document: (byte[]?)null, Page: (RentalContractPreview.Page?)null);
             }
         }, rendered =>
         {
-            if (rendered is null)
+            if (rendered.Document is null || rendered.Page is null)
             {
                 PreviewError = Text("Rental_ContractPreviewError");
                 return;
             }
+            _previewDocument = (request.RequestId, request.SubmissionVersion, stamp, rendered.Document);
             _contractPage = page;
-            ContractImage = ImageSource.FromStream(() => new MemoryStream(rendered.Image, writable: false));
+            var image = rendered.Page.Image;
+            ContractImage = ImageSource.FromStream(() => new MemoryStream(image, writable: false));
             HasPreviousContractPage = page > 0;
-            HasNextContractPage = page + 1 < rendered.PageCount;
+            HasNextContractPage = page + 1 < rendered.Page.PageCount;
         });
     }
 
     private void ClearPreview()
     {
+        _previewDocument = null;
         ContractImage = null;
         PreviewError = null;
         HasPreviousContractPage = false;
