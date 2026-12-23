@@ -162,6 +162,40 @@ public sealed class LandlordListingQueryUseCasesTests
         });
     }
 
+    [Test]
+    public async Task GetLandlordListings_WhenListingRemovedByAdmin_ReportsRemovedHiddenAndCanPublishFalse()
+    {
+        var removed = new Room
+        {
+            Id = "room-removed",
+            LandlordId = OwnerId,
+            Title = "Removed room",
+            Address = "10 Campus Street",
+            Price = 2_000_000m,
+            Deposit = 1_000_000m,
+            Area = 18,
+            RoomType = "BoardingRoom",
+            ImageUrls = ["a.jpg", "b.jpg", "c.jpg"],
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            IsPublished = true
+        };
+        removed.RemoveByAdmin(Guid.NewGuid(), "Fraudulent listing", DateTimeOffset.UtcNow);
+
+        var useCase = new GetLandlordListingsUseCase(new StubLandlordRoomReader([removed]));
+        var results = await useCase.ExecuteAsync(OwnerId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results, Has.Count.EqualTo(1));
+            Assert.That(results[0].ListingId, Is.EqualTo("room-removed"));
+            Assert.That(results[0].ModerationState, Is.EqualTo("Removed"));
+            Assert.That(results[0].IsPubliclyVisible, Is.False);
+            Assert.That(results[0].IsVerified, Is.False);
+            Assert.That(results[0].CanPublish, Is.False);
+        });
+    }
+
     private sealed class StubLandlordRoomReader(IReadOnlyList<Room> rooms) : ILandlordRoomReader
     {
         public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default) =>

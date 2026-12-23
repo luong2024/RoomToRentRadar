@@ -362,6 +362,63 @@ public sealed class MyListingsViewModelTests
         await loadTask;
     }
 
+    [Test]
+    public async Task PublishListingAsync_RemovedListing_BlocksClientPublishAndHandlesStale409ConflictWithoutRepublishing()
+    {
+        // Part 1: Authoritative server flag ServerCanPublish = false blocks client-side publish without calling API.
+        var removedItem = CreateSummary("listing-removed", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Removed",
+            ServerCanPublish = false
+        };
+        _viewModel.Listings.Add(removedItem);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removedItem.CanPublish, Is.False);
+            Assert.That(removedItem.CanUnpublish, Is.False);
+        });
+
+        await _viewModel.PublishListingAsync(removedItem);
+
+        _mockService.Verify(
+            s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Removed"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+        });
+
+        // Part 2: Stale client item (ServerCanPublish = true before refresh) hitting backend 409 Conflict shows error and never transitions to Published.
+        var staleRemovedItem = CreateSummary("listing-removed-stale", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Unpublished",
+            ServerCanPublish = true
+        };
+        _viewModel.Listings.Add(staleRemovedItem);
+        _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
+
+        _mockService
+            .Setup(s => s.PublishListingAsync("listing-removed-stale", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure(
+                "This listing cannot be published right now (it may require administrator approval or was updated elsewhere). Refresh My Listings and check its status.",
+                hasConflictError: true));
+
+        await _viewModel.PublishListingAsync(staleRemovedItem);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.StatusMessage, Is.Null);
+            Assert.That(_viewModel.Listings[1].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.Listings[1].ModerationState, Is.Not.EqualTo("Published"));
+        });
+    }
+
     private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(
         id,
         "Room near ICTU",

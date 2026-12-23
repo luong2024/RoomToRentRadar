@@ -1353,6 +1353,60 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         return new ListingImageUpload(() => new MemoryStream(pngHeader), fileName, "image/png", pngHeader.Length);
     }
 
+    [Test]
+    public async Task PublishListing_WhenRemovedByAdmin_ThrowsInvalidRoomModerationTransitionAndDoesNotPublish()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.RemoveByAdmin(Guid.NewGuid(), "Policy violation", DateTimeOffset.UtcNow);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+
+        var publishUseCase = CreatePublishUseCase();
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(
+            () => publishUseCase.ExecuteAsync(OwnerId, room.Id));
+
+        var stored = await _roomRepo.GetByIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(stored.IsPublished, Is.False);
+            Assert.That(stored.IsDisplayable, Is.False);
+            Assert.That(_visibilityWriter.PublishedRooms, Is.Empty);
+            Assert.That(_cacheInvalidator.InvalidatedCampuses, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task UnpublishAndSelectCover_WhenRemovedByAdmin_ThrowInvalidRoomModerationTransitionWithoutMutatingState()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.RemoveByAdmin(Guid.NewGuid(), "Policy violation", DateTimeOffset.UtcNow);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+
+        var unpublishUseCase = new UnpublishListingUseCase(_roomRepo, _visibilityWriter, _cacheInvalidator, _photoRepo, _gallerySync);
+        var selectCoverUseCase = new SelectListingCoverUseCase(_roomRepo, _photoRepo, _gallerySync);
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(
+            () => unpublishUseCase.ExecuteAsync(OwnerId, room.Id));
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(
+            () => selectCoverUseCase.ExecuteAsync(OwnerId, room.Id, "std-1"));
+
+        var stored = await _roomRepo.GetByIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(stored.IsPublished, Is.False);
+            Assert.That(stored.IsDisplayable, Is.False);
+            Assert.That(_visibilityWriter.HiddenRoomIds, Is.Empty);
+            Assert.That(_visibilityWriter.PublishedRooms, Is.Empty);
+            Assert.That(_cacheInvalidator.InvalidatedCampuses, Is.Empty);
+        });
+    }
+
     private PublishListingUseCase CreatePublishUseCase() =>
         new(_roomRepo, _photoRepo, _gallerySync, _visibilityWriter, _cacheInvalidator);
 

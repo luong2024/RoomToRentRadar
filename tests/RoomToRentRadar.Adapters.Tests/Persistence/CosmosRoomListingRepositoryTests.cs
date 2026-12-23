@@ -950,4 +950,68 @@ public class CosmosRoomListingRepositoryTests
             Assert.That(capturedItemsQuery.QueryText, Does.Contain("ARRAY_CONTAINS(c.amenities, @amenity_1)"));
         });
     }
+
+    [Test]
+    public async Task GetAvailableVerifiedRoomsByCampusAsync_AndSearchByPolygonAsync_ExcludeRemovedListingsInSql()
+    {
+        var listingsContainer = new Mock<Container>();
+        var roomsContainer = new Mock<Container>(MockBehavior.Strict);
+        var outboxContainer = new Mock<Container>(MockBehavior.Strict);
+
+        var capturedCountQueries = new List<QueryDefinition>();
+        var capturedItemQueries = new List<QueryDefinition>();
+
+        listingsContainer
+            .Setup(c => c.GetItemQueryIterator<int>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((q, _, _) => capturedCountQueries.Add(q))
+            .Returns(() => VisibilityFeed(1));
+
+        listingsContainer
+            .Setup(c => c.GetItemQueryIterator<RoomListingDocument>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((q, _, _) => capturedItemQueries.Add(q))
+            .Returns(() => VisibilityFeed<RoomListingDocument>());
+
+        var repository = new CosmosRoomListingRepository(
+            listingsContainer.Object,
+            roomsContainer.Object,
+            outboxContainer.Object);
+
+        var polygon = new GeoPolygon([
+            new GeoLocation(21.585, 105.807),
+            new GeoLocation(21.586, 105.807),
+            new GeoLocation(21.586, 105.808),
+            new GeoLocation(21.585, 105.808)
+        ]);
+
+        await repository.GetAvailableVerifiedRoomsByCampusAsync(
+            "campus-ictu",
+            new GeoLocation(21.5865, 105.8080),
+            page: 1,
+            pageSize: 10,
+            sortBy: "price",
+            descending: false);
+
+        await repository.SearchByPolygonAsync(
+            polygon,
+            new RoomSearchFilter(),
+            pageIndex: 1,
+            pageSize: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedCountQueries, Has.Count.EqualTo(2));
+            Assert.That(capturedItemQueries, Has.Count.EqualTo(2));
+
+            foreach (var query in capturedCountQueries.Concat(capturedItemQueries))
+            {
+                Assert.That(query.QueryText, Does.Contain("(NOT IS_DEFINED(c.isRemoved) OR c.isRemoved = false)"));
+            }
+        });
+    }
 }

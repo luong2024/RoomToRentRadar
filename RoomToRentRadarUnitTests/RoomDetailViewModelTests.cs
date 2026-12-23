@@ -2114,4 +2114,36 @@ public class RoomDetailViewModelTests
             resources.SetCulture(originalCulture);
         }
     }
+
+    [Test]
+    public async Task ApplyQueryAttributes_WhenDirectLinkTargetsRemovedListing_ShowsNotFoundAndDisablesActions()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true));
+        _serviceMock
+            .Setup(s => s.GetRoomDetailAsync("room-removed-direct", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RoomDetailModel?)null);
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["id"] = "room-removed-direct" });
+        if (_viewModel.LoadRoomDetailsCommand.ExecutionTask is { } loadTask)
+        {
+            await loadTask;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.RoomId, Is.EqualTo("room-removed-direct"));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+        });
+    }
 }

@@ -532,4 +532,42 @@ public class CosmosRoomRepositoryTests
         Assert.That(capturedQueryDef, Is.Not.Null);
         Assert.That(capturedQueryDef!.QueryText, Does.Contain("c.isVerified = true"));
     }
+
+    [Test]
+    public async Task SearchAsync_AndGetSimilarRoomsAsync_ExcludeRemovedModerationStatusInSql()
+    {
+        var capturedCountQueries = new List<QueryDefinition>();
+        var capturedItemQueries = new List<QueryDefinition>();
+
+        _containerMock
+            .Setup(c => c.GetItemQueryIterator<int>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((qd, _, _) => capturedCountQueries.Add(qd))
+            .Returns(() => Feed([1]));
+
+        _containerMock
+            .Setup(c => c.GetItemQueryIterator<RoomDocument>(
+                It.IsAny<QueryDefinition>(),
+                It.IsAny<string?>(),
+                It.IsAny<QueryRequestOptions?>()))
+            .Callback<QueryDefinition, string?, QueryRequestOptions?>((qd, _, _) => capturedItemQueries.Add(qd))
+            .Returns(() => Feed(Array.Empty<RoomDocument>()));
+
+        await _repository.SearchAsync(new SearchRoomsQuery(pageNumber: 1, pageSize: 10) { CampusId = "campus-ictu" });
+        await _repository.GetSimilarRoomsAsync("room-ref", price: 2_000_000m, area: 22.0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedCountQueries, Has.Count.EqualTo(1));
+            Assert.That(capturedItemQueries, Has.Count.EqualTo(2));
+
+            foreach (var query in capturedCountQueries.Concat(capturedItemQueries))
+            {
+                Assert.That(query.QueryText, Does.Contain("c.moderationStatus != 4"));
+                Assert.That(query.QueryText, Does.Contain("(NOT IS_DEFINED(c.requiresAdminApproval) OR c.requiresAdminApproval = false)"));
+            }
+        });
+    }
 }
