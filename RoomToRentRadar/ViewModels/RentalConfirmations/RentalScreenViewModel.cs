@@ -18,6 +18,7 @@ public abstract partial class RentalScreenViewModel(IAuthSessionState session) :
     public bool HasLoadError => LoadError is not null;
 
     protected (Guid? UserId, long Epoch) SessionStamp => (session.CurrentUser?.Id, session.SessionEpoch);
+    protected string? CurrentRole => session.CurrentUser?.Role;
     protected (Guid? UserId, long Epoch) ActiveSession => _activeSession;
     protected bool IsCurrentSession((Guid? UserId, long Epoch) stamp) =>
         stamp.UserId.HasValue && session.IsAuthenticated && stamp == SessionStamp;

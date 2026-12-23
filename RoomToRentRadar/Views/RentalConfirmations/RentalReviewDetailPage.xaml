@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RentalConfirmations"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+             x:Class="RoomToRentRadar.Views.RentalConfirmations.RentalReviewDetailPage"
+             x:DataType="vm:RentalReviewDetailViewModel" Title="{loc:Translate Rental_ReviewNotice}">
+    <Grid>
+        <ScrollView>
+            <VerticalStackLayout Padding="16" Spacing="10">
+                <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" />
+                <Label Text="{Binding LoadError}" />
+                <Button Text="{loc:Translate Rental_Retry}" Command="{Binding RefreshCommand}" IsVisible="{Binding HasLoadError}" />
+                <VerticalStackLayout IsVisible="{Binding HasReview}" Spacing="8">
+                    <Label Text="{Binding NoticeText}" />
+                    <Label Text="{Binding StatusText}" Style="{StaticResource MainScreenSectionTitle}" />
+                    <Label Text="{Binding RoomText}" />
+                    <Label Text="{Binding Review.Room.DisplayAddress}" />
+                    <Label Text="{loc:Translate Rental_Tenant}" />
+                    <Label Text="{Binding Review.TenantName}" />
+                    <Label Text="{loc:Translate Rental_MoveInDate}" />
+                    <Label Text="{Binding MoveInDateText}" />
+                    <Button Text="{loc:Translate Rental_ViewContract}" Command="{Binding OpenContractCommand}" IsVisible="{Binding CanPreviewContract}" />
+                    <Label Text="{Binding PreviewError}" />
+                    <Label Text="{Binding DecisionError}" />
+                    <VerticalStackLayout IsVisible="{Binding CanDecide}" Spacing="8">
+                        <Editor Text="{Binding Reason}" Placeholder="{loc:Translate Rental_DecisionReasonRequired}"
+                                MaxLength="500" AutoSize="TextChanges" />
+                        <Button Text="{loc:Translate Rental_Confirm}" Command="{Binding DecideCommand}" CommandParameter="confirm" />
+                        <Button Text="{loc:Translate Rental_RequestInformation}" Command="{Binding DecideCommand}" CommandParameter="requestMoreInformation" />
+                        <Button Text="{loc:Translate Rental_Reject}" Command="{Binding DecideCommand}" CommandParameter="reject" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Grid IsVisible="{Binding HasContractPreview}" Padding="16" RowDefinitions="Auto,*,Auto" RowSpacing="8"
+              BackgroundColor="{AppThemeBinding Light=White, Dark=#181818}">
+            <Label Text="{Binding PreviewError}" />
+            <Grid x:Name="ContractViewport" Grid.Row="1" IsClippedToBounds="True">
+                <Image x:Name="ContractPageImage" Source="{Binding ContractImage}" Aspect="AspectFit"
+                       SemanticProperties.Description="{loc:Translate Rental_ViewContract}" />
+                <Grid.GestureRecognizers>
+                    <PinchGestureRecognizer PinchUpdated="OnContractPinch" />
+                    <PanGestureRecognizer PanUpdated="OnContractPan" />
+                </Grid.GestureRecognizers>
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <Button Text="{loc:Translate Rental_PreviousContractPage}" Command="{Binding PreviousContractPageCommand}"
+                        IsVisible="{Binding HasPreviousContractPage}" />
+                <Button Grid.Column="1" Text="{loc:Translate Rental_CloseContract}" Command="{Binding CloseContractCommand}" />
+                <Button Grid.Column="2" Text="{loc:Translate Rental_NextContractPage}" Command="{Binding NextContractPageCommand}"
+                        IsVisible="{Binding HasNextContractPage}" />
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

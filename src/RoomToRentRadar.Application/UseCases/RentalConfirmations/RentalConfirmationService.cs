@@ -12,7 +12,8 @@ public sealed record RentalContractUpload(string MediaType, byte[] Content);
 public sealed record RentalConfirmationPage(IReadOnlyList<RentalConfirmationRequest> Items, string? NextCursor);
 
 public sealed class RentalConfirmationService(
-    IRoomRepository rooms, IRentalConfirmationRepository repository, IRentalContractStorage storage, TimeProvider clock)
+    IRoomRepository rooms, IRentalConfirmationRepository repository, IRentalContractStorage storage, TimeProvider clock,
+    RentalReviewerResolver reviewers)
 {
     public const int MaxContractBytes = 5 * 1024 * 1024;
 
@@ -64,6 +65,7 @@ public sealed class RentalConfirmationService(
             roomSnapshot = new(room.Id, room.Title, room.IsDisplayable ? room.Address : null);
         }
 
+        var route = await reviewers.ResolveAsync(roomSnapshot.RoomId, cancellationToken);
         var blobKey = upload is null ? null : Guid.NewGuid().ToString("N");
         var submission = await repository.ReserveAsync(
             userId, operationId, fingerprint, blobKey, clock.GetUtcNow().AddMinutes(10), cancellationToken);
@@ -77,6 +79,7 @@ public sealed class RentalConfirmationService(
             ? new RentalConfirmationRequest(Guid.NewGuid(), userId, roomSnapshot, effectiveDate, now, now,
                 RentalConfirmationRequest.PendingConfirmation, 1, contract)
             : previous.Request.Resubmit(roomSnapshot, effectiveDate, contract, now);
+        request = request.AssignReviewer(route?.LandlordUserId, route?.UnitLabel);
 
         if (upload is not null)
         {

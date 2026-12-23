@@ -421,6 +421,28 @@
   <data name="Rental_Empty" xml:space="preserve">
     <value>You have no rental confirmation requests yet.</value>
   </data>
+  <data name="Rental_Unread" xml:space="preserve"><value>Unread</value></data>
+  <data name="Rental_ReviewQueue" xml:space="preserve"><value>Pending requests</value></data>
+  <data name="Rental_ReviewNotice" xml:space="preserve"><value>New move-in confirmation request</value></data>
+  <data name="Rental_DecisionNotice" xml:space="preserve"><value>Move-in confirmation result</value></data>
+  <data name="Rental_InboxEmpty" xml:space="preserve"><value>No items to show</value></data>
+  <data name="Rental_Tenant" xml:space="preserve"><value>Tenant</value></data>
+  <data name="Rental_DecisionReasonRequired" xml:space="preserve"><value>Enter a reason for requesting information or rejecting</value></data>
+  <data name="Rental_DecisionConflict" xml:space="preserve"><value>The request changed. Review the latest version before deciding.</value></data>
+  <data name="Rental_StatusConfirmed" xml:space="preserve"><value>Confirmed</value></data>
+  <data name="Rental_StatusRejected" xml:space="preserve"><value>Rejected</value></data>
+  <data name="Rental_RequestInformation" xml:space="preserve"><value>Request more information</value></data>
+  <data name="Rental_Reject" xml:space="preserve"><value>Reject</value></data>
+  <data name="Rental_Confirm" xml:space="preserve"><value>Confirm move-in</value></data>
+  <data name="Rental_DecisionAt" xml:space="preserve"><value>Decision time</value></data>
+  <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Waiting for a rental provider to be assigned</value></data>
+  <data name="Rental_NoticeVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Rental_NoticeOutdated" xml:space="preserve"><value>This notification is for version {0}. You are viewing version {1}.</value></data>
+  <data name="Rental_ViewContract" xml:space="preserve"><value>View agreement</value></data>
+  <data name="Rental_CloseContract" xml:space="preserve"><value>Close</value></data>
+  <data name="Rental_PreviousContractPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="Rental_NextContractPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="Rental_ContractPreviewError" xml:space="preserve"><value>The agreement could not be opened. Refresh the request and try again.</value></data>
   <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
     <value>Pay Deposit</value>
   </data>

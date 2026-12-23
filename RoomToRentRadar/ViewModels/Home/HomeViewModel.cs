@@ -82,9 +82,7 @@ public partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void OpenNotifications()
-    {
-    }
+    public Task OpenNotificationsAsync() => NavigateToRouteAsync(AppRoutes.RentalInbox);
 
     [RelayCommand]
     public async Task OpenProfile()

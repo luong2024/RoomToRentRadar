@@ -23,6 +23,8 @@ public static class AppRoutes
     public const string EditListing = "edit-listing";
     public const string ListingLocationPicker = "listing-location-picker";
     public const string RoomDetails = "rooms/details";
+    public const string RentalInbox = "rental-inbox";
+    public const string RentalReviewDetail = "rental-review-detail";
     public const string RentalConfirmationForm = "rental-confirmation-form";
     public const string RentalConfirmationHistory = "rental-confirmation-history";
     public const string RentalConfirmationDetail = "rental-confirmation-detail";
