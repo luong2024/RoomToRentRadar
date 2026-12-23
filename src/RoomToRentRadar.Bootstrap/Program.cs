@@ -22,13 +22,9 @@ builder.Services
     .AddSavedSearchesFeature()
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
     .AddViewingAppointmentsFeature()
-<<<<<<< HEAD
     .AddInspectionChecklistFeature()
-    .AddDepositPaymentFeature(builder.Configuration, builder.Environment);
-=======
     .AddDepositPaymentFeature(builder.Configuration, builder.Environment)
     .AddRentalCostEstimatesFeature();
->>>>>>> 3f5bd842 (feat(api): implement rental cost calculator and saved estimates (T17.1))
 
 var app = builder.Build();
 
