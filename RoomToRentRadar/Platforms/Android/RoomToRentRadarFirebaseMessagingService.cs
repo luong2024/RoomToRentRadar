@@ -1,7 +1,9 @@
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.OS;
 using AndroidX.Core.App;
+using AndroidX.Core.Content;
 using Firebase.Messaging;
 using RoomToRentRadar.Services.Notifications;
 
@@ -49,29 +51,27 @@ public sealed class RoomToRentRadarFirebaseMessagingService : FirebaseMessagingS
     {
         base.OnMessageReceived(message);
 
-        var title = message.GetNotification()?.Title;
-        var body = message.GetNotification()?.Body;
+        var notification = message.GetNotification();
+        var data = message.Data is { Count: > 0 }
+            ? new Dictionary<string, string>(message.Data, StringComparer.Ordinal)
+            : null;
+        var payload = new IncomingPushMessagePayload(notification?.Title, notification?.Body, data);
 
-        if (string.IsNullOrWhiteSpace(title) && message.Data.TryGetValue("title", out var dataTitle))
-        {
-            title = dataTitle;
-        }
-
-        if (string.IsNullOrWhiteSpace(body) && message.Data.TryGetValue("body", out var dataBody))
-        {
-            body = dataBody;
-        }
-
-        title ??= "New matching room";
-        body ??= "Tap to view room details.";
-
-        message.Data.TryGetValue("roomId", out var roomId);
-
-        ShowSystemNotification(title, body, roomId);
+        PushNotificationDeliveryCoordinator.TryDeliver(
+            payload,
+            isPostPermissionGranted: () => CanPostSystemNotifications(NotificationManagerCompat.From(this)),
+            postNotification: resolved => ShowSystemNotification(resolved.Title, resolved.Body, resolved.RoomId),
+            onPermissionRevoked: ScheduleRevokedPermissionSync);
     }
 
     private void ShowSystemNotification(string title, string body, string? roomId)
     {
+        var notificationManager = NotificationManagerCompat.From(this);
+        if (!CanPostSystemNotifications(notificationManager) || notificationManager is null)
+        {
+            return;
+        }
+
         EnsureNotificationChannel();
 
         var intent = new Intent(this, typeof(MainActivity));
@@ -102,7 +102,56 @@ public sealed class RoomToRentRadarFirebaseMessagingService : FirebaseMessagingS
             builder.SetContentIntent(pendingIntent);
         }
 
-        NotificationManagerCompat.From(this)?.Notify(requestCode, builder.Build());
+        try
+        {
+            notificationManager.Notify(requestCode, builder.Build());
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            // Permission was revoked concurrently between check and notify; drop notification safely.
+        }
+    }
+
+    private bool CanPostSystemNotifications(NotificationManagerCompat? notificationManager)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(33) &&
+            ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+        {
+            return false;
+        }
+
+        if (notificationManager is null || !notificationManager.AreNotificationsEnabled())
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) &&
+            GetSystemService(NotificationService) is NotificationManager systemManager &&
+            systemManager.GetNotificationChannel(RoomAlertsChannelId) is { Importance: NotificationImportance.None })
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void ScheduleRevokedPermissionSync()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var pushService = IPlatformApplication.Current?.Services?.GetService<IPushNotificationService>();
+                if (pushService is not null)
+                {
+                    await pushService.RegisterIfPermissionGrantedAsync();
+                }
+            }
+            catch
+            {
+                // Best-effort deactivation of previously registered token when OS permission was revoked.
+            }
+        });
     }
 
     private void EnsureNotificationChannel()

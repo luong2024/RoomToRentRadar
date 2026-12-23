@@ -73,6 +73,11 @@ public sealed class PushNotificationService : IPushNotificationService
         var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
         if (permissionStatus != NotificationPermissionStatus.Granted)
         {
+            if (permissionStatus == NotificationPermissionStatus.Denied)
+            {
+                await DeactivateStoredDeviceIfPermissionRevokedAsync(cancellationToken);
+            }
+
             return;
         }
 
@@ -93,6 +98,17 @@ public sealed class PushNotificationService : IPushNotificationService
     {
         if (string.IsNullOrWhiteSpace(token) || !_authSessionState.IsAuthenticated)
         {
+            return;
+        }
+
+        var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
+        if (permissionStatus != NotificationPermissionStatus.Granted)
+        {
+            if (permissionStatus == NotificationPermissionStatus.Denied)
+            {
+                await DeactivateStoredDeviceIfPermissionRevokedAsync(cancellationToken);
+            }
+
             return;
         }
 
@@ -260,6 +276,55 @@ public sealed class PushNotificationService : IPushNotificationService
         _authSessionState.CurrentUser is { } user && user.Id != Guid.Empty
             ? user.Id.ToString("D")
             : null;
+
+    private async Task DeactivateStoredDeviceIfPermissionRevokedAsync(CancellationToken cancellationToken)
+    {
+        var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+        if (string.IsNullOrWhiteSpace(existingToken))
+        {
+            await TryFlushPendingUnregisterQuietlyAsync(cancellationToken);
+            return;
+        }
+
+        var currentUserId = GetCurrentUserId();
+        try
+        {
+            await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+            if (await CanCurrentUserUnregisterPendingTokenAsync())
+            {
+                ClearPendingUnregisterState();
+            }
+        }
+        catch
+        {
+            // Persist pending unregister state owned by the current user so offline revocation
+            // is reconciled once connectivity returns, without crashing background token/message callbacks.
+            await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, existingToken);
+            if (!string.IsNullOrWhiteSpace(currentUserId))
+            {
+                await _secureStorage.SetAsync(PendingUnregisterUserIdStorageKey, currentUserId);
+            }
+            else
+            {
+                _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
+            }
+
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+        }
+    }
+
+    private async Task TryFlushPendingUnregisterQuietlyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await FlushPendingUnregisterAsync(cancellationToken);
+        }
+        catch
+        {
+            // Keep pending token for a subsequent retry when network returns.
+        }
+    }
 
     private void ClearPendingUnregisterState()
     {
