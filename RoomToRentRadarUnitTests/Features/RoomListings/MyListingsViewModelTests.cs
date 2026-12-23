@@ -362,7 +362,26 @@ public sealed class MyListingsViewModelTests
     }
 
     [Test]
-    public async Task PublishListingAsync_RemovedListing_BlocksClientPublishAndHandlesStale409ConflictWithoutRepublishing()
+    public void RemovedListingSummary_WhenServerCanPublishIsNull_DisablesPublishAndDisplaysRemovedBadge()
+    {
+        var removed = CreateSummary("listing-removed-fallback", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Removed",
+            ServerCanPublish = null
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.StatusDisplayText, Is.EqualTo("Removed"));
+            Assert.That(removed.StatusBadgeBackgroundHex, Is.EqualTo("#FEE2E2"));
+            Assert.That(removed.StatusBadgeTextHex, Is.EqualTo("#B91C1C"));
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_WhenListingIsRemoved_BlocksClientPublishWithoutCallingService()
     {
         var removed = CreateSummary("listing-removed", isVerified: false, isPubliclyVisible: false) with
         {
@@ -370,6 +389,27 @@ public sealed class MyListingsViewModelTests
             ModerationState = "Removed",
             ServerCanPublish = false
         };
+        _viewModel.Listings.Add(removed);
+
+        Assert.That(removed.CanPublish, Is.False);
+        await _viewModel.PublishListingAsync(removed);
+
+        _mockService.Verify(
+            s => s.PublishListingAsync("listing-removed", It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Removed"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_WhenStaleCardReceives409Conflict_ShowsServiceConflictMessageAndKeepsCardUnpublished()
+    {
+        const string serviceConflictMessage =
+            "This listing cannot be published right now (it may require administrator approval or was updated elsewhere). Refresh My Listings and check its status.";
 
         var staleBeforeRefresh = CreateSummary("listing-removed-stale", isVerified: false, isPubliclyVisible: false) with
         {
@@ -377,23 +417,12 @@ public sealed class MyListingsViewModelTests
             ModerationState = "Unpublished",
             ServerCanPublish = true
         };
-
-        _viewModel.Listings.Add(removed);
         _viewModel.Listings.Add(staleBeforeRefresh);
-
-        // 1. Server-marked Removed listing has CanPublish = false and never invokes Publish API.
-        Assert.That(removed.CanPublish, Is.False);
-        await _viewModel.PublishListingAsync(removed);
-        _mockService.Verify(
-            s => s.PublishListingAsync("listing-removed", It.IsAny<string?>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-
-        // 2. Stale client card attempting to republish a listing already removed on server receives 409 Conflict failure.
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
         _mockService
             .Setup(s => s.PublishListingAsync("listing-removed-stale", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ListingManagementOperationResult.Failure(
-                "Removed listings cannot be published by the landlord.",
+                serviceConflictMessage,
                 hasConflictError: true));
 
         await _viewModel.PublishListingAsync(staleBeforeRefresh);
@@ -401,12 +430,12 @@ public sealed class MyListingsViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.HasError, Is.True);
-            Assert.That(_viewModel.ErrorMessage, Does.Contain("Removed listings cannot be published"));
-            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Removed"));
-            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
-            Assert.That(_viewModel.Listings[1].IsPubliclyVisible, Is.False);
-            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
+            Assert.That(_viewModel.ErrorMessage, Is.EqualTo(serviceConflictMessage));
+            Assert.That(_viewModel.ErrorMessage, Does.Contain("Refresh My Listings"));
             Assert.That(_viewModel.HasStatusMessage, Is.False);
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
         });
     }
 

@@ -1,3 +1,4 @@
+using System.Net;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Infrastructure.Api;
@@ -472,6 +473,30 @@ public class RoomDetailServiceTests
         Assert.That(result.SimilarRooms[0].ThumbnailUrl, Is.EqualTo(thumbnailUrl));
     }
 
+    [Test]
+    public async Task GetRoomDetailAsync_WhenApiReturns404NotFound_ReturnsNull()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var service = new RoomDetailService(new ApiClient(httpClient));
+
+        var result = await service.GetRoomDetailAsync("room-removed-404");
+
+        Assert.That(result, Is.Null);
+    }
+
+    [Test]
+    public void GetRoomDetailAsync_WhenApiReturns500ServerError_ThrowsHttpRequestException()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var service = new RoomDetailService(new ApiClient(httpClient));
+
+        var ex = Assert.ThrowsAsync<HttpRequestException>(() => service.GetRoomDetailAsync("room-error-500"));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+    }
+
     private sealed class FakeApiClient(Func<string, object?> handler) : IApiClient
     {
         public Task<TResponse?> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default)
@@ -479,5 +504,11 @@ public class RoomDetailServiceTests
 
         public Task<TResponse?> PutAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
             => Task.FromResult<TResponse?>(default);
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 }

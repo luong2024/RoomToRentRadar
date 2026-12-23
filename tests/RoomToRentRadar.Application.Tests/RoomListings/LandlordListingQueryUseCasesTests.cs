@@ -198,8 +198,16 @@ public sealed class LandlordListingQueryUseCasesTests
 
     private sealed class StubLandlordRoomReader(IReadOnlyList<Room> rooms) : ILandlordRoomReader
     {
-        public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<Room>>(rooms.Where(r => r.LandlordId == landlordId).ToList());
+        public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (landlordId == Guid.Empty)
+            {
+                return Task.FromResult<IReadOnlyList<Room>>(Array.Empty<Room>());
+            }
+
+            return Task.FromResult<IReadOnlyList<Room>>(rooms.Where(r => r.LandlordId == landlordId).ToList());
+        }
     }
 
     private sealed class StubRoomReader(IReadOnlyList<Room> rooms) : IRoomReader
