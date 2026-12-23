@@ -77,21 +77,70 @@ public class SavedSearchesUiStyleTests
     [Test]
     public void SavedSearchesContentView_ShowsThreeAlertsPerDayHint_WithAccessibleContrastAndTouchTargets()
     {
-        var raw = ReadText("RoomToRentRadar", "Pages", "Controls", "Saved", "SavedSearchesContentView.xaml");
         var doc = LoadXml("RoomToRentRadar", "Pages", "Controls", "Saved", "SavedSearchesContentView.xaml");
 
         var hintLabel = doc.Descendants(MauiNs + "Label")
             .FirstOrDefault(l => (string?)l.Attribute("Text") == "{Binding AlertCapHintText}");
+        var hintBorder = hintLabel?.Ancestors(MauiNs + "Border").FirstOrDefault();
         var infoIcon = doc.Descendants(MauiNs + "Label")
             .FirstOrDefault(l => ((string?)l.Attribute("Text") ?? string.Empty).Contains("info_20_regular", StringComparison.Ordinal));
+        var cornerRadius = (string?)hintBorder?
+            .Descendants(MauiNs + "RoundRectangle")
+            .FirstOrDefault()?
+            .Attribute("CornerRadius");
 
         Assert.Multiple(() =>
         {
             Assert.That(hintLabel, Is.Not.Null, "SavedSearchesContentView must render the 3 alerts/day hint via AlertCapHintText.");
-            Assert.That((string?)hintLabel?.Attribute("TextColor"), Does.Contain("TextSecondaryLight").And.Contain("TextSecondaryDark"));
+            Assert.That(hintBorder, Is.Not.Null, "Hint label must sit inside a styled Border.");
+            Assert.That((string?)hintBorder?.Attribute("BackgroundColor"),
+                Does.Contain("SurfaceCardLight").And.Contain("SurfaceCardDark").And.Not.Contain("SurfaceSubtle"));
+            Assert.That((string?)hintLabel?.Attribute("TextColor"),
+                Does.Contain("TextSecondaryLight").And.Contain("TextSecondaryDark"));
+            Assert.That((string?)hintBorder?.Attribute("Padding"), Is.EqualTo("{StaticResource PaddingMd}"));
+            Assert.That((string?)hintBorder?.Attribute("Margin"), Is.EqualTo("{StaticResource PaddingDefault}"));
+            Assert.That((string?)hintBorder?.Attribute("MaximumWidthRequest"), Is.Null, "Hint banner must not hard-code 640.");
+            Assert.That((string?)hintBorder?.Attribute("StrokeShape"), Is.Null, "Hint banner should use RoundRectangle token.");
+            Assert.That(cornerRadius, Is.EqualTo("{StaticResource RadiusLg}"));
             Assert.That(infoIcon, Is.Not.Null, "Hint banner must use FluentUI.info_20_regular.");
-            Assert.That(raw, Does.Contain("SavedSearchRowItem"));
-            Assert.That(raw, Does.Contain("Space48"));
+        });
+    }
+
+    [TestCase("Pages/Controls/Saved/SavedSearchesContentView.xaml")]
+    [TestCase("Pages/Controls/Saved/SavedSearchSheetOverlay.xaml")]
+    [TestCase("Pages/SavedSearchesPage.xaml")]
+    [TestCase("Pages/SavedPlaceholderPage.xaml")]
+    public void SavedPagesAndControls_InteractiveTargets_MeetMinimum48DpTouchTarget(string relativePath)
+    {
+        var doc = LoadXml("RoomToRentRadar", relativePath);
+
+        var actionGridTargets = doc.Descendants(MauiNs + "TapGestureRecognizer")
+            .Select(t => t.Parent?.Parent)
+            .OfType<XElement>()
+            .Where(el => el.Name.LocalName == "Grid" && (string?)el.Attribute("BackgroundColor") != "{StaticResource Scrim}")
+            .ToList();
+
+        var buttons = doc.Descendants(MauiNs + "Button").ToList();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var target in actionGridTargets)
+            {
+                var height = (string?)target.Attribute("HeightRequest") ?? (string?)target.Attribute("MinimumHeightRequest");
+                Assert.That(
+                    height,
+                    Is.EqualTo("{StaticResource Space48}").Or.EqualTo("48").Or.EqualTo("52"),
+                    $"Interactive Grid tap target in {relativePath} must be >= 48dp (was '{height ?? "<unset>"}').");
+            }
+
+            foreach (var button in buttons)
+            {
+                var height = (string?)button.Attribute("HeightRequest") ?? (string?)button.Attribute("MinimumHeightRequest");
+                Assert.That(
+                    height,
+                    Is.EqualTo("{StaticResource Space48}").Or.EqualTo("48").Or.EqualTo("52"),
+                    $"Button in {relativePath} must be >= 48dp (was '{height ?? "<unset>"}').");
+            }
         });
     }
 
