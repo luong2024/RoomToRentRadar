@@ -1050,6 +1050,89 @@ public class PaymentsEndpointsIntegrationTests
 
 
     [Test]
+    [CancelAfter(30000)]
+    public async Task Webhook_TwoConcurrentIpnSameOrder_AppliesVerifiedSuccessExactlyOnce()
+    {
+        SeedUser(_factory, "landlord-1", "Landlord", isVerified: true);
+        SeedUser(_factory, "payer-1", "Student");
+        SeedRoom(_factory, "room-1", "landlord-1", depositVnd: 500_000);
+        SeedDevice(_factory, Guid.NewGuid().ToString("D"), "payer-1", "push-payer-1");
+        SeedDevice(_factory, Guid.NewGuid().ToString("D"), "landlord-1", "push-landlord-1");
+
+        using var payer = _factory.CreateAuthenticatedClient("payer-1", "Student");
+        var order = await CreateOrderOkAsync(payer, "webhook-race-key", "room-1");
+        var orderId = order.PaymentOrderId;
+        var attemptRef = $"RTR-{orderId[..12]}-A1";
+        var rawJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "500000",
+            "VND",
+            "CAPTURED",
+            "TX-RACE",
+            "APPROVED",
+            "500000",
+            "VND");
+        var rawBytes = Encoding.UTF8.GetBytes(rawJson);
+        using var clientA = _factory.CreateClient();
+        using var clientB = _factory.CreateClient();
+
+        var responses = await Task.WhenAll(
+            PostWebhookAsync(clientA, rawBytes, IpnSecret),
+            PostWebhookAsync(clientB, rawBytes, IpnSecret));
+        try
+        {
+            var acknowledgements = new List<SepayIpnAckDto>();
+            foreach (var response in responses)
+            {
+                var payload = await response.Content.ReadAsStringAsync();
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), payload);
+                acknowledgements.Add(Deserialize<SepayIpnAckDto>(payload));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    acknowledgements.Select(ack => ack.ProcessingStatus),
+                    Is.EquivalentTo(new[]
+                    {
+                        PaymentWebhookProcessingStatus.Applied,
+                        PaymentWebhookProcessingStatus.DuplicateIgnored
+                    }));
+                Assert.That(
+                    acknowledgements.All(ack => ack.Received && ack.PaymentOrderId == orderId),
+                    Is.True);
+            });
+
+            var orderRow = SingleRow(_factory, "SELECT * FROM PaymentOrders WHERE Id = @id;", ("@id", orderId));
+            var attemptRow = SingleRow(
+                _factory,
+                "SELECT * FROM PaymentAttempts WHERE PaymentOrderId = @id;",
+                ("@id", orderId));
+            var roomRow = SingleRow(_factory, "SELECT * FROM Rooms WHERE Id = 'room-1';");
+            Assert.Multiple(() =>
+            {
+                Assert.That(orderRow["Status"], Is.EqualTo("Succeeded"));
+                Assert.That(ToLong(orderRow["Version"]), Is.EqualTo(2L));
+                Assert.That(attemptRow["Status"], Is.EqualTo("Succeeded"));
+                Assert.That(attemptRow["ProviderTransactionRef"], Is.EqualTo("TX-RACE"));
+                Assert.That(roomRow["Status"], Is.EqualTo("Rented"));
+                Assert.That(ToLong(roomRow["Version"]), Is.EqualTo(2L));
+                Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM PaymentWebhookEvents;"), Is.EqualTo(1L));
+                Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM Notifications;"), Is.EqualTo(2L));
+                Assert.That(_pushCapture.Drain(), Has.Count.EqualTo(2));
+            });
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [Test]
     public async Task Webhook_MismatchAndRoomUnavailable_NeedsReview_AndAdminListDetailResolveFlow()
     {
         SeedUser(_factory, "landlord-1", "Landlord", isVerified: true);
@@ -1672,8 +1755,14 @@ public class PaymentsEndpointsIntegrationTests
         return await client.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> PostWebhookAsync(
+    private static Task<HttpResponseMessage> PostWebhookAsync(
         TestApiFactory factory,
+        byte[] rawBytes,
+        string? secretKey) =>
+        PostWebhookAsync(factory.Client, rawBytes, secretKey);
+
+    private static async Task<HttpResponseMessage> PostWebhookAsync(
+        HttpClient client,
         byte[] rawBytes,
         string? secretKey)
     {
@@ -1687,7 +1776,7 @@ public class PaymentsEndpointsIntegrationTests
             request.Headers.TryAddWithoutValidation("X-Secret-Key", secretKey);
         }
 
-        return await factory.Client.SendAsync(request);
+        return await client.SendAsync(request);
     }
 
     private static async Task PostAppliedIpnAsync(
