@@ -117,6 +117,8 @@ public sealed partial class DepositNotificationsViewModel(
     protected override void OnLocalizationUpdated() =>
         Items = Items.Select(item => CreateItem(item.Notification)).ToArray();
 
+    protected override void OnSessionChangedAfterClear() => _ = LoadAsync(null);
+
     protected override void OnDeactivated() => ClearSessionState();
 
     protected override void ClearSessionState()

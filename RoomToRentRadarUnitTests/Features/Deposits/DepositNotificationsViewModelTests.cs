@@ -66,21 +66,29 @@ public sealed class DepositNotificationsViewModelTests
     {
         var session = new FakeSessionState(User(UserRoleConstants.Landlord));
         var payments = new Mock<IDepositPaymentService>();
-        var pending = new TaskCompletionSource<DepositNotificationsPageDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldAccountResponse = new TaskCompletionSource<DepositNotificationsPageDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var newAccountResponse = new TaskCompletionSource<DepositNotificationsPageDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         payments.SetupSequence(p => p.GetNotificationsAsync(null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DepositNotificationsPageDto([Notice("Succeeded")], "older"))
-            .Returns(pending.Task);
+            .Returns(oldAccountResponse.Task)
+            .Returns(newAccountResponse.Task);
         var vm = new DepositNotificationsViewModel(payments.Object, Mock.Of<INavigationService>(), session);
         vm.Activate();
         await vm.RefreshAsync();
         Assert.That(vm.Items, Has.Count.EqualTo(1));
-        var load = vm.RefreshAsync();
+        var oldAccountLoad = vm.RefreshAsync();
         session.SignIn(User(UserRoleConstants.Student));
         Assert.That(vm.Items, Is.Empty);
         Assert.That(vm.CanLoadMore, Is.False);
-        pending.SetResult(new DepositNotificationsPageDto([Notice("Expired")], null));
-        await load;
-        Assert.That(vm.Items, Is.Empty);
+        Assert.That(SpinWait.SpinUntil(() => payments.Invocations.Count(i => i.Method.Name == nameof(IDepositPaymentService.GetNotificationsAsync)) >= 3, 1000), Is.True);
+
+        var newAccountNotice = Notice("Expired");
+        newAccountResponse.SetResult(new DepositNotificationsPageDto([newAccountNotice], null));
+        Assert.That(SpinWait.SpinUntil(() => vm.Items.Any(item => item.Notification.TransactionId == newAccountNotice.TransactionId), 1000), Is.True);
+
+        oldAccountResponse.SetResult(new DepositNotificationsPageDto([Notice("RequiresManualReview")], null));
+        await oldAccountLoad;
+        Assert.That(vm.Items.Select(item => item.Notification), Is.EqualTo(new[] { newAccountNotice }));
         Assert.That(vm.IsLoading, Is.False);
         vm.Deactivate();
     }
