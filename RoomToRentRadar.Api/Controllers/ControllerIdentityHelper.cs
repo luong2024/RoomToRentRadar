@@ -38,11 +38,24 @@ public static class ControllerIdentityHelper
     {
         var claimId = controller.User?.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? controller.User?.FindFirstValue("sub");
+        if (IsJwtAuthenticated(controller))
+        {
+            // Đã có JWT hợp lệ: chỉ tin claim trong token, bỏ qua header X-User-Id (chống giả mạo danh tính).
+            return string.IsNullOrWhiteSpace(claimId) ? null : claimId;
+        }
+
         var raw = !string.IsNullOrWhiteSpace(claimId)
             ? claimId
             : controller.Request?.Headers[UserIdHeader].FirstOrDefault();
         return string.IsNullOrWhiteSpace(raw) ? null : raw;
     }
+
+    /// <summary>
+    /// true khi request mang JWT đã được <c>RadarJwtAuthenticationHandler</c> xác thực.
+    /// Khi đó header <see cref="UserIdHeader"/>/<see cref="UserRoleHeader"/> KHÔNG được dùng để leo quyền.
+    /// </summary>
+    public static bool IsJwtAuthenticated(ControllerBase controller) =>
+        controller.User?.Identity?.IsAuthenticated == true;
 
     /// <summary>
     /// Chỉ môi trường Development: khi chưa có đăng nhập (US13) và app MAUI chưa gửi header,
@@ -59,6 +72,57 @@ public static class ControllerIdentityHelper
         return services.GetService<IConfiguration>()?["DevAuth:FallbackUserId"];
     }
 
+    public static string? GetExplicitRole(ControllerBase controller)
+    {
+        var claimRole = controller.User?.FindFirstValue(ClaimTypes.Role)
+            ?? controller.User?.FindFirstValue("role");
+        if (IsJwtAuthenticated(controller))
+        {
+            // Role chỉ lấy từ JWT; header X-User-Role bị bỏ qua để tránh Student tự gán Moderator.
+            return string.IsNullOrWhiteSpace(claimRole) ? null : claimRole.Trim();
+        }
+
+        var raw = !string.IsNullOrWhiteSpace(claimRole)
+            ? claimRole
+            : controller.Request?.Headers[UserRoleHeader].FirstOrDefault();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
+
+    /// <summary>
+    /// Xác thực chủ trọ (US08/US11). Nếu có role tường minh (JWT hoặc header <see cref="UserRoleHeader"/>)
+    /// mà không phải Landlord/Admin/Moderator thì chặn 403 Forbidden.
+    /// </summary>
+    public static bool TryResolveLandlord(
+        ControllerBase controller,
+        out string landlordId,
+        out ActionResult? errorResult)
+    {
+        if (!TryResolveUserId(controller, out landlordId, out errorResult))
+        {
+            return false;
+        }
+
+        var explicitRole = GetExplicitRole(controller);
+        if (!string.IsNullOrWhiteSpace(explicitRole) || IsJwtAuthenticated(controller))
+        {
+            bool allowed = string.Equals(explicitRole, "Landlord", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(explicitRole, "Admin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(explicitRole, "Moderator", StringComparison.OrdinalIgnoreCase);
+
+            if (!allowed)
+            {
+                errorResult = controller.Problem(
+                    detail: "Chỉ tài khoản vai trò Chủ trọ (Landlord) mới được đăng hoặc chỉnh sửa tin phòng.",
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Không có quyền chủ trọ");
+                return false;
+            }
+        }
+
+        errorResult = null;
+        return true;
+    }
+
     public static bool TryResolveModerator(
         ControllerBase controller,
         out string moderatorId,
@@ -72,7 +136,7 @@ public static class ControllerIdentityHelper
         bool hasModeratorRole = controller.User?.IsInRole("Moderator") == true
             || controller.User?.IsInRole("Admin") == true;
 
-        if (!hasModeratorRole)
+        if (!hasModeratorRole && !IsJwtAuthenticated(controller))
         {
             var headerRole = controller.Request?.Headers[UserRoleHeader].FirstOrDefault()?.Trim();
             hasModeratorRole = string.Equals(headerRole, "Moderator", StringComparison.OrdinalIgnoreCase)

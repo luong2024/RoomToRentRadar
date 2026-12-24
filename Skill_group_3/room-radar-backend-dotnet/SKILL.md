@@ -1,6 +1,6 @@
 ---
 name: room-radar-backend-dotnet
-description: Architect, implement, and test ASP.NET Core MVC (.NET 10 LTS) REST APIs, optional Razor Web Portal views, and Azure Cosmos DB data models for RoomToRentRadar. Assigned exclusively to Backend Developers (Nguyen Minh Hieu & Be Van Duy). Use when building backend tasks such as listing pagination (T01.1), room details (T02.1), photo upload pipeline (T03.1), multi-filter search (T04.1), filter performance tests (T04.3), GeoJSON polygon spatial queries (T05.2), favourites sync (T06.1), saved search & push alert rules (T07.1, T07.2), landlord publishing & moderation (T08.2, T08.3), routing service (T09.1), house rules API (T11.1), or report moderation (T12.1).
+description: Architect, implement, and test ASP.NET Core MVC (.NET 10 LTS) REST APIs, optional Razor Web Portal views, and Azure Cosmos DB data models for RoomToRentRadar. Assigned exclusively to Backend Developers (Nguyen Minh Hieu & Be Van Duy). Use when building backend tasks such as listing pagination (T01.1), room details (T02.1), photo upload pipeline (T03.1), multi-filter search (T04.1), filter performance tests (T04.3), GeoJSON polygon spatial queries (T05.2), favourites sync (T06.1), saved search & push alert rules (T07.1, T07.2), landlord publishing & moderation (T08.2, T08.3), routing service (T09.1), house rules API (T11.1), report moderation (T12.1), safety zones & recommendations (T13.1, T13.2), AI compare summary (T14.1), support chatbot & feedback APIs (T15.1, T15.2), Auth/RBAC (T17.1), Thai Nguyen multi-campus/POI places API (T18.1), or Gemini AI runtime integration (T19.1).
 allowed-tools: default_api
 ---
 # Room Radar Backend (.NET 10 LTS ASP.NET Core MVC & Azure Cosmos DB)
@@ -9,7 +9,7 @@ Build, optimize, and test the **ASP.NET Core MVC REST API + Web Portal (`net10.0
 
 ## When to Use
 
-- Implementing any Backend task assigned to **Nguyễn Minh Hiếu (Backend Lead)** (`T01.1`, `T03.1`, `T04.3`, `T06.1`, `T07.2`, `T08.3`, `T11.1`) or **Bế Văn Duy (Backend Developer)** (`T02.1`, `T04.1`, `T05.2`, `T07.1`, `T08.2`, `T09.1`, `T12.1`)
+- Implementing any Backend task assigned to **Nguyễn Minh Hiếu (Backend Lead)** (`T01.1`, `T03.1`, `T04.3`, `T06.1`, `T07.2`, `T08.3`, `T11.1`, `T13.2`, `T14.1`, `T15.1`, `T18.1`) or **Bế Văn Duy (Backend Developer)** (`T02.1`, `T04.1`, `T05.2`, `T07.1`, `T08.2`, `T09.1`, `T12.1`, `T13.1`, `T15.2`, `T17.1`, `T19.1`)
 - Designing `RoomToRentRadar.Shared` DTOs (`net10.0`) shared between Backend API and `.NET MAUI` mobile app
 - Building optional **ASP.NET Core MVC Razor Views (`.cshtml`)** for Landlord listing management (`US08`) or Admin report moderation (`US12`) under Option 1 architecture
 - Writing Azure Cosmos DB spatial queries (`ST_DISTANCE`, `ST_WITHIN`) and xUnit performance tests
@@ -66,6 +66,28 @@ Consult `references/cosmos-db-and-api-contracts.md` for exact document schemas a
    - Enforce rate limiting: check `alertsSentToday < 3` per saved search per day (`US07 AC4`).
 6. **Routing Service & Report Queue (`US09 T09.1` Duy, `US12 T12.1` Duy)**:
    - Calculate motorbike, bus, and walking commute times from selected ICTU campus; fallback to Haversine straight-line distance if routing API is unavailable (`US09 AC1-AC3`).
+7. **Safety Heatmap, Recommendations, AI Compare & Support (`US13–US15`)**:
+   - **Safety Zones (`T13.1` Duy)**: `GET /api/v1/map/safety-zones` returning 5-tier GeoJSON polygons (`risk-low`, `risk-mid`, `risk-high`, `good`, `high`) with area evaluation notes.
+   - **Saved Recommendations (`T13.2` Hiếu)**: `GET /api/v1/favourites/recommendations` returning 2–4 verified available rooms matching the user's saved price/distance profile.
+   - **2-Room AI Compare (`T14.1` Hiếu)**: `POST /api/v1/compare/ai-summary` computing 3-axis `/10` scores (cost, ICTU distance, space/amenities) plus LLM/deterministic fallback verdict.
+   - **Support AI Chatbot & Feedback (`T15.1` Hiếu, `T15.2` Duy)**: `POST /api/v1/support/chat` (grounded in live verified listings with input limits), `POST /api/v1/support/feedback`, and `GET /api/v1/support/faq`.
+8. **Authentication & RBAC Enforcement (`US17 T17.1` Duy — Final Integration Phase after `US13`–`US16`)**:
+   - `POST /api/v1/auth/login`, `POST /api/v1/auth/register` (Student/Landlord only; 400 on Moderator, 409 on duplicate email), and `GET /api/v1/auth/me`: issue HS256 JWT containing `sub` (`userId`) and `role` (`Student` | `Landlord` | `Moderator`) with PBKDF2-SHA256 password hashing.
+9. **Thai Nguyen Multi-Campus & POI Places API (`US18 T18.1` Hiếu)**:
+   - Expand `CampusIds` & `CampusLocations` to all 9 Thai Nguyen universities, define 20 POIs (universities, supermarkets, markets, squares) in `ThaiNguyenPlaces.cs`, expose `GET /api/v1/map/places` (`PlacesController`), and seed multi-campus listings in `ListingSeedData.cs`.
+10. **Google Gemini AI Provider Runtime Integration (`US19 T19.1` Duy)**:
+    - Implement `GeminiAiTextGenerator` wired via `AiServiceCollectionExtensions` using runtime env vars ONLY (`Ai__Enabled`, `Ai__Provider=Gemini`, `Ai__Model=gemini-2.5-flash`, `Ai__ApiKey`) — NEVER hardcode API keys in `appsettings.json` or source files; keep automatic deterministic fallback.
+
+## RBAC & Backend Coding Rules (Mandatory)
+
+1. **4-Role Access Matrix**:
+   - `Guest`: Public read-only (`Listings`, `SafetyZones`, `Compare`, `SupportChat`, `Feedback`). Phone numbers MUST remain masked (`US02 AC4`).
+   - `Student`: `Favourites`, `SavedSearches`, `Recommendations` (`T13.2`), `ListingReports` (`US12`). Cannot access Landlord or Moderator routes (`403`).
+   - `Landlord`: Publish/edit/archive listings (`US08`) & update house rules (`US11`) ONLY on resources where `listing.LandlordId == landlordId` (anti-IDOR).
+   - `Moderator / Admin`: Moderation queues (`ModerationController`, `ModerationReportsController`) via `TryResolveModerator`.
+2. **Identity & SOLID Coding Rules**:
+   - NEVER hardcode `userId` or role strings inside services/controllers; ALWAYS resolve identity through `ControllerIdentityHelper.TryResolveUserId`, `TryResolveLandlord` (enforce `Landlord` role), or `TryResolveModerator`.
+   - Keep controllers thin, map entities via dedicated mappers/extensions, validate inputs with explicit ProblemDetails (`400`/`401`/`403`/`404`), and cover every new endpoint + RBAC/IDOR case with xUnit tests.
 
 ### Step 3: Write xUnit Tests and Verify Performance Budgets
 

@@ -1,6 +1,6 @@
 ---
 name: room-radar-frontend-maui
-description: Build, style, and test the .NET MAUI (.NET 10 LTS, Android API 35 / Min API 24) mobile application (MVVM, XAML, Map Polygon Drawing, 360 Photo Viewer, Offline Caching, and Appium UI Tests) for RoomToRentRadar. Assigned exclusively to Frontend Developers (Pham Anh Dung & Dang Quang Anh). Use when implementing mobile frontend tasks such as listing screen & infinite scroll (T01.2), room detail screen (T02.2), 360 gallery UI (T03.2), filter panel (T04.2), map polygon drawing & pins (T05.1, T05.3), favourites & 5s undo (T06.2), landlord creation form (T08.1), travel time display (T09.2), room comparison & share-as-image (T10.1, T10.2), house rules UI (T11.2), or report UI (T12.2).
+description: Build, style, and test the .NET MAUI (.NET 10 LTS, Android API 35 / Min API 24) mobile application (MVVM, XAML, OpenStreetMap Leaflet Polygon Drawing, 360 Photo Viewer, Offline Caching, Release AOT, and Appium UI Tests) for RoomToRentRadar. Assigned exclusively to Frontend Developers (Pham Anh Dung & Dang Quang Anh). Use when implementing mobile frontend tasks such as listing screen & infinite scroll (T01.2), room detail screen (T02.2), 360 gallery UI (T03.2), filter panel (T04.2), map polygon drawing & pins (T05.1, T05.3), favourites & 5s undo (T06.2), landlord creation form (T08.1), travel time display (T09.2), room comparison & share-as-image (T10.1, T10.2), house rules UI (T11.2), report UI (T12.2), safety heatmap & saved recommendations (T13.3, T13.4), 2-room AI compare UI (T14.2), support center & AI chat UI (T15.3, T15.4), 3+ photos & 360 upload polish (T16.1), standalone Login/RBAC UI (T17.2), OpenStreetMap & Thai Nguyen multi-campus UI (T18.2, T18.3), or Support UX / Android AOT performance polish (T19.2, T19.3).
 allowed-tools: default_api
 ---
 # Room Radar Frontend (.NET 10 LTS .NET MAUI XAML & Appium UI Testing)
@@ -9,7 +9,7 @@ Develop, optimize, and test the **.NET MAUI (`net10.0-android`)** mobile applica
 
 ## When to Use
 
-- Implementing any Frontend `.NET MAUI` mobile task assigned to **Phạm Anh Dũng** (`T01.2`, `T03.2`, `T05.1`, `T06.2`, `T09.2`, `T10.2`, `T12.2`) or **Đặng Quang Anh** (`T02.2`, `T04.2`, `T05.3`, `T08.1`, `T10.1`, `T11.2`)
+- Implementing any Frontend `.NET MAUI` mobile task assigned to **Phạm Anh Dũng** (`T01.2`, `T03.2`, `T05.1`, `T06.2`, `T09.2`, `T10.2`, `T12.2`, `T13.3`, `T13.4`, `T16.1`, `T17.2`, `T18.2`, `T19.3`) or **Đặng Quang Anh** (`T02.2`, `T04.2`, `T05.3`, `T08.1`, `T10.1`, `T11.2`, `T14.2`, `T15.3`, `T15.4`, `T18.3`, `T19.2`)
 - Creating XAML pages, custom controls, or ViewModels with `CommunityToolkit.Mvvm` on **.NET 10.0 LTS**
 - Configuring Android SDK versions (`TargetPlatformVersion = 35.0`, `SupportedOSPlatformVersion = 24.0`, OpenJDK 21)
 - Integrating `Microsoft.Maui.Controls.Maps` for freehand polygon drawing (`T05.1`), map pins, and preview cards (`T05.3`)
@@ -68,6 +68,33 @@ Develop, optimize, and test the **.NET MAUI (`net10.0-android`)** mobile applica
 5. **House Rules & Listing Reports (`US11 T11.2` Đặng Quang Anh & `US12 T12.2` Phạm Anh Dũng)**:
    - Render versioned House Rules directly above the Contact Landlord button (`US11 AC1, AC2`).
    - Provide a `"Báo cáo tin đăng"` bottom sheet with reason picker + note (`US12 AC1-AC3`).
+
+### Step 4: Implement Mobile UI Mockup Enhancements (`US13`–`US16`, `sharp-minimal-ui-system` 5px/4px)
+
+1. **Map Safety Heatmap & Saved Recommendations (`US13 T13.3` & `T13.4` - Phạm Anh Dũng)**:
+   - Render 5 solid-colour safety/rating polygon tiers (`Vàng`, `Cam`, `Đỏ đậm`, `Xanh nước biển`, `Xanh lá cây`) with a toggle and area-note banner on `MapSearchPage`.
+   - Add `"Một số phòng trọ có thể bạn sẽ quan tâm"` 2-column grid in `FavouritesPage`, 4 quick category chips + top notification button in `RoomListPage`, and live count badges on `So sánh` / `Đã lưu` bottom tabs in `AppShell`.
+2. **2-Room A vs B Comparison & AI Verdict (`US14 T14.2` - Đặng Quang Anh)**:
+   - Support picking Room A & Room B from saved listings, highlight winning criteria, render 3-axis horizontal score bars (`/10`), and display the `Tóm tắt & Đánh giá AI` card with `"Phân tích lại"`.
+3. **Support Center FAB, AI Chatbot & Gmail Feedback (`US15 T15.3` & `T15.4` - Đặng Quang Anh)**:
+   - Add floating `Headset` button opening a slide-over Support drawer (`Tổng đài 1900 6868`, `Hotline/Zalo`, `FAQ`, `Báo cáo sự cố`, `Chat bot AI` with quick prompts, and `Gmail góp ý` form).
+4. **Landlord 3+ Photos & 360° Equirectangular Media Form (`US16 T16.1` - Phạm Anh Dũng)**:
+   - Show live `0 / 3+ ảnh` badge, multi-photo preview/remove grid, and dedicated optional `360°` panorama upload + preview in `CreateListingPage`.
+5. **Standalone Login, Register & Role Gates (`US17 T17.2` - Phạm Anh Dũng)**:
+   - Implement `IAuthSessionService` (`MauiAuthSessionService` + `AuthTokenDelegatingHandler`) + standalone full-screen `LoginPage`/`RegisterPage` (`ShellItem` riêng, `TabBarIsVisible="False"`, `NavBarIsVisible="False"`, `FlyoutBehavior="Disabled"`) opening on unauthenticated cold start.
+   - Enforce UI role gates: mask landlord phone for `Guest`, prompt login on `Save`/`Report`/`Notifications`, and gate `CreateListingPage` (`Đăng tin`) for `Role == Landlord`.
+6. **OpenStreetMap + Leaflet & Thai Nguyen Multi-Campus UI (`US18 T18.2` Dũng & `T18.3` Quang Anh)**:
+   - `T18.2`: Replace Google Maps SDK on `MapSearchPage` with **OpenStreetMap + Leaflet 1.9.4** inside `WebView` (`OsmMapHtmlBuilder.cs`), displaying all 20 Thai Nguyen POIs and bottom-left zoom controls.
+   - `T18.3`: Add 9-university `CampusPicker`, unlock quick chips (`Gần siêu thị`, `Gần chợ`, `Gần quảng trường`), set app title to `RoomToRentRadar`, and generalize hardcoded `ICTU` UI labels/placeholders to Thai Nguyen / campus.
+7. **Support FAB UX, 2-Room Compare & Android Release AOT Performance (`US19 T19.2` Quang Anh & `T19.3` Dũng)**:
+   - `T19.2`: Fix consistent Support FAB placement across all tabs, native transparent `<Button>` touch handling + `UpdateOverlayBounds()`, complete AI Chat/Gmail overlay, and cap `CompareRoomsPage` at 2 rooms with wide readable columns.
+   - `T19.3`: Fix Dark Mode colors (`Colors.xaml`), Android tab badges (`CountedTabShellRenderer`), remove `Border.Shadow`/duplicate `<Image>` on `RoomCardView`, add `ItemSizingStrategy="MeasureFirstItem"`, bypass dead `cdn.example` hosts, register `SupportCenterViewModel` as Singleton, and verify Release Full AOT `android-arm64` APK.
+
+## RBAC & Frontend Coding Rules (Mandatory)
+
+1. **Single Auth Session Abstraction**: ALWAYS read auth state (`IsAuthenticated`, `UserRole`) via `IAuthSessionService` in ViewModels/Services — NEVER hardcode `userId`, API base URLs (`10.0.2.2:5000`), or `IsAuthenticated = true` in XAML code-behind.
+2. **SOLID & ViewModel Limits**: Keep every ViewModel `<= 400` lines; extract mapping/scoring/validation into pure `Utilities/` helpers; prevent stale async overwrites via `_loadVersion` or `CancellationToken`.
+3. **MAUI XAML & Safety**: Always use `x:DataType` compiled bindings, explicit `AutomationId` on interactive controls, `try/catch` around any `async void` event handlers, and `5px`/`4px` sharp geometry (`#F8FAFC` / `#0F172A` / `#1D4ED8`).
 
 ## Gotchas
 

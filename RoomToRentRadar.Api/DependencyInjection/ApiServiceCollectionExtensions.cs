@@ -1,3 +1,4 @@
+using Microsoft.OpenApi;
 using RoomToRentRadar.Api.Filters;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
@@ -68,6 +69,8 @@ public static class ApiServiceCollectionExtensions
         return services;
     }
 
+    private const string BearerSchemeId = "Bearer";
+
     public static IServiceCollection AddRadarApiDocs(this IServiceCollection services)
     {
         services.AddControllers(options => options.Filters.Add<RequestValidationExceptionFilter>());
@@ -75,6 +78,20 @@ public static class ApiServiceCollectionExtensions
         services.AddSwaggerGen(options =>
         {
             options.CustomSchemaIds(type => type.FullName?.Replace("+", "."));
+
+            // US17 T17.1: nút "Authorize" trên Swagger UI để dán JWT lấy từ POST /api/v1/auth/login.
+            options.AddSecurityDefinition(BearerSchemeId, new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                In = ParameterLocation.Header,
+                Description = "Dán accessToken (không kèm chữ 'Bearer') nhận được từ /api/v1/auth/login."
+            });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference(BearerSchemeId, document)] = []
+            });
             var xml = Path.Combine(AppContext.BaseDirectory, $"{typeof(Program).Assembly.GetName().Name}.xml");
             if (File.Exists(xml))
             {
