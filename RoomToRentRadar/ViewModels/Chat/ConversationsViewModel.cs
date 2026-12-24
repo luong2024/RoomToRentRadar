@@ -187,7 +187,12 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 {
                     var pageResult = await _conversationService.GetConversationsAsync(
                         PageSize, beforeUpdatedAt, beforeId, currentCts.Token);
-                    if (!pageResult.IsSuccess || pageResult.Data is null)
+                    if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+                    {
+                        return;
+                    }
+
+                    if (pageResult is null || !pageResult.IsSuccess || pageResult.Data is null)
                     {
                         break;
                     }

@@ -115,7 +115,7 @@ public sealed class ChatRegressionTests
         _conversations.Setup(service => service.GetConversationsAsync(20, first.UpdatedAt, first.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(InboxPage([second], second));
         _conversations.Setup(service => service.GetConversationsAsync(20, updatedSecond.UpdatedAt, updatedSecond.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(InboxPage([second], second));
+            .ReturnsAsync(InboxPage([second, third, first]));
         _conversations.Setup(service => service.GetConversationsAsync(20, second.UpdatedAt, second.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(InboxPage([second, third, first]));
         var viewModel = new ConversationsViewModel(_conversations.Object, _metadata.Object, _realtime.Object,

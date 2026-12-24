@@ -297,9 +297,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                     return;
                 }
 
-                if (!result.IsSuccess || result.Data is null)
+                if (result is null || !result.IsSuccess || result.Data is null)
                 {
-                    ErrorMessage = result.ErrorMessage ?? "Unable to load messages.";
+                    ErrorMessage = result?.ErrorMessage ?? "Unable to load messages.";
                     return;
                 }
 
@@ -308,7 +308,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 cursor = page.NextBeforeSequence;
                 // A busy conversation can gain more than one page between sync ticks.
             }
-            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence - 1 >= oldestLoadedSequence);
+            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence > oldestLoadedSequence);
 
             if (reset)
             {
