@@ -29,6 +29,7 @@ public class ChatUseCasesTests
     private IRealtimeNotifierPort _realtimeNotifier = null!;
     private IPushNotificationPort _pushNotifier = null!;
     private IDeviceRegistrationRepository _deviceRegistrationRepository = null!;
+    private INotificationRepository _notificationRepository = null!;
     private IPhotoStoragePort _photoStorage = null!;
     private IUnitOfWork _unitOfWork = null!;
     private IClock _clock = null!;
@@ -49,6 +50,7 @@ public class ChatUseCasesTests
         _deviceRegistrationRepository
             .ListByUserIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<DeviceRegistration>());
+        _notificationRepository = Substitute.For<INotificationRepository>();
         _photoStorage = new FakePhotoStorage();
         _unitOfWork = new InlineUnitOfWork();
         _clock = Substitute.For<IClock>();
@@ -76,6 +78,7 @@ public class ChatUseCasesTests
             _realtimeNotifier,
             _pushNotifier,
             _deviceRegistrationRepository,
+            _notificationRepository,
             _unitOfWork,
             _clock);
 
@@ -268,10 +271,21 @@ public class ChatUseCasesTests
         await _deviceRegistrationRepository.Received(1).DeleteByPushTokensAsync(
             Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.SequenceEqual(new[] { "fcm-token-1" })),
             Arg.Any<CancellationToken>());
+        await _notificationRepository.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "landlord-1" &&
+                n.Type == NotificationType.NewMessage &&
+                n.Title == "Tin nhắn mới từ Sinh Viên A" &&
+                n.Body == "Em muốn xem phòng tối nay ạ" &&
+                n.TargetType == NotificationTargetType.Conversation &&
+                n.TargetId == "conv-1" &&
+                n.IsRead == false &&
+                n.CreatedAtUtc == FixedNow),
+            Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task SendMessage_RecipientHasNoRegisteredDevices_SkipsPushSend()
+    public async Task SendMessage_RecipientHasNoRegisteredDevices_WritesInboxNotificationOnly()
     {
         var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);
         var room = AppTestData.NewRoom("room-1", "landlord-1", ListingStatus.Available);
@@ -286,6 +300,13 @@ public class ChatUseCasesTests
 
         await _realtimeNotifier.Received(1).NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>());
         await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+        await _notificationRepository.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "landlord-1" &&
+                n.Type == NotificationType.NewMessage &&
+                n.TargetType == NotificationTargetType.Conversation &&
+                n.TargetId == "conv-1"),
+            Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -313,6 +334,7 @@ public class ChatUseCasesTests
         await _realtimeNotifier.Received(1).NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>());
         await _deviceRegistrationRepository.DidNotReceiveWithAnyArgs().ListByUserIdAsync(default!, default);
         await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+        await _notificationRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Test]
@@ -341,6 +363,12 @@ public class ChatUseCasesTests
             Arg.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "fcm-token-1" })),
             Arg.Is<PushMessage>(m => m.Type == NotificationType.NewMessage && m.TargetId == "conv-1"),
             Arg.Any<CancellationToken>());
+        await _notificationRepository.Received(1).AddAsync(
+            Arg.Is<Notification>(n =>
+                n.UserId == "landlord-1" &&
+                n.Type == NotificationType.NewMessage &&
+                n.TargetId == "conv-1"),
+            Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -363,6 +391,7 @@ public class ChatUseCasesTests
         await _realtimeNotifier.DidNotReceiveWithAnyArgs().NotifyMessageReceivedAsync(default!, default!, default);
         await _deviceRegistrationRepository.DidNotReceiveWithAnyArgs().ListByUserIdAsync(default!, default);
         await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+        await _notificationRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Test]
