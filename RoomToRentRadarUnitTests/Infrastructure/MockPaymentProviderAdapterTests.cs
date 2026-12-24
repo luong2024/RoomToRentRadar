@@ -23,9 +23,9 @@ public sealed class MockPaymentProviderAdapterTests
         "https://example.test/api/payments/return?orderId=0123456789abcdef0123456789abcdef";
     private const string IpnSecretKey = "ipn-secret-test";
     private const string OrderPaidNotificationId =
-        "a4f6fbc89af0b5829f9c2cfdae38682de7c14fbbf35dbafc8d6a5dbe5125a05f";
+        "3975b6bfc68815c2a4bc23f3b54f4463c5a6d6cef0a4d986665765cf14b42565";
     private const string TransactionVoidNotificationId =
-        "856047df289ec09b2cfbf906f67dab57887321d31fb242626bed7b149536ade0";
+        "3ffc9b73e63b3b386aa4334386533d169a5b98a72e75b336d8f66c1aef106e20";
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     private static readonly string[] ExpectedCheckoutFieldOrder =
@@ -436,12 +436,11 @@ public sealed class MockPaymentProviderAdapterTests
         var adapter = CreateAdapter(out var store);
         store.SetUnavailable(ProviderOrderRef);
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception!.Message, Is.EqualTo(
-            "The mock payment provider is configured to simulate an outage."));
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>()
+                .With.Property("Message")
+                .EqualTo("The mock payment provider is configured to simulate an outage."));
     }
 
     [Test]
@@ -451,11 +450,9 @@ public sealed class MockPaymentProviderAdapterTests
         store.SetCaptured(ProviderOrderRef, 2_000_000);
         store.SetUnavailable(ProviderOrderRef);
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception, Is.Not.Null);
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>());
     }
 
     [Test]
@@ -598,11 +595,11 @@ public sealed class MockPaymentProviderAdapterTests
     {
         var adapter = CreateAdapter(out _);
 
-        var exception = Assert.ThrowsAsync<ArgumentException>(
-            async () => await adapter.LookupOrderAsync(providerOrderRef));
-
-        Assert.That(exception!.ParamName, Is.EqualTo("providerOrderRef"));
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(providerOrderRef),
+            Throws.TypeOf<ArgumentException>()
+                .With.Property("ParamName")
+                .EqualTo("providerOrderRef"));
     }
 
     [Test]
@@ -616,8 +613,9 @@ public sealed class MockPaymentProviderAdapterTests
         var task = adapter.LookupOrderAsync(ProviderOrderRef, cts.Token);
 
         Assert.That(task.IsCanceled, Is.True);
-        Assert.CatchAsync<OperationCanceledException>(async () => await task);
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await task,
+            Throws.InstanceOf<OperationCanceledException>());
     }
 
     [Test]

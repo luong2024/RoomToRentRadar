@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -76,20 +77,25 @@ internal static class SepayIpnParser
             return PaymentWebhookAuthResult.Malformed(payloadSha256);
         }
 
-        var notificationId = ComputeNotificationId(notificationType, invoiceNumber, transactionId);
+        var normalizedOrder = new SepayIpnOrderDto(
+            invoiceNumber,
+            SepayVndAmount.Normalize(orderAmount),
+            orderCurrency,
+            orderStatus);
+        var normalizedTransaction = new SepayIpnTransactionDto(
+            transactionId,
+            transactionStatus,
+            SepayVndAmount.Normalize(transactionAmount),
+            transactionCurrency);
+        var notificationId = ComputeNotificationId(
+            notificationType,
+            normalizedOrder,
+            normalizedTransaction);
         var normalized = new SepayIpnRequest(
             notificationId,
             notificationType,
-            new SepayIpnOrderDto(
-                invoiceNumber,
-                SepayVndAmount.Normalize(orderAmount),
-                orderCurrency,
-                orderStatus),
-            new SepayIpnTransactionDto(
-                transactionId,
-                transactionStatus,
-                SepayVndAmount.Normalize(transactionAmount),
-                transactionCurrency));
+            normalizedOrder,
+            normalizedTransaction);
 
         return PaymentWebhookAuthResult.Authenticated(payloadSha256, normalized);
     }
@@ -106,8 +112,37 @@ internal static class SepayIpnParser
         return CryptographicOperations.FixedTimeEquals(headerHash, configuredHash);
     }
 
-    private static string ComputeNotificationId(string notificationType, string invoiceNumber, string transactionId) =>
-        ComputeSha256Hex(Encoding.UTF8.GetBytes($"{notificationType}\n{invoiceNumber}\n{transactionId}"));
+    private static string ComputeNotificationId(
+        string notificationType,
+        SepayIpnOrderDto order,
+        SepayIpnTransactionDto transaction)
+    {
+        var canonical = new StringBuilder();
+        AppendCanonicalField(canonical, notificationType.Trim().ToUpperInvariant());
+        AppendCanonicalField(canonical, order.OrderInvoiceNumber?.Trim() ?? string.Empty);
+        AppendCanonicalField(canonical, CanonicalizeAmount(order.OrderAmount));
+        AppendCanonicalField(canonical, order.OrderCurrency?.Trim().ToUpperInvariant() ?? string.Empty);
+        AppendCanonicalField(canonical, order.OrderStatus?.Trim().ToUpperInvariant() ?? string.Empty);
+        AppendCanonicalField(canonical, transaction.TransactionId?.Trim() ?? string.Empty);
+        AppendCanonicalField(canonical, CanonicalizeAmount(transaction.TransactionAmount));
+        AppendCanonicalField(canonical, transaction.TransactionCurrency?.Trim().ToUpperInvariant() ?? string.Empty);
+        AppendCanonicalField(canonical, transaction.TransactionStatus?.Trim().ToUpperInvariant() ?? string.Empty);
+        return ComputeSha256Hex(Encoding.UTF8.GetBytes(canonical.ToString()));
+    }
+
+    private static string CanonicalizeAmount(string? amount)
+    {
+        var normalized = SepayVndAmount.Normalize(amount ?? string.Empty);
+        return SepayVndAmount.TryParse(normalized, out var parsed)
+            ? parsed.ToString(CultureInfo.InvariantCulture)
+            : normalized;
+    }
+
+    private static void AppendCanonicalField(StringBuilder builder, string value) =>
+        builder.Append(value.Length.ToString(CultureInfo.InvariantCulture))
+            .Append(':')
+            .Append(value)
+            .Append('\n');
 
     private static string ComputeSha256Hex(ReadOnlySpan<byte> bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();

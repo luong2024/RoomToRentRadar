@@ -25,9 +25,9 @@ public sealed class SepayPaymentGatewayAdapterTests
         "https://example.test/api/payments/return?orderId=0123456789abcdef0123456789abcdef";
     private const string ExpectedCheckoutSignature = "PtGPt8fqtTi7Pw8F2Qc5mEz5T1w3mPhkuGk1q7bb4hc=";
     private const string OrderPaidNotificationId =
-        "a4f6fbc89af0b5829f9c2cfdae38682de7c14fbbf35dbafc8d6a5dbe5125a05f";
+        "3975b6bfc68815c2a4bc23f3b54f4463c5a6d6cef0a4d986665765cf14b42565";
     private const string TransactionVoidNotificationId =
-        "856047df289ec09b2cfbf906f67dab57887321d31fb242626bed7b149536ade0";
+        "3ffc9b73e63b3b386aa4334386533d169a5b98a72e75b336d8f66c1aef106e20";
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     private static readonly string[] RequiredIpnFields =
@@ -466,6 +466,36 @@ public sealed class SepayPaymentGatewayAdapterTests
         });
     }
 
+    [TestCase("order.order_amount", "50001")]
+    [TestCase("order.order_currency", "USD")]
+    [TestCase("order.order_status", "PENDING")]
+    [TestCase("transaction.transaction_amount", "50001")]
+    [TestCase("transaction.transaction_currency", "USD")]
+    [TestCase("transaction.transaction_status", "PENDING")]
+    public void AuthenticateAndNormalizeWebhook_ChangedEvidenceField_DerivesDistinctNotificationId(
+        string fieldPath,
+        string changedValue)
+    {
+        var payload = CreateValidIpnPayload();
+        SetJsonProperty(payload, fieldPath, JsonValue.Create(changedValue));
+        var body = Encoding.UTF8.GetBytes(payload.ToJsonString());
+
+        var result = CreateAdapter(ThrowingHandler()).AuthenticateAndNormalizeWebhook(body, IpnSecretKey);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsAuthenticated, Is.True);
+            Assert.That(result.IsMalformedPayload, Is.False);
+            Assert.That(result.NormalizedPayload, Is.Not.Null);
+            Assert.That(
+                result.NormalizedPayload!.NotificationId,
+                Does.Match("^[0-9a-f]{64}$"));
+            Assert.That(
+                result.NormalizedPayload.NotificationId,
+                Is.Not.EqualTo(OrderPaidNotificationId));
+        });
+    }
+
     [Test]
     public void AuthenticateAndNormalizeWebhook_TransactionVoidPayload_DerivesDistinctNotificationId()
     {
@@ -852,11 +882,9 @@ public sealed class SepayPaymentGatewayAdapterTests
         var adapter = CreateAdapter(new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(status))));
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception, Is.Not.Null);
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>());
     }
 
     [Test]
@@ -865,11 +893,11 @@ public sealed class SepayPaymentGatewayAdapterTests
         var adapter = CreateAdapter(new StubHttpMessageHandler((_, _) =>
             Task.FromException<HttpResponseMessage>(new HttpRequestException("network down"))));
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception!.InnerException, Is.InstanceOf<HttpRequestException>());
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>()
+                .With.Property("InnerException")
+                .InstanceOf<HttpRequestException>());
     }
 
     [Test]
@@ -878,11 +906,11 @@ public sealed class SepayPaymentGatewayAdapterTests
         var adapter = CreateAdapter(new StubHttpMessageHandler((_, _) =>
             Task.FromException<HttpResponseMessage>(new TaskCanceledException("timeout"))));
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception!.InnerException, Is.InstanceOf<OperationCanceledException>());
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>()
+                .With.Property("InnerException")
+                .InstanceOf<OperationCanceledException>());
     }
 
     [Test]
@@ -894,11 +922,9 @@ public sealed class SepayPaymentGatewayAdapterTests
                 Content = new ThrowingHttpContent(new IOException("connection reset"))
             })));
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-
-        Assert.That(exception, Is.Not.Null);
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+            Throws.TypeOf<PaymentProviderUnavailableException>());
     }
 
     [Test]
@@ -907,12 +933,10 @@ public sealed class SepayPaymentGatewayAdapterTests
         foreach (var body in new[] { "{not-json", string.Empty })
         {
             var adapter = CreateAdapter(JsonHandler(body));
-            var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-                async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-            Assert.That(exception, Is.Not.Null);
+            await Assert.ThatAsync(
+                async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+                Throws.TypeOf<PaymentProviderUnavailableException>());
         }
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -930,12 +954,10 @@ public sealed class SepayPaymentGatewayAdapterTests
         foreach (var body in bodies)
         {
             var adapter = CreateAdapter(JsonHandler(body));
-            var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-                async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-            Assert.That(exception, Is.Not.Null);
+            await Assert.ThatAsync(
+                async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+                Throws.TypeOf<PaymentProviderUnavailableException>());
         }
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -960,12 +982,10 @@ public sealed class SepayPaymentGatewayAdapterTests
         foreach (var body in bodies)
         {
             var adapter = CreateAdapter(JsonHandler(body));
-            var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-                async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-            Assert.That(exception, Is.Not.Null);
+            await Assert.ThatAsync(
+                async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+                Throws.TypeOf<PaymentProviderUnavailableException>());
         }
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -980,12 +1000,10 @@ public sealed class SepayPaymentGatewayAdapterTests
         foreach (var body in bodies)
         {
             var adapter = CreateAdapter(JsonHandler(body));
-            var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-                async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-            Assert.That(exception, Is.Not.Null);
+            await Assert.ThatAsync(
+                async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+                Throws.TypeOf<PaymentProviderUnavailableException>());
         }
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -1109,12 +1127,10 @@ public sealed class SepayPaymentGatewayAdapterTests
         foreach (var body in bodies)
         {
             var adapter = CreateAdapter(JsonHandler(body));
-            var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-                async () => await adapter.LookupOrderAsync(ProviderOrderRef));
-            Assert.That(exception, Is.Not.Null);
+            await Assert.ThatAsync(
+                async () => await adapter.LookupOrderAsync(ProviderOrderRef),
+                Throws.TypeOf<PaymentProviderUnavailableException>());
         }
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -1129,15 +1145,9 @@ public sealed class SepayPaymentGatewayAdapterTests
         });
         var adapter = CreateAdapter(handler);
 
-        var exception = Assert.ThrowsAsync<OperationCanceledException>(
-            async () => await adapter.LookupOrderAsync(ProviderOrderRef, cts.Token));
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(exception, Is.Not.Null);
-            Assert.That(exception, Is.Not.InstanceOf<PaymentProviderUnavailableException>());
-        });
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(ProviderOrderRef, cts.Token),
+            Throws.TypeOf<OperationCanceledException>());
     }
 
     [TestCase("")]
@@ -1146,15 +1156,11 @@ public sealed class SepayPaymentGatewayAdapterTests
     {
         var adapter = CreateAdapter(ThrowingHandler());
 
-        var exception = Assert.ThrowsAsync<ArgumentException>(
-            async () => await adapter.LookupOrderAsync(providerOrderRef));
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(exception, Is.Not.Null);
-            Assert.That(exception!.ParamName, Is.EqualTo("providerOrderRef"));
-        });
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync(providerOrderRef),
+            Throws.TypeOf<ArgumentException>()
+                .With.Property("ParamName")
+                .EqualTo("providerOrderRef"));
     }
 
     [Test]

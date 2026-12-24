@@ -296,11 +296,9 @@ public class PaymentSettingsAndAdapterTests
     {
         var adapter = new UnconfiguredPaymentProviderAdapter();
 
-        var exception = Assert.ThrowsAsync<PaymentProviderUnavailableException>(
-            async () => await adapter.LookupOrderAsync("RTR-x-A1"));
-
-        Assert.That(exception, Is.InstanceOf<PaymentProviderUnavailableException>());
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await adapter.LookupOrderAsync("RTR-x-A1"),
+            Throws.TypeOf<PaymentProviderUnavailableException>());
     }
 
     [Test]
