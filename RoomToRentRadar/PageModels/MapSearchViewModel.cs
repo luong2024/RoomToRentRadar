@@ -27,6 +27,7 @@ public partial class MapSearchViewModel : ObservableObject
     private MapPinItemModel? _selectedPin;
     private string _savedAreaNameInput = string.Empty;
     private bool _isApplyingSavedArea;
+    private int _searchVersion;
 
     private readonly IAuthSessionService? _session;
 
@@ -191,6 +192,8 @@ public partial class MapSearchViewModel : ObservableObject
             return;
         }
 
+        var version = ++_searchVersion;
+
         if (!_isApplyingSavedArea)
         {
             MapSearchHelper.SetActiveSavedArea(SavedAreas, active: null);
@@ -211,6 +214,8 @@ public partial class MapSearchViewModel : ObservableObject
                 "distance",
                 cancellationToken);
 
+            if (version != _searchVersion) return;
+
             MapSearchHelper.ReplaceCollection(MatchedRooms, response.Items);
             MapSearchHelper.ReplaceCollection(MapPins, MapSearchHelper.ToMapPins(response.Items));
 
@@ -225,13 +230,14 @@ public partial class MapSearchViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            if (version != _searchVersion) return;
             HasError = true;
             ErrorMessage = $"Lỗi tìm kiếm khu vực: {ex.Message}";
             StatusMessage = "Không thể tìm kiếm khu vực vừa vẽ.";
         }
         finally
         {
-            IsSearching = false;
+            if (version == _searchVersion) IsSearching = false;
         }
     }
 
@@ -249,6 +255,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     private void ToggleDrawMode()
     {
+        if (IsSearching) return;
         HasError = false;
         ErrorMessage = string.Empty;
         IsDrawingMode = !IsDrawingMode;
@@ -256,6 +263,8 @@ public partial class MapSearchViewModel : ObservableObject
 
     private void ClearPolygon()
     {
+        _searchVersion++;
+        IsSearching = false;
         CurrentPolygonGeoJson = [];
         MatchedRooms.Clear();
         MapPins.Clear();
@@ -319,7 +328,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     private async Task ApplySavedAreaAsync(SavedSearchAreaModel? area)
     {
-        if (area is null || area.PolygonGeoJson.Count < 4)
+        if (IsSearching || area is null || area.PolygonGeoJson.Count < 4)
             return;
 
         MapSearchHelper.SetActiveSavedArea(SavedAreas, active: area);
@@ -327,6 +336,7 @@ public partial class MapSearchViewModel : ObservableObject
         try
         {
             await ExecuteSpatialSearchAsync(area.PolygonGeoJson);
+            if (!ReferenceEquals(CurrentPolygonGeoJson, area.PolygonGeoJson)) return;
             area.MatchedRoomCount = ResultCount;
             area.IsActive = true;
             SavedAreaPolygonApplied?.Invoke(area.PolygonGeoJson);

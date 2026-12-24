@@ -83,6 +83,7 @@
         <VerticalStackLayout Padding="15" Spacing="6">
             <Button x:Name="AccountButton" AutomationId="AccountButton" Text="Đăng nhập" Clicked="OnAccountClicked" CornerRadius="5" />
             <sf:SfSegmentedControl x:Name="ThemeSegmentedControl" 
+                AutomationId="AppThemeSelector"
                 VerticalOptions="Center" HorizontalOptions="Center" SelectionChanged="SfSegmentedControl_SelectionChanged"
                 SegmentWidth="40" SegmentHeight="40">
                 <sf:SfSegmentedControl.ItemsSource>

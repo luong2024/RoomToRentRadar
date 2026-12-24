@@ -14,6 +14,7 @@ namespace RoomToRentRadar
         private int _savedBadgeVersion;
         private readonly IAuthSessionService _session;
         private bool _accountPromptOpen;
+        private bool _themeSelectorInitialized;
 
         public AppShell(CompareRoomsViewModel compare, FavouritesViewModel saved, IFavouritesService favourites, IAuthSessionService session)
         {
@@ -31,6 +32,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute("viewer-360", typeof(Viewer360Page));
             var currentTheme = Application.Current!.RequestedTheme;
             ThemeSegmentedControl.SelectedIndex = currentTheme == AppTheme.Light ? 0 : 1;
+            _themeSelectorInitialized = true;
         }
 
         private void OnLoaded(object? sender, EventArgs e)
@@ -181,7 +183,13 @@ namespace RoomToRentRadar
 
         private void SfSegmentedControl_SelectionChanged(object? sender, Syncfusion.Maui.Toolkit.SegmentedControl.SelectionChangedEventArgs e)
         {
-            Application.Current!.UserAppTheme = e.NewIndex == 0 ? AppTheme.Light : AppTheme.Dark;
+            if (!_themeSelectorInitialized || e.NewIndex is not (0 or 1))
+                return;
+
+            var theme = e.NewIndex == 0 ? AppTheme.Light : AppTheme.Dark;
+            var app = Application.Current!;
+            app.UserAppTheme = theme;
+            Preferences.Default.Set("app_theme", theme == AppTheme.Light ? "light" : "dark");
         }
     }
 }

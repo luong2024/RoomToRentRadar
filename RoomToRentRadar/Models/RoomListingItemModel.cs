@@ -43,6 +43,7 @@ public sealed class RoomListingItemModel : ObservableObject
     public string FavHeartAutomationId => $"FavHeartButton_{Id}";
 
     // Thuộc tính định dạng sẵn cho UI Mobile & fallback ảnh (US01 AC2)
+    public bool HasThumbnail => !string.IsNullOrWhiteSpace(ThumbnailUrl) && ThumbnailUrl != "placeholder_room.png";
     public string EffectiveThumbnail => string.IsNullOrWhiteSpace(ThumbnailUrl)
         ? "placeholder_room.png"
         : ThumbnailUrl;
