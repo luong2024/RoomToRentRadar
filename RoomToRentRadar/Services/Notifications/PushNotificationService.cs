@@ -1,9 +1,10 @@
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.Notifications;
 
 namespace RoomToRentRadar.Services.Notifications;
 
-public sealed class PushNotificationService : IPushNotificationService
+public sealed class PushNotificationService : IPushNotificationService, IDisposable
 {
     internal const string DevicePushTokenStorageKey = "push_notification_device_token";
     internal const string PendingUnregisterTokenStorageKey = "push_notification_pending_unregister_token";
@@ -15,6 +16,15 @@ public sealed class PushNotificationService : IPushNotificationService
     private readonly INativePushTokenProvider _tokenProvider;
     private readonly ISecureStorageService _secureStorage;
     private readonly IAuthSessionState _authSessionState;
+
+    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _stateLock = new();
+
+    private long _lifecycleGeneration;
+    private int _pendingLogoutCount;
+    private CancellationTokenSource? _activeRegistrationCts;
+    private (string Token, string? UserId)? _inFlightRegistrationAttempt;
+    private bool _disposed;
 
     public PushNotificationService(
         INotificationPreferencesClient preferencesClient,
@@ -28,6 +38,7 @@ public sealed class PushNotificationService : IPushNotificationService
         _tokenProvider = tokenProvider ?? throw new ArgumentNullException(nameof(tokenProvider));
         _secureStorage = secureStorage ?? throw new ArgumentNullException(nameof(secureStorage));
         _authSessionState = authSessionState ?? throw new ArgumentNullException(nameof(authSessionState));
+        _authSessionState.CurrentUserChanged += OnAuthSessionUserChanged;
     }
 
     public Task<NotificationPermissionStatus> GetPermissionStatusAsync(CancellationToken cancellationToken = default) =>
@@ -36,6 +47,7 @@ public sealed class PushNotificationService : IPushNotificationService
     public async Task<NotificationPermissionStatus> EnsurePermissionAndRegisterAsync(
         CancellationToken cancellationToken = default)
     {
+        // Keep OS permission prompts outside _lifecycleGate so a system dialog never blocks logout.
         var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
         if (permissionStatus != NotificationPermissionStatus.Granted)
         {
@@ -47,18 +59,16 @@ public sealed class PushNotificationService : IPushNotificationService
             return permissionStatus;
         }
 
-        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
-
-        // Only register genuine tokens issued by a native push provider (never register fake/simulated tokens).
-        var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
-        if (!tokenResult.IsAvailable || tokenResult.IsSimulated || string.IsNullOrWhiteSpace(tokenResult.Token))
+        var callerSession = CaptureSessionSnapshot();
+        await _lifecycleGate.WaitAsync(cancellationToken);
+        try
         {
-            return permissionStatus;
+            await RegisterFromProviderCoreAsync(callerSession, cancellationToken);
         }
-
-        var trimmedToken = tokenResult.Token.Trim();
-        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
-        await RegisterTokenAsync(trimmedToken, cancellationToken);
+        finally
+        {
+            _lifecycleGate.Release();
+        }
 
         return permissionStatus;
     }
@@ -70,28 +80,16 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
-        var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
-        if (permissionStatus != NotificationPermissionStatus.Granted)
+        var callerSession = CaptureSessionSnapshot();
+        await _lifecycleGate.WaitAsync(cancellationToken);
+        try
         {
-            if (permissionStatus == NotificationPermissionStatus.Denied)
-            {
-                await DeactivateStoredDeviceIfPermissionRevokedAsync(cancellationToken);
-            }
-
-            return;
+            await RegisterOrDeactivateOnPermissionCoreAsync(callerSession, cancellationToken);
         }
-
-        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
-
-        var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
-        if (!tokenResult.IsAvailable || tokenResult.IsSimulated || string.IsNullOrWhiteSpace(tokenResult.Token))
+        finally
         {
-            return;
+            _lifecycleGate.Release();
         }
-
-        var trimmedToken = tokenResult.Token.Trim();
-        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
-        await RegisterTokenAsync(trimmedToken, cancellationToken);
     }
 
     public async Task SyncRefreshedTokenAsync(string token, CancellationToken cancellationToken = default)
@@ -101,53 +99,386 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
+        var callerSession = CaptureSessionSnapshot();
+        var trimmedToken = token.Trim();
+        await _lifecycleGate.WaitAsync(cancellationToken);
+        try
+        {
+            await SyncRefreshedTokenCoreAsync(trimmedToken, callerSession, cancellationToken);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    public async Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default)
+    {
+        var logoutCallerUserId = GetCurrentUserId();
+        CancellationTokenSource? ctsToCancel;
+        lock (_stateLock)
+        {
+            _lifecycleGeneration++;
+            _pendingLogoutCount++;
+            ctsToCancel = _activeRegistrationCts;
+        }
+
+        CancelQuietly(ctsToCancel);
+
+        var gateAcquired = false;
+        try
+        {
+            await _lifecycleGate.WaitAsync(cancellationToken);
+            gateAcquired = true;
+            await UnregisterCurrentDeviceCoreAsync(logoutCallerUserId, cancellationToken);
+        }
+        finally
+        {
+            lock (_stateLock)
+            {
+                _pendingLogoutCount = Math.Max(0, _pendingLogoutCount - 1);
+            }
+
+            if (gateAcquired)
+            {
+                _lifecycleGate.Release();
+            }
+        }
+    }
+
+    public async Task FlushPendingUnregisterAsync(CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken);
+        try
+        {
+            await FlushPendingUnregisterCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    public async Task ReconcilePendingLifecycleAsync(CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken);
+        try
+        {
+            await ReconcilePendingLifecycleCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _authSessionState.CurrentUserChanged -= OnAuthSessionUserChanged;
+        CancellationTokenSource? ctsToCancel;
+        lock (_stateLock)
+        {
+            ctsToCancel = _activeRegistrationCts;
+            _activeRegistrationCts = null;
+        }
+
+        CancelQuietly(ctsToCancel);
+    }
+
+    private void OnAuthSessionUserChanged(object? sender, AuthUser? user)
+    {
+        CancellationTokenSource? ctsToCancel;
+        lock (_stateLock)
+        {
+            _lifecycleGeneration++;
+            ctsToCancel = _activeRegistrationCts;
+        }
+
+        CancelQuietly(ctsToCancel);
+    }
+
+    private async Task RegisterOrDeactivateOnPermissionCoreAsync(
+        SessionSnapshot callerSession,
+        CancellationToken cancellationToken)
+    {
+        if (!IsSessionSnapshotValid(callerSession))
+        {
+            return;
+        }
+
         var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
+        if (!IsSessionSnapshotValid(callerSession))
+        {
+            return;
+        }
+
         if (permissionStatus != NotificationPermissionStatus.Granted)
         {
             if (permissionStatus == NotificationPermissionStatus.Denied)
             {
-                await DeactivateStoredDeviceIfPermissionRevokedAsync(cancellationToken);
+                await DeactivateStoredDeviceIfPermissionRevokedCoreAsync(cancellationToken);
             }
 
             return;
         }
 
-        var trimmedToken = token.Trim();
-        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
-        await RegisterTokenAsync(trimmedToken, cancellationToken);
+        await RegisterFromProviderCoreAsync(callerSession, cancellationToken);
     }
 
-    public async Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default)
+    private async Task RegisterFromProviderCoreAsync(
+        SessionSnapshot callerSession,
+        CancellationToken cancellationToken)
     {
-        var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
-        var currentUserId = GetCurrentUserId();
-
-        if (string.IsNullOrWhiteSpace(existingToken))
+        if (!IsSessionSnapshotValid(callerSession))
         {
-            await FlushPendingUnregisterAsync(cancellationToken);
+            return;
+        }
+
+        var (_, isNativeDeleteClean) = await TryCompletePendingNativeTokenDeleteCoreAsync(cancellationToken);
+        if (!isNativeDeleteClean || !IsSessionSnapshotValid(callerSession))
+        {
+            // Do not register a token while a pending native FCM deletion is still failing or after session changed.
+            return;
+        }
+
+        // Only register genuine tokens issued by a native push provider (never register fake/simulated tokens).
+        var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
+        if (!IsSessionSnapshotValid(callerSession) ||
+            !tokenResult.IsAvailable ||
+            tokenResult.IsSimulated ||
+            string.IsNullOrWhiteSpace(tokenResult.Token))
+        {
+            return;
+        }
+
+        var trimmedToken = tokenResult.Token.Trim();
+        await FlushPendingUnregisterIfDifferentCoreAsync(trimmedToken, cancellationToken);
+        await RegisterTokenCoreAsync(trimmedToken, callerSession, cancellationToken);
+    }
+
+    private async Task SyncRefreshedTokenCoreAsync(
+        string refreshedToken,
+        SessionSnapshot callerSession,
+        CancellationToken cancellationToken)
+    {
+        if (!IsSessionSnapshotValid(callerSession))
+        {
+            return;
+        }
+
+        var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
+        if (!IsSessionSnapshotValid(callerSession))
+        {
+            return;
+        }
+
+        if (permissionStatus != NotificationPermissionStatus.Granted)
+        {
+            if (permissionStatus == NotificationPermissionStatus.Denied)
+            {
+                await DeactivateStoredDeviceIfPermissionRevokedCoreAsync(cancellationToken);
+            }
+
+            return;
+        }
+
+        var (hadPendingDelete, isNativeDeleteClean) = await TryCompletePendingNativeTokenDeleteCoreAsync(cancellationToken);
+        if (!isNativeDeleteClean || !IsSessionSnapshotValid(callerSession))
+        {
+            return;
+        }
+
+        string tokenToRegister;
+        if (hadPendingDelete)
+        {
+            // Pending native deletion just invalidated the previous native token; fetch a fresh post-delete token.
+            var freshResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
+            if (!IsSessionSnapshotValid(callerSession) ||
+                !freshResult.IsAvailable ||
+                freshResult.IsSimulated ||
+                string.IsNullOrWhiteSpace(freshResult.Token))
+            {
+                return;
+            }
+
+            tokenToRegister = freshResult.Token.Trim();
+        }
+        else
+        {
+            tokenToRegister = refreshedToken;
+        }
+
+        await FlushPendingUnregisterIfDifferentCoreAsync(tokenToRegister, cancellationToken);
+        await RegisterTokenCoreAsync(tokenToRegister, callerSession, cancellationToken);
+    }
+
+    private async Task RegisterTokenCoreAsync(
+        string trimmedToken,
+        SessionSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        CancellationTokenSource regCts;
+        lock (_stateLock)
+        {
+            if (!IsSessionSnapshotValidUnlocked(snapshot))
+            {
+                return;
+            }
+
+            regCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _activeRegistrationCts = regCts;
+            _inFlightRegistrationAttempt = (trimmedToken, snapshot.UserId);
+        }
+
+        var registrationCompleted = false;
+        try
+        {
+            await _preferencesClient.RegisterDeviceAsync(
+                trimmedToken,
+                _permissionService.CurrentPlatform,
+                _permissionService.DeviceDisplayName,
+                regCts.Token);
+            registrationCompleted = true;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Registration was interrupted by logout or session change; hand off or compensate below.
+        }
+        finally
+        {
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_activeRegistrationCts, regCts))
+                {
+                    _activeRegistrationCts = null;
+                }
+            }
+
+            regCts.Dispose();
+        }
+
+        if (!IsSessionSnapshotValid(snapshot))
+        {
+            // Never persist DevicePushTokenStorageKey for a session that has logged out or changed.
+            if (HasPendingLogoutWaiter())
+            {
+                // Leave _inFlightRegistrationAttempt for the waiting UnregisterCurrentDeviceAsync call
+                // so it performs a single unified backend unregistration + native token deletion.
+                return;
+            }
+
+            ClearInFlightRegistrationAttempt();
+            await CompensateInvalidatedRegistrationCoreAsync(trimmedToken, snapshot.UserId);
+            return;
+        }
+
+        if (!registrationCompleted)
+        {
+            ClearInFlightRegistrationAttempt();
+            return;
+        }
+
+        ClearInFlightRegistrationAttempt();
+        await _secureStorage.SetAsync(DevicePushTokenStorageKey, trimmedToken);
+
+        // Clear pending unregister ONLY if it referred to this exact token (now atomically owned by current user)
+        // or belonged to the current user. Never clear another account's unrotated pending token.
+        var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+        if (!string.IsNullOrWhiteSpace(pendingToken) &&
+            (string.Equals(pendingToken.Trim(), trimmedToken, StringComparison.Ordinal) ||
+             await CanCurrentUserUnregisterPendingTokenCoreAsync()))
+        {
+            ClearPendingUnregisterState();
+        }
+    }
+
+    private async Task CompensateInvalidatedRegistrationCoreAsync(string trimmedToken, string? originalUserId)
+    {
+        if (_authSessionState.IsAuthenticated &&
+            (originalUserId is null || string.Equals(GetCurrentUserId(), originalUserId, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                await _preferencesClient.UnregisterDeviceAsync(trimmedToken, CancellationToken.None);
+            }
+            catch
+            {
+                await SavePendingUnregisterStateAsync(trimmedToken, originalUserId);
+            }
+        }
+        else
+        {
+            var currentStoredToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+            var anotherAccountOwnsToken = _authSessionState.IsAuthenticated &&
+                string.Equals(currentStoredToken?.Trim(), trimmedToken, StringComparison.Ordinal);
+
+            if (!anotherAccountOwnsToken)
+            {
+                await SavePendingUnregisterStateAsync(trimmedToken, originalUserId);
+            }
+        }
+
+        if (!_authSessionState.IsAuthenticated)
+        {
+            await DeleteNativeTokenWithPendingFallbackCoreAsync();
+        }
+    }
+
+    private async Task UnregisterCurrentDeviceCoreAsync(
+        string? logoutCallerUserId,
+        CancellationToken cancellationToken)
+    {
+        (string Token, string? UserId)? attempted;
+        lock (_stateLock)
+        {
+            attempted = _inFlightRegistrationAttempt;
+            _inFlightRegistrationAttempt = null;
+        }
+
+        var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+        var tokenToUnregister = !string.IsNullOrWhiteSpace(existingToken)
+            ? existingToken
+            : attempted?.Token;
+        var effectiveUserId = logoutCallerUserId ?? attempted?.UserId ?? GetCurrentUserId();
+
+        if (string.IsNullOrWhiteSpace(tokenToUnregister))
+        {
+            await FlushPendingUnregisterCoreAsync(cancellationToken);
+            return;
+        }
+
+        var isDifferentAuthenticatedUser = _authSessionState.IsAuthenticated &&
+            !string.IsNullOrWhiteSpace(effectiveUserId) &&
+            !string.Equals(GetCurrentUserId(), effectiveUserId, StringComparison.OrdinalIgnoreCase);
+
+        if (isDifferentAuthenticatedUser)
+        {
+            await SavePendingUnregisterStateAsync(tokenToUnregister, effectiveUserId);
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+            await DeleteNativeTokenWithPendingFallbackCoreAsync();
             return;
         }
 
         try
         {
-            await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
+            await _preferencesClient.UnregisterDeviceAsync(tokenToUnregister, cancellationToken);
             _secureStorage.Remove(DevicePushTokenStorageKey);
-            ClearPendingUnregisterState();
+            if (await CanUserUnregisterPendingTokenCoreAsync(effectiveUserId))
+            {
+                ClearPendingUnregisterState();
+            }
         }
         catch
         {
             // Preserve both the token and the owning userId when offline during logout so another account
             // cannot falsely mark this user's registration as unregistered (P1).
-            await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, existingToken);
-            if (!string.IsNullOrWhiteSpace(currentUserId))
-            {
-                await _secureStorage.SetAsync(PendingUnregisterUserIdStorageKey, currentUserId);
-            }
-            else
-            {
-                _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
-            }
-
+            await SavePendingUnregisterStateAsync(tokenToUnregister, effectiveUserId);
             _secureStorage.Remove(DevicePushTokenStorageKey);
             throw;
         }
@@ -155,22 +486,13 @@ public sealed class PushNotificationService : IPushNotificationService
         {
             // Always rotate/delete the native FCM token on logout (even if offline) so Google Play Services
             // stops delivering notifications for the signed-out account to this device.
-            try
-            {
-                await _tokenProvider.DeleteRegistrationTokenAsync(CancellationToken.None);
-                _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
-            }
-            catch
-            {
-                // Record failure so the next login/startup retries native token rotation before registering.
-                await _secureStorage.SetAsync(PendingNativeTokenDeleteStorageKey, "1");
-            }
+            await DeleteNativeTokenWithPendingFallbackCoreAsync();
         }
     }
 
-    public async Task FlushPendingUnregisterAsync(CancellationToken cancellationToken = default)
+    private async Task FlushPendingUnregisterCoreAsync(CancellationToken cancellationToken)
     {
-        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+        await TryCompletePendingNativeTokenDeleteCoreAsync(cancellationToken);
 
         var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
         if (string.IsNullOrWhiteSpace(pendingToken) || !_authSessionState.IsAuthenticated)
@@ -178,7 +500,7 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
-        if (!await CanCurrentUserUnregisterPendingTokenAsync())
+        if (!await CanCurrentUserUnregisterPendingTokenCoreAsync())
         {
             // Do not call DELETE /devices under a different account's identity and do not clear
             // the previous account's pending state (P1).
@@ -189,17 +511,38 @@ public sealed class PushNotificationService : IPushNotificationService
         ClearPendingUnregisterState();
     }
 
-    public async Task ReconcilePendingLifecycleAsync(CancellationToken cancellationToken = default)
+    private async Task ReconcilePendingLifecycleCoreAsync(CancellationToken cancellationToken)
     {
-        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+        var (hadPendingDelete, isNativeDeleteClean) = await TryCompletePendingNativeTokenDeleteCoreAsync(cancellationToken);
 
-        if (_authSessionState.IsAuthenticated)
+        if (!_authSessionState.IsAuthenticated)
         {
-            await TryFlushPendingUnregisterQuietlyAsync(cancellationToken);
+            return;
+        }
+
+        await TryFlushPendingUnregisterCoreQuietlyAsync(cancellationToken);
+
+        if (!isNativeDeleteClean)
+        {
+            return;
+        }
+
+        // If a pending native deletion just succeeded in an authenticated session (or no active token is stored yet),
+        // re-register a fresh native token with the backend when permission is granted.
+        var storedToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+        if (hadPendingDelete || string.IsNullOrWhiteSpace(storedToken))
+        {
+            var currentSnapshot = CaptureSessionSnapshot();
+            if (!currentSnapshot.IsAuthenticated)
+            {
+                return;
+            }
+
+            await RegisterOrDeactivateOnPermissionCoreAsync(currentSnapshot, cancellationToken);
         }
     }
 
-    private async Task FlushPendingUnregisterIfDifferentAsync(string activeToken, CancellationToken cancellationToken)
+    private async Task FlushPendingUnregisterIfDifferentCoreAsync(string activeToken, CancellationToken cancellationToken)
     {
         var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
         if (string.IsNullOrWhiteSpace(pendingToken))
@@ -209,11 +552,11 @@ public sealed class PushNotificationService : IPushNotificationService
 
         if (string.Equals(pendingToken.Trim(), activeToken, StringComparison.Ordinal))
         {
-            // Keep pending state until RegisterTokenAsync succeeds and atomically claims ownership server-side.
+            // Keep pending state until RegisterTokenCoreAsync succeeds and atomically claims ownership server-side.
             return;
         }
 
-        if (!await CanCurrentUserUnregisterPendingTokenAsync())
+        if (!await CanCurrentUserUnregisterPendingTokenCoreAsync())
         {
             // Pending token belongs to a different signed-out account; do not issue a no-op DELETE as the new user
             // and do not discard the pending token.
@@ -231,69 +574,66 @@ public sealed class PushNotificationService : IPushNotificationService
         }
     }
 
-    private async Task RegisterTokenAsync(string trimmedToken, CancellationToken cancellationToken)
-    {
-        await _preferencesClient.RegisterDeviceAsync(
-            trimmedToken,
-            _permissionService.CurrentPlatform,
-            _permissionService.DeviceDisplayName,
-            cancellationToken);
-        await _secureStorage.SetAsync(DevicePushTokenStorageKey, trimmedToken);
-
-        // Clear pending unregister ONLY if it referred to this exact token (now atomically owned by current user)
-        // or belonged to the current user. Never clear another account's unrotated pending token.
-        var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
-        if (!string.IsNullOrWhiteSpace(pendingToken) &&
-            (string.Equals(pendingToken.Trim(), trimmedToken, StringComparison.Ordinal) ||
-             await CanCurrentUserUnregisterPendingTokenAsync()))
-        {
-            ClearPendingUnregisterState();
-        }
-    }
-
-    private async Task RetryPendingNativeTokenDeleteIfNeededAsync(CancellationToken cancellationToken)
+    private async Task<(bool HadPendingDelete, bool IsClean)> TryCompletePendingNativeTokenDeleteCoreAsync(
+        CancellationToken cancellationToken)
     {
         var pendingDelete = await _secureStorage.GetAsync(PendingNativeTokenDeleteStorageKey);
         if (string.IsNullOrWhiteSpace(pendingDelete))
         {
-            return;
+            return (HadPendingDelete: false, IsClean: true);
         }
 
         try
         {
             await _tokenProvider.DeleteRegistrationTokenAsync(cancellationToken);
             _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
+
+            // If a local device token was stored prior to this native deletion, it is now dead in Firebase;
+            // clear it and queue backend cleanup if no other pending unregister is recorded.
+            var staleStoredToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+            if (!string.IsNullOrWhiteSpace(staleStoredToken))
+            {
+                _secureStorage.Remove(DevicePushTokenStorageKey);
+                var existingPending = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+                if (string.IsNullOrWhiteSpace(existingPending) && _authSessionState.IsAuthenticated)
+                {
+                    await SavePendingUnregisterStateAsync(staleStoredToken, GetCurrentUserId());
+                }
+            }
+
+            return (HadPendingDelete: true, IsClean: true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
-            // Keep flag for next retry; atomic server-side ownership claim still prevents cross-account push if token is reused.
+            // Keep flag for next retry; do not allow doomed token registration while native delete is failing.
+            return (HadPendingDelete: true, IsClean: false);
         }
     }
 
-    private async Task<bool> CanCurrentUserUnregisterPendingTokenAsync()
+    private async Task DeleteNativeTokenWithPendingFallbackCoreAsync()
     {
-        var pendingUserId = await _secureStorage.GetAsync(PendingUnregisterUserIdStorageKey);
-        if (string.IsNullOrWhiteSpace(pendingUserId))
+        try
         {
-            return true;
+            await _tokenProvider.DeleteRegistrationTokenAsync(CancellationToken.None);
+            _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
         }
-
-        var currentUserId = GetCurrentUserId();
-        return !string.IsNullOrWhiteSpace(currentUserId) &&
-               string.Equals(pendingUserId.Trim(), currentUserId, StringComparison.OrdinalIgnoreCase);
+        catch
+        {
+            // Record failure so the next startup/login retries native token rotation before registering.
+            await _secureStorage.SetAsync(PendingNativeTokenDeleteStorageKey, "1");
+        }
     }
 
-    private string? GetCurrentUserId() =>
-        _authSessionState.CurrentUser is { } user && user.Id != Guid.Empty
-            ? user.Id.ToString("D")
-            : null;
-
-    private async Task DeactivateStoredDeviceIfPermissionRevokedAsync(CancellationToken cancellationToken)
+    private async Task DeactivateStoredDeviceIfPermissionRevokedCoreAsync(CancellationToken cancellationToken)
     {
         var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
         if (string.IsNullOrWhiteSpace(existingToken))
         {
-            await TryFlushPendingUnregisterQuietlyAsync(cancellationToken);
+            await TryFlushPendingUnregisterCoreQuietlyAsync(cancellationToken);
             return;
         }
 
@@ -302,7 +642,7 @@ public sealed class PushNotificationService : IPushNotificationService
         {
             await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
             _secureStorage.Remove(DevicePushTokenStorageKey);
-            if (await CanCurrentUserUnregisterPendingTokenAsync())
+            if (await CanCurrentUserUnregisterPendingTokenCoreAsync())
             {
                 ClearPendingUnregisterState();
             }
@@ -311,29 +651,60 @@ public sealed class PushNotificationService : IPushNotificationService
         {
             // Persist pending unregister state owned by the current user so offline revocation
             // is reconciled once connectivity returns, without crashing background token/message callbacks.
-            await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, existingToken);
-            if (!string.IsNullOrWhiteSpace(currentUserId))
-            {
-                await _secureStorage.SetAsync(PendingUnregisterUserIdStorageKey, currentUserId);
-            }
-            else
-            {
-                _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
-            }
-
+            await SavePendingUnregisterStateAsync(existingToken, currentUserId);
             _secureStorage.Remove(DevicePushTokenStorageKey);
         }
     }
 
-    private async Task TryFlushPendingUnregisterQuietlyAsync(CancellationToken cancellationToken)
+    private async Task TryFlushPendingUnregisterCoreQuietlyAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await FlushPendingUnregisterAsync(cancellationToken);
+            var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+            if (string.IsNullOrWhiteSpace(pendingToken) || !_authSessionState.IsAuthenticated)
+            {
+                return;
+            }
+
+            if (!await CanCurrentUserUnregisterPendingTokenCoreAsync())
+            {
+                return;
+            }
+
+            await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
+            ClearPendingUnregisterState();
         }
         catch
         {
             // Keep pending token for a subsequent retry when network returns.
+        }
+    }
+
+    private Task<bool> CanCurrentUserUnregisterPendingTokenCoreAsync() =>
+        CanUserUnregisterPendingTokenCoreAsync(GetCurrentUserId());
+
+    private async Task<bool> CanUserUnregisterPendingTokenCoreAsync(string? candidateUserId)
+    {
+        var pendingUserId = await _secureStorage.GetAsync(PendingUnregisterUserIdStorageKey);
+        if (string.IsNullOrWhiteSpace(pendingUserId))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(candidateUserId) &&
+               string.Equals(pendingUserId.Trim(), candidateUserId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task SavePendingUnregisterStateAsync(string token, string? ownerUserId)
+    {
+        await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, token);
+        if (!string.IsNullOrWhiteSpace(ownerUserId))
+        {
+            await _secureStorage.SetAsync(PendingUnregisterUserIdStorageKey, ownerUserId);
+        }
+        else
+        {
+            _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
         }
     }
 
@@ -342,4 +713,89 @@ public sealed class PushNotificationService : IPushNotificationService
         _secureStorage.Remove(PendingUnregisterTokenStorageKey);
         _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
     }
+
+    private SessionSnapshot CaptureSessionSnapshot()
+    {
+        lock (_stateLock)
+        {
+            return new SessionSnapshot(
+                IsAuthenticated: _authSessionState.IsAuthenticated,
+                UserId: GetCurrentUserId(),
+                SessionEpoch: _authSessionState.SessionEpoch,
+                LifecycleGeneration: _lifecycleGeneration);
+        }
+    }
+
+    private bool IsSessionSnapshotValid(SessionSnapshot snapshot)
+    {
+        lock (_stateLock)
+        {
+            return IsSessionSnapshotValidUnlocked(snapshot);
+        }
+    }
+
+    private bool IsSessionSnapshotValidUnlocked(SessionSnapshot snapshot)
+    {
+        if (!snapshot.IsAuthenticated || !_authSessionState.IsAuthenticated)
+        {
+            return false;
+        }
+
+        if (_lifecycleGeneration != snapshot.LifecycleGeneration)
+        {
+            return false;
+        }
+
+        if (_authSessionState.SessionEpoch != snapshot.SessionEpoch)
+        {
+            return false;
+        }
+
+        var currentUserId = GetCurrentUserId();
+        return string.Equals(currentUserId, snapshot.UserId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool HasPendingLogoutWaiter()
+    {
+        lock (_stateLock)
+        {
+            return _pendingLogoutCount > 0;
+        }
+    }
+
+    private void ClearInFlightRegistrationAttempt()
+    {
+        lock (_stateLock)
+        {
+            _inFlightRegistrationAttempt = null;
+        }
+    }
+
+    private string? GetCurrentUserId() =>
+        _authSessionState.CurrentUser is { } user && user.Id != Guid.Empty
+            ? user.Id.ToString("D")
+            : null;
+
+    private static void CancelQuietly(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Registration already completed and disposed its CTS.
+        }
+    }
+
+    private readonly record struct SessionSnapshot(
+        bool IsAuthenticated,
+        string? UserId,
+        long SessionEpoch,
+        long LifecycleGeneration);
 }

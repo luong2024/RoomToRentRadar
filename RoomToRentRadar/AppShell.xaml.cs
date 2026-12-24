@@ -26,6 +26,7 @@ namespace RoomToRentRadar
         private IAuthenticationSessionService? _sessionService;
         private readonly IRouteGuardService? _routeGuardService;
         private readonly IPushNotificationService? _pushNotificationService;
+        private Task? _activeSignInPushRegistrationTask;
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
         private volatile bool _isSigningOut;
@@ -278,9 +279,9 @@ namespace RoomToRentRadar
 
                 if (user != null)
                 {
-                    if (_pushNotificationService is not null)
+                    if (!wasSigningOut && !_isSigningOut && !_isLogoutInProgress && _pushNotificationService is not null)
                     {
-                        _ = Task.Run(async () =>
+                        _activeSignInPushRegistrationTask = Task.Run(async () =>
                         {
                             try
                             {
@@ -589,6 +590,22 @@ namespace RoomToRentRadar
                     catch
                     {
                         // Never block user logout if offline or server unreachable; Backend also enforces single-owner on next login.
+                    }
+                }
+
+                if (_activeSignInPushRegistrationTask is { } signInPushTask)
+                {
+                    try
+                    {
+                        await signInPushTask;
+                    }
+                    catch
+                    {
+                        // Sign-in registration was cancelled or failed; continue logout cleanly.
+                    }
+                    finally
+                    {
+                        _activeSignInPushRegistrationTask = null;
                     }
                 }
 
