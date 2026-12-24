@@ -493,6 +493,7 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
     public async Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(
         int maxCount,
         PaymentReconciliationCursor? after = null,
+        PaymentProvider? provider = null,
         CancellationToken ct = default)
     {
         var effectiveMaxCount = Math.Max(maxCount, 0);
@@ -508,6 +509,9 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
         var attemptsByOrderId = new Dictionary<string, List<PaymentAttempt>>(StringComparer.Ordinal);
         await using (var cmd = lease.CreateCommand())
         {
+            var providerClause = provider is null
+                ? string.Empty
+                : "\n  AND o.Provider = @provider";
             var cursorClause = after is null
                 ? string.Empty
                 : "\n  AND (\n      o.ExpiresAtUtc > @afterExpiresAtUtc\n      OR (o.ExpiresAtUtc = @afterExpiresAtUtc AND o.Id > @afterPaymentOrderId)\n  )";
@@ -515,7 +519,7 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
                 SELECT {OrderSelectColumns}, {AttemptSelectColumns}
                 FROM (
                     SELECT * FROM PaymentOrders o
-                    WHERE o.Status IN (@createdStatus, @pendingStatus){cursorClause}
+                    WHERE o.Status IN (@createdStatus, @pendingStatus){providerClause}{cursorClause}
                     ORDER BY o.ExpiresAtUtc ASC, o.Id ASC
                     LIMIT @maxCount
                 ) o
@@ -525,6 +529,11 @@ public sealed class SqlitePaymentOrderRepository : IPaymentOrderRepository
             cmd.Parameters.AddWithValue("@createdStatus", PaymentOrderStatus.Created.ToString());
             cmd.Parameters.AddWithValue("@pendingStatus", PaymentOrderStatus.Pending.ToString());
             cmd.Parameters.AddWithValue("@maxCount", effectiveMaxCount);
+            if (provider is not null)
+            {
+                cmd.Parameters.AddWithValue("@provider", provider.Value.ToString());
+            }
+
             if (after is not null)
             {
                 cmd.Parameters.AddWithValue("@afterExpiresAtUtc", FormatUtc(after.ExpiresAtUtc));

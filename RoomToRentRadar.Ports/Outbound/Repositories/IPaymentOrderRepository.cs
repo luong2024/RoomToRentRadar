@@ -51,5 +51,6 @@ public interface IPaymentOrderRepository
     Task<IReadOnlyList<PaymentOrder>> ListActiveAsync(
         int maxCount,
         PaymentReconciliationCursor? after = null,
+        PaymentProvider? provider = null,
         CancellationToken ct = default);
 }

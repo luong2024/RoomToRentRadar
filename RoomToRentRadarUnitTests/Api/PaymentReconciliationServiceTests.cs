@@ -77,7 +77,7 @@ public sealed class PaymentReconciliationServiceTests
             });
         var createdScopes = 0;
         var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
-        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var logger = new StructuredRecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
 
         await service.StartAsync(CancellationToken.None);
@@ -101,18 +101,24 @@ public sealed class PaymentReconciliationServiceTests
             TimeSpan.FromSeconds(2));
         await service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
 
+        var sweepLogs = logger.Entries.Where(entry => entry.Level == LogLevel.Information).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(Volatile.Read(ref sweepCount), Is.EqualTo(2));
             Assert.That(createdScopes, Is.EqualTo(2));
             Assert.That(maxConcurrentSweeps, Is.EqualTo(1));
+            Assert.That(sweepLogs, Has.Count.EqualTo(2));
+            Assert.That(sweepLogs.Select(entry => entry.Message), Is.All.Contains("processed 0 active orders"));
+            Assert.That(sweepLogs.All(entry => Equals(entry.Properties["OrderCount"], 0)), Is.True);
+            Assert.That(sweepLogs.All(entry => Equals(entry.Properties["HasMore"], false)), Is.True);
             Assert.That(
-                logger.Entries.Where(entry => entry.Level == LogLevel.Information).Select(entry => entry.Message),
-                Is.All.EqualTo("Payment reconciliation sweep finished: processed 0 active orders."));
+                sweepLogs.Select(entry => (string?)entry.Properties["CorrelationId"]).Distinct().Count(),
+                Is.EqualTo(2));
             Assert.That(logger.Entries.Any(entry => entry.Level == LogLevel.Error), Is.False);
         });
         await useCase.Received(2).ExecuteAsync(
-            Arg.Is<ReconcilePendingPaymentsCommand>(command => command.After == null),
+            Arg.Is<ReconcilePendingPaymentsCommand>(command =>
+                command.After == null && !string.IsNullOrWhiteSpace(command.CorrelationId)),
             Arg.Any<CancellationToken>());
     }
 
@@ -186,7 +192,8 @@ public sealed class PaymentReconciliationServiceTests
         await WaitUntilAsync(
             () => harness.Logger.Entries.Any(entry =>
                 entry.Level == LogLevel.Information &&
-                entry.Message == "Payment reconciliation sweep finished: processed 1 active orders."),
+                entry.Properties.TryGetValue("OrderCount", out var count) &&
+                Equals(count, 1)),
             TimeSpan.FromSeconds(2));
 
         var orderAfter = (await harness.Orders.GetByIdAsync(order.Id))!;
@@ -284,6 +291,54 @@ public sealed class PaymentReconciliationServiceTests
     }
 
     [Test]
+    public async Task StartAsync_CapturedLookup_EmitsStructuredLogsWithSharedCorrelationOrderAndEventKey()
+    {
+        await using var harness = new SqliteReconciliationHarness();
+        harness.ConfigureDeviceRegistrations();
+        var payer = await harness.SeedUserAsync(PayerId, UserRole.Student);
+        var landlord = await harness.SeedUserAsync(LandlordId, UserRole.Landlord);
+        var room = await harness.SeedRoomAsync(landlord.Id);
+        var order = await harness.SeedOrderAsync(payer.Id, room.Id);
+        var attempt = order.Attempts.Single();
+        harness.ScenarioStore.SetCaptured(attempt.ProviderOrderRef, AmountVnd);
+        harness.Clock.UtcNow = FixedNow.AddMinutes(10);
+
+        await harness.Service.StartAsync(CancellationToken.None);
+        await harness.WaitForCompletedSweepsAsync(1, TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(
+            () => harness.Logger.Entries.Any(entry =>
+                entry.Level == LogLevel.Information &&
+                entry.Properties.TryGetValue("OrderCount", out var count) &&
+                Equals(count, 1)),
+            TimeSpan.FromSeconds(2));
+
+        var orderLog = harness.UseCaseLogger.Entries.Single(entry =>
+            Equals(entry.Properties["PaymentOrderId"], order.Id));
+        var sweepLog = harness.Logger.Entries.Single(entry =>
+            entry.Level == LogLevel.Information &&
+            entry.Properties.TryGetValue("OrderCount", out var count) &&
+            Equals(count, 1));
+        var correlationId = orderLog.Properties["CorrelationId"];
+        var expectedTransactionRef = $"MOCK-TX-{attempt.ProviderOrderRef}";
+        Assert.Multiple(() =>
+        {
+            Assert.That(correlationId, Is.Not.Null.And.Not.Empty);
+            Assert.That(sweepLog.Properties["CorrelationId"], Is.EqualTo(correlationId));
+            Assert.That(orderLog.Properties["Outcome"], Is.EqualTo("Applied"));
+            Assert.That(orderLog.Properties["ReviewReason"], Is.Null);
+            Assert.That(
+                orderLog.Properties["ProviderEventKey"],
+                Is.EqualTo($"reconcile:{order.Id}:{attempt.Id}:{expectedTransactionRef}"));
+            Assert.That(orderLog.Message, Does.Not.Contain("ipn-secret-test"));
+            Assert.That(orderLog.Message, Does.Not.Contain("@ictu.edu.vn"));
+            Assert.That(orderLog.Message, Does.Not.Contain("card_number"));
+            Assert.That(orderLog.Message, Does.Not.Contain("Test student"));
+        });
+
+        await harness.Service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    [Test]
     public async Task ExecuteAsync_SweepThrows_LogsErrorTypeAndContinuesOnNextTick()
     {
         var emptyResult = new ReconcilePendingPaymentsResult(0, false, null);
@@ -303,7 +358,7 @@ public sealed class PaymentReconciliationServiceTests
         var createdScopes = 0;
         var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
         var timeProvider = new ManualTimerTimeProvider();
-        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var logger = new StructuredRecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
 
         await service.StartAsync(CancellationToken.None);
@@ -315,7 +370,9 @@ public sealed class PaymentReconciliationServiceTests
             Assert.That(errorEntries, Has.Count.EqualTo(1));
             Assert.That(
                 errorEntries[0].Message,
-                Is.EqualTo("Payment reconciliation sweep failed: InvalidOperationException"));
+                Does.StartWith("Payment reconciliation sweep failed: InvalidOperationException"));
+            Assert.That(errorEntries[0].Properties["ExceptionType"], Is.EqualTo("InvalidOperationException"));
+            Assert.That(errorEntries[0].Properties["CorrelationId"], Is.Not.Null.And.Not.Empty);
             Assert.That(errorEntries[0].Message, Does.Not.Contain("sensitive-order-reference"));
         });
 
@@ -346,7 +403,7 @@ public sealed class PaymentReconciliationServiceTests
                 return emptyResult;
             });
         var scopeFactory = CreateScopeFactory(useCase);
-        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var logger = new StructuredRecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, new ManualTimerTimeProvider());
 
         await service.StartAsync(CancellationToken.None);
@@ -370,7 +427,7 @@ public sealed class PaymentReconciliationServiceTests
         var createdScopes = 0;
         var scopeFactory = CreateScopeFactory(useCase, () => Interlocked.Increment(ref createdScopes));
         var timeProvider = new ManualTimerTimeProvider();
-        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var logger = new StructuredRecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(scopeFactory, logger, timeProvider);
 
         await service.StartAsync(CancellationToken.None);
@@ -384,20 +441,23 @@ public sealed class PaymentReconciliationServiceTests
         await useCase.Received(1).ExecuteAsync(
             Arg.Is<ReconcilePendingPaymentsCommand>(command => command.After == null),
             Arg.Any<CancellationToken>());
+        var correlationId = informationEntries.Count == 1
+            ? informationEntries[0].Properties["CorrelationId"]
+            : null;
         Assert.Multiple(() =>
         {
             Assert.That(createdScopes, Is.EqualTo(1));
             Assert.That(informationEntries, Has.Count.EqualTo(1));
-            Assert.That(
-                informationEntries[0].Message,
-                Is.EqualTo("Payment reconciliation sweep finished: processed 100 active orders."));
+            Assert.That(informationEntries[0].Message, Does.Contain("processed 100 active orders"));
+            Assert.That(informationEntries[0].Properties["OrderCount"], Is.EqualTo(100));
+            Assert.That(informationEntries[0].Properties["HasMore"], Is.EqualTo(hasMore));
+            Assert.That(correlationId, Is.Not.Null.And.Not.Empty);
             if (hasMore)
             {
                 Assert.That(warningEntries, Has.Count.EqualTo(1));
-                Assert.That(
-                    warningEntries[0].Message,
-                    Is.EqualTo(
-                        "Payment reconciliation sweep reached the 100-order cap; remaining active orders are deferred to the next sweep."));
+                Assert.That(warningEntries[0].Message, Does.Contain("100-order cap"));
+                Assert.That(warningEntries[0].Properties["MaxOrdersPerSweep"], Is.EqualTo(100));
+                Assert.That(warningEntries[0].Properties["CorrelationId"], Is.EqualTo(correlationId));
             }
             else
             {
@@ -433,7 +493,7 @@ public sealed class PaymentReconciliationServiceTests
                     new PaymentReconciliationCursor(FixedNow, "order-101")));
             });
         var timeProvider = new ManualTimerTimeProvider();
-        var logger = new RecordingLogger<PaymentReconciliationService>();
+        var logger = new StructuredRecordingLogger<PaymentReconciliationService>();
         var service = new PaymentReconciliationService(CreateScopeFactory(useCase), logger, timeProvider);
 
         await service.StartAsync(CancellationToken.None);
@@ -468,7 +528,8 @@ public sealed class PaymentReconciliationServiceTests
         await WaitUntilAsync(
             () => harness.Logger.Entries.Any(entry =>
                 entry.Level == LogLevel.Information &&
-                entry.Message == "Payment reconciliation sweep finished: processed 1 active orders."),
+                entry.Properties.TryGetValue("OrderCount", out var count) &&
+                Equals(count, 1)),
             TimeSpan.FromSeconds(2));
         await harness.Service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Multiple(() =>
@@ -551,27 +612,6 @@ public sealed class PaymentReconciliationServiceTests
         }
     }
 
-    private sealed class RecordingLogger<T> : ILogger<T>
-    {
-        private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
-
-        public IReadOnlyList<(LogLevel Level, string Message)> Entries => _entries.ToArray();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel,
-            EventId eventId,
-            TState state,
-            Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            _entries.Enqueue((logLevel, formatter(state, exception)));
-        }
-    }
-
     private sealed class SignalingReconcileUseCase : IReconcilePendingPaymentsUseCase
     {
         private readonly IReconcilePendingPaymentsUseCase _inner;
@@ -626,6 +666,7 @@ public sealed class PaymentReconciliationServiceTests
                 adminRecipients,
                 DeviceRepository,
                 PushPort);
+            UseCaseLogger = new StructuredRecordingLogger<ReconcilePendingPaymentsUseCase>();
             var realUseCase = new ReconcilePendingPaymentsUseCase(
                 Provider,
                 Webhooks,
@@ -633,9 +674,10 @@ public sealed class PaymentReconciliationServiceTests
                 Rooms,
                 new SqliteUnitOfWork(Database.DbContext),
                 Clock,
-                notifier);
+                notifier,
+                UseCaseLogger);
             UseCase = new SignalingReconcileUseCase(realUseCase);
-            Logger = new RecordingLogger<PaymentReconciliationService>();
+            Logger = new StructuredRecordingLogger<PaymentReconciliationService>();
             TimeProvider = new ManualTimerTimeProvider();
 
             var services = new ServiceCollection();
@@ -672,7 +714,9 @@ public sealed class PaymentReconciliationServiceTests
 
         public SignalingReconcileUseCase UseCase { get; }
 
-        public RecordingLogger<PaymentReconciliationService> Logger { get; }
+        public StructuredRecordingLogger<ReconcilePendingPaymentsUseCase> UseCaseLogger { get; }
+
+        public StructuredRecordingLogger<PaymentReconciliationService> Logger { get; }
 
         public ManualTimerTimeProvider TimeProvider { get; }
 

@@ -220,7 +220,8 @@ public class SqlitePaymentRepositoriesTests
         string roomId,
         string idempotencyKey,
         DateTime? createdAtUtc = null,
-        string? id = null)
+        string? id = null,
+        PaymentProvider provider = PaymentProvider.SepayGateway)
     {
         var createdAt = createdAtUtc ?? FixedNow;
         return PaymentOrder.CreateRoomDeposit(
@@ -228,7 +229,7 @@ public class SqlitePaymentRepositoriesTests
             payerUserId: payerUserId,
             roomId: roomId,
             amountVnd: 2_000_000,
-            provider: PaymentProvider.SepayGateway,
+            provider: provider,
             idempotencyKey: idempotencyKey,
             requestFingerprint: NextHex(64),
             firstAttemptId: NextHex(32),
@@ -797,6 +798,59 @@ public class SqlitePaymentRepositoriesTests
             after: new PaymentReconciliationCursor(first.ExpiresAtUtc, first.Id));
 
         Assert.That(remaining.Select(order => order.Id), Is.EqualTo(new[] { second.Id }));
+    }
+
+    [Test]
+    public async Task ListActive_WithProviderFilter_ReturnsOnlyOrdersOfThatProvider()
+    {
+        SeedRoom("room-provider-sepay", "landlord-1");
+        SeedRoom("room-provider-mock", "landlord-1");
+        SeedRoom("room-provider-succeeded", "landlord-2");
+        var sepayActive = NewOrder(
+            "payer-1",
+            "room-provider-sepay",
+            "key-provider-sepay",
+            createdAtUtc: FixedNow,
+            provider: PaymentProvider.SepayGateway);
+        var mockActive = NewOrder(
+            "payer-2",
+            "room-provider-mock",
+            "key-provider-mock",
+            createdAtUtc: FixedNow.AddMinutes(1),
+            provider: PaymentProvider.Mock);
+        var sepaySucceeded = NewOrder(
+            "payer-3",
+            "room-provider-succeeded",
+            "key-provider-succeeded",
+            createdAtUtc: FixedNow.AddMinutes(2),
+            provider: PaymentProvider.SepayGateway);
+        await _orders.AddAsync(sepayActive);
+        await _orders.AddAsync(mockActive);
+        await _orders.AddAsync(sepaySucceeded);
+        var loadedSucceeded = await _orders.GetByIdAsync(sepaySucceeded.Id);
+        loadedSucceeded!.ApplyVerifiedSuccess(
+            loadedSucceeded.Attempts[0].Id,
+            "TX-PROVIDER-SUCCEEDED",
+            providerInternalOrderId: null,
+            FixedNow.AddMinutes(3));
+        await _orders.UpdateAsync(loadedSucceeded);
+
+        var sepayOnly = await _orders.ListActiveAsync(
+            maxCount: 10,
+            provider: PaymentProvider.SepayGateway);
+        var mockOnly = await _orders.ListActiveAsync(
+            maxCount: 10,
+            provider: PaymentProvider.Mock);
+        var allProviders = await _orders.ListActiveAsync(maxCount: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sepayOnly.Select(order => order.Id), Is.EqualTo(new[] { sepayActive.Id }));
+            Assert.That(mockOnly.Select(order => order.Id), Is.EqualTo(new[] { mockActive.Id }));
+            Assert.That(
+                allProviders.Select(order => order.Id),
+                Is.EqualTo(new[] { sepayActive.Id, mockActive.Id }));
+        });
     }
 
     [Test]

@@ -60,9 +60,10 @@ public sealed class PaymentReconciliationService : BackgroundService
 
     private async Task RunSweepSafelyAsync(CancellationToken stoppingToken)
     {
+        var correlationId = Guid.NewGuid().ToString("N");
         try
         {
-            await SweepAsync(stoppingToken).ConfigureAwait(false);
+            await SweepAsync(correlationId, stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -72,27 +73,33 @@ public sealed class PaymentReconciliationService : BackgroundService
         {
             // A failed sweep must not kill the background loop; the next tick retries.
             // Log the type only: exception messages can carry provider URLs or order data.
-            _logger.LogError("Payment reconciliation sweep failed: {ExceptionType}", exception.GetType().Name);
+            _logger.LogError(
+                "Payment reconciliation sweep failed: {ExceptionType} (correlation {CorrelationId}).",
+                exception.GetType().Name,
+                correlationId);
         }
     }
 
-    private async Task SweepAsync(CancellationToken stoppingToken)
+    private async Task SweepAsync(string correlationId, CancellationToken stoppingToken)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var useCase = scope.ServiceProvider.GetRequiredService<IReconcilePendingPaymentsUseCase>();
         var result = await useCase
-            .ExecuteAsync(new ReconcilePendingPaymentsCommand(_nextCursor), stoppingToken)
+            .ExecuteAsync(new ReconcilePendingPaymentsCommand(_nextCursor, correlationId), stoppingToken)
             .ConfigureAwait(false);
         _nextCursor = result.HasMore ? result.LastProcessedCursor : null;
 
         _logger.LogInformation(
-            "Payment reconciliation sweep finished: processed {OrderCount} active orders.",
-            result.ProcessedCount);
+            "Payment reconciliation sweep finished: processed {OrderCount} active orders (correlation {CorrelationId}, hasMore {HasMore}).",
+            result.ProcessedCount,
+            correlationId,
+            result.HasMore);
         if (result.HasMore)
         {
             _logger.LogWarning(
-                "Payment reconciliation sweep reached the {MaxOrdersPerSweep}-order cap; remaining active orders are deferred to the next sweep.",
-                ReconcilePendingPaymentsCommand.MaxOrdersPerSweep);
+                "Payment reconciliation sweep reached the {MaxOrdersPerSweep}-order cap (correlation {CorrelationId}); remaining active orders are deferred to the next sweep.",
+                ReconcilePendingPaymentsCommand.MaxOrdersPerSweep,
+                correlationId);
         }
     }
 }

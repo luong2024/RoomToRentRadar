@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Payments;
 using RoomToRentRadar.Application.UseCases.Payments;
 using RoomToRentRadar.Datastore.Sqlite.Repositories;
@@ -42,6 +43,7 @@ public class ReconcilePendingPaymentsUseCaseTests
     private RecordingPushNotificationPort _pushPort = null!;
     private FixedClock _clock = null!;
     private FakePaymentProvider _provider = null!;
+    private StructuredRecordingLogger<ReconcilePendingPaymentsUseCase> _logger = null!;
     private ReconcilePendingPaymentsUseCase _useCase = null!;
 
     [SetUp]
@@ -73,6 +75,7 @@ public class ReconcilePendingPaymentsUseCaseTests
                 return Task.FromResult(registrations);
             });
         _provider = new FakePaymentProvider();
+        _logger = new StructuredRecordingLogger<ReconcilePendingPaymentsUseCase>();
         var unitOfWork = new SqliteUnitOfWork(_db.DbContext);
         var notifier = new PaymentEvidenceNotifier(
             _notifications,
@@ -87,7 +90,8 @@ public class ReconcilePendingPaymentsUseCaseTests
             _rooms,
             unitOfWork,
             _clock,
-            notifier);
+            notifier,
+            _logger);
     }
 
     [TearDown]
@@ -188,6 +192,94 @@ public class ReconcilePendingPaymentsUseCaseTests
             Assert.That(PushMessagesFor(PayerId)[0].Type, Is.EqualTo(NotificationType.DepositPaymentSucceeded));
             Assert.That(PushMessagesFor(LandlordId), Has.Count.EqualTo(1));
             Assert.That(PushMessagesFor(LandlordId)[0].Type, Is.EqualTo(NotificationType.RoomDepositReceived));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ActiveOrderOfDifferentProvider_IsNotQueriedOrMutated()
+    {
+        await SeedUserAsync(PayerId, UserRole.Student, preferredLanguage: "vi");
+        await SeedUserAsync(LandlordId, UserRole.Landlord, preferredLanguage: "en");
+        var room = await SeedRoomAsync(LandlordId);
+        var mockOrder = await SeedOrderAsync(PayerId, room.Id, provider: PaymentProvider.Mock);
+        var mockOrderBefore = (await _orders.GetByIdAsync(mockOrder.Id))!;
+        var attempt = mockOrderBefore.Attempts.Single();
+        _provider.SetLookup(attempt.ProviderOrderRef, Lookup(
+            attempt.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-OTHER-PROVIDER"));
+
+        var result = await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand());
+
+        var mockOrderAfter = (await _orders.GetByIdAsync(mockOrder.Id))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ProcessedCount, Is.Zero);
+            Assert.That(_provider.LookupCalls, Is.Empty);
+            Assert.That(mockOrderAfter.Status, Is.EqualTo(PaymentOrderStatus.Created));
+            Assert.That(mockOrderAfter.Version, Is.EqualTo(mockOrderBefore.Version));
+            Assert.That(mockOrderAfter.Attempts.Single().Status, Is.EqualTo(PaymentAttemptStatus.Initiated));
+            Assert.That(CountRows("PaymentWebhookEvents"), Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_CapturedOrder_EmitsStructuredOutcomeLogWithCorrelationAndProviderEventKey()
+    {
+        var order = await SeedActiveSetupAsync();
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookup(attempt.ProviderOrderRef, Lookup(
+            attempt.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-LOG",
+            internalOrderId: "SEPAY-LOG-1"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand(CorrelationId: "corr-reconcile-1"));
+
+        var entry = _logger.Entries.Single(item => Equals(item.Properties["PaymentOrderId"], order.Id));
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Level, Is.EqualTo(LogLevel.Information));
+            Assert.That(entry.Properties["CorrelationId"], Is.EqualTo("corr-reconcile-1"));
+            Assert.That(entry.Properties["Outcome"], Is.EqualTo("Applied"));
+            Assert.That(entry.Properties["ReviewReason"], Is.Null);
+            Assert.That(
+                entry.Properties["ProviderEventKey"],
+                Is.EqualTo($"reconcile:{order.Id}:{attempt.Id}:TX-LOG"));
+            Assert.That(entry.Message, Does.Not.Contain("RTR-"));
+            Assert.That(entry.Message, Does.Not.Contain(AmountRaw));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_CapturedMismatch_LogsNeedsReviewWithReasonAndNoSensitivePayload()
+    {
+        var order = await SeedActiveSetupAsync();
+        await SeedUserAsync(AdminEnId, UserRole.Admin, preferredLanguage: "en");
+        var orderBefore = (await _orders.GetByIdAsync(order.Id))!;
+        var attempt = orderBefore.Attempts.Single();
+        _provider.SetLookup(attempt.ProviderOrderRef, Lookup(
+            attempt.ProviderOrderRef,
+            PaymentProviderLookupOutcome.Captured,
+            transactionRef: "TX-LOG-MISMATCH",
+            amountRaw: "1999999"));
+
+        await _useCase.ExecuteAsync(new ReconcilePendingPaymentsCommand(CorrelationId: "corr-reconcile-2"));
+
+        var entry = _logger.Entries.Single(item => Equals(item.Properties["PaymentOrderId"], order.Id));
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Level, Is.EqualTo(LogLevel.Warning));
+            Assert.That(entry.Properties["CorrelationId"], Is.EqualTo("corr-reconcile-2"));
+            Assert.That(entry.Properties["Outcome"], Is.EqualTo("NeedsReview"));
+            Assert.That(entry.Properties["ReviewReason"], Is.EqualTo("AmountMismatch"));
+            Assert.That(
+                entry.Properties["ProviderEventKey"],
+                Is.EqualTo($"reconcile:{order.Id}:{attempt.Id}:TX-LOG-MISMATCH"));
+            Assert.That(entry.Message, Does.Not.Contain("1999999"));
+            Assert.That(entry.Message, Does.Not.Contain("RTR-"));
+            Assert.That(entry.Message, Does.Not.Contain("card"));
         });
     }
 
@@ -1351,14 +1443,15 @@ public class ReconcilePendingPaymentsUseCaseTests
         int attemptCount = 1,
         bool succeeded = false,
         bool requiresReview = false,
-        string? txRef = null)
+        string? txRef = null,
+        PaymentProvider provider = PaymentProvider.SepayGateway)
     {
         var order = PaymentOrder.CreateRoomDeposit(
             id: Guid.NewGuid().ToString("N"),
             payerUserId: payerUserId,
             roomId: roomId,
             amountVnd: AmountVnd,
-            provider: PaymentProvider.SepayGateway,
+            provider: provider,
             idempotencyKey: Guid.NewGuid().ToString("N"),
             requestFingerprint: PaymentLaunchTokenService.ComputeRequestFingerprint(
                 PaymentPurposeType.RoomDeposit,
