@@ -1,3 +1,6 @@
+using CommunityToolkit.Maui;
+using RoomToRentRadar.Services.Api;
+
 namespace RoomToRentRadar.Features.Reports
 {
     /// <summary>
@@ -7,8 +10,9 @@ namespace RoomToRentRadar.Features.Reports
     {
         public static IServiceCollection AddReportsFeature(this IServiceCollection services)
         {
-            // T13.1 (Hieu): services.AddSingleton<IListingReportRepository, ListingReportRepository>();
-            // T13.2 (Thuy): services.AddTransientWithShellRoute<ReportListingModalPage, ReportListingPageModel>(Constants.Routes.ReportListing);
+            // T13.2: reports go to the backend Web API (T13.1) through the shared authenticated HttpClient.
+            services.AddSingleton<IListingReportRepository, ApiListingReportRepository>();
+            services.AddTransientWithShellRoute<ReportListingModalPage, ReportListingPageModel>(Constants.Routes.ReportListing);
             return services;
         }
     }

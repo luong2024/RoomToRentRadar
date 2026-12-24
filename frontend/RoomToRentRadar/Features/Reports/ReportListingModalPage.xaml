@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US13 / T13.2: report dialog (route "report-listing?roomId={id}").
+     AC2: reason (scam / wrong price / already rented) + note. AC3: confirmation after sending. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:reports="clr-namespace:RoomToRentRadar.Features.Reports"
+             x:Class="RoomToRentRadar.Features.Reports.ReportListingModalPage"
+             x:DataType="reports:ReportListingPageModel"
+             Title="Báo cáo tin đăng">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+
+            <!-- AC3: confirmation -->
+            <VerticalStackLayout IsVisible="{Binding IsSubmitted}" Spacing="12" AutomationId="ReportConfirmation">
+                <Label Text="✓ Đã gửi báo cáo" FontSize="20" FontAttributes="Bold" TextColor="#2E7D32" />
+                <Label Text="Cảm ơn bạn. Báo cáo đã được chuyển cho quản trị viên ICTU xem xét." />
+                <Button Text="Đóng" Command="{Binding CloseCommand}" AutomationId="ReportCloseButton" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding ShowForm}" Spacing="14">
+
+                <Border IsVisible="{Binding NeedsSignIn}" Padding="12" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#FFF4E5, Dark=#4A3A1F}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Bạn cần đăng nhập để báo cáo tin đăng." />
+                        <Button Text="Đăng nhập" Command="{Binding SignInCommand}" AutomationId="ReportSignInButton" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- AC2: reason -->
+                <Label Text="Lý do báo cáo" FontSize="16" FontAttributes="Bold" />
+                <VerticalStackLayout Spacing="4"
+                                     RadioButtonGroup.GroupName="report-reasons"
+                                     RadioButtonGroup.SelectedValue="{Binding SelectedReason}">
+                    <RadioButton Content="Lừa đảo" Value="Lừa đảo" AutomationId="ReportReasonScam" />
+                    <RadioButton Content="Sai giá" Value="Sai giá" AutomationId="ReportReasonWrongPrice" />
+                    <RadioButton Content="Đã cho thuê" Value="Đã cho thuê" AutomationId="ReportReasonRented" />
+                </VerticalStackLayout>
+
+                <!-- AC2: note -->
+                <Label Text="Ghi chú (không bắt buộc)" FontSize="16" FontAttributes="Bold" />
+                <Editor Text="{Binding Note}"
+                        Placeholder="Mô tả thêm để quản trị viên kiểm tra nhanh hơn"
+                        MaxLength="{Binding MaxNoteLength}"
+                        AutoSize="TextChanges"
+                        HeightRequest="120"
+                        AutomationId="ReportNoteEditor" />
+
+                <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                       TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}" AutomationId="ReportErrorLabel" />
+
+                <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource Primary}" />
+
+                <Button Text="Gửi báo cáo" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanSubmit}"
+                        AutomationId="ReportSubmitButton" />
+                <Button Text="Huỷ" Command="{Binding CloseCommand}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>
