@@ -100,7 +100,7 @@ public class RoomDetailsIntegrationTests
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "signedin.student@ictu.edu.vn",
             "StrongPassword123!",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         Assert.That(registerResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(

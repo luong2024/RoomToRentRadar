@@ -14,6 +14,7 @@ public class TokenLifecycleUseCaseTests
 
     private InMemoryFakeUserRepository _userRepository = null!;
     private InMemoryFakeRefreshTokenRepository _refreshTokenRepository = null!;
+    private FakeTermsProvider _termsProvider = null!;
     private FakeTokenService _tokenService = null!;
     private FakeUnitOfWork _unitOfWork = null!;
     private FixedTimeProvider _timeProvider = null!;
@@ -23,10 +24,14 @@ public class TokenLifecycleUseCaseTests
     {
         _userRepository = new InMemoryFakeUserRepository();
         _refreshTokenRepository = new InMemoryFakeRefreshTokenRepository();
+        _termsProvider = new FakeTermsProvider();
         _tokenService = new FakeTokenService();
         _unitOfWork = new FakeUnitOfWork();
         _timeProvider = new FixedTimeProvider(FixedNow);
     }
+
+    private RefreshSessionUseCase CreateRefreshUseCase() =>
+        new(_userRepository, _refreshTokenRepository, _termsProvider, _tokenService, _unitOfWork, _timeProvider);
 
     [Test]
     public async Task RefreshSession_WhenTokenActiveAndUserActive_ShouldRotateTokenWithinSameFamilyInSingleTransaction()
@@ -51,12 +56,7 @@ public class TokenLifecycleUseCaseTests
         var rotateTime = FixedNow.AddMinutes(10);
         _timeProvider.AdvanceTo(rotateTime);
 
-        var useCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateRefreshUseCase();
 
         var result = await useCase.ExecuteAsync(new RefreshSessionCommand(rawInitialToken));
 
@@ -99,12 +99,7 @@ public class TokenLifecycleUseCaseTests
             FixedNow.AddDays(7));
         await _refreshTokenRepository.AddAsync(tokenGen1);
 
-        var useCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateRefreshUseCase();
 
         // Rotate Gen 1 -> Gen 2 legitimately
         _timeProvider.AdvanceTo(FixedNow.AddMinutes(5));
@@ -147,12 +142,7 @@ public class TokenLifecycleUseCaseTests
 
         _timeProvider.AdvanceTo(FixedNow.AddDays(8));
 
-        var useCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateRefreshUseCase();
 
         Assert.ThrowsAsync<InvalidRefreshTokenException>(async () =>
             await useCase.ExecuteAsync(new RefreshSessionCommand(rawToken)));
@@ -178,12 +168,7 @@ public class TokenLifecycleUseCaseTests
             FixedNow.AddDays(7));
         await _refreshTokenRepository.AddAsync(tokenEntity);
 
-        var useCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateRefreshUseCase();
 
         Assert.ThrowsAsync<UserInactiveException>(async () =>
             await useCase.ExecuteAsync(new RefreshSessionCommand(rawToken)));
@@ -224,12 +209,7 @@ public class TokenLifecycleUseCaseTests
             Assert.That(_unitOfWork.SaveChangesCallCount, Is.EqualTo(1));
         });
 
-        var refreshUseCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var refreshUseCase = CreateRefreshUseCase();
 
         Assert.ThrowsAsync<InvalidRefreshTokenException>(async () =>
             await refreshUseCase.ExecuteAsync(new RefreshSessionCommand(rawToken)));
@@ -300,12 +280,7 @@ public class TokenLifecycleUseCaseTests
         });
 
         // Verify Device B can still refresh normally
-        var refreshUseCase = new RefreshSessionUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var refreshUseCase = CreateRefreshUseCase();
 
         var refreshResult = await refreshUseCase.ExecuteAsync(new RefreshSessionCommand(rawTokenFam2Gen1));
         Assert.That(refreshResult.AccessToken, Is.Not.Null);

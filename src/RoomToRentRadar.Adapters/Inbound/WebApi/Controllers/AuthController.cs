@@ -45,7 +45,15 @@ public sealed class AuthController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _registerUserUseCase.ExecuteAsync(
-            new RegisterUserCommand(request.Email, request.Password, request.Role),
+            new RegisterUserCommand(
+                Email: request.Email,
+                Password: request.Password,
+                Role: request.Role,
+                TermsAccepted: request.TermsAccepted,
+                TermsVersion: request.TermsVersion,
+                PrivacyAccepted: request.PrivacyAccepted,
+                PrivacyVersion: request.PrivacyVersion,
+                AgeConfirmed: request.AgeConfirmed),
             cancellationToken);
 
         var response = new RegisterUserResponse(
@@ -84,7 +92,14 @@ public sealed class AuthController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _loginWithGoogleUseCase.ExecuteAsync(
-            new LoginWithGoogleCommand(request.IdToken, request.Role),
+            new LoginWithGoogleCommand(
+                IdToken: request.IdToken,
+                Role: request.Role,
+                TermsAccepted: request.TermsAccepted,
+                TermsVersion: request.TermsVersion,
+                PrivacyAccepted: request.PrivacyAccepted,
+                PrivacyVersion: request.PrivacyVersion,
+                AgeConfirmed: request.AgeConfirmed),
             cancellationToken);
 
         return Ok(MapToSessionResponse(result));
@@ -124,11 +139,18 @@ public sealed class AuthController : ControllerBase
 
     private static AuthSessionResponse MapToSessionResponse(AuthenticationResult result) =>
         new(
-            result.UserId,
-            result.Email,
-            result.Role,
-            result.AccessToken,
-            result.AccessTokenExpiresAt,
-            result.RefreshToken,
-            result.RefreshTokenExpiresAt);
+            UserId: result.UserId,
+            Email: result.Email,
+            Role: result.Role,
+            AccessToken: result.AccessToken,
+            AccessTokenExpiresAt: result.AccessTokenExpiresAt,
+            RefreshToken: result.RefreshToken,
+            RefreshTokenExpiresAt: result.RefreshTokenExpiresAt,
+            AcceptedTermsVersion: result.AcceptedTermsVersion,
+            CurrentTermsVersion: result.CurrentTermsVersion,
+            RequiresTermsAcceptance: result.RequiresTermsAcceptance,
+            AcceptedPrivacyVersion: result.AcceptedPrivacyVersion,
+            CurrentPrivacyVersion: result.CurrentPrivacyVersion,
+            RequiresPrivacyAcceptance: result.RequiresPrivacyAcceptance,
+            RequiresLegalAcceptance: result.RequiresLegalAcceptance);
 }

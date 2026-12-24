@@ -10,6 +10,7 @@ public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
 {
     private readonly IUserReader _userReader;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly ITermsProvider _termsProvider;
     private readonly ITokenService _tokenService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
@@ -17,12 +18,15 @@ public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
     public RefreshSessionUseCase(
         IUserReader userReader,
         IRefreshTokenRepository refreshTokenRepository,
+        ITermsProvider termsProvider,
         ITokenService tokenService,
         IUnitOfWork unitOfWork,
         TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(termsProvider);
         _userReader = userReader;
         _refreshTokenRepository = refreshTokenRepository;
+        _termsProvider = termsProvider;
         _tokenService = tokenService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -87,7 +91,8 @@ public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
                 user,
                 newAccessToken,
                 newRefreshToken.RawToken,
-                newRefreshToken.ExpiresAt);
+                newRefreshToken.ExpiresAt,
+                _termsProvider.GetCurrentTerms());
         }, cancellationToken);
     }
 

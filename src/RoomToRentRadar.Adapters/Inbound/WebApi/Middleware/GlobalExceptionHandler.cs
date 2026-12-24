@@ -30,6 +30,26 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             exception is CosmosException)
             exception = new RentalConfirmationException(503, "storage_unavailable");
 
+        if ((httpContext.Request.Path.StartsWithSegments("/api/v1/auth") ||
+             httpContext.Request.Path.StartsWithSegments("/api/v1/terms")) &&
+            exception is CosmosException cosmosEx &&
+            cosmosEx.StatusCode is System.Net.HttpStatusCode.TooManyRequests
+                or System.Net.HttpStatusCode.ServiceUnavailable
+                or System.Net.HttpStatusCode.RequestTimeout)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            var unavailable = new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Service Temporarily Unavailable",
+                Detail = "The authentication service is temporarily unavailable. Please retry.",
+                Instance = httpContext.Request.Path
+            };
+            unavailable.Extensions["code"] = "storage_unavailable";
+            await httpContext.Response.WriteAsJsonAsync(unavailable, cancellationToken);
+            return true;
+        }
+
         if (exception is RentalConfirmationException rental && rental.Code == "submission_in_progress")
             httpContext.Response.Headers.RetryAfter = "5";
 
@@ -135,6 +155,34 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "Invalid User State",
                 userStateEx.Message,
                 null),
+
+            LegalVersionMismatchException legalVersionEx => (
+                StatusCodes.Status400BadRequest,
+                "Legal Document Version Mismatch",
+                legalVersionEx.Message,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = LegalVersionMismatchException.ErrorCode,
+                    ["currentTermsVersion"] = legalVersionEx.CurrentTermsVersion,
+                    ["currentPrivacyVersion"] = legalVersionEx.CurrentPrivacyVersion,
+                    ["errors"] = legalVersionEx.Errors
+                }),
+
+            LegalAcceptanceRequiredException legalRequiredEx => (
+                StatusCodes.Status400BadRequest,
+                "Legal Acceptance Required",
+                legalRequiredEx.Message,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = LegalAcceptanceRequiredException.ErrorCode,
+                    ["errors"] = legalRequiredEx.Errors
+                }),
+
+            TermsRecordAlreadyExistsException termsExistsEx => (
+                StatusCodes.Status409Conflict,
+                "Terms Acceptance Conflict",
+                termsExistsEx.Message,
+                new Dictionary<string, object?> { ["code"] = "terms_already_accepted" }),
 
             DuplicateEmailException duplicateEx => (
                 StatusCodes.Status409Conflict,

@@ -6,12 +6,16 @@ using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 
+using RoomToRentRadar.Domain.Exceptions;
+
 namespace RoomToRentRadar.Application.UseCases.Authentication;
 
 public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
 {
     private readonly IUserRepository _userRepository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly ITermsAcceptanceRepository _termsAcceptanceRepository;
+    private readonly ITermsProvider _termsProvider;
     private readonly IGoogleIdentityVerifier _googleIdentityVerifier;
     private readonly ITokenService _tokenService;
     private readonly IUnitOfWork _unitOfWork;
@@ -20,13 +24,20 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
     public LoginWithGoogleUseCase(
         IUserRepository userRepository,
         IRefreshTokenRepository refreshTokenRepository,
+        ITermsAcceptanceRepository termsAcceptanceRepository,
+        ITermsProvider termsProvider,
         IGoogleIdentityVerifier googleIdentityVerifier,
         ITokenService tokenService,
         IUnitOfWork unitOfWork,
         TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(termsAcceptanceRepository);
+        ArgumentNullException.ThrowIfNull(termsProvider);
+
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
+        _termsAcceptanceRepository = termsAcceptanceRepository;
+        _termsProvider = termsProvider;
         _googleIdentityVerifier = googleIdentityVerifier;
         _tokenService = tokenService;
         _unitOfWork = unitOfWork;
@@ -58,6 +69,7 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
 
         var email = EmailAddress.Create(verifiedIdentity.Email);
         var utcNow = _timeProvider.GetUtcNow();
+        var currentLegalDocs = _termsProvider.GetCurrentTerms();
 
         var existingUser = await _userRepository.GetByExternalLoginAsync(
             UserExternalLogin.GoogleProvider,
@@ -73,7 +85,7 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
                 existingUser.RecordSuccessfulLogin(utcNow);
                 _userRepository.Update(existingUser);
 
-                return await IssueTokensForUserAsync(existingUser, utcNow, ct);
+                return await IssueTokensForUserAsync(existingUser, currentLegalDocs, utcNow, ct);
             }, cancellationToken);
         }
 
@@ -82,26 +94,91 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
             throw new ExternalIdentityConflictException();
         }
 
+        var validationErrors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        UserRole? parsedRole = null;
+
         if (string.IsNullOrWhiteSpace(command.Role))
         {
-            throw new RequestValidationException(
-                "role",
-                "Role (STUDENT or LANDLORD) is required when registering with Google for the first time.");
+            validationErrors["role"] = ["Role (STUDENT or LANDLORD) is required when registering with Google for the first time."];
+        }
+        else
+        {
+            try
+            {
+                parsedRole = UserRoleExtensions.ParseSelfRegistrationRole(command.Role);
+            }
+            catch (DomainException ex)
+            {
+                validationErrors["role"] = [ex.Message];
+            }
         }
 
-        var role = UserRoleExtensions.ParseSelfRegistrationRole(command.Role);
+        LegalAcceptanceValidator.CollectRegistrationErrors(
+            command.TermsAccepted,
+            command.TermsVersion,
+            command.PrivacyAccepted,
+            command.PrivacyVersion,
+            command.AgeConfirmed,
+            currentLegalDocs,
+            validationErrors,
+            out var hasVersionMismatch);
+
+        if (validationErrors.Count > 0)
+        {
+            if (hasVersionMismatch)
+            {
+                throw new LegalVersionMismatchException(
+                    currentLegalDocs.Terms.Version,
+                    currentLegalDocs.Privacy.Version,
+                    validationErrors);
+            }
+
+            throw new RequestValidationException(validationErrors);
+        }
+
+        var role = parsedRole!.Value;
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var newUser = User.RegisterGoogleUser(email, verifiedIdentity.Subject, role, utcNow);
-            await _userRepository.AddAsync(newUser, ct);
+            newUser.AcceptTerms(currentLegalDocs.Terms.Version, utcNow);
+            newUser.AcceptPrivacy(currentLegalDocs.Privacy.Version, utcNow);
+            newUser.ConfirmAge18Plus(utcNow);
 
-            return await IssueTokensForUserAsync(newUser, utcNow, ct);
+            var termsRecord = TermsAcceptanceRecord.Create(
+                newUser.Id,
+                LegalDocumentType.TermsOfService,
+                currentLegalDocs.Terms.Version,
+                utcNow,
+                TermsAcceptanceSource.GoogleRegister,
+                currentLegalDocs.Terms.DocumentHash);
+            var privacyRecord = TermsAcceptanceRecord.Create(
+                newUser.Id,
+                LegalDocumentType.PrivacyPolicy,
+                currentLegalDocs.Privacy.Version,
+                utcNow,
+                TermsAcceptanceSource.GoogleRegister,
+                currentLegalDocs.Privacy.DocumentHash);
+            var ageRecord = TermsAcceptanceRecord.Create(
+                newUser.Id,
+                LegalDocumentType.AgeConfirmation18Plus,
+                LegalDocumentTypeExtensions.AgeConfirmationVersion,
+                utcNow,
+                TermsAcceptanceSource.GoogleRegister,
+                documentHash: null);
+
+            await _userRepository.AddAsync(newUser, ct);
+            await _termsAcceptanceRepository.AddAsync(termsRecord, ct);
+            await _termsAcceptanceRepository.AddAsync(privacyRecord, ct);
+            await _termsAcceptanceRepository.AddAsync(ageRecord, ct);
+
+            return await IssueTokensForUserAsync(newUser, currentLegalDocs, utcNow, ct);
         }, cancellationToken);
     }
 
     private Task<AuthenticationResult> IssueTokensForUserAsync(
         User user,
+        LegalDocumentsSnapshot currentLegalDocs,
         DateTimeOffset utcNow,
         CancellationToken cancellationToken) =>
         AuthTokenSessionHelper.IssueSessionAsync(
@@ -110,5 +187,6 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
             _tokenService,
             _unitOfWork,
             utcNow,
-            cancellationToken);
+            cancellationToken,
+            currentLegalDocs);
 }

@@ -37,6 +37,21 @@ public sealed class UserDocument
     [JsonProperty("lastLoginAt")]
     public DateTimeOffset? LastLoginAt { get; set; }
 
+    [JsonProperty("acceptedTermsVersion")]
+    public string? AcceptedTermsVersion { get; set; }
+
+    [JsonProperty("termsAcceptedAt")]
+    public DateTimeOffset? TermsAcceptedAt { get; set; }
+
+    [JsonProperty("acceptedPrivacyVersion")]
+    public string? AcceptedPrivacyVersion { get; set; }
+
+    [JsonProperty("privacyAcceptedAt")]
+    public DateTimeOffset? PrivacyAcceptedAt { get; set; }
+
+    [JsonProperty("ageConfirmedAt")]
+    public DateTimeOffset? AgeConfirmedAt { get; set; }
+
     [JsonProperty("externalLogins")]
     public List<UserExternalLoginDocument> ExternalLogins { get; set; } = [];
 

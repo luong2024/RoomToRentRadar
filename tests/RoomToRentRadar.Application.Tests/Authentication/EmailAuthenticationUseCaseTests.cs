@@ -15,6 +15,8 @@ public class EmailAuthenticationUseCaseTests
 
     private InMemoryFakeUserRepository _userRepository = null!;
     private InMemoryFakeRefreshTokenRepository _refreshTokenRepository = null!;
+    private InMemoryFakeTermsAcceptanceRepository _termsAcceptanceRepository = null!;
+    private FakeTermsProvider _termsProvider = null!;
     private FakePasswordHasher _passwordHasher = null!;
     private FakeTokenService _tokenService = null!;
     private FakeUnitOfWork _unitOfWork = null!;
@@ -25,17 +27,28 @@ public class EmailAuthenticationUseCaseTests
     {
         _userRepository = new InMemoryFakeUserRepository();
         _refreshTokenRepository = new InMemoryFakeRefreshTokenRepository();
+        _termsAcceptanceRepository = new InMemoryFakeTermsAcceptanceRepository();
+        _termsProvider = new FakeTermsProvider();
         _passwordHasher = new FakePasswordHasher();
         _tokenService = new FakeTokenService();
         _unitOfWork = new FakeUnitOfWork();
         _timeProvider = new FixedTimeProvider(FixedNow);
     }
 
+    private RegisterUserUseCase CreateRegisterUseCase() =>
+        new(_userRepository, _termsAcceptanceRepository, _termsProvider, _passwordHasher, _unitOfWork, _timeProvider);
+
+    private LoginWithEmailUseCase CreateLoginUseCase() =>
+        new(_userRepository, _refreshTokenRepository, _termsProvider, _passwordHasher, _tokenService, _unitOfWork, _timeProvider);
+
+    private static RegisterUserCommand ValidRegister(string email, string password, string role) =>
+        new(email, password, role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true);
+
     [Test]
     public async Task RegisterUser_WhenValidStudent_ShouldNormalizeEmailHashPasswordAndPersist()
     {
-        var useCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
-        var command = new RegisterUserCommand("  Student.One@ICTU.edu.vn ", "Password123", "student");
+        var useCase = CreateRegisterUseCase();
+        var command = ValidRegister("  Student.One@ICTU.edu.vn ", "Password123", "student");
 
         var result = await useCase.ExecuteAsync(command);
 
@@ -49,6 +62,10 @@ public class EmailAuthenticationUseCaseTests
             Assert.That(result.CreatedAt, Is.EqualTo(FixedNow));
             Assert.That(savedUser, Is.Not.Null);
             Assert.That(savedUser!.PasswordHash, Is.EqualTo("HASHED::Password123"));
+            Assert.That(savedUser.AcceptedTermsVersion, Is.EqualTo("2026-01"));
+            Assert.That(savedUser.AcceptedPrivacyVersion, Is.EqualTo("2026-01"));
+            Assert.That(savedUser.AgeConfirmedAt, Is.EqualTo(FixedNow));
+            Assert.That(_termsAcceptanceRepository.Records, Has.Count.EqualTo(3));
             Assert.That(_unitOfWork.SaveChangesCallCount, Is.EqualTo(1));
         });
     }
@@ -56,29 +73,29 @@ public class EmailAuthenticationUseCaseTests
     [Test]
     public async Task RegisterUser_WhenDuplicateEmail_ShouldThrowDuplicateEmailException()
     {
-        var useCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
-        await useCase.ExecuteAsync(new RegisterUserCommand("user@example.com", "Password123", "STUDENT"));
+        var useCase = CreateRegisterUseCase();
+        await useCase.ExecuteAsync(ValidRegister("user@example.com", "Password123", "STUDENT"));
 
         Assert.ThrowsAsync<DuplicateEmailException>(async () =>
-            await useCase.ExecuteAsync(new RegisterUserCommand("USER@example.com", "Password456", "LANDLORD")));
+            await useCase.ExecuteAsync(ValidRegister("USER@example.com", "Password456", "LANDLORD")));
     }
 
     [Test]
     public void RegisterUser_WhenRoleIsAdmin_ShouldThrowAdminSelfRegistrationForbiddenException()
     {
-        var useCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
+        var useCase = CreateRegisterUseCase();
 
         Assert.ThrowsAsync<AdminSelfRegistrationForbiddenException>(async () =>
-            await useCase.ExecuteAsync(new RegisterUserCommand("admin@example.com", "Password123", "ADMIN")));
+            await useCase.ExecuteAsync(ValidRegister("admin@example.com", "Password123", "ADMIN")));
     }
 
     [Test]
     public void RegisterUser_WhenRoleIsInvalid_ShouldThrowInvalidRoleException()
     {
-        var useCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
+        var useCase = CreateRegisterUseCase();
 
         Assert.ThrowsAsync<InvalidRoleException>(async () =>
-            await useCase.ExecuteAsync(new RegisterUserCommand("user@example.com", "Password123", "GUEST")));
+            await useCase.ExecuteAsync(ValidRegister("user@example.com", "Password123", "GUEST")));
     }
 
     [TestCase("short1")]
@@ -86,28 +103,22 @@ public class EmailAuthenticationUseCaseTests
     [TestCase("1234567890")]
     public void RegisterUser_WhenPasswordViolatesPolicy_ShouldThrowRequestValidationException(string weakPassword)
     {
-        var useCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
+        var useCase = CreateRegisterUseCase();
 
         Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await useCase.ExecuteAsync(new RegisterUserCommand("user@example.com", weakPassword, "STUDENT")));
+            await useCase.ExecuteAsync(ValidRegister("user@example.com", weakPassword, "STUDENT")));
     }
 
     [Test]
     public async Task LoginWithEmail_WhenCredentialsValid_ShouldIssueTokensPersistRefreshTokenAndUpdateLastLogin()
     {
-        var registerUseCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
-        await registerUseCase.ExecuteAsync(new RegisterUserCommand("landlord@example.com", "Password123", "LANDLORD"));
+        var registerUseCase = CreateRegisterUseCase();
+        await registerUseCase.ExecuteAsync(ValidRegister("landlord@example.com", "Password123", "LANDLORD"));
 
         var loginTime = FixedNow.AddMinutes(10);
         _timeProvider.AdvanceTo(loginTime);
 
-        var loginUseCase = new LoginWithEmailUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _passwordHasher,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var loginUseCase = CreateLoginUseCase();
 
         var result = await loginUseCase.ExecuteAsync(new LoginWithEmailCommand("LANDLORD@example.com", "Password123"));
 
@@ -120,6 +131,7 @@ public class EmailAuthenticationUseCaseTests
             Assert.That(result.Role, Is.EqualTo("LANDLORD"));
             Assert.That(result.AccessToken, Is.EqualTo("access-token-1"));
             Assert.That(result.RefreshToken, Is.EqualTo("raw-refresh-1"));
+            Assert.That(result.RequiresLegalAcceptance, Is.False);
             Assert.That(user!.LastLoginAt, Is.EqualTo(loginTime));
             Assert.That(persistedRefresh, Is.Not.Null);
             Assert.That(persistedRefresh!.UserId, Is.EqualTo(user.Id));
@@ -130,16 +142,10 @@ public class EmailAuthenticationUseCaseTests
     [Test]
     public async Task LoginWithEmail_WhenWrongPasswordOrNonExistentEmail_ShouldReturnIdenticalGenericError()
     {
-        var registerUseCase = new RegisterUserUseCase(_userRepository, _passwordHasher, _unitOfWork, _timeProvider);
-        await registerUseCase.ExecuteAsync(new RegisterUserCommand("student@example.com", "Password123", "STUDENT"));
+        var registerUseCase = CreateRegisterUseCase();
+        await registerUseCase.ExecuteAsync(ValidRegister("student@example.com", "Password123", "STUDENT"));
 
-        var loginUseCase = new LoginWithEmailUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _passwordHasher,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var loginUseCase = CreateLoginUseCase();
 
         var wrongPasswordEx = Assert.ThrowsAsync<AuthenticationFailedException>(async () =>
             await loginUseCase.ExecuteAsync(new LoginWithEmailCommand("student@example.com", "WrongPassword123")));
@@ -161,13 +167,7 @@ public class EmailAuthenticationUseCaseTests
         user.Deactivate(FixedNow.AddMinutes(1));
         await _userRepository.AddAsync(user);
 
-        var loginUseCase = new LoginWithEmailUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _passwordHasher,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var loginUseCase = CreateLoginUseCase();
 
         Assert.ThrowsAsync<UserInactiveException>(async () =>
             await loginUseCase.ExecuteAsync(new LoginWithEmailCommand("inactive@example.com", "Password123")));
@@ -314,4 +314,72 @@ internal sealed class InMemoryFakeRefreshTokenRepository : IRefreshTokenReposito
     public void Update(RefreshToken refreshToken)
     {
     }
+}
+
+internal sealed class FakeTermsProvider : ITermsProvider
+{
+    public string TermsVersion { get; set; } = "2026-01";
+    public string PrivacyVersion { get; set; } = "2026-01";
+
+    public LegalDocumentsSnapshot GetCurrentTerms()
+    {
+        var effective = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        const string termsContent = "Terms content";
+        const string privacyContent = "Privacy content";
+        return new LegalDocumentsSnapshot(
+            new LegalDocumentSnapshot(
+                LegalDocumentType.TermsOfService,
+                TermsVersion,
+                effective,
+                "Terms of Service",
+                "Terms summary",
+                termsContent,
+                null,
+                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TermsVersion, termsContent)),
+            new LegalDocumentSnapshot(
+                LegalDocumentType.PrivacyPolicy,
+                PrivacyVersion,
+                effective,
+                "Privacy Policy",
+                "Privacy summary",
+                privacyContent,
+                null,
+                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(PrivacyVersion, privacyContent)));
+    }
+}
+
+internal sealed class InMemoryFakeTermsAcceptanceRepository : ITermsAcceptanceRepository
+{
+    public List<TermsAcceptanceRecord> Records { get; } = [];
+
+    public Task<TermsAcceptanceRecord?> GetByUserDocumentAndVersionAsync(
+        Guid userId,
+        LegalDocumentType documentType,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var id = TermsAcceptanceRecord.BuildId(userId, documentType, version);
+        return Task.FromResult(Records.FirstOrDefault(r => r.Id == id));
+    }
+
+    public Task AddAsync(TermsAcceptanceRecord record, CancellationToken cancellationToken = default)
+    {
+        if (Records.Any(r => r.Id == record.Id))
+        {
+            throw new TermsRecordAlreadyExistsException(record.Id);
+        }
+
+        Records.Add(record);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<TermsAcceptanceRecord>> GetByUserIdAsync(
+        Guid userId,
+        int limit = 50,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TermsAcceptanceRecord>>(
+            Records.Where(r => r.UserId == userId)
+                .OrderByDescending(r => r.AcceptedAt)
+                .Take(limit)
+                .ToList());
 }

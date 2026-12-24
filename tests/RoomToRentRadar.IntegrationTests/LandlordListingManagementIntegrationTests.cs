@@ -156,7 +156,7 @@ public sealed class LandlordListingManagementIntegrationTests
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string role)
     {
         var email = $"mgmt-{Guid.NewGuid():N}@example.test";
-        var registration = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role));
+        var registration = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         Assert.That(registration.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var response = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));

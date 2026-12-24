@@ -15,6 +15,8 @@ public class GoogleAuthenticationUseCaseTests
 
     private InMemoryFakeUserRepository _userRepository = null!;
     private InMemoryFakeRefreshTokenRepository _refreshTokenRepository = null!;
+    private InMemoryFakeTermsAcceptanceRepository _termsAcceptanceRepository = null!;
+    private FakeTermsProvider _termsProvider = null!;
     private FakeGoogleIdentityVerifier _googleVerifier = null!;
     private FakeTokenService _tokenService = null!;
     private FakeUnitOfWork _unitOfWork = null!;
@@ -25,11 +27,16 @@ public class GoogleAuthenticationUseCaseTests
     {
         _userRepository = new InMemoryFakeUserRepository();
         _refreshTokenRepository = new InMemoryFakeRefreshTokenRepository();
+        _termsAcceptanceRepository = new InMemoryFakeTermsAcceptanceRepository();
+        _termsProvider = new FakeTermsProvider();
         _googleVerifier = new FakeGoogleIdentityVerifier();
         _tokenService = new FakeTokenService();
         _unitOfWork = new FakeUnitOfWork();
         _timeProvider = new FixedTimeProvider(FixedNow);
     }
+
+    private LoginWithGoogleUseCase CreateUseCase() =>
+        new(_userRepository, _refreshTokenRepository, _termsAcceptanceRepository, _termsProvider, _googleVerifier, _tokenService, _unitOfWork, _timeProvider);
 
     [Test]
     public async Task LoginWithGoogle_WhenFirstTimeUserWithRole_ShouldCreateUserAndExternalIdentity()
@@ -39,15 +46,16 @@ public class GoogleAuthenticationUseCaseTests
             Email: "NewStudent@Gmail.com",
             EmailVerified: true));
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
-        var result = await useCase.ExecuteAsync(new LoginWithGoogleCommand("valid-google-token", "STUDENT"));
+        var result = await useCase.ExecuteAsync(new LoginWithGoogleCommand(
+            "valid-google-token",
+            "STUDENT",
+            TermsAccepted: true,
+            TermsVersion: "2026-01",
+            PrivacyAccepted: true,
+            PrivacyVersion: "2026-01",
+            AgeConfirmed: true));
 
         var savedUser = await _userRepository.GetByExternalLoginAsync(UserExternalLogin.GoogleProvider, "google-sub-101");
 
@@ -56,9 +64,11 @@ public class GoogleAuthenticationUseCaseTests
             Assert.That(result.Email, Is.EqualTo("newstudent@gmail.com"));
             Assert.That(result.Role, Is.EqualTo("STUDENT"));
             Assert.That(result.AccessToken, Is.EqualTo("access-token-1"));
+            Assert.That(result.RequiresLegalAcceptance, Is.False);
             Assert.That(savedUser, Is.Not.Null);
             Assert.That(savedUser!.HasLocalPassword, Is.False);
             Assert.That(savedUser.ExternalLogins.Single().ProviderSubject, Is.EqualTo("google-sub-101"));
+            Assert.That(_termsAcceptanceRepository.Records, Has.Count.EqualTo(3));
         });
     }
 
@@ -80,13 +90,7 @@ public class GoogleAuthenticationUseCaseTests
         var loginTime = FixedNow.AddHours(2);
         _timeProvider.AdvanceTo(loginTime);
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
         var result = await useCase.ExecuteAsync(new LoginWithGoogleCommand("returning-token", Role: null));
 
@@ -94,6 +98,7 @@ public class GoogleAuthenticationUseCaseTests
         {
             Assert.That(result.UserId, Is.EqualTo(existingUser.Id));
             Assert.That(result.Role, Is.EqualTo("LANDLORD"));
+            Assert.That(result.RequiresLegalAcceptance, Is.True);
             Assert.That(existingUser.LastLoginAt, Is.EqualTo(loginTime));
         });
     }
@@ -113,36 +118,32 @@ public class GoogleAuthenticationUseCaseTests
             Email: "Conflict@Example.com",
             EmailVerified: true));
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
         Assert.ThrowsAsync<ExternalIdentityConflictException>(async () =>
             await useCase.ExecuteAsync(new LoginWithGoogleCommand("conflict-token", "STUDENT")));
     }
 
     [Test]
-    public void LoginWithGoogle_WhenFirstTimeUserAttemptsAdminRole_ShouldThrowAdminSelfRegistrationForbiddenException()
+    public void LoginWithGoogle_WhenFirstTimeUserAttemptsAdminRole_ShouldReturnRoleAndLegalErrors()
     {
         _googleVerifier.SetVerifiedIdentity("admin-attempt-token", new VerifiedGoogleIdentity(
             Subject: "google-sub-404",
             Email: "attacker@gmail.com",
             EmailVerified: true));
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
-        Assert.ThrowsAsync<AdminSelfRegistrationForbiddenException>(async () =>
+        var ex = Assert.ThrowsAsync<RequestValidationException>(async () =>
             await useCase.ExecuteAsync(new LoginWithGoogleCommand("admin-attempt-token", "ADMIN")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Errors.ContainsKey("role"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("termsAccepted"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("privacyAccepted"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("ageConfirmed"), Is.True);
+        });
     }
 
     [Test]
@@ -153,28 +154,18 @@ public class GoogleAuthenticationUseCaseTests
             Email: "newuser@gmail.com",
             EmailVerified: true));
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
-        Assert.ThrowsAsync<RequestValidationException>(async () =>
+        var ex = Assert.ThrowsAsync<RequestValidationException>(async () =>
             await useCase.ExecuteAsync(new LoginWithGoogleCommand("no-role-token", null)));
+
+        Assert.That(ex!.Errors.ContainsKey("role"), Is.True);
     }
 
     [Test]
     public void LoginWithGoogle_WhenTokenInvalid_ShouldThrowInvalidGoogleTokenException()
     {
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
         Assert.ThrowsAsync<InvalidGoogleTokenException>(async () =>
             await useCase.ExecuteAsync(new LoginWithGoogleCommand("forged-google-token", "STUDENT")));
@@ -196,13 +187,7 @@ public class GoogleAuthenticationUseCaseTests
             Email: "inactive@gmail.com",
             EmailVerified: true));
 
-        var useCase = new LoginWithGoogleUseCase(
-            _userRepository,
-            _refreshTokenRepository,
-            _googleVerifier,
-            _tokenService,
-            _unitOfWork,
-            _timeProvider);
+        var useCase = CreateUseCase();
 
         Assert.ThrowsAsync<UserInactiveException>(async () =>
             await useCase.ExecuteAsync(new LoginWithGoogleCommand("inactive-user-token")));

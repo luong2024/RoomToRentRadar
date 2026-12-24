@@ -250,6 +250,7 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
         public ICosmosContainer<ListingReportDocument> ListingReports => inner.ListingReports;
         public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => inner.InspectionChecklists;
+        public ICosmosContainer<TermsAcceptanceDocument> TermsAcceptances => inner.TermsAcceptances;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => inner.RentalConfirmations;

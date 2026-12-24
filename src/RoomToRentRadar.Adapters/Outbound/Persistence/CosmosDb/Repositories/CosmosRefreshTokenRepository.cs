@@ -118,7 +118,9 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository, ICos
             }
             catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
-                throw new InvalidOperationException($"Duplicate token hash conflict for token '{token.TokenHash}'.", ex);
+                throw new RoomToRentRadar.Application.Exceptions.ConcurrencyConflictException(
+                    "Refresh token conflict occurred. Please retry.",
+                    ex);
             }
         }
 

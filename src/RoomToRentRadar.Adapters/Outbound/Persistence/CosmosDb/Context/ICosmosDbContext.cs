@@ -33,6 +33,8 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<InspectionChecklistDocument> InspectionChecklists { get; }
 
+    ICosmosContainer<TermsAcceptanceDocument> TermsAcceptances { get; }
+
     Container? RoomsContainer { get; }
 
     Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default);

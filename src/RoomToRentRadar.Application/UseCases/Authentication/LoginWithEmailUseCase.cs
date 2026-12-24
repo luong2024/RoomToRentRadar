@@ -13,6 +13,7 @@ public sealed class LoginWithEmailUseCase : ILoginWithEmailUseCase
 
     private readonly IUserRepository _userRepository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly ITermsProvider _termsProvider;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly IUnitOfWork _unitOfWork;
@@ -21,13 +22,16 @@ public sealed class LoginWithEmailUseCase : ILoginWithEmailUseCase
     public LoginWithEmailUseCase(
         IUserRepository userRepository,
         IRefreshTokenRepository refreshTokenRepository,
+        ITermsProvider termsProvider,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
         IUnitOfWork unitOfWork,
         TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(termsProvider);
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
+        _termsProvider = termsProvider;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _unitOfWork = unitOfWork;
@@ -66,6 +70,7 @@ public sealed class LoginWithEmailUseCase : ILoginWithEmailUseCase
         user.EnsureActive();
 
         var utcNow = _timeProvider.GetUtcNow();
+        var currentLegalDocs = _termsProvider.GetCurrentTerms();
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -78,7 +83,8 @@ public sealed class LoginWithEmailUseCase : ILoginWithEmailUseCase
                 _tokenService,
                 _unitOfWork,
                 utcNow,
-                ct);
+                ct,
+                currentLegalDocs);
         }, cancellationToken);
     }
 }

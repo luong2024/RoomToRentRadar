@@ -51,7 +51,7 @@ public class ProfileIntegrationTests
     public async Task GetMyProfile_WhenStudentRegistered_ShouldReturnDefaultStudentProfile()
     {
         // 1. Đăng ký & đăng nhập Student
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("profile.test@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("profile.test@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("profile.test@ictu.edu.vn", "Pass123456"));
         var session = await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>();
 
@@ -73,7 +73,7 @@ public class ProfileIntegrationTests
     [Test]
     public async Task UpdateTenantProfile_WhenStudentAccesses_ShouldSucceed()
     {
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("tenant.update@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("tenant.update@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("tenant.update@ictu.edu.vn", "Pass123456"));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -105,7 +105,7 @@ public class ProfileIntegrationTests
     [Test]
     public async Task UpdateTenantProfile_WhenPhoneNumberInvalid_ShouldReturn400BadRequest()
     {
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("invalid.phone@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("invalid.phone@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var session = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("invalid.phone@ictu.edu.vn", "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -134,7 +134,7 @@ public class ProfileIntegrationTests
     [Test]
     public async Task UpdateLandlordProfile_WhenStudentAttempts_ShouldReturn403Forbidden()
     {
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.hacker@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.hacker@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var session = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("student.hacker@ictu.edu.vn", "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -149,7 +149,7 @@ public class ProfileIntegrationTests
     [Test]
     public async Task LandlordProfile_ShouldPersistInCosmosContainerAndMaskSensitiveKycDataOnRead()
     {
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("landlord.secure@ictu.edu.vn", "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("landlord.secure@ictu.edu.vn", "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var session = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("landlord.secure@ictu.edu.vn", "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -211,7 +211,7 @@ public class ProfileIntegrationTests
     public async Task GetPublicProfile_ShouldNeverExposeKycDocumentUrlsOrTokens()
     {
         // 1. Landlord nộp hồ sơ KYC
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("landlord.publictest@ictu.edu.vn", "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("landlord.publictest@ictu.edu.vn", "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("landlord.publictest@ictu.edu.vn", "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -238,7 +238,7 @@ public class ProfileIntegrationTests
         await _client.SendAsync(putReq);
 
         // 2. Student đăng nhập và xem hồ sơ công khai của Landlord
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.viewer@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.viewer@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var studentSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest("student.viewer@ictu.edu.vn", "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -301,7 +301,7 @@ public class ProfileIntegrationTests
     [Test]
     public async Task UpdateAdminProfile_WhenStudentAttempts_ShouldReturn403Forbidden()
     {
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.tryadmin@ictu.edu.vn", "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest("student.tryadmin@ictu.edu.vn", "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var studentSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
             "student.tryadmin@ictu.edu.vn",
             "Pass123456"))).Content.ReadFromJsonAsync<AuthSessionResponse>())!;
@@ -413,7 +413,7 @@ public class ProfileIntegrationTests
     public async Task Landlord_SaveIdentityDocuments_DoesNotExposeRemovedPendingReviewEndpoint()
     {
         var email = $"landlord.pending.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -481,7 +481,7 @@ public class ProfileIntegrationTests
     public async Task Landlord_CreateKycUploadUrl_WhenExceedingRateLimit_ShouldReturn429TooManyRequests()
     {
         var email = $"landlord.ratelimit.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -508,7 +508,7 @@ public class ProfileIntegrationTests
     public async Task RemovedLandlordKycDetailEndpoint_ReturnsNotFoundForAdmin()
     {
         var email = $"landlord.detail.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -551,7 +551,7 @@ public class ProfileIntegrationTests
     public async Task RemovedLandlordKycDetailEndpoint_ReturnsNotFoundForStudent()
     {
         var email = $"student.forbidden.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var studentSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -566,7 +566,7 @@ public class ProfileIntegrationTests
     public async Task RemovedPendingReviewEndpoint_ReturnsNotFoundForStudent()
     {
         var email = $"student.pending.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var studentSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -581,7 +581,7 @@ public class ProfileIntegrationTests
     public async Task RemovedLandlordVerificationEndpoint_ReturnsNotFoundForAdmin()
     {
         var email = $"landlord.unverified.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -609,7 +609,7 @@ public class ProfileIntegrationTests
     public async Task UpdateLandlord_WhenSubmittingIncompleteKyc_ShouldReturn400BadRequest()
     {
         var email = $"landlord.partial.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -640,7 +640,7 @@ public class ProfileIntegrationTests
     public async Task UpdateLandlord_WhenIdentityDocumentsChange_SavesWithoutReview()
     {
         var email = $"landlord.tamper.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456")))
             .Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -701,7 +701,7 @@ public class ProfileIntegrationTests
     {
         // 1. Đăng ký & đăng nhập user mới (chưa có UserProfile document nào trong DB)
         var email = $"concurrent.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456"));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -849,7 +849,7 @@ public class ProfileIntegrationTests
     public async Task UpdateLandlord_WhenSubmittingKycWithUnauthorizedStorageHost_ShouldReturn400BadRequest()
     {
         var email = $"landlord.badhost.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456"));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -880,7 +880,7 @@ public class ProfileIntegrationTests
     public async Task UpdateLandlord_WhenSubmittingKycWithBlobBelongingToAnotherUser_ShouldReturn400BadRequest()
     {
         var email = $"landlord.badowner.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456"));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 
@@ -913,7 +913,7 @@ public class ProfileIntegrationTests
     {
         // 1. Tạo landlord và khởi tạo profile ban đầu
         var email = $"landlord.occ.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "Pass123456", "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "Pass123456"));
         var session = (await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
 

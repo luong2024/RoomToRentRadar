@@ -12,17 +12,29 @@ namespace RoomToRentRadar.Application.UseCases.Authentication;
 public sealed class RegisterUserUseCase : IRegisterUserUseCase
 {
     private readonly IUserRepository _userRepository;
+    private readonly ITermsAcceptanceRepository _termsAcceptanceRepository;
+    private readonly ITermsProvider _termsProvider;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
 
     public RegisterUserUseCase(
         IUserRepository userRepository,
+        ITermsAcceptanceRepository termsAcceptanceRepository,
+        ITermsProvider termsProvider,
         IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork,
         TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(userRepository);
+        ArgumentNullException.ThrowIfNull(termsAcceptanceRepository);
+        ArgumentNullException.ThrowIfNull(termsProvider);
+        ArgumentNullException.ThrowIfNull(passwordHasher);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
+
         _userRepository = userRepository;
+        _termsAcceptanceRepository = termsAcceptanceRepository;
+        _termsProvider = termsProvider;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -38,6 +50,15 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
         var role = UserRoleExtensions.ParseSelfRegistrationRole(command.Role);
         PasswordPolicyValidator.Validate(command.Password);
 
+        var currentDocs = _termsProvider.GetCurrentTerms();
+        LegalAcceptanceValidator.ValidateRegistration(
+            command.TermsAccepted,
+            command.TermsVersion,
+            command.PrivacyAccepted,
+            command.PrivacyVersion,
+            command.AgeConfirmed,
+            currentDocs);
+
         if (await _userRepository.ExistsByEmailAsync(email, cancellationToken))
         {
             throw new DuplicateEmailException();
@@ -47,9 +68,40 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
         var utcNow = _timeProvider.GetUtcNow();
 
         var user = User.RegisterLocalUser(email, passwordHash, role, utcNow);
+        user.AcceptTerms(currentDocs.Terms.Version, utcNow);
+        user.AcceptPrivacy(currentDocs.Privacy.Version, utcNow);
+        user.ConfirmAge18Plus(utcNow);
 
-        await _userRepository.AddAsync(user, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        var termsRecord = TermsAcceptanceRecord.Create(
+            user.Id,
+            LegalDocumentType.TermsOfService,
+            currentDocs.Terms.Version,
+            utcNow,
+            TermsAcceptanceSource.LocalRegister,
+            currentDocs.Terms.DocumentHash);
+        var privacyRecord = TermsAcceptanceRecord.Create(
+            user.Id,
+            LegalDocumentType.PrivacyPolicy,
+            currentDocs.Privacy.Version,
+            utcNow,
+            TermsAcceptanceSource.LocalRegister,
+            currentDocs.Privacy.DocumentHash);
+        var ageRecord = TermsAcceptanceRecord.Create(
+            user.Id,
+            LegalDocumentType.AgeConfirmation18Plus,
+            LegalDocumentTypeExtensions.AgeConfirmationVersion,
+            utcNow,
+            TermsAcceptanceSource.LocalRegister,
+            documentHash: null);
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await _userRepository.AddAsync(user, ct);
+            await _termsAcceptanceRepository.AddAsync(termsRecord, ct);
+            await _termsAcceptanceRepository.AddAsync(privacyRecord, ct);
+            await _termsAcceptanceRepository.AddAsync(ageRecord, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+        }, cancellationToken);
 
         return new RegisterUserResult(
             user.Id,
