@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace RoomToRentRadarUnitTests.Resources;
@@ -87,21 +89,159 @@ public class BoxViewStylingTests
         var offenders = new List<string>();
         foreach (var file in xamlFiles)
         {
-            var doc = XDocument.Load(file);
-            foreach (var boxView in doc.Descendants(MauiNs + "BoxView"))
-            {
-                var color = (string?)boxView.Attribute("Color");
-                var background = (string?)boxView.Attribute("BackgroundColor");
-                if (string.Equals(color, "Transparent", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(background, "Transparent", StringComparison.OrdinalIgnoreCase))
-                {
-                    offenders.Add(Path.GetRelativePath(mauiRoot, file));
-                }
-            }
+            var doc = XDocument.Load(file, LoadOptions.SetLineInfo);
+            offenders.AddRange(FindTransparentBoxViewOffenders(doc, Path.GetRelativePath(mauiRoot, file)));
         }
 
         Assert.That(offenders, Is.Empty,
-            $"BoxView elements with Color='Transparent' must also set BackgroundColor='Transparent' or use a layout spacer. Offenders: {string.Join(", ", offenders)}");
+            $"BoxView elements with transparent Color must also use a transparent BackgroundColor or a layout spacer. Offenders: {string.Join(", ", offenders)}");
+    }
+
+    [Test]
+    public void FindTransparentBoxViewOffenders_CatchesMarkupHexPropertyElementsAndStyleSetters_AndAllowsResourceTransparentBackground()
+    {
+        const string sampleXaml = """
+            <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+                <ContentPage.Resources>
+                    <Style TargetType="BoxView">
+                        <Setter Property="Color" Value="{StaticResource Transparent}" />
+                    </Style>
+                </ContentPage.Resources>
+                <VerticalStackLayout>
+                    <BoxView Color="{StaticResource Transparent}" />
+                    <BoxView Color="#00000000" />
+                    <BoxView>
+                        <BoxView.Color>Transparent</BoxView.Color>
+                    </BoxView>
+                    <BoxView Color="Transparent" BackgroundColor="{StaticResource Transparent}" />
+                    <BoxView Color="#134E4A">
+                        <BoxView.Triggers>
+                            <DataTrigger TargetType="BoxView" Binding="{Binding Hidden}" Value="True">
+                                <Setter Property="Color" Value="Transparent" />
+                            </DataTrigger>
+                        </BoxView.Triggers>
+                    </BoxView>
+                </VerticalStackLayout>
+            </ContentPage>
+            """;
+
+        var doc = XDocument.Parse(sampleXaml, LoadOptions.SetLineInfo);
+        var offenders = FindTransparentBoxViewOffenders(doc, "Sample.xaml");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(offenders, Has.Count.EqualTo(5),
+                $"Expected 5 offenders (Style setter, StaticResource Color, #00000000 Color, BoxView.Color element, DataTrigger setter) and 0 false positives. Actual: {string.Join("; ", offenders)}");
+            Assert.That(offenders, Has.All.StartsWith("Sample.xaml:"));
+        });
+    }
+
+    private static IReadOnlyList<string> FindTransparentBoxViewOffenders(XDocument doc, string relativePath)
+    {
+        var offenders = new List<string>();
+
+        foreach (var boxView in doc.Descendants(MauiNs + "BoxView"))
+        {
+            var color = GetElementPropertyValue(boxView, "Color");
+            var background = GetElementPropertyValue(boxView, "BackgroundColor");
+            if (IsTransparentColorExpression(color) && !IsTransparentColorExpression(background))
+            {
+                offenders.Add(FormatLocation(relativePath, boxView));
+            }
+        }
+
+        foreach (var container in doc.Descendants().Where(IsBoxViewSetterContainer))
+        {
+            var setters = container.Elements(MauiNs + "Setter").ToList();
+            var colorSetter = setters.FirstOrDefault(s => (string?)s.Attribute("Property") == "Color");
+            if (colorSetter is null)
+            {
+                continue;
+            }
+
+            var color = GetSetterValue(colorSetter);
+            var backgroundSetter = setters.FirstOrDefault(s => (string?)s.Attribute("Property") == "BackgroundColor");
+            var background = backgroundSetter is not null ? GetSetterValue(backgroundSetter) : null;
+
+            if (IsTransparentColorExpression(color) && !IsTransparentColorExpression(background))
+            {
+                offenders.Add(FormatLocation(relativePath, colorSetter));
+            }
+        }
+
+        return offenders;
+    }
+
+    private static bool IsBoxViewSetterContainer(XElement element)
+    {
+        var name = element.Name.LocalName;
+        if (name is not ("Style" or "Trigger" or "DataTrigger" or "MultiTrigger"))
+        {
+            return false;
+        }
+
+        return string.Equals((string?)element.Attribute("TargetType"), "BoxView", StringComparison.Ordinal);
+    }
+
+    private static string? GetElementPropertyValue(XElement element, string propertyName)
+    {
+        var attr = (string?)element.Attribute(propertyName);
+        if (!string.IsNullOrWhiteSpace(attr))
+        {
+            return attr.Trim();
+        }
+
+        var propElement = element.Element(MauiNs + $"{element.Name.LocalName}.{propertyName}");
+        return propElement?.Value.Trim();
+    }
+
+    private static string? GetSetterValue(XElement setter)
+    {
+        var attr = (string?)setter.Attribute("Value");
+        if (!string.IsNullOrWhiteSpace(attr))
+        {
+            return attr.Trim();
+        }
+
+        var propElement = setter.Element(MauiNs + "Setter.Value");
+        return propElement?.Value.Trim();
+    }
+
+    private static bool IsTransparentColorExpression(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        if (string.Equals(trimmed, "Transparent", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Zero-alpha hex literals: #0000 (ARGB shorthand) or #00RRGGBB.
+        if (Regex.IsMatch(trimmed, "^#0(?:[0-9A-Fa-f]{3})$")
+            || Regex.IsMatch(trimmed, "^#00(?:[0-9A-Fa-f]{6})$"))
+        {
+            return true;
+        }
+
+        // Markup extensions such as {StaticResource Transparent}, {DynamicResource Transparent},
+        // or {AppThemeBinding Light=Transparent, ...}.
+        if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
+        {
+            return Regex.IsMatch(trimmed, @"\bTransparent\b", RegexOptions.IgnoreCase);
+        }
+
+        return false;
+    }
+
+    private static string FormatLocation(string relativePath, XObject node)
+    {
+        var lineInfo = (IXmlLineInfo)node;
+        return lineInfo.HasLineInfo() ? $"{relativePath}:{lineInfo.LineNumber}" : relativePath;
     }
 
     private static string Locate(string relativePath)
