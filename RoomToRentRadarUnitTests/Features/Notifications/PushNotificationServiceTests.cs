@@ -9,6 +9,108 @@ namespace RoomToRentRadarUnitTests.Features.Notifications;
 public sealed class PushNotificationServiceTests
 {
     [Test]
+    public async Task SessionLoss_WhenNextAccountSignsIn_WaitsForOldTokenDeletionBeforeRegistering()
+    {
+        var owner = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            Guid.NewGuid(), "owner@ictu.edu.vn", "Student", "Local", true);
+        RoomToRentRadar.Core.Models.Authentication.AuthUser? currentUser = owner;
+        var store = new Dictionary<string, string?> { [PushNotificationService.DevicePushTokenStorageKey] = "old-token" };
+        var storage = new Mock<ISecureStorageService>();
+        storage.Setup(x => x.GetAsync(It.IsAny<string>())).ReturnsAsync((string key) => store.GetValueOrDefault(key));
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string value) => store[key] = value).Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>())).Callback((string key) => store.Remove(key));
+        var auth = new Mock<IAuthSessionState>();
+        auth.SetupGet(x => x.CurrentUser).Returns(() => currentUser);
+        auth.SetupGet(x => x.IsAuthenticated).Returns(() => currentUser is not null);
+        var deletionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDeletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var native = new Mock<INativePushTokenProvider>();
+        native.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            deletionStarted.SetResult();
+            return releaseDeletion.Task;
+        });
+        native.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(PushTokenResult.Real("new-token"));
+        var permission = new Mock<IPlatformNotificationPermissionService>();
+        permission.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(NotificationPermissionStatus.Granted);
+        var preferences = new Mock<INotificationPreferencesClient>();
+        using var service = new PushNotificationService(preferences.Object, permission.Object, native.Object, storage.Object, auth.Object);
+
+        currentUser = null;
+        auth.Raise(x => x.CurrentUserChanged += null, auth.Object, currentUser!);
+        await deletionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        currentUser = owner with { Id = Guid.NewGuid() };
+        auth.Raise(x => x.CurrentUserChanged += null, auth.Object, currentUser);
+        var registration = service.RegisterIfPermissionGrantedAsync();
+        try
+        {
+            native.Verify(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+        finally
+        {
+            releaseDeletion.TrySetResult();
+        }
+        await registration.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.That(store[PushNotificationService.DevicePushTokenStorageKey], Is.EqualTo("new-token"));
+        Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(owner.Id.ToString("D")));
+        preferences.Verify(x => x.UnregisterDeviceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        native.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SessionLoss_WithRegisteredToken_PreservesOwnerAndRotatesNativeToken(bool deleteFails)
+    {
+        var owner = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            Guid.NewGuid(), "owner@ictu.edu.vn", "Student", "Local", true);
+        RoomToRentRadar.Core.Models.Authentication.AuthUser? currentUser = owner;
+        var store = new Dictionary<string, string?>
+        {
+            [PushNotificationService.DevicePushTokenStorageKey] = "expired-session-token"
+        };
+        var storage = new Mock<ISecureStorageService>();
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.GetValueOrDefault(key));
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string value) => store[key] = value).Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>())).Callback((string key) => store.Remove(key));
+        var auth = new Mock<IAuthSessionState>();
+        auth.SetupGet(x => x.CurrentUser).Returns(() => currentUser);
+        auth.SetupGet(x => x.IsAuthenticated).Returns(() => currentUser is not null);
+        var native = new Mock<INativePushTokenProvider>();
+        native.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => deleteFails ? Task.FromException(new HttpRequestException("Offline")) : Task.CompletedTask);
+        var preferences = new Mock<INotificationPreferencesClient>();
+        using var service = new PushNotificationService(preferences.Object,
+            Mock.Of<IPlatformNotificationPermissionService>(), native.Object, storage.Object, auth.Object);
+
+        currentUser = null;
+        auth.Raise(x => x.CurrentUserChanged += null, auth.Object, currentUser!);
+        // Storage and native mocks complete synchronously, including the failure fallback.
+        native.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False);
+            Assert.That(store[PushNotificationService.PendingUnregisterTokenStorageKey], Is.EqualTo("expired-session-token"));
+            Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(owner.Id.ToString("D")));
+            Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.EqualTo(deleteFails));
+        });
+
+        deleteFails = false;
+        currentUser = owner with { Id = Guid.NewGuid() };
+        await service.FlushPendingUnregisterAsync();
+        preferences.Verify(x => x.UnregisterDeviceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(owner.Id.ToString("D")));
+        currentUser = owner;
+        await service.FlushPendingUnregisterAsync();
+        preferences.Verify(x => x.UnregisterDeviceAsync("expired-session-token", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(store.ContainsKey(PushNotificationService.PendingUnregisterTokenStorageKey), Is.False);
+        Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.False);
+    }
+
+    [Test]
     public async Task EnsurePermissionAndRegisterAsync_WhenTokenUnavailable_DoesNotRegisterFakeDevice()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();

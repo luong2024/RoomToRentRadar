@@ -8,5 +8,9 @@ public sealed record FcmCredentials(string ProjectId, string AccessToken);
 /// </summary>
 public interface IFcmAccessTokenProvider
 {
+    /// <summary>
+    /// Returns null for missing or invalid credentials. Transient OAuth HTTP and transport
+    /// failures propagate as HttpRequestException; cancellation and timeouts propagate as OperationCanceledException.
+    /// </summary>
     Task<FcmCredentials?> GetCredentialsAsync(CancellationToken cancellationToken = default);
 }

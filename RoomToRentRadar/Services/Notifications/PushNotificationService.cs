@@ -27,6 +27,7 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
     private CancellationTokenSource? _activeRegistrationCts;
     private (string Token, string? UserId)? _inFlightRegistrationAttempt;
     private bool _disposed;
+    private string? _lastAuthenticatedUserId;
 
     public PushNotificationService(
         INotificationPreferencesClient preferencesClient,
@@ -49,6 +50,7 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         }
 
         _nativeTokenOperationTimeout = nativeTokenOperationTimeout ?? DefaultNativeTokenOperationTimeout;
+        _lastAuthenticatedUserId = GetCurrentUserId();
         _authSessionState.CurrentUserChanged += OnAuthSessionUserChanged;
     }
 
@@ -202,16 +204,46 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         CancelQuietly(ctsToCancel);
     }
 
-    private void OnAuthSessionUserChanged(object? sender, AuthUser? user)
+    private async void OnAuthSessionUserChanged(object? sender, AuthUser? user)
     {
         CancellationTokenSource? ctsToCancel;
+        string? previousUserId;
         lock (_stateLock)
         {
+            previousUserId = _lastAuthenticatedUserId;
+            _lastAuthenticatedUserId = user?.Id.ToString("D");
             _lifecycleGeneration++;
             ctsToCancel = _activeRegistrationCts;
         }
 
         CancelQuietly(ctsToCancel);
+
+        if (user is not null || previousUserId is null)
+        {
+            return;
+        }
+
+        // Queue cleanup before a subsequent sign-in can register a new token.
+        await _lifecycleGate.WaitAsync();
+        try
+        {
+            var token = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                // The expired session can no longer authorize a backend DELETE.
+                await SavePendingUnregisterStateAsync(token, previousUserId);
+                _secureStorage.Remove(DevicePushTokenStorageKey);
+                await DeleteNativeTokenWithPendingFallbackCoreAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Push cleanup after session loss failed: {ex.GetType().Name}");
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
     private async Task RegisterOrDeactivateOnPermissionCoreAsync(

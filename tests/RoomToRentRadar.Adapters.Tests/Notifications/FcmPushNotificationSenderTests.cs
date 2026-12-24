@@ -12,6 +12,78 @@ namespace RoomToRentRadar.Adapters.Tests.Notifications;
 [TestFixture]
 public class FcmPushNotificationSenderTests
 {
+    [Test]
+    public async Task SendAsync_WhenCredentialsMissing_RemainsPermanentFailure()
+    {
+        using var client = new HttpClient();
+        var sender = new FcmPushNotificationSender(client, Options.Create(new PushNotificationsOptions()),
+            NullLogger<FcmPushNotificationSender>.Instance);
+        var result = await sender.SendAsync(SampleDevice, SampleMessage);
+        Assert.That(result.Status, Is.EqualTo(PushDeliveryStatus.Failed));
+        Assert.That(result.IsTransient, Is.False);
+        Assert.That(result.IsInvalidToken, Is.False);
+    }
+
+    [TestCase(408, true)]
+    [TestCase(429, true)]
+    [TestCase(503, true)]
+    [TestCase(400, false)]
+    [TestCase(401, false)]
+    [TestCase(0, true)]
+    [TestCase(-1, true)]
+    public async Task SendAsync_WhenOAuthFails_ClassifiesRetryAndRecovers(int failure, bool transient)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var path = Path.Combine(Path.GetTempPath(), $"fcm-retry-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                project_id = "retry-test",
+                client_email = "test@retry-test.iam.gserviceaccount.com",
+                private_key = rsa.ExportPkcs8PrivateKeyPem(),
+                token_uri = "https://oauth2.googleapis.com/token"
+            }));
+            var oauthCalls = 0;
+            using var oauthClient = new HttpClient(new CountingHttpMessageHandler(() =>
+            {
+                if (++oauthCalls > 1)
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"access_token":"recovered","expires_in":3600}""")
+                    };
+                if (failure == 0) throw new HttpRequestException("Network unavailable");
+                if (failure == -1) throw new TaskCanceledException("OAuth timeout");
+                return new HttpResponseMessage((HttpStatusCode)failure) { Content = new StringContent("{}") };
+            }));
+            var options = Options.Create(new PushNotificationsOptions { FcmServiceAccountJsonPath = path });
+            using var provider = new FcmAccessTokenProvider(oauthClient, options, NullLogger<FcmAccessTokenProvider>.Instance);
+            var sendCalls = 0;
+            using var fcmClient = new HttpClient(new CountingHttpMessageHandler(() =>
+            {
+                sendCalls++;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"name":"sent"}""") };
+            })) { BaseAddress = new Uri("https://fcm.googleapis.com/") };
+            var sender = new FcmPushNotificationSender(fcmClient, options, NullLogger<FcmPushNotificationSender>.Instance, provider);
+
+            var failed = await sender.SendAsync(SampleDevice, SampleMessage);
+            Assert.Multiple(() =>
+            {
+                Assert.That(failed.Status, Is.EqualTo(PushDeliveryStatus.Failed));
+                Assert.That(failed.IsTransient, Is.EqualTo(transient));
+                Assert.That(failed.IsInvalidToken, Is.False);
+                Assert.That(sendCalls, Is.Zero);
+            });
+            var recovered = await sender.SendAsync(SampleDevice, SampleMessage);
+            Assert.That(recovered.Status, Is.EqualTo(PushDeliveryStatus.Delivered));
+            Assert.That(sendCalls, Is.EqualTo(1));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static readonly PushDeviceRegistration SampleDevice =
         PushDeviceRegistration.Create(Guid.NewGuid(), "real-fcm-token-123", PushPlatform.Android, "Pixel");
 

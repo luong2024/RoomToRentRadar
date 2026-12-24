@@ -89,6 +89,10 @@ public sealed class FcmAccessTokenProvider : IFcmAccessTokenProvider, IDisposabl
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Failed to obtain FCM OAuth2 access token. HTTP {StatusCode}.", (int)response.StatusCode);
+                if ((int)response.StatusCode is 408 or 429 or >= 500)
+                {
+                    throw new HttpRequestException("FCM OAuth2 service is temporarily unavailable.", null, response.StatusCode);
+                }
                 return null;
             }
 
@@ -108,7 +112,7 @@ public sealed class FcmAccessTokenProvider : IFcmAccessTokenProvider, IDisposabl
 
             return new FcmCredentials(ResolveProjectId(_loadedServiceAccount), _cachedToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not HttpRequestException)
         {
             _logger.LogWarning(ex, "Unexpected error while minting FCM OAuth2 access token.");
             return null;

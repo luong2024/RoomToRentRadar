@@ -42,11 +42,20 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(message);
 
-        FcmCredentials? credentials = _tokenProvider is not null
-            ? await _tokenProvider.GetCredentialsAsync(cancellationToken)
-            : (!string.IsNullOrWhiteSpace(_options.FcmProjectId) && !string.IsNullOrWhiteSpace(_options.FcmAccessToken)
-                ? new FcmCredentials(_options.FcmProjectId.Trim(), _options.FcmAccessToken.Trim())
-                : null);
+        FcmCredentials? credentials;
+        try
+        {
+            credentials = _tokenProvider is not null
+                ? await _tokenProvider.GetCredentialsAsync(cancellationToken)
+                : (!string.IsNullOrWhiteSpace(_options.FcmProjectId) && !string.IsNullOrWhiteSpace(_options.FcmAccessToken)
+                    ? new FcmCredentials(_options.FcmProjectId.Trim(), _options.FcmAccessToken.Trim())
+                    : null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "FCM OAuth2 credential acquisition failed temporarily.");
+            return PushDeliveryResult.Failed("FCM OAuth2 credential acquisition failed temporarily.", isTransient: true);
+        }
 
         if (credentials is null)
         {
