@@ -215,9 +215,9 @@ public sealed class ChatRegressionTests
 
         await viewModel.ActivateAsync();
         await viewModel.LoadOlderAsync();
-        Tick();
-        Tick();
-        Tick();
+        await TickAndWaitAsync(viewModel);
+        await TickAndWaitAsync(viewModel);
+        await TickAndWaitAsync(viewModel);
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 2, 3, 4, 5 }));
         await viewModel.LoadOlderAsync();
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 1, 2, 3, 4, 5 }));
@@ -235,12 +235,14 @@ public sealed class ChatRegressionTests
             .ReturnsAsync(MessagePage([Message(7), Message(6)], 6));
         _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 6, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MessagePage([Message(5), Message(4)], 4));
+        _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 4, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage([Message(3), Message(2)]));
         _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 2, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MessagePage([Message(1)]));
         var viewModel = CreateConversation();
 
         await viewModel.ActivateAsync();
-        Tick();
+        await TickAndWaitAsync(viewModel);
 
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 2, 3, 4, 5, 6, 7 }));
         _conversations.Verify(service => service.MarkAsReadAsync(ConversationId, 7, It.IsAny<CancellationToken>()), Times.Once);
@@ -350,6 +352,15 @@ public sealed class ChatRegressionTests
         };
 
     private void Tick() => _realtime.Raise(client => client.SyncTickReceived += null, EventArgs.Empty);
+
+    private async Task TickAndWaitAsync(ConversationViewModel viewModel)
+    {
+        Tick();
+        while (viewModel.IsBusy)
+        {
+            await Task.Delay(1);
+        }
+    }
 
     private ConversationDetailModel Detail() =>
         new(ConversationId, "room", _tenantId, _landlordId, null, null, null, 0, 0, 0, Now, Now);
