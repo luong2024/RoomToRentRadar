@@ -11,17 +11,17 @@ using RoomToRentRadar.Utilities;
 namespace RoomToRentRadar.PageModels;
 
 /// <summary>
-/// ViewModel cho màn hình so sánh tối đa 3 phòng trọ cạnh nhau + Đánh giá trực quan &amp; AI A vs B (US10/T10.1 &amp; US14/T14.2).
+/// ViewModel cho màn hình so sánh tối đa 2 phòng trọ cạnh nhau + Đánh giá trực quan &amp; AI A vs B (US10/T10.1, US14/T14.2 &amp; US19/T19.2).
 /// </summary>
 public partial class CompareRoomsViewModel : ObservableObject
 {
-    public const int MaxCompareRooms = 3;
+    public const int MaxCompareRooms = 2;
 
     private readonly IListingsService _listingsService;
     private readonly ICompareAiService _compareAiService;
     private bool _isPickerOpen, _isBusy, _hasError, _isAnalyzingAi;
     private string _errorMessage = string.Empty, _bestValueSummaryText = string.Empty;
-    private string _statusMessage = "Chọn tối đa 3 phòng quanh ICTU để so sánh cạnh nhau.";
+    private string _statusMessage = "Chọn tối đa 2 phòng quanh ICTU để so sánh cạnh nhau.";
     private RoomComparisonAiVerdict? _aiVerdict;
 
     public CompareRoomsViewModel(
@@ -202,7 +202,7 @@ public partial class CompareRoomsViewModel : ObservableObject
         }
         if (ComparedRooms.Count >= MaxCompareRooms)
         {
-            StatusMessage = "Chỉ được so sánh tối đa 3 phòng cùng lúc. Hãy xóa bớt 1 phòng trước khi thêm.";
+            StatusMessage = $"Chỉ được so sánh tối đa {MaxCompareRooms} phòng cùng lúc. Hãy xóa bớt 1 phòng trước khi thêm.";
             return;
         }
         AddRoomInternal(room);

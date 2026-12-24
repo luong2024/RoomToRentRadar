@@ -23,9 +23,10 @@
         </Style>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*"
-          Padding="12,10,12,0"
-          RowSpacing="10">
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,Auto,*"
+              Padding="12,10,12,0"
+              RowSpacing="10">
 
         <!-- Thanh đếm phòng, bộ lọc, bản đồ và sắp xếp -->
         <Grid Grid.Row="0"
@@ -228,5 +229,9 @@
                 </CollectionView.Footer>
             </CollectionView>
         </RefreshView>
+        </Grid>
+
+        <!-- US19 / T19.2: Consistent Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView />
     </Grid>
 </ContentPage>

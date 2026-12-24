@@ -11,9 +11,10 @@
              Title="Phòng đã lưu"
              BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
 
-    <Grid RowDefinitions="Auto,*,Auto"
-          Padding="12,10,12,12"
-          RowSpacing="10">
+    <Grid>
+        <Grid RowDefinitions="Auto,*,Auto"
+              Padding="12,10,12,12"
+              RowSpacing="10">
 
         <!-- Header đếm số phòng đã lưu -->
         <VerticalStackLayout Grid.Row="0" Spacing="2">
@@ -104,5 +105,9 @@
                         VerticalOptions="Center" />
             </Grid>
         </Border>
+        </Grid>
+
+        <!-- US19 / T19.2: Consistent Floating Support Center FAB + Drawer -->
+        <controls:SupportCenterOverlayView />
     </Grid>
 </ContentPage>
