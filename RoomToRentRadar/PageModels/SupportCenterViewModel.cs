@@ -311,20 +311,35 @@ public partial class SupportCenterViewModel : ObservableObject
     private void ShowToast(string message)
     {
         ToastMessage = message;
-        _toastCts?.Cancel();
-        _toastCts = new CancellationTokenSource();
-        var token = _toastCts.Token;
+        var previousCts = _toastCts;
+        previousCts?.Cancel();
+        previousCts?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _toastCts = cts;
+        var token = cts.Token;
         var syncContext = SynchronizationContext.Current;
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(4000, token);
+                if (token.IsCancellationRequested || !ReferenceEquals(_toastCts, cts))
+                {
+                    return;
+                }
+
                 if (syncContext is not null)
                 {
-                    syncContext.Post(_ => ToastMessage = string.Empty, null);
+                    syncContext.Post(_ =>
+                    {
+                        if (!token.IsCancellationRequested && ReferenceEquals(_toastCts, cts))
+                        {
+                            ToastMessage = string.Empty;
+                        }
+                    }, null);
                 }
-                else
+                else if (!token.IsCancellationRequested && ReferenceEquals(_toastCts, cts))
                 {
                     ToastMessage = string.Empty;
                 }

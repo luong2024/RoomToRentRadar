@@ -1,6 +1,6 @@
 ---
 name: room-radar-role-guard
-description: Identify user identity/role in RoomToRentRadar (Group 3 - ICTU), enforce strict pure-role boundaries on the .NET 10 LTS stack (Hieu & Duy for ASP.NET Core MVC Backend API/Cosmos DB; Dung & Quang Anh for .NET MAUI XAML Frontend Android API 35), restrict task execution to assigned Sprint tasks (T01.1-T12.2), and prompt for explicit user confirmation before executing cross-role tasks. Use whenever a user starts a conversation, requests a feature, updates task status, or asks to perform work across Scrum Master, Product Owner, Backend, or Frontend boundaries.
+description: Identify user identity/role in RoomToRentRadar (Group 3 - ICTU), enforce strict pure-role boundaries on the .NET 10 LTS stack (Hieu & Duy for ASP.NET Core MVC Backend API/Cosmos DB; Dung & Quang Anh for .NET MAUI XAML Frontend Android API 35), restrict task execution to assigned Sprint tasks (T01.1-T19.3), and prompt for explicit user confirmation before executing cross-role tasks. Use whenever a user starts a conversation, requests a feature, updates task status, or asks to perform work across Scrum Master, Product Owner, Backend, or Frontend boundaries.
 allowed-tools: default_api
 ---
 # Room Radar Role Guard & Pure-Role Boundary Control (.NET 10 LTS)
@@ -14,7 +14,7 @@ Enforce role-based access boundaries according to Group 3's pure specialization 
 ## When to Use
 
 - At the start of a session or when identifying who is interacting with the agent
-- When a user asks the agent to work on an assigned Sprint task (`T01.1` through `T12.2`)
+- When a user asks the agent to work on an assigned Sprint task (`T01.1` through `T19.3`)
 - When a Backend developer requests a Frontend `.NET MAUI` task or vice versa
 - When checking Priority Batch 1 tasks (~15h per developer target before Sunday)
 
@@ -28,7 +28,7 @@ Consult `references/team-roster-roles.md` for exact task ownership:
 2. **Vũ Huy Lượng - Product Owner (PO)**:
    - Owns and prioritizes Product Backlog, accepts/rejects Sprint increments at Sprint Review.
 
-3. **Nguyễn Minh Hiếu (02/11) - Backend Developer (Lead)** (Total: 41h | **Before Sunday ~15h Priority**: `T01.1` + `T03.1`):
+3. **Nguyễn Minh Hiếu (02/11) - Backend Developer (Lead)** (Total: 61h | **Before Sunday ~15h Priority**: `T01.1` + `T03.1`):
    - `T01.1` (Listing API pagination & sort - 8h) **[Priority Batch 1]**
    - `T03.1` (Photo upload pipeline & gallery API - 6h) **[Priority Batch 1]**
    - `T04.3` (Filter combination & performance test - 4h)
@@ -36,8 +36,12 @@ Consult `references/team-roster-roles.md` for exact task ownership:
    - `T07.2` (Push-notification background service - 8h)
    - `T08.3` (Moderation status & tests - 5h)
    - `T11.1` (House rules model & API - 4h)
+   - `T13.2` (Saved-room recommendations API - 4h)
+   - `T14.1` (2-room scoring & AI comparison summary API - 6h)
+   - `T15.1` (AI room-advisor chatbot API - 6h)
+   - `T18.1` (Thai Nguyen 9-campus, 20-POI API & multi-campus seed data - 4h)
 
-4. **Bế Văn Duy - Backend Developer** (Total: 47h | **Before Sunday ~15h Priority**: `T02.1` + `T04.1`):
+4. **Bế Văn Duy - Backend Developer** (Total: 65h | **Before Sunday ~15h Priority**: `T02.1` + `T04.1`):
    - `T02.1` (Room detail API - 6h) **[Priority Batch 1]**
    - `T04.1` (Search API with filters - 8h) **[Priority Batch 1]**
    - `T05.2` (Spatial polygon search API - 8h)
@@ -45,8 +49,12 @@ Consult `references/team-roster-roles.md` for exact task ownership:
    - `T08.2` (Listing publishing API & upload - 8h)
    - `T09.1` (Routing & travel-time service - 6h)
    - `T12.1` (Report API & moderation queue - 4h)
+   - `T13.1` (Safety & rating zones GeoJSON API - 5h)
+   - `T15.2` (Support feedback & FAQ API - 4h)
+   - `T17.1` (Auth API login/register JWT & RBAC enforcement - 5h)
+   - `T19.1` (Gemini AI text generator runtime env integration & fallback - 4h)
 
-5. **Phạm Anh Dũng - Frontend Developer** (Total: 38h | **Before Sunday ~15h Priority**: `T01.2` + `T05.1` or `T03.2`):
+5. **Phạm Anh Dũng - Frontend Developer** (Total: 67h | **Before Sunday ~15h Priority**: `T01.2` + `T05.1` or `T03.2`):
    - `T01.2` (Listing screen, cards, infinite scroll MAUI - 8h) **[Priority Batch 1]**
    - `T05.1` (Map SDK & polygon drawing MAUI - 8h) **[Priority Batch 1]**
    - `T03.2` (Photo gallery UI & 360 viewer MAUI - 6h)
@@ -54,14 +62,25 @@ Consult `references/team-roster-roles.md` for exact task ownership:
    - `T09.2` (Display travel time & fallback MAUI - 4h)
    - `T10.2` (Test comparison & share-as-image MAUI - 3h)
    - `T12.2` (Report UI & confirmation MAUI - 3h)
+   - `T13.3` (Map 5-level safety heatmap & legend UI - 6h)
+   - `T13.4` (Saved recommendations, quick chips & tab badges - 5h)
+   - `T16.1` (3+ photos counter & 360° upload preview UI - 4h)
+   - `T17.2` (Standalone Login/Register UI, AuthSessionService & role gates - 5h)
+   - `T18.2` (OpenStreetMap + Leaflet WebView & 20 Thai Nguyen POI markers - 5h)
+   - `T19.3` (Android performance, Dark Mode, card rendering & Release Full AOT - 4h)
 
-6. **Đặng Quang Anh - Frontend Developer** (Total: 39h | **Before Sunday ~15h Priority**: `T02.2` + `T04.2`):
+6. **Đặng Quang Anh - Frontend Developer** (Total: 65h | **Before Sunday ~15h Priority**: `T02.2` + `T04.2`):
    - `T02.2` (Room detail screen & unavailable handling MAUI - 7h) **[Priority Batch 1]**
    - `T04.2` (Filter panel & active filters MAUI - 7h) **[Priority Batch 1]**
    - `T05.3` (Map pins, preview cards & saved areas MAUI - 7h)
    - `T08.1` (Listing creation form & validation MAUI - 8h)
    - `T10.1` (Room comparison model & screen MAUI - 6h)
    - `T11.2` (House rules UI with versioning MAUI - 4h)
+   - `T14.2` (2-room comparison, score bars & AI verdict UI - 7h)
+   - `T15.3` (Floating support bubble & slide-over menu UI - 5h)
+   - `T15.4` (AI chat & Gmail feedback form UI - 5h)
+   - `T18.3` (9-campus picker, POI quick chips & generic Thai Nguyen UI copy - 4h)
+   - `T19.2` (Support FAB position/touch fixes, AI chat overlay & 2-room compare width - 5h)
 
 ## Role Boundary Workflow & Interception Rules
 

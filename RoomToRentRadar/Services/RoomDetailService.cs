@@ -42,7 +42,7 @@ public sealed class RoomDetailService : IRoomDetailService
         {
             var detail = await _apiService.GetListingDetailAsync(
                 roomId,
-                userId: isAuthenticated ? "student-ictu-01" : null,
+                userId: null,
                 cancellationToken);
 
             if (detail?.Landlord is not null)
@@ -50,15 +50,7 @@ public sealed class RoomDetailService : IRoomDetailService
                 var isMasked = detail.Landlord.Phone.Contains("***", StringComparison.Ordinal)
                     || detail.Landlord.Phone.Contains("Sign in to view", StringComparison.OrdinalIgnoreCase);
 
-                if (isAuthenticated && isMasked)
-                {
-                    var unmasked = await _mockService.GetRoomDetailAsync(roomId, isAuthenticated: true, cancellationToken);
-                    if (!string.IsNullOrWhiteSpace(unmasked.Detail?.Landlord?.Phone))
-                    {
-                        detail.Landlord.Phone = unmasked.Detail.Landlord.Phone;
-                    }
-                }
-                else if (!isAuthenticated && !isMasked)
+                if (!isAuthenticated && !isMasked)
                 {
                     detail.Landlord.Phone = MockRoomDetailService.MaskPhone(detail.Landlord.Phone);
                 }
@@ -78,7 +70,7 @@ public sealed class RoomDetailService : IRoomDetailService
                 "Không thể kết nối Backend API T02.1 cho phòng {RoomId}. Chuyển sang dữ liệu mẫu offline.",
                 roomId);
 
-            return await _mockService.GetRoomDetailAsync(roomId, isAuthenticated, cancellationToken);
+            return await _mockService.GetRoomDetailAsync(roomId, false, cancellationToken);
         }
     }
 }

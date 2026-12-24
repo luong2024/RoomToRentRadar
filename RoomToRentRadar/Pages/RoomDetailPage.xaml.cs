@@ -14,17 +14,19 @@ public partial class RoomDetailPage : ContentPage, IQueryAttributable
     private readonly RadarApiEndpoint _apiEndpoint;
     private readonly ILogger<RoomDetailPage> _logger;
     private readonly ReportListingViewModel _reportViewModel;
+    private readonly IAuthSessionService _session;
     private bool _isOpeningGallery;
     private int _panoramaLoadVersion;
 
     public RoomDetailPage(RoomDetailViewModel viewModel, RadarApiEndpoint apiEndpoint,
-        ILogger<RoomDetailPage> logger, ReportListingViewModel reportViewModel)
+        ILogger<RoomDetailPage> logger, ReportListingViewModel reportViewModel, IAuthSessionService session)
     {
         InitializeComponent();
         _viewModel = viewModel;
         _apiEndpoint = apiEndpoint;
         _logger = logger;
         _reportViewModel = reportViewModel;
+        _session = session;
         BindingContext = _viewModel;
         ReportSheet.BindingContext = _reportViewModel;
         _viewModel.PropertyChanged += OnDetailChanged;
@@ -37,10 +39,22 @@ public partial class RoomDetailPage : ContentPage, IQueryAttributable
         _ = _viewModel.ApplyNavigationParametersAsync(query);
     }
 
-    private void OnReportListingClicked(object? sender, EventArgs e)
+    protected override void OnAppearing()
     {
-        if (!_viewModel.IsBusy && !_viewModel.HasError)
-            _reportViewModel.Open(_viewModel.RoomId, _viewModel.Title);
+        base.OnAppearing();
+        _ = _viewModel.LoadRoomDetailAsync(_viewModel.RoomId);
+    }
+
+    private async void OnReportListingClicked(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (!_session.IsAuthenticated) { await Shell.Current.GoToAsync("login"); return; }
+            if (_session.UserRole != "Student") { await DisplayAlertAsync("Quyền truy cập", "Chức năng dành cho sinh viên.", "Đóng"); return; }
+            if (!_viewModel.IsBusy && !_viewModel.HasError)
+                _reportViewModel.Open(_viewModel.RoomId, _viewModel.Title);
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not open report."); }
     }
 
     protected override bool OnBackButtonPressed()

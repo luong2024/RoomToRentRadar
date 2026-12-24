@@ -387,9 +387,10 @@
     </Style>
 
     <Style TargetType="Shell" ApplyToDerivedTypes="True">
-        <Setter Property="Shell.BackgroundColor" Value="{AppThemeBinding Light={StaticResource LightBackground}, Dark={StaticResource DarkBackground}}" />
-        <Setter Property="Shell.ForegroundColor" Value="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource SecondaryDarkText}}" />
-        <Setter Property="Shell.TitleColor" Value="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource SecondaryDarkText}}" />
+        <Setter Property="Shell.BackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" />
+        <Setter Property="Shell.ForegroundColor" Value="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+        <Setter Property="Shell.TitleColor" Value="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+        <Setter Property="FlyoutBackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" />
         <Setter Property="Shell.DisabledColor" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray950}}" />
         <Setter Property="Shell.UnselectedColor" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray200}}" />
         <Setter Property="Shell.NavBarHasShadow" Value="False" />

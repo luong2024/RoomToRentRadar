@@ -9,6 +9,12 @@ namespace RoomToRentRadar
         public App(IServiceProvider services)
         {
             InitializeComponent();
+            UserAppTheme = Preferences.Default.Get("app_theme", "system") switch
+            {
+                "light" => AppTheme.Light,
+                "dark" => AppTheme.Dark,
+                _ => AppTheme.Unspecified
+            };
             _services = services;
         }
 

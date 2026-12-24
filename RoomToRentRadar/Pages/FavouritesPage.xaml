@@ -22,6 +22,10 @@
                    FontSize="16"
                    FontAttributes="Bold"
                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+            <Label AutomationId="FavouritesErrorLabel" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                   TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+            <Button AutomationId="RetryFavouritesButton" Text="Thử lại" Command="{Binding LoadFavouritesCommand}"
+                    IsVisible="{Binding HasError}" CornerRadius="5" />
         </VerticalStackLayout>
 
         <!-- Danh sách phòng đã lưu -->
@@ -65,7 +69,7 @@
                            HorizontalTextAlignment="Center" />
                     <Label Text="Bấm biểu tượng lưu trên thẻ phòng để xem lại tại đây."
                            FontSize="13"
-                           TextColor="#64748B"
+                           TextColor="{AppThemeBinding Light=#64748B, Dark=#CBD5E1}"
                            IsVisible="{Binding IsEmpty}"
                            HorizontalTextAlignment="Center" />
                     <controls:SavedRecommendationsView

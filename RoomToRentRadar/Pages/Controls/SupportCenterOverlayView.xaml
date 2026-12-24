@@ -4,7 +4,6 @@
              xmlns:contracts="clr-namespace:RoomToRentRadar.Models.Contracts"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.Controls.SupportCenterOverlayView"
-             x:DataType="pageModels:SupportCenterViewModel"
              HorizontalOptions="End"
              VerticalOptions="End"
              ZIndex="999">
@@ -47,7 +46,8 @@
         <Color x:Key="SupportDangerDark">#F87171</Color>
     </ContentView.Resources>
 
-    <Grid>
+    <Grid x:Name="OverlayRootGrid"
+          x:DataType="pageModels:SupportCenterViewModel">
 
         <!-- FLOATING SUPPORT FAB (Sharp 5px Geometry + Headset Lucide Icon + Emerald Status Dot) -->
         <Grid WidthRequest="44"

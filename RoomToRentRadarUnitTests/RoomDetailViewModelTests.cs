@@ -168,7 +168,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
-    public async Task ContactOrSignInCommand_WhenAnonymous_AuthenticatesAndRevealsPhone()
+    public async Task ContactOrSignInCommand_WhenAnonymous_KeepsPhoneMasked()
     {
         var nav = new RecordingNavigationService();
         var vm = new RoomDetailViewModel(new MockRoomDetailService(), nav);
@@ -177,12 +177,10 @@ public class RoomDetailViewModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(vm.IsAuthenticated, Is.True);
-            Assert.That(vm.RawLandlordPhone, Is.EqualTo("0987654321"));
-            Assert.That(vm.DisplayedLandlordPhone, Does.Contain("0987654321"));
-            Assert.That(vm.LandlordContactButtonText, Does.Contain("0987654321"));
-            Assert.That(nav.LastAlertTitle, Is.Not.Null);
-            Assert.That(nav.LastAlertMessage, Does.Contain("0987654321"));
+            Assert.That(vm.IsAuthenticated, Is.False);
+            Assert.That(vm.DisplayedLandlordPhone, Does.Not.Contain("0987654321"));
+            Assert.That(vm.LandlordContactButtonText, Does.Not.Contain("0987654321"));
+            Assert.That(nav.LastAlertTitle, Is.Null);
         });
     }
 

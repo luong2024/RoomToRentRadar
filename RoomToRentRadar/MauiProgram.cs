@@ -17,9 +17,6 @@ namespace RoomToRentRadar
                 .UseMauiApp<App>()
                 .UseMauiCommunityToolkit()
                 .ConfigureSyncfusionToolkit()
-#if ANDROID || IOS || MACCATALYST
-                .UseMauiMaps()
-#endif
                 .ConfigureMauiHandlers(handlers =>
                 {
 #if WINDOWS
@@ -57,6 +54,12 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<INavigationService, MauiNavigationService>();
 
             // US01 / T01.2: Refit API + Mock fallback + RoomListViewModel
+            builder.Services.AddSingleton<IAuthSessionService, AuthSessionService>();
+            builder.Services.AddTransient<AuthHeaderHandler>();
+            builder.Services.AddRadarRefitClient<IAuthApiService>();
+            builder.Services.AddTransient<AuthViewModel>();
+            builder.Services.AddTransient<LoginPage>();
+            builder.Services.AddTransient<RegisterPage>();
             builder.Services.AddRadarRefitClient<IListingsApiService>();
             builder.Services.AddSingleton<MockListingsService>();
             builder.Services.AddSingleton<IListingsService, ListingsService>();
@@ -64,13 +67,15 @@ namespace RoomToRentRadar
                 sp.GetRequiredService<IListingsService>(),
                 sp.GetService<IFavouritesService>(),
                 sp.GetService<INavigationService>(),
-                sp.GetRequiredService<ISearchFilterService>()));
+                sp.GetRequiredService<ISearchFilterService>(), sp.GetRequiredService<IAuthSessionService>()));
             builder.Services.AddSingleton<RoomListPage>();
             builder.Services.AddRadarRefitClient<IListingNotificationsApiService>();
 
             // US05 / T05.1: Spatial Search API + Mock + MapSearchViewModel/Page
             builder.Services.AddRadarRefitClient<ISpatialSearchApiService>();
             builder.Services.AddRadarRefitClient<ISafetyZonesApiService>();
+            builder.Services.AddRadarRefitClient<IMapPlacesApiService>();
+            builder.Services.AddSingleton<MapPlacesService>();
             builder.Services.AddTransient<SafetyZonesViewModel>();
             builder.Services.AddSingleton<MockSpatialSearchService>();
             builder.Services.AddSingleton<ISpatialSearchService, SpatialSearchService>();

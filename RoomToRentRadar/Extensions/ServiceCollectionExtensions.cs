@@ -15,7 +15,8 @@ public static class ServiceCollectionExtensions
             {
                 client.BaseAddress = provider.GetRequiredService<RadarApiEndpoint>().BaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
-            });
+            })
+            .AddHttpMessageHandler<AuthHeaderHandler>();
 
         return services;
     }

@@ -18,6 +18,16 @@ public static class AiServiceCollectionExtensions
             return services;
         }
 
+        var provider = section.GetValue<string>(nameof(AiOptions.Provider));
+        var model = section.GetValue<string>(nameof(AiOptions.Model));
+        if (string.Equals(provider, "Gemini", StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(model) && model.StartsWith("gemini", StringComparison.OrdinalIgnoreCase)))
+        {
+            services.AddHttpClient<GeminiAiTextGenerator>();
+            services.AddTransient<IAiTextGenerator>(sp => sp.GetRequiredService<GeminiAiTextGenerator>());
+            return services;
+        }
+
         services.AddSingleton(sp =>
         {
             var apiKey = sp.GetRequiredService<IOptions<AiOptions>>().Value.ApiKey;
