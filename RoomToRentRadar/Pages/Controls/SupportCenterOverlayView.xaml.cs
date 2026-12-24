@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
@@ -18,9 +19,22 @@ public partial class SupportCenterOverlayView : ContentView
         _viewModel = services?.GetService<SupportCenterViewModel>()
             ?? new SupportCenterViewModel(new MockSupportCenterService());
 
-        BindingContext = _viewModel;
+        OverlayRootGrid.BindingContext = _viewModel;
+        Loaded += OnOverlayLoaded;
+        Unloaded += OnOverlayUnloaded;
+        UpdateOverlayBounds();
+    }
+
+    private void OnOverlayLoaded(object? sender, EventArgs e)
+    {
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         UpdateOverlayBounds();
+    }
+
+    private void OnOverlayUnloaded(object? sender, EventArgs e)
+    {
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
