@@ -10,13 +10,9 @@ public sealed class FavouritesService(IFavouritesApiService api, IAuthSessionSer
     public async Task<IReadOnlyList<RoomListingItemModel>> GetFavouritesAsync(CancellationToken cancellationToken = default)
     {
         if (session.UserRole != "Student" || session.UserId is not { } userId) return [];
-        try
-        {
-            var response = await api.GetFavouritesAsync(userId, includeUnavailable: true, cancellationToken);
-            if (session.UserId != userId) return [];
-            return response.Items.Select(RoomListingItemModel.FromFavouriteDto).ToList();
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested) { return []; }
+        var response = await api.GetFavouritesAsync(userId, includeUnavailable: true, cancellationToken);
+        if (session.UserId != userId) return [];
+        return response.Items.Select(RoomListingItemModel.FromFavouriteDto).ToList();
     }
 
     public async Task<bool> IsFavouriteAsync(string listingId, CancellationToken cancellationToken = default) =>

@@ -21,6 +21,10 @@
                    FontSize="16"
                    FontAttributes="Bold"
                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+            <Label AutomationId="FavouritesErrorLabel" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                   TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+            <Button AutomationId="RetryFavouritesButton" Text="Thử lại" Command="{Binding LoadFavouritesCommand}"
+                    IsVisible="{Binding HasError}" CornerRadius="5" />
         </VerticalStackLayout>
 
         <!-- Danh sách phòng đã lưu -->

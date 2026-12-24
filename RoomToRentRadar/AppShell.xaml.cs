@@ -63,6 +63,7 @@ namespace RoomToRentRadar
         {
             AccountButton.Text = _session.IsAuthenticated ? $"Đăng xuất ({_session.UserRole})" : "Đăng nhập";
             _saved.ClearSessionData();
+            UpdateSavedBadge(0);
             _ = RefreshSavedBadgeAsync();
         }
 
@@ -84,6 +85,7 @@ namespace RoomToRentRadar
         private void OnRoleNavigating(object? sender, ShellNavigatingEventArgs e)
         {
             var route = e.Target.Location.OriginalString;
+            // US17 RBAC: saved rooms and recommendations are student-only.
             var required = route.Contains("publish-tab", StringComparison.Ordinal) ? "Landlord"
                 : route.Contains("saved-tab", StringComparison.Ordinal) ? "Student" : null;
             if (required is null || _session.UserRole == required || !e.CanCancel) return;
@@ -95,7 +97,9 @@ namespace RoomToRentRadar
                 try
                 {
                     if (!_session.IsAuthenticated) await GoToAsync("login");
-                    else await DisplayAlertAsync("Quyền truy cập", "Tài khoản hiện tại không có quyền sử dụng chức năng này.", "Đóng");
+                    else await DisplayAlertAsync("Quyền truy cập", required == "Student"
+                        ? "Tab Đã lưu dành cho tài khoản sinh viên."
+                        : "Chức năng đăng tin dành cho tài khoản chủ trọ.", "Đóng");
                 }
                 catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
                 finally { _accountPromptOpen = false; }

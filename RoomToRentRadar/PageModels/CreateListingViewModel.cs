@@ -337,10 +337,10 @@ public partial class CreateListingViewModel : ObservableObject
                 : response.Message;
             IsSubmittedPendingReview = true;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             IsSubmittedPendingReview = false;
-            FormErrorSummary = $"Không thể gửi tin đăng: {ex.Message}";
+            FormErrorSummary = "Không thể gửi tin đăng. Vui lòng kiểm tra kết nối và thông tin, sau đó thử lại.";
         }
         finally
         {

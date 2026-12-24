@@ -62,11 +62,19 @@ public partial class FavouritesViewModel : ObservableObject
     public string ErrorMessage
     {
         get => _errorMessage;
-        set => SetProperty(ref _errorMessage, value);
+        set
+        {
+            if (SetProperty(ref _errorMessage, value))
+            {
+                OnPropertyChanged(nameof(HasError));
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
 
     public int FavouriteCount => Favourites.Count;
-    public bool IsEmpty => !IsLoading && Favourites.Count == 0;
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool IsEmpty => !IsLoading && !HasError && Favourites.Count == 0;
 
     [RelayCommand]
     public async Task LoadFavouritesAsync(CancellationToken cancellationToken = default)
@@ -92,7 +100,8 @@ public partial class FavouritesViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ErrorMessage = $"Không thể tải danh sách yêu thích: {ex.Message}";
+            if (version == _loadVersion)
+                ErrorMessage = "Không thể tải phòng đã lưu. Vui lòng kiểm tra kết nối và thử lại.";
         }
         finally
         {
@@ -110,6 +119,7 @@ public partial class FavouritesViewModel : ObservableObject
         _pendingUndoCts?.Cancel();
         ClearPendingUndoState();
         Favourites.Clear();
+        ErrorMessage = string.Empty;
         IsLoading = false;
         NotifyCountChanged();
     }
@@ -124,7 +134,12 @@ public partial class FavouritesViewModel : ObservableObject
             return;
 
         // Nếu còn một phòng khác đang chờ xóa trước đó, chốt xóa luôn phòng cũ trước
-        await CommitPendingRemovalImmediatelyAsync();
+        try { await CommitPendingRemovalImmediatelyAsync(); }
+        catch (Exception)
+        {
+            ErrorMessage = "Không thể bỏ lưu phòng. Vui lòng kiểm tra kết nối và thử lại.";
+            return;
+        }
 
         int index = Favourites.IndexOf(room);
         if (index < 0)
@@ -189,9 +204,16 @@ public partial class FavouritesViewModel : ObservableObject
         _pendingUndoCts?.Cancel();
         _pendingUndoCts?.Dispose();
         _pendingUndoCts = null;
-        ClearPendingUndoState();
-
-        await _favouritesService.RemoveFavouriteAsync(oldRoom.Id);
+        try
+        {
+            await _favouritesService.RemoveFavouriteAsync(oldRoom.Id);
+            if (_pendingRemovedRoom == oldRoom) ClearPendingUndoState();
+        }
+        catch
+        {
+            if (_pendingRemovedRoom == oldRoom) UndoRemove();
+            throw;
+        }
     }
 
     private void ClearPendingUndoState()

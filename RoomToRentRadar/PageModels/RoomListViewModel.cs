@@ -353,6 +353,11 @@ namespace RoomToRentRadar.PageModels
             {
                 if (!_session.IsAuthenticated && _navigationService is not null)
                     await _navigationService.GoToAsync("login");
+                else
+                {
+                    HasError = true;
+                    ErrorMessage = "Chức năng lưu phòng dành cho tài khoản sinh viên.";
+                }
                 return;
             }
 
@@ -365,7 +370,14 @@ namespace RoomToRentRadar.PageModels
             if (_favouritesService is null || Listings.Count == 0)
                 return;
 
-            var favourites = await _favouritesService.GetFavouritesAsync();
+            IReadOnlyList<RoomListingItemModel> favourites;
+            try { favourites = await _favouritesService.GetFavouritesAsync(); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                HasError = true;
+                ErrorMessage = "Không thể đồng bộ phòng đã lưu. Vui lòng kiểm tra kết nối và thử lại.";
+                return;
+            }
             var favouriteIds = favourites
                 .Select(item => item.Id)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
