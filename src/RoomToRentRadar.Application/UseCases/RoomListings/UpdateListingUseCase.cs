@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.HouseRules;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
@@ -20,6 +21,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IImageCompressionService? _compressionService;
     private readonly IRoomPhotoStorageService? _roomPhotoStorage;
     private readonly IListingGallerySyncService? _gallerySyncService;
+    private readonly IHouseRulesRepository? _houseRulesRepository;
     private readonly TimeProvider _timeProvider;
 
     public UpdateListingUseCase(
@@ -32,7 +34,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         IImageCompressionService? compressionService = null,
         IRoomPhotoStorageService? roomPhotoStorage = null,
         IListingGallerySyncService? gallerySyncService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IHouseRulesRepository? houseRulesRepository = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
@@ -44,6 +47,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         _roomPhotoStorage = roomPhotoStorage;
         _gallerySyncService = gallerySyncService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _houseRulesRepository = houseRulesRepository;
     }
 
     public async Task<ListingWriteResult> ExecuteAsync(Guid ownerId, string listingId, ListingWriteRequest request, CancellationToken cancellationToken = default)
@@ -76,6 +80,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             }
 
             await CompleteVisibilitySyncAsync(existing, existing.CampusId, existing.GetLocation(), forceSync: hadPendingGallery || existing.PendingSyncId.HasValue, cancellationToken);
+            await SyncHouseRulesOrThrowAsync(existing, ownerId, _timeProvider.GetUtcNow(), cancellationToken);
             return await BuildWriteResultAsync(existing, cancellationToken);
         }
 
@@ -455,6 +460,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var removedPhotos = existingGallery.Where(p => !retainedIds.Contains(p.Id)).ToList();
         await CleanupRemovedPhotosBestEffortAsync(removedPhotos);
 
+        await SyncHouseRulesOrThrowAsync(updated, ownerId, nowOffset, cancellationToken);
+
         var finalCover = finalGallery.FirstOrDefault(p => p.IsCover && !p.Is360) ?? finalGallery.FirstOrDefault(p => !p.Is360);
         return new ListingWriteResult(
             ListingId: updated.Id,
@@ -467,6 +474,32 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             CoverImageId: finalCover?.Id,
             CoverImageUrl: finalCover?.Url,
             Images: ListingDetailDtoMapper.ToImageDtos(finalGallery));
+    }
+
+    private async Task SyncHouseRulesOrThrowAsync(
+        Room room,
+        Guid ownerId,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HouseRulesListingSyncHelper.SyncFromListingAsync(
+                _houseRulesRepository,
+                room,
+                ownerId,
+                "Updated via listing",
+                utcNow,
+                cancellationToken,
+                _roomRepository);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ListingPublicationSyncException(
+                room.Id,
+                "Listing was updated, but house rules synchronization could not be confirmed. Retry safely.",
+                ex);
+        }
     }
 
     internal static bool HasVerifiedContentChanged(

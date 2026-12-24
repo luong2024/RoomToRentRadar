@@ -72,6 +72,11 @@ public sealed record DepositSummaryDto(
     public bool IsConfirmedCancelled => DepositTransactionDto.IsCancelled(ParsedStatus, FailureCode);
 }
 
+public sealed record DepositNotificationDto(
+    Guid TransactionId, string TransactionCode, string RoomTitle, string Status, DateTimeOffset CreatedAtUtc);
+
+public sealed record DepositNotificationsPageDto(IReadOnlyList<DepositNotificationDto> Items, string? NextCursor);
+
 public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
 
 public sealed record DepositHistoryPageDto(IReadOnlyList<DepositSummaryDto> Items, DepositHistoryCursor? NextCursor);

@@ -33,7 +33,9 @@ public static class DepositPaymentServiceRegistration
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        _ = environment;
+        var mode = configuration["DepositPayment:Mode"] ?? "Gateway";
+        if (mode != "Gateway" && !(mode == "Demo" && environment?.EnvironmentName == "Development"))
+            throw new InvalidOperationException("DepositPayment:Mode must be Gateway, or Demo in Development.");
 
         services.TryAddSingleton(TimeProvider.System);
 
@@ -55,7 +57,10 @@ public static class DepositPaymentServiceRegistration
         services.TryAddScoped<IDepositTransactionRepository, CosmosDepositTransactionRepository>();
 
         // Never disable TLS certificate validation on outbound payment gateway calls.
-        services.AddHttpClient<IDepositPaymentGateway, MoMoSandboxPaymentGateway>((_, client) =>
+        if (mode == "Demo")
+            services.AddScoped<IDepositPaymentGateway, DevelopmentDemoGateway>();
+        else
+            services.AddHttpClient<IDepositPaymentGateway, MoMoSandboxPaymentGateway>((_, client) =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;
         });

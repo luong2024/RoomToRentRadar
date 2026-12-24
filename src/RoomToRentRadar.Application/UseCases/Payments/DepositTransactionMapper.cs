@@ -22,7 +22,7 @@ internal static class DepositTransactionMapper
             Environment: transaction.Environment,
             ProviderOrderId: transaction.ProviderOrderId,
             ProviderTransactionId: transaction.ProviderTransactionId,
-            PaymentUrl: transaction.ProviderPayUrl,
+            PaymentUrl: transaction.Provider == "Demo" ? null : transaction.ProviderPayUrl,
             Status: transaction.Status.ToString(),
             FailureCode: transaction.FailureCode,
             FailureReason: transaction.FailureReason,

@@ -1,3 +1,5 @@
+using RoomToRentRadar.Domain.Enums;
+
 namespace RoomToRentRadar.Application.DTOs;
 
 public sealed record RoomHouseRulesDto(
@@ -11,7 +13,18 @@ public sealed record RoomHouseRulesDto(
     IReadOnlyList<string> AdditionalRules,
     DateTimeOffset? UpdatedAtUtc,
     Guid? UpdatedByUserId,
-    bool IsLegacyFallback);
+    bool IsLegacyFallback,
+    AccessHoursType? AccessHoursType = null,
+    string? CurfewTime = null,
+    bool? LivesWithLandlord = null,
+    bool? AllowsPets = null,
+    bool? AllowsCooking = null,
+    VisitorPolicy? VisitorPolicy = null,
+    string? VisitorConditions = null,
+    TenantGenderPreference? TenantGenderPreference = null,
+    int? MinimumLeaseMonths = null,
+    int? PaymentCycleMonths = null,
+    bool? HasRentalContract = null);
 
 public sealed record HouseRulesVersionDto(
     string RoomId,
@@ -23,7 +36,18 @@ public sealed record HouseRulesVersionDto(
     IReadOnlyList<string> AdditionalRules,
     string? ChangeNote,
     DateTimeOffset UpdatedAtUtc,
-    Guid UpdatedByUserId);
+    Guid UpdatedByUserId,
+    AccessHoursType? AccessHoursType = null,
+    string? CurfewTime = null,
+    bool? LivesWithLandlord = null,
+    bool? AllowsPets = null,
+    bool? AllowsCooking = null,
+    VisitorPolicy? VisitorPolicy = null,
+    string? VisitorConditions = null,
+    TenantGenderPreference? TenantGenderPreference = null,
+    int? MinimumLeaseMonths = null,
+    int? PaymentCycleMonths = null,
+    bool? HasRentalContract = null);
 
 public sealed record UpdateHouseRulesCommand(
     string RoomId,
@@ -35,4 +59,15 @@ public sealed record UpdateHouseRulesCommand(
     string CookingRules,
     string ParkingRules,
     IReadOnlyList<string>? AdditionalRules,
-    string? ChangeNote);
+    string? ChangeNote,
+    AccessHoursType? AccessHoursType = null,
+    string? CurfewTime = null,
+    bool? LivesWithLandlord = null,
+    bool? AllowsPets = null,
+    bool? AllowsCooking = null,
+    VisitorPolicy? VisitorPolicy = null,
+    string? VisitorConditions = null,
+    TenantGenderPreference? TenantGenderPreference = null,
+    int? MinimumLeaseMonths = null,
+    int? PaymentCycleMonths = null,
+    bool? HasRentalContract = null);

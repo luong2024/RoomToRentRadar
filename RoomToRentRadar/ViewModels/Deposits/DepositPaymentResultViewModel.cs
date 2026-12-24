@@ -880,7 +880,10 @@ public sealed partial class DepositPaymentResultViewModel : DepositScreenViewMod
         _latestAppliedSequence = appliedSequence;
         IsAttemptStateAvailable = false;
         Transaction = incoming;
-        if (incoming.ParsedStatus != DepositTransactionStatus.Pending)
+        var isTransientDemoSnapshot =
+            (incoming.ParsedStatus is DepositTransactionStatus.Initiating or DepositTransactionStatus.Unknown) &&
+            TryKeepActiveDemoQr(incoming);
+        if (incoming.ParsedStatus != DepositTransactionStatus.Pending && !isTransientDemoSnapshot)
         {
             ClearPaymentDetails();
         }

@@ -493,6 +493,36 @@
   <data name="Rental_Empty" xml:space="preserve">
     <value>Bạn chưa có yêu cầu xác nhận thuê nào.</value>
   </data>
+  <data name="Rental_Unread" xml:space="preserve"><value>Chưa đọc</value></data>
+  <data name="Rental_ReviewQueue" xml:space="preserve"><value>Yêu cầu chờ xác nhận</value></data>
+  <data name="Rental_ReviewNotice" xml:space="preserve"><value>Có yêu cầu xác nhận nhận phòng mới</value></data>
+  <data name="Rental_DecisionNotice" xml:space="preserve"><value>Có kết quả xác nhận nhận phòng</value></data>
+  <data name="Rental_InboxEmpty" xml:space="preserve"><value>Chưa có mục nào</value></data>
+  <data name="Rental_Tenant" xml:space="preserve"><value>Người thuê</value></data>
+  <data name="Rental_DecisionReasonRequired" xml:space="preserve"><value>Nhập lý do khi yêu cầu bổ sung hoặc từ chối</value></data>
+  <data name="Rental_DecisionConflict" xml:space="preserve"><value>Hồ sơ đã thay đổi. Hãy kiểm tra bản mới nhất trước khi quyết định.</value></data>
+  <data name="Rental_StatusConfirmed" xml:space="preserve"><value>Đã xác nhận</value></data>
+  <data name="Rental_StatusRejected" xml:space="preserve"><value>Đã từ chối</value></data>
+  <data name="Rental_RequestInformation" xml:space="preserve"><value>Yêu cầu bổ sung thông tin</value></data>
+  <data name="Rental_Reject" xml:space="preserve"><value>Từ chối yêu cầu</value></data>
+  <data name="Rental_Confirm" xml:space="preserve"><value>Xác nhận nhận phòng</value></data>
+  <data name="Rental_DecisionAt" xml:space="preserve"><value>Thời điểm quyết định</value></data>
+  <data name="Rental_ReviewSubmitted" xml:space="preserve"><value>Đã gửi vào {0:d}</value></data>
+  <data name="Rental_ReviewTenantInfo" xml:space="preserve"><value>Thông tin người thuê</value></data>
+  <data name="Rental_ReviewTenantUnavailable" xml:space="preserve"><value>Chưa có tên người thuê</value></data>
+  <data name="Rental_ReviewReasonLabel" xml:space="preserve"><value>Lý do bổ sung thông tin hoặc từ chối</value></data>
+  <data name="Rental_ReviewReasonPlaceholder" xml:space="preserve"><value>Nhập lý do yêu cầu bổ sung hoặc từ chối…</value></data>
+  <data name="Rental_DecisionReason" xml:space="preserve"><value>Lý do</value></data>
+  <data name="Rental_AwaitingAssignmentHelp" xml:space="preserve"><value>Hồ sơ sẽ được chuyển đến bên cho thuê khi có người phụ trách.</value></data>
+  <data name="Rental_PendingConfirmationHelp" xml:space="preserve"><value>Hồ sơ đã được giao cho bên cho thuê. Bạn sẽ nhận thông báo trong ứng dụng khi có kết quả.</value></data>
+  <data name="Rental_StatusAwaitingAssignment" xml:space="preserve"><value>Chờ phân công bên cho thuê</value></data>
+  <data name="Rental_NoticeVersion" xml:space="preserve"><value>Phiên bản {0}</value></data>
+  <data name="Rental_NoticeOutdated" xml:space="preserve"><value>Thông báo này thuộc phiên bản {0}. Bạn đang xem phiên bản {1}.</value></data>
+  <data name="Rental_ViewContract" xml:space="preserve"><value>Xem hợp đồng</value></data>
+  <data name="Rental_CloseContract" xml:space="preserve"><value>Đóng</value></data>
+  <data name="Rental_PreviousContractPage" xml:space="preserve"><value>Trang trước</value></data>
+  <data name="Rental_NextContractPage" xml:space="preserve"><value>Trang sau</value></data>
+  <data name="Rental_ContractPreviewError" xml:space="preserve"><value>Không mở được hợp đồng. Hãy làm mới hồ sơ rồi thử lại.</value></data>
   <data name="Deposit_RoomDetail_PayAction" xml:space="preserve">
     <value>Đặt cọc phòng</value>
   </data>
@@ -856,6 +886,27 @@
   <data name="Deposit_PaymentOptionsUnavailable" xml:space="preserve">
     <value>Chưa có thông tin thanh toán. Hãy kiểm tra trạng thái giao dịch rồi thử lại.</value>
   </data>
+  <data name="Deposit_NotificationsTitle" xml:space="preserve">
+    <value>Thông báo đặt cọc</value>
+  </data>
+  <data name="Deposit_NotificationsRefresh" xml:space="preserve">
+    <value>Làm mới</value>
+  </data>
+  <data name="Deposit_NotificationsSandbox" xml:space="preserve">
+    <value>Chỉ áp dụng cho thanh toán thử nghiệm</value>
+  </data>
+  <data name="Deposit_NotificationsEmpty" xml:space="preserve">
+    <value>Chưa có thông báo đặt cọc.</value>
+  </data>
+  <data name="Deposit_NotificationsSucceeded" xml:space="preserve">
+    <value>Đã xác nhận thanh toán tiền cọc</value>
+  </data>
+  <data name="Deposit_NotificationsExpired" xml:space="preserve">
+    <value>Đã hết hạn thanh toán tiền cọc</value>
+  </data>
+  <data name="Deposit_NotificationsReview" xml:space="preserve">
+    <value>Khoản thanh toán muộn cần được kiểm tra</value>
+  </data>
   <data name="Deposit_HistoryTitle" xml:space="preserve">
     <value>Lịch sử đặt cọc</value>
   </data>
@@ -891,4 +942,59 @@
   <data name="Room_ContactSignInButton" xml:space="preserve"><value>Đăng nhập</value></data>
   <data name="Room_ContactZaloFormat" xml:space="preserve"><value>Zalo: {0}</value></data>
   <data name="Room_AddressHidden" xml:space="preserve"><value>Địa chỉ tạm thời được ẩn</value></data>
+  <data name="Deposit_DemoQrTitle" xml:space="preserve"><value>QR mô phỏng – không chuyển tiền</value></data>
+  <data name="Comparison_Selected" xml:space="preserve"><value>Đã thêm</value></data>
+  <data name="Comparison_ViewButton" xml:space="preserve"><value>Xem so sánh</value></data>
+  <data name="Rental_EntryHelp" xml:space="preserve"><value>Dành cho người đã nhận phòng để xác thực hợp đồng.</value></data>
+  <data name="Rental_RoomCode" xml:space="preserve"><value>Mã phòng: {0}</value></data>
+  <data name="Rental_RoomUnit" xml:space="preserve"><value>Số phòng: {0}</value></data>
+  <data name="Rental_DateHelp" xml:space="preserve"><value>Chỉ chọn ngày hiện tại hoặc quá khứ.</value></data>
+  <data name="Rental_FileSelected" xml:space="preserve"><value>Đã chọn tệp</value></data>
+  <data name="Rental_ReplaceFile" xml:space="preserve"><value>Thay tệp</value></data>
+  <data name="Rental_ChooseFileAction" xml:space="preserve"><value>Chọn tệp</value></data>
+  <data name="Rental_RemoveFileAction" xml:space="preserve"><value>Bỏ tệp</value></data>
+  <data name="Rental_SubmitConfirmation" xml:space="preserve"><value>Gửi yêu cầu xác nhận</value></data>
+  <data name="Rental_SubmissionHelp" xml:space="preserve"><value>Kiểm tra ngày nhận phòng và hợp đồng trước khi gửi.</value></data>
+  <data name="Rental_HistoryAction" xml:space="preserve"><value>Xem lịch sử yêu cầu</value></data>
+  <data name="Inspection_Title" xml:space="preserve"><value>Checklist xem phòng</value></data>
+  <data name="Inspection_Open" xml:space="preserve"><value>Checklist xem phòng</value></data>
+  <data name="Inspection_Intro" xml:space="preserve"><value>Kiểm tra phòng thực tế và ghi lại những gì bạn quan sát.</value></data>
+  <data name="Inspection_Progress" xml:space="preserve"><value>Đã kiểm tra {0}/{1} mục</value></data>
+  <data name="Inspection_ProgressTitle" xml:space="preserve"><value>Tiến độ kiểm tra</value></data>
+  <data name="Inspection_Checked" xml:space="preserve"><value>Đã kiểm tra</value></data>
+  <data name="Inspection_ToCheck" xml:space="preserve"><value>Chưa kiểm tra</value></data>
+  <data name="Inspection_Saving" xml:space="preserve"><value>Đang lưu…</value></data>
+  <data name="Inspection_Unsaved" xml:space="preserve"><value>Có thay đổi chưa lưu</value></data>
+  <data name="Inspection_Saved" xml:space="preserve"><value>Đã lưu</value></data>
+  <data name="Inspection_UpToDate" xml:space="preserve"><value>Không có thay đổi chưa lưu</value></data>
+  <data name="Inspection_StatusError" xml:space="preserve"><value>Chưa xác nhận tiến độ</value></data>
+  <data name="Inspection_StatusNotLoaded" xml:space="preserve"><value>Chưa tải checklist</value></data>
+  <data name="Inspection_Save" xml:space="preserve"><value>Lưu tiến độ</value></data>
+  <data name="Inspection_Note" xml:space="preserve"><value>Ghi chú (không bắt buộc)</value></data>
+  <data name="Inspection_NotePlaceholder" xml:space="preserve"><value>Ghi lại điều bạn quan sát…</value></data>
+  <data name="Inspection_Private" xml:space="preserve"><value>Ghi chú riêng của bạn cho phòng này</value></data>
+  <data name="Inspection_Reload" xml:space="preserve"><value>Tải lại checklist</value></data>
+  <data name="Inspection_Retry" xml:space="preserve"><value>Thử lại</value></data>
+  <data name="Inspection_Conflict" xml:space="preserve"><value>Checklist đã được cập nhật ở nơi khác. Nội dung bạn nhập vẫn được giữ. Hãy tải lại trước khi lưu.</value></data>
+  <data name="Inspection_SignIn" xml:space="preserve"><value>Đăng nhập bằng tài khoản người thuê để dùng checklist.</value></data>
+  <data name="Inspection_NotFound" xml:space="preserve"><value>Không tìm thấy phòng này.</value></data>
+  <data name="Inspection_SaveError" xml:space="preserve"><value>Chưa thể xác nhận lưu thành công. Nội dung bạn nhập vẫn được giữ. Vui lòng thử lại.</value></data>
+  <data name="Inspection_LoadError" xml:space="preserve"><value>Không thể tải checklist. Vui lòng thử lại.</value></data>
+  <data name="Inspection_DiscardTitle" xml:space="preserve"><value>Rời đi khi chưa lưu?</value></data>
+  <data name="Inspection_DiscardMessage" xml:space="preserve"><value>Các thay đổi chưa lưu sẽ bị bỏ.</value></data>
+  <data name="Inspection_Discard" xml:space="preserve"><value>Bỏ thay đổi</value></data>
+  <data name="Inspection_KeepEditing" xml:space="preserve"><value>Tiếp tục chỉnh sửa</value></data>
+  <data name="Inspection_ReloadTitle" xml:space="preserve"><value>Tải lại checklist?</value></data>
+  <data name="Inspection_ReloadMessage" xml:space="preserve"><value>Tải lại sẽ thay nội dung chưa lưu bằng checklist mới nhất trên hệ thống.</value></data>
+  <data name="Inspection_Loading" xml:space="preserve"><value>Đang tải checklist…</value></data>
+  <data name="Inspection_CompleteHint" xml:space="preserve"><value>Đánh dấu có nghĩa là đã kiểm tra, không phải phòng đạt yêu cầu. Hãy ghi lại vấn đề trong ghi chú.</value></data>
+  <data name="Inspection_Item_locks" xml:space="preserve"><value>Khóa cửa</value></data>
+  <data name="Inspection_Item_lighting" xml:space="preserve"><value>Ánh sáng</value></data>
+  <data name="Inspection_Item_water_supply" xml:space="preserve"><value>Nguồn nước</value></data>
+  <data name="Inspection_Item_ventilation" xml:space="preserve"><value>Thông gió</value></data>
+  <data name="Inspection_Hint_locks" xml:space="preserve"><value>Thử cửa, chìa khóa và chốt cửa sổ.</value></data>
+  <data name="Inspection_Hint_lighting" xml:space="preserve"><value>Kiểm tra đèn và ánh sáng tự nhiên.</value></data>
+  <data name="Inspection_Hint_water_supply" xml:space="preserve"><value>Kiểm tra áp lực nước, vòi nước và thoát nước.</value></data>
+  <data name="Inspection_Hint_ventilation" xml:space="preserve"><value>Kiểm tra độ thoáng và dấu hiệu ẩm mốc.</value></data>
+  <data name="Inspection_Hint_generic" xml:space="preserve"><value>Kiểm tra hạng mục này thực tế và ghi lại những điểm cần lưu ý.</value></data>
 </root>

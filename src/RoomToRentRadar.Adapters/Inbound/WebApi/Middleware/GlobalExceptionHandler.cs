@@ -256,6 +256,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 houseRulesDomainEx.Message,
                 null),
 
+            InspectionChecklistDomainException inspectionChecklistDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Inspection Checklist Validation Error",
+                inspectionChecklistDomainEx.Message,
+                null),
+
             ReportDomainException reportDomainEx => (
                 StatusCodes.Status400BadRequest,
                 "Listing Report Validation Error",

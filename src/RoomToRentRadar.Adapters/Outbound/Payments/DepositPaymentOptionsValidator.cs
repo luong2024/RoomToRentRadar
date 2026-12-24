@@ -71,7 +71,7 @@ public sealed class DepositPaymentOptionsValidator : IValidateOptions<DepositPay
             errors.Add("DepositPayment:CancelledReconciliationWindowHours must be between 1 and 168.");
         }
 
-        if (options.Enabled)
+        if (options.Enabled && options.Mode != "Demo")
         {
             if (string.IsNullOrWhiteSpace(options.PartnerCode))
             {

@@ -26,7 +26,7 @@ public sealed class RentalRequestException(
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
-public sealed class RentalConfirmationService(HttpClient httpClient) : IRentalConfirmationService
+public sealed partial class RentalConfirmationService(HttpClient httpClient) : IRentalConfirmationService, IRentalWorkspaceService
 {
     private const string Path = "api/v1/rental-confirmation-requests";
 

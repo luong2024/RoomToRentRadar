@@ -314,7 +314,6 @@ public class RoomDetailModel
             foreach (var item in AvailabilityItems) lines.Add($"{item.Label}: {item.Value}");
             foreach (var item in FeeItems) lines.Add($"{item.Label}: {item.Value}");
             foreach (var item in FacilityItems) lines.Add($"{item.Label}: {item.Value}");
-            foreach (var item in ExtendedRuleItems) lines.Add($"{item.Label}: {item.Value}");
             if (IsAvailable && ContactInformation is { } contact)
             {
                 if (!string.IsNullOrWhiteSpace(LandlordTypeDisplay))

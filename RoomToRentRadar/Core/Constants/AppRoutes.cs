@@ -7,6 +7,7 @@ public static class AppRoutes
 {
     public const string Home = "home";
     public const string RoomDetail = "room-detail";
+    public const string InspectionChecklist = "inspection-checklist";
     public const string PhotoViewer = "room-photo-viewer";
     public const string PanoramaViewer = "room-360-viewer";
     public const string ManageRoomMedia = "manage-room-media";
@@ -23,12 +24,15 @@ public static class AppRoutes
     public const string EditListing = "edit-listing";
     public const string ListingLocationPicker = "listing-location-picker";
     public const string RoomDetails = "rooms/details";
+    public const string RentalInbox = "rental-inbox";
+    public const string RentalReviewDetail = "rental-review-detail";
     public const string RentalConfirmationForm = "rental-confirmation-form";
     public const string RentalConfirmationHistory = "rental-confirmation-history";
     public const string RentalConfirmationDetail = "rental-confirmation-detail";
     public const string DepositCheckout = "deposit-checkout";
     public const string DepositPaymentResult = "deposit-payment-result";
     public const string DepositHistory = "deposit-history";
+    public const string DepositNotifications = "deposit-notifications";
     public const string Booking = "booking";
     public const string ViewingAppointments = "viewings";
     public const string Conversations = "conversations";

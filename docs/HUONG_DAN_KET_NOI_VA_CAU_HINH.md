@@ -58,6 +58,29 @@ dotnet run --project src/RoomToRentRadar.Bootstrap/RoomToRentRadar.Bootstrap.csp
 > * Nếu muốn chạy database tạm trên RAM (không cần bật Cosmos DB Emulator), chỉ cần thêm:  
 >   `$env:CosmosDb__AccountEndpoint="in-memory"`
 
+### Giao yêu cầu xác nhận nhận phòng trong app
+
+Cấu hình `RentalConfirmationRouting` trên backend bằng mã phòng trong hệ thống và GUID của tài khoản `Landlord` đang hoạt động. Mẫu dưới đây giao phòng A-204 cho một tài khoản.
+
+```json
+{
+  "RentalConfirmationRouting": {
+    "Rooms": {
+      "room-204": { "PropertyId": "property-1", "BuildingId": "building-a", "UnitLabel": "A-204" }
+    },
+    "Properties": {
+      "property-1": {
+        "Buildings": {
+          "building-a": { "LandlordUserId": "11111111-1111-1111-1111-111111111111", "Authorized": true }
+        }
+      }
+    }
+  }
+}
+```
+
+Có thể khai báo `PropertyContact` cùng cấp với `Buildings` cho tài khoản được giao cả cơ sở. Mục cấu hình của tòa được ưu tiên, kể cả khi `Authorized` là `false`. Hồ sơ mới hoặc gửi lại được giao sau khi lưu thành công. Nếu chưa có tài khoản hợp lệ, hồ sơ hiển thị Chờ phân công. Backend định kỳ phân công hồ sơ chờ và chuyển các hồ sơ đang chờ duyệt khi đổi người phụ trách. Thu hồi quyền chặn tài khoản cũ ngay khi backend nhận cấu hình mới. Hồ sơ chờ xác nhận từ trước T42.1 cũng được phân công tự động theo cấu hình hiện tại, giữ nguyên mã hồ sơ và phiên bản. Tài khoản đang được giao có thể xem riêng hợp đồng của phiên bản hiện hành trong lúc hồ sơ chờ duyệt.
+
 ### Cách 2: Chạy bằng Visual Studio
 1. Mở file `RoomToRentRadar.slnx`.
 2. Chuột phải vào project **`RoomToRentRadar.Bootstrap`** $\rightarrow$ chọn **Set as Startup Project**.

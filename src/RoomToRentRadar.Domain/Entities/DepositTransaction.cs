@@ -73,6 +73,12 @@ public sealed class DepositTransaction
     public int ReconciliationAttempts { get; private set; }
     public string? ConcurrencyToken { get; private set; }
 
+    private DepositTransactionStatus _persistedStatus;
+
+    public bool HasNewSettlement => Status != _persistedStatus &&
+        Status is DepositTransactionStatus.Succeeded or DepositTransactionStatus.Expired
+            or DepositTransactionStatus.RequiresManualReview;
+
     public bool IsActiveInFlight =>
         Status is DepositTransactionStatus.Initiating
             or DepositTransactionStatus.Pending
@@ -134,6 +140,7 @@ public sealed class DepositTransaction
         ProviderResponseCode = providerResponseCode;
         ProviderResponseMessage = providerResponseMessage;
         Status = status;
+        _persistedStatus = status;
         FailureCode = failureCode;
         FailureReason = failureReason;
         ManualReviewReason = manualReviewReason;
@@ -667,6 +674,7 @@ public sealed class DepositTransaction
     public void SetConcurrencyToken(string? concurrencyToken)
     {
         ConcurrencyToken = concurrencyToken;
+        _persistedStatus = Status;
     }
 
     private static string ValidateTransactionCode(string? transactionCode)

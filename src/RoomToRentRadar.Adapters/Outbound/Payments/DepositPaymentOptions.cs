@@ -16,6 +16,7 @@ public sealed class DepositPaymentOptions
     public const string DefaultMoMoSandboxQueryUrl = "https://test-payment.momo.vn/v2/gateway/api/query";
 
     public bool Enabled { get; set; } = false;
+    public string Mode { get; set; } = "Gateway";
 
     public string Provider { get; set; } = MoMoProvider;
 

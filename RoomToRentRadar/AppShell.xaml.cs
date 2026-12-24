@@ -50,6 +50,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            Routing.RegisterRoute(AppRoutes.InspectionChecklist, typeof(Views.InspectionChecklists.InspectionChecklistPage));
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
@@ -91,6 +92,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            Routing.RegisterRoute(AppRoutes.InspectionChecklist, typeof(Views.InspectionChecklists.InspectionChecklistPage));
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
@@ -185,6 +187,8 @@ namespace RoomToRentRadar
 
         private static void RegisterRentalConfirmationRoutes()
         {
+            Routing.RegisterRoute(AppRoutes.RentalInbox, typeof(RentalInboxPage));
+            Routing.RegisterRoute(AppRoutes.RentalReviewDetail, typeof(RentalReviewDetailPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
@@ -195,6 +199,12 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
             Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
             Routing.RegisterRoute(AppRoutes.DepositHistory, typeof(DepositHistoryPage));
+            Routing.RegisterRoute(AppRoutes.DepositNotifications, typeof(DepositNotificationsPage));
+
+            var notificationsMenu = new MenuItem();
+            notificationsMenu.SetBinding(MenuItem.TextProperty, new Binding(
+                "[Deposit_NotificationsTitle]", source: LocalizationResourceManager.Instance));
+            ShellItem notificationsItem = notificationsMenu;
 
             var historyMenu = new MenuItem();
             historyMenu.SetBinding(MenuItem.TextProperty, new Binding(
@@ -207,10 +217,22 @@ namespace RoomToRentRadar
                     _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositHistory, _sessionService.CurrentUser)
                         == RouteAccessStatus.Allowed;
                 Shell.SetFlyoutItemIsVisible(historyItem, visible);
+                Shell.SetFlyoutItemIsVisible(notificationsItem, _sessionService?.IsAuthenticated == true &&
+                    _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositNotifications, _sessionService.CurrentUser)
+                        == RouteAccessStatus.Allowed);
             }
 
             UpdateVisibility();
             Items.Add(historyItem);
+            Items.Add(notificationsItem);
+            notificationsMenu.Clicked += async (_, _) =>
+            {
+                FlyoutIsPresented = false;
+                if (CurrentPage is not DepositNotificationsPage)
+                {
+                    await NavigateProtectedTabAsync(AppRoutes.DepositNotifications);
+                }
+            };
             if (_sessionService is { } session)
             {
                 session.CurrentUserChanged += (_, _) => Dispatcher.Dispatch(UpdateVisibility);

@@ -7,6 +7,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.HouseRules;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 
@@ -22,6 +23,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
     private readonly IRoomListingVisibilityWriter? _visibilityWriter;
     private readonly IRoomListingCacheInvalidator? _cacheInvalidator;
     private readonly IListingGallerySyncService? _gallerySyncService;
+    private readonly IHouseRulesRepository? _houseRulesRepository;
     private readonly TimeProvider _timeProvider;
 
     public CreateListingUseCase(
@@ -35,7 +37,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         IRoomListingVisibilityWriter? visibilityWriter = null,
         IRoomListingCacheInvalidator? cacheInvalidator = null,
         IListingGallerySyncService? gallerySyncService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IHouseRulesRepository? houseRulesRepository = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
@@ -48,6 +51,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         _cacheInvalidator = cacheInvalidator;
         _gallerySyncService = gallerySyncService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _houseRulesRepository = houseRulesRepository;
     }
 
     public async Task<ListingWriteResult> ExecuteAsync(Guid ownerId, ListingWriteRequest request, CancellationToken cancellationToken = default)
@@ -72,6 +76,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                 }
 
                 existing = await CompletePendingGalleryAndPublicationSyncAsync(existing, isInitialCreate: false, cancellationToken);
+                await SyncHouseRulesOrThrowAsync(existing, ownerId, _timeProvider.GetUtcNow(), cancellationToken);
                 return await BuildWriteResultAsync(existing, cancellationToken);
             }
         }
@@ -243,6 +248,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                 if (verifiedExisting.PendingGallerySync is null)
                 {
                     verifiedExisting = await CompletePendingGalleryAndPublicationSyncAsync(verifiedExisting, isInitialCreate: false, cancellationToken);
+                    await SyncHouseRulesOrThrowAsync(verifiedExisting, ownerId, _timeProvider.GetUtcNow(), cancellationToken);
                     return await BuildWriteResultAsync(verifiedExisting, cancellationToken);
                 }
 
@@ -258,6 +264,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         // never delete them if gallery or projection sync fails transiently.
         room = await CompletePendingGalleryAndPublicationSyncAsync(room, isInitialCreate: true, cancellationToken);
 
+        await SyncHouseRulesOrThrowAsync(room, ownerId, nowOffset, cancellationToken);
+
         var cover = galleryPhotos.FirstOrDefault(p => p.IsCover && !p.Is360) ?? galleryPhotos.FirstOrDefault(p => !p.Is360);
         return new ListingWriteResult(
             ListingId: id,
@@ -270,6 +278,32 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             CoverImageId: cover?.Id,
             CoverImageUrl: cover?.Url,
             Images: ListingDetailDtoMapper.ToImageDtos(galleryPhotos));
+    }
+
+    private async Task SyncHouseRulesOrThrowAsync(
+        Room room,
+        Guid ownerId,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HouseRulesListingSyncHelper.SyncFromListingAsync(
+                _houseRulesRepository,
+                room,
+                ownerId,
+                "Initial house rules",
+                utcNow,
+                cancellationToken,
+                _roomRepository);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ListingPublicationSyncException(
+                room.Id,
+                "Listing was created, but house rules synchronization could not be confirmed. Retry safely without re-uploading photos.",
+                ex);
+        }
     }
 
     private async Task<(bool CanDeleteBlobs, Room? ExistingRoom)> VerifyCreateNotCommittedBeforeCleanupAsync(

@@ -15,23 +15,46 @@ public sealed partial class RentalConfirmationDetailViewModel(
     private (RentalConfirmation Request, (Guid? UserId, long Epoch) Session)? _navigationResult;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasRequest), nameof(CanResubmit), nameof(StatusText), nameof(ReasonText),
-        nameof(MoveInDateText), nameof(SubmittedAtText))]
+    [NotifyPropertyChangedFor(nameof(HasRequest), nameof(CanResubmit), nameof(StatusText), nameof(StatusHelpText),
+        nameof(HasStatusHelp), nameof(ReasonText),
+        nameof(MoveInDateText), nameof(SubmittedAtText), nameof(DecisionAtText), nameof(HasReason), nameof(HasDecision), nameof(NoticeText))]
     private RentalConfirmation? _request;
+    private int? _notificationVersion;
+    public string? NoticeText => RentalVersionNotice.For(_notificationVersion, Request?.SubmissionVersion);
 
     public bool HasRequest => Request is not null;
     public bool CanResubmit => Request?.NeedsMoreInformation == true;
-    public string? StatusText => Request is { } request ? RentalHistoryItem.StatusText(request.Status) : null;
-    public string? ReasonText => Request is { NeedsMoreInformation: true } request
-        ? (string.IsNullOrWhiteSpace(request.NeedsMoreInformationReason)
-            ? Text("Rental_ReasonUnavailable") : request.NeedsMoreInformationReason)
-        : null;
+    public string? StatusText => Request is { } request ? RentalHistoryItem.StatusText(request.RequestStatus) : null;
+    public string? StatusHelpText => Request?.RequestStatus switch
+    {
+        RentalRequestStatus.AwaitingAssignment => Text("Rental_AwaitingAssignmentHelp"),
+        RentalRequestStatus.PendingConfirmation => Text("Rental_PendingConfirmationHelp"),
+        _ => null
+    };
+    public bool HasStatusHelp => StatusHelpText is not null;
+    public string? ReasonText => Request switch
+    {
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation or RentalRequestStatus.Rejected, DecisionReason: { } reason }
+            when !string.IsNullOrWhiteSpace(reason) => reason,
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation, NeedsMoreInformationReason: { } reason }
+            when !string.IsNullOrWhiteSpace(reason) => reason,
+        { RequestStatus: RentalRequestStatus.NeedsMoreInformation } => Text("Rental_ReasonUnavailable"),
+        _ => null
+    };
+    public bool HasReason => ReasonText is not null;
+    public bool HasDecision => Request?.DecisionAt is not null;
+    public string? DecisionAtText => Request?.DecisionAt?.ToLocalTime().ToString("g");
     public string? MoveInDateText => Request?.MoveInDate.ToString("d");
     public string? SubmittedAtText => Request?.SubmittedAt.ToLocalTime().ToString("g");
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         CancelLoad();
+        if (query.ContainsKey("requestId"))
+        {
+            _notificationVersion = RentalVersionNotice.Parse(query);
+            OnPropertyChanged(nameof(NoticeText));
+        }
         if (query.TryGetValue("requestId", out var id))
         {
             var requestedId = Guid.TryParse(id?.ToString(), out var parsed) ? parsed : Guid.Empty;
