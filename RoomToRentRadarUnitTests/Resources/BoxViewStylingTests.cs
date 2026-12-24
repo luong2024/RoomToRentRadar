@@ -34,6 +34,76 @@ public class BoxViewStylingTests
         });
     }
 
+    [Test]
+    public void ChatConversationPage_MessagesListFooter_UsesNonInteractiveTransparentGridSpacer()
+    {
+        var doc = XDocument.Load(Locate("RoomToRentRadar/Pages/ChatConversationPage.xaml"));
+
+        var messagesList = doc.Descendants(MauiNs + "CollectionView")
+            .Single(cv => (string?)cv.Attribute(XNs + "Name") == "MessagesList");
+
+        var footer = messagesList.Element(MauiNs + "CollectionView.Footer");
+        Assert.That(footer, Is.Not.Null, "MessagesList must keep a CollectionView.Footer bottom spacer.");
+
+        var footerBoxViews = footer!.Descendants(MauiNs + "BoxView").ToList();
+        var spacerGrid = footer.Elements(MauiNs + "Grid").SingleOrDefault();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(footerBoxViews, Is.Empty, "MessagesList footer must not use a BoxView spacer.");
+            Assert.That(spacerGrid, Is.Not.Null, "MessagesList footer must use a Grid spacer.");
+            Assert.That((string?)spacerGrid!.Attribute("HeightRequest"), Is.EqualTo("{StaticResource Space12}"));
+            Assert.That((string?)spacerGrid.Attribute("BackgroundColor"), Is.EqualTo("Transparent"));
+            Assert.That((string?)spacerGrid.Attribute("InputTransparent"), Is.EqualTo("True"));
+            Assert.That((string?)spacerGrid.Attribute("AutomationProperties.IsInAccessibleTree"), Is.EqualTo("False"));
+        });
+    }
+
+    [Test]
+    public void ChatConversationPage_HeaderDividerBoxView_KeepsBorderSubtleThemeToken()
+    {
+        var doc = XDocument.Load(Locate("RoomToRentRadar/Pages/ChatConversationPage.xaml"));
+        var boxViews = doc.Descendants(MauiNs + "BoxView").ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(boxViews, Has.Count.EqualTo(1), "ChatConversationPage should only retain the 1dp header divider BoxView.");
+            var divider = boxViews[0];
+            Assert.That((string?)divider.Attribute("HeightRequest"), Is.EqualTo("1"));
+            var color = (string?)divider.Attribute("Color") ?? string.Empty;
+            Assert.That(color, Does.Contain("BorderSubtleLight"));
+            Assert.That(color, Does.Contain("BorderSubtleDark"));
+        });
+    }
+
+    [Test]
+    public void AllXamlBoxViews_NeverUseColorTransparentWithoutTransparentBackground()
+    {
+        var mauiRoot = Path.GetDirectoryName(Locate("RoomToRentRadar/App.xaml"))!;
+        var xamlFiles = Directory.GetFiles(mauiRoot, "*.xaml", SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                     && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+
+        var offenders = new List<string>();
+        foreach (var file in xamlFiles)
+        {
+            var doc = XDocument.Load(file);
+            foreach (var boxView in doc.Descendants(MauiNs + "BoxView"))
+            {
+                var color = (string?)boxView.Attribute("Color");
+                var background = (string?)boxView.Attribute("BackgroundColor");
+                if (string.Equals(color, "Transparent", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(background, "Transparent", StringComparison.OrdinalIgnoreCase))
+                {
+                    offenders.Add(Path.GetRelativePath(mauiRoot, file));
+                }
+            }
+        }
+
+        Assert.That(offenders, Is.Empty,
+            $"BoxView elements with Color='Transparent' must also set BackgroundColor='Transparent' or use a layout spacer. Offenders: {string.Join(", ", offenders)}");
+    }
+
     private static string Locate(string relativePath)
     {
         var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);

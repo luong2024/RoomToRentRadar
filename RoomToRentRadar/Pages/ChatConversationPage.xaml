@@ -317,7 +317,10 @@
                     </CollectionView.ItemTemplate>
 
                     <CollectionView.Footer>
-                        <BoxView HeightRequest="{StaticResource Space12}" Color="Transparent" />
+                        <Grid HeightRequest="{StaticResource Space12}"
+                              BackgroundColor="Transparent"
+                              InputTransparent="True"
+                              AutomationProperties.IsInAccessibleTree="False" />
                     </CollectionView.Footer>
                 </CollectionView>
             </feedback:StateView.BodyContent>
