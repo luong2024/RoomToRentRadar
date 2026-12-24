@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
@@ -113,8 +114,28 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
         return saved.ToDomain();
     }
 
+    public async Task<long> GetTokenOwnershipVersionAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return 0L;
+        }
+
+        await _dbContext.EnsureNotificationsContainersAsync(cancellationToken);
+        var ownerDoc = await ReadTokenOwnerAsync(token, cancellationToken);
+        return ownerDoc?.OwnershipVersion ?? 0L;
+    }
+
+    public Task<PushDeviceRegistration> ClaimAndUpsertAsync(
+        PushDeviceRegistration registration,
+        CancellationToken cancellationToken = default) =>
+        ClaimAndUpsertAsync(registration, expectedOwnershipVersion: null, cancellationToken);
+
     public async Task<PushDeviceRegistration> ClaimAndUpsertAsync(
         PushDeviceRegistration registration,
+        long? expectedOwnershipVersion,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -124,6 +145,7 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
         var (previousOwnerUserId, claimedVersion, _) = await ClaimTokenOwnershipAtomicallyAsync(
             registration.Token,
             activeUserPartition,
+            expectedOwnershipVersion,
             registration.UpdatedAtUtc,
             cancellationToken);
 
@@ -329,6 +351,7 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
     private async Task<(string? PreviousOwnerUserId, long OwnershipVersion, string? ClaimedEtag)> ClaimTokenOwnershipAtomicallyAsync(
         string token,
         string newOwnerUserId,
+        long? expectedOwnershipVersion,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
@@ -339,8 +362,15 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
             cancellationToken.ThrowIfCancellationRequested();
 
             var existing = await _dbContext.PushDevices.ReadItemAsync(ownerId, ownerPartition, cancellationToken);
+            var currentVersion = existing?.OwnershipVersion ?? 0L;
+            if (expectedOwnershipVersion.HasValue && currentVersion != expectedOwnershipVersion.Value)
+            {
+                throw new ConcurrencyConflictException(
+                    $"Push device token ownership version mismatch. Expected {expectedOwnershipVersion.Value}, actual {currentVersion}.");
+            }
+
             var previousOwner = existing is { IsActive: true } ? existing.OwnerUserId : null;
-            var nextVersion = checked((existing?.OwnershipVersion ?? 0L) + 1L);
+            var nextVersion = checked(currentVersion + 1L);
 
             var nextDoc = new PushDeviceDocument
             {
@@ -369,7 +399,8 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
             }
             catch (CosmosException ex) when (CanRetryOwnershipConflict(ex, attempt))
             {
-                // Competing registration updated the single token-owner lease; retry with fresh ETag.
+                // Competing registration or logout updated the single token-owner lease; retry with fresh ETag
+                // (when expectedOwnershipVersion is set, the next iteration will re-check the version and fail with 409).
             }
         }
     }
@@ -393,17 +424,42 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
             cancellationToken.ThrowIfCancellationRequested();
 
             var existing = await _dbContext.PushDevices.ReadItemAsync(ownerId, ownerPartition, cancellationToken);
-            if (existing is null || !string.Equals(existing.OwnerUserId, ownerUserId, StringComparison.Ordinal))
+            if (existing is null)
             {
-                return (false, existing?.OwnershipVersion);
+                // No lease exists yet (e.g. an in-flight POST was paused before writing):
+                // create an inactive tombstone lease at version 1 so stale POSTs carrying version 0 are rejected.
+                var inactiveDoc = new PushDeviceDocument
+                {
+                    Id = ownerId,
+                    UserId = ownerPartition,
+                    OwnerUserId = ownerUserId,
+                    OwnershipVersion = 1L,
+                    Token = token.Trim(),
+                    IsActive = false,
+                    CreatedAtUtc = nowUtc,
+                    UpdatedAtUtc = nowUtc
+                };
+
+                try
+                {
+                    await _dbContext.PushDevices.CreateItemAsync(inactiveDoc, ownerPartition, cancellationToken);
+                    return (true, 1L);
+                }
+                catch (CosmosException ex) when (CanRetryOwnershipConflict(ex, attempt))
+                {
+                    // A concurrent POST created the lease first; re-read and release it on the next iteration.
+                    continue;
+                }
             }
 
-            if (!existing.IsActive)
+            if (existing.IsActive && !string.Equals(existing.OwnerUserId, ownerUserId, StringComparison.Ordinal))
             {
-                return (true, existing.OwnershipVersion);
+                // Another account currently owns the active token; never release or mutate their lease.
+                return (false, existing.OwnershipVersion);
             }
 
             var nextVersion = checked((existing.OwnershipVersion ?? 0L) + 1L);
+            existing.OwnerUserId = ownerUserId;
             existing.IsActive = false;
             existing.OwnershipVersion = nextVersion;
             existing.UpdatedAtUtc = nowUtc;

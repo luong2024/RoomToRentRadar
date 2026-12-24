@@ -17,6 +17,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 [Produces("application/json")]
 public sealed class NotificationsController : ControllerBase
 {
+    private readonly IGetPushDeviceOwnershipVersionUseCase _getDeviceOwnershipVersionUseCase;
     private readonly IRegisterPushDeviceUseCase _registerDeviceUseCase;
     private readonly IUnregisterPushDeviceUseCase _unregisterDeviceUseCase;
     private readonly IGetNotificationSettingsUseCase _getSettingsUseCase;
@@ -25,6 +26,7 @@ public sealed class NotificationsController : ControllerBase
     private readonly IDispatchListingAlertsUseCase _dispatchListingAlertsUseCase;
 
     public NotificationsController(
+        IGetPushDeviceOwnershipVersionUseCase getDeviceOwnershipVersionUseCase,
         IRegisterPushDeviceUseCase registerDeviceUseCase,
         IUnregisterPushDeviceUseCase unregisterDeviceUseCase,
         IGetNotificationSettingsUseCase getSettingsUseCase,
@@ -32,6 +34,7 @@ public sealed class NotificationsController : ControllerBase
         IGetMyAlertHistoryUseCase getAlertHistoryUseCase,
         IDispatchListingAlertsUseCase dispatchListingAlertsUseCase)
     {
+        _getDeviceOwnershipVersionUseCase = getDeviceOwnershipVersionUseCase ?? throw new ArgumentNullException(nameof(getDeviceOwnershipVersionUseCase));
         _registerDeviceUseCase = registerDeviceUseCase ?? throw new ArgumentNullException(nameof(registerDeviceUseCase));
         _unregisterDeviceUseCase = unregisterDeviceUseCase ?? throw new ArgumentNullException(nameof(unregisterDeviceUseCase));
         _getSettingsUseCase = getSettingsUseCase ?? throw new ArgumentNullException(nameof(getSettingsUseCase));
@@ -40,10 +43,33 @@ public sealed class NotificationsController : ControllerBase
         _dispatchListingAlertsUseCase = dispatchListingAlertsUseCase ?? throw new ArgumentNullException(nameof(dispatchListingAlertsUseCase));
     }
 
+    [HttpGet("devices/version")]
+    [ProducesResponseType(typeof(PushDeviceOwnershipVersionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetDeviceOwnershipVersion(
+        [FromQuery] string? token,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError))
+        {
+            return authError!;
+        }
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new RequestValidationException("token", "Query parameter 'token' is required.");
+        }
+
+        var result = await _getDeviceOwnershipVersionUseCase.ExecuteAsync(userId, token, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("devices")]
     [ProducesResponseType(typeof(PushDeviceDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RegisterDevice(
         [FromBody] RegisterPushDeviceRequest? request,
         CancellationToken cancellationToken)
@@ -60,7 +86,11 @@ public sealed class NotificationsController : ControllerBase
 
         var result = await _registerDeviceUseCase.ExecuteAsync(
             userId,
-            new RegisterPushDeviceCommand(request.Token, request.Platform, request.DeviceName),
+            new RegisterPushDeviceCommand(
+                request.Token,
+                request.Platform,
+                request.DeviceName,
+                request.ExpectedOwnershipVersion),
             cancellationToken);
 
         return Ok(result);

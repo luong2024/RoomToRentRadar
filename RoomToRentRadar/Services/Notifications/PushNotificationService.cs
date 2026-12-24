@@ -10,12 +10,14 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
     internal const string PendingUnregisterTokenStorageKey = "push_notification_pending_unregister_token";
     internal const string PendingUnregisterUserIdStorageKey = "push_notification_pending_unregister_user_id";
     internal const string PendingNativeTokenDeleteStorageKey = "push_notification_pending_native_token_delete";
+    internal static readonly TimeSpan DefaultNativeTokenOperationTimeout = TimeSpan.FromSeconds(10);
 
     private readonly INotificationPreferencesClient _preferencesClient;
     private readonly IPlatformNotificationPermissionService _permissionService;
     private readonly INativePushTokenProvider _tokenProvider;
     private readonly ISecureStorageService _secureStorage;
     private readonly IAuthSessionState _authSessionState;
+    private readonly TimeSpan _nativeTokenOperationTimeout;
 
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly object _stateLock = new();
@@ -31,13 +33,22 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         IPlatformNotificationPermissionService permissionService,
         INativePushTokenProvider tokenProvider,
         ISecureStorageService secureStorage,
-        IAuthSessionState authSessionState)
+        IAuthSessionState authSessionState,
+        TimeSpan? nativeTokenOperationTimeout = null)
     {
         _preferencesClient = preferencesClient ?? throw new ArgumentNullException(nameof(preferencesClient));
         _permissionService = permissionService ?? throw new ArgumentNullException(nameof(permissionService));
         _tokenProvider = tokenProvider ?? throw new ArgumentNullException(nameof(tokenProvider));
         _secureStorage = secureStorage ?? throw new ArgumentNullException(nameof(secureStorage));
         _authSessionState = authSessionState ?? throw new ArgumentNullException(nameof(authSessionState));
+        if (nativeTokenOperationTimeout is { } timeout && timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(nativeTokenOperationTimeout),
+                "Native token operation timeout must be positive.");
+        }
+
+        _nativeTokenOperationTimeout = nativeTokenOperationTimeout ?? DefaultNativeTokenOperationTimeout;
         _authSessionState.CurrentUserChanged += OnAuthSessionUserChanged;
     }
 
@@ -248,7 +259,7 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         }
 
         // Only register genuine tokens issued by a native push provider (never register fake/simulated tokens).
-        var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
+        var tokenResult = await GetRegistrationTokenBoundedAsync(callerSession, cancellationToken);
         if (!IsSessionSnapshotValid(callerSession) ||
             !tokenResult.IsAvailable ||
             tokenResult.IsSimulated ||
@@ -298,7 +309,7 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         if (hadPendingDelete)
         {
             // Pending native deletion just invalidated the previous native token; fetch a fresh post-delete token.
-            var freshResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
+            var freshResult = await GetRegistrationTokenBoundedAsync(callerSession, cancellationToken);
             if (!IsSessionSnapshotValid(callerSession) ||
                 !freshResult.IsAvailable ||
                 freshResult.IsSimulated ||
@@ -339,12 +350,33 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
         var registrationCompleted = false;
         try
         {
-            await _preferencesClient.RegisterDeviceAsync(
+            var expectedOwnershipVersion = await _preferencesClient.GetDeviceOwnershipVersionAsync(
                 trimmedToken,
-                _permissionService.CurrentPlatform,
-                _permissionService.DeviceDisplayName,
                 regCts.Token);
-            registrationCompleted = true;
+
+            if (!IsSessionSnapshotValid(snapshot))
+            {
+                // Session changed or logout began before POST was issued; fall through to invalidation handling.
+            }
+            else if (expectedOwnershipVersion.HasValue)
+            {
+                await _preferencesClient.RegisterDeviceAsync(
+                    trimmedToken,
+                    _permissionService.CurrentPlatform,
+                    _permissionService.DeviceDisplayName,
+                    expectedOwnershipVersion,
+                    regCts.Token);
+                registrationCompleted = true;
+            }
+            else
+            {
+                await _preferencesClient.RegisterDeviceAsync(
+                    trimmedToken,
+                    _permissionService.CurrentPlatform,
+                    _permissionService.DeviceDisplayName,
+                    regCts.Token);
+                registrationCompleted = true;
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -585,7 +617,7 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
 
         try
         {
-            await _tokenProvider.DeleteRegistrationTokenAsync(cancellationToken);
+            await DeleteRegistrationTokenBoundedAsync(cancellationToken);
             _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
 
             // If a local device token was stored prior to this native deletion, it is now dead in Firebase;
@@ -618,14 +650,68 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
     {
         try
         {
-            await _tokenProvider.DeleteRegistrationTokenAsync(CancellationToken.None);
+            await DeleteRegistrationTokenBoundedAsync(CancellationToken.None);
             _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
         }
         catch
         {
-            // Record failure so the next startup/login retries native token rotation before registering.
+            // Record failure or timeout so the next startup/login retries native token rotation before registering.
             await _secureStorage.SetAsync(PendingNativeTokenDeleteStorageKey, "1");
         }
+    }
+
+    private async Task<PushTokenResult> GetRegistrationTokenBoundedAsync(
+        SessionSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        CancellationTokenSource regCts;
+        lock (_stateLock)
+        {
+            if (!IsSessionSnapshotValidUnlocked(snapshot))
+            {
+                return PushTokenResult.Unavailable();
+            }
+
+            regCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            regCts.CancelAfter(_nativeTokenOperationTimeout);
+            _activeRegistrationCts = regCts;
+        }
+
+        try
+        {
+            var tokenResult = await _tokenProvider
+                .GetRegistrationTokenAsync(regCts.Token)
+                .WaitAsync(regCts.Token);
+
+            return IsSessionSnapshotValid(snapshot)
+                ? tokenResult
+                : PushTokenResult.Unavailable();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return PushTokenResult.Unavailable();
+        }
+        finally
+        {
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_activeRegistrationCts, regCts))
+                {
+                    _activeRegistrationCts = null;
+                }
+            }
+
+            regCts.Dispose();
+        }
+    }
+
+    private async Task DeleteRegistrationTokenBoundedAsync(CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_nativeTokenOperationTimeout);
+        await _tokenProvider
+            .DeleteRegistrationTokenAsync(timeoutCts.Token)
+            .WaitAsync(timeoutCts.Token);
     }
 
     private async Task DeactivateStoredDeviceIfPermissionRevokedCoreAsync(CancellationToken cancellationToken)

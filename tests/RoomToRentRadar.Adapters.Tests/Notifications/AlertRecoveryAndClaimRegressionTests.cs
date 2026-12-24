@@ -392,14 +392,90 @@ public class AlertRecoveryAndClaimRegressionTests
         });
     }
 
+    [Test]
+    public async Task ClaimAndUpsertAsync_WhenPausedPostResumesAfterUnregister_RejectsStaleVersionAndAllowsFreshLoginWithNewVersion()
+    {
+        using var innerContext = CosmosDbContext.CreateInMemory();
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string token = "fcm-stale-post-after-delete-token";
+
+        var postPausedBeforeLeaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStalePost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pausedOnce = 0;
+
+        var interceptingPushDevices = new InterceptingPushDeviceContainer(
+            innerContext.PushDevices,
+            onBeforeCreateAsync: async (item, _) =>
+            {
+                // Pause the stale POST right before it writes the active token-owner lease document.
+                if (item.IsActive &&
+                    !string.IsNullOrEmpty(item.OwnerUserId) &&
+                    string.Equals(item.OwnerUserId, userA.ToString("D"), StringComparison.Ordinal) &&
+                    Interlocked.Exchange(ref pausedOnce, 1) == 0)
+                {
+                    postPausedBeforeLeaseWrite.TrySetResult();
+                    await releaseStalePost.Task;
+                }
+            });
+
+        var repo = new CosmosPushDeviceRepository(new PushDeviceInterceptingCosmosDbContext(innerContext, interceptingPushDevices));
+
+        // 1. Client fetches current ownership version before sending POST (0 for new token).
+        var versionBeforeLogout = await repo.GetTokenOwnershipVersionAsync(token);
+        Assert.That(versionBeforeLogout, Is.EqualTo(0L));
+
+        // 2. Start POST with expectedOwnershipVersion = 0 and pause it before backend writes the lease.
+        var staleReg = PushDeviceRegistration.Create(userA, token, PushPlatform.Android, "Pixel-A", FixedNowUtc);
+        var stalePostTask = repo.ClaimAndUpsertAsync(staleReg, expectedOwnershipVersion: versionBeforeLogout);
+
+        await postPausedBeforeLeaseWrite.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 3. Logout / DELETE runs while stale POST is still paused in flight -> increments ownership version.
+        await repo.DeactivateByTokenAsync(userA, token, FixedNowUtc.AddSeconds(1));
+        var versionAfterLogout = await repo.GetTokenOwnershipVersionAsync(token);
+        Assert.That(versionAfterLogout, Is.GreaterThan(versionBeforeLogout),
+            "DELETE /devices must increment token ownership version even when POST has not yet written.");
+
+        // 4. Resume the stale POST -> must be rejected with ConcurrencyConflictException and stay inactive.
+        releaseStalePost.TrySetResult();
+        Assert.ThrowsAsync<RoomToRentRadar.Application.Exceptions.ConcurrencyConflictException>(
+            async () => await stalePostTask.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        var activeForA = await repo.GetByUserIdAsync(userA, activeOnly: true);
+        Assert.That(activeForA, Is.Empty, "Stale POST must never leave registration active after DELETE.");
+
+        // 5. Subsequent valid login fetches the new version and registers successfully.
+        var freshReg = PushDeviceRegistration.Create(userB, token, PushPlatform.Android, "Pixel-B", FixedNowUtc.AddSeconds(2));
+        var savedFresh = await repo.ClaimAndUpsertAsync(freshReg, expectedOwnershipVersion: versionAfterLogout);
+        var activeForB = await repo.GetByUserIdAsync(userB, activeOnly: true);
+        var versionAfterFreshLogin = await repo.GetTokenOwnershipVersionAsync(token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedFresh.IsActive, Is.True);
+            Assert.That(activeForB, Has.Count.EqualTo(1));
+            Assert.That(activeForB[0].Token, Is.EqualTo(token));
+            Assert.That(versionAfterFreshLogin, Is.EqualTo(versionAfterLogout + 1L));
+        });
+    }
+
     private sealed class InterceptingPushDeviceContainer(
         ICosmosContainer<PushDeviceDocument> inner,
         Func<CosmosReadQuery<PushDeviceDocument>, Task>? onBeforeQueryAsync = null,
-        Func<PushDeviceDocument, string, string, Task>? onBeforeReplaceAsync = null)
+        Func<PushDeviceDocument, string, string, Task>? onBeforeReplaceAsync = null,
+        Func<PushDeviceDocument, string, Task>? onBeforeCreateAsync = null)
         : ICosmosContainer<PushDeviceDocument>
     {
-        public Task<PushDeviceDocument> CreateItemAsync(PushDeviceDocument item, string partitionKey, CancellationToken cancellationToken = default) =>
-            inner.CreateItemAsync(item, partitionKey, cancellationToken);
+        public async Task<PushDeviceDocument> CreateItemAsync(PushDeviceDocument item, string partitionKey, CancellationToken cancellationToken = default)
+        {
+            if (onBeforeCreateAsync is not null)
+            {
+                await onBeforeCreateAsync(item, partitionKey);
+            }
+
+            return await inner.CreateItemAsync(item, partitionKey, cancellationToken);
+        }
 
         public Task<PushDeviceDocument> UpsertItemAsync(PushDeviceDocument item, string partitionKey, CancellationToken cancellationToken = default) =>
             inner.UpsertItemAsync(item, partitionKey, cancellationToken);

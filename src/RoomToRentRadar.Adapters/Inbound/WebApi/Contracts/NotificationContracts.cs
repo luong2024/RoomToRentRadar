@@ -5,7 +5,8 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 public sealed record RegisterPushDeviceRequest(
     string Token,
     PushPlatform Platform,
-    string? DeviceName = null);
+    string? DeviceName = null,
+    long? ExpectedOwnershipVersion = null);
 
 public sealed record UnregisterPushDeviceRequest(
     string Token);

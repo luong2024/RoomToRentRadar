@@ -34,7 +34,11 @@ public sealed record PushDeliveryResult(
 public sealed record RegisterPushDeviceCommand(
     string Token,
     PushPlatform Platform,
-    string? DeviceName = null);
+    string? DeviceName = null,
+    long? ExpectedOwnershipVersion = null);
+
+public sealed record PushDeviceOwnershipVersionDto(
+    long OwnershipVersion);
 
 public sealed record PushDeviceDto(
     string Id,

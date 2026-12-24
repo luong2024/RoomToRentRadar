@@ -56,6 +56,7 @@ public static class PushNotificationServiceCollectionExtensions
             services.AddSingleton<IPushNotificationSender, FallbackPushNotificationSender>();
         }
 
+        services.AddScoped<IGetPushDeviceOwnershipVersionUseCase, GetPushDeviceOwnershipVersionUseCase>();
         services.AddScoped<IRegisterPushDeviceUseCase, RegisterPushDeviceUseCase>();
         services.AddScoped<IUnregisterPushDeviceUseCase, UnregisterPushDeviceUseCase>();
         services.AddScoped<IGetNotificationSettingsUseCase, GetNotificationSettingsUseCase>();

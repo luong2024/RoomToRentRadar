@@ -3,6 +3,14 @@ using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Application.Ports.Inbound;
 
+public interface IGetPushDeviceOwnershipVersionUseCase
+{
+    Task<PushDeviceOwnershipVersionDto> ExecuteAsync(
+        Guid userId,
+        string token,
+        CancellationToken cancellationToken = default);
+}
+
 public interface IRegisterPushDeviceUseCase
 {
     Task<PushDeviceDto> ExecuteAsync(

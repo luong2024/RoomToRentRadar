@@ -22,6 +22,14 @@ public interface IPushDeviceRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Returns the current monotonic ownership version for <paramref name="token"/> (0 when no lease exists yet).
+    /// </summary>
+    Task<long> GetTokenOwnershipVersionAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(0L);
+
+    /// <summary>
     /// Atomically claims single-account ownership for <paramref name="registration"/>'s device token
     /// and persists the registration, ensuring a physical device token belongs to at most one active account.
     /// </summary>
@@ -32,6 +40,16 @@ public interface IPushDeviceRepository
         await DeactivateTokenForOtherUsersAsync(registration.Token, registration.UserId, registration.UpdatedAtUtc, cancellationToken);
         return await UpsertAsync(registration, cancellationToken);
     }
+
+    /// <summary>
+    /// Atomically claims single-account ownership for <paramref name="registration"/>'s device token
+    /// with an optional optimistic ownership-version precondition (<paramref name="expectedOwnershipVersion"/>).
+    /// </summary>
+    Task<PushDeviceRegistration> ClaimAndUpsertAsync(
+        PushDeviceRegistration registration,
+        long? expectedOwnershipVersion,
+        CancellationToken cancellationToken = default) =>
+        ClaimAndUpsertAsync(registration, cancellationToken);
 
     Task<bool> DeactivateByTokenAsync(
         Guid userId,

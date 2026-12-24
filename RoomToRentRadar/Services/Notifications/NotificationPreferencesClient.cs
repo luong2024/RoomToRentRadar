@@ -40,10 +40,8 @@ public sealed class NotificationPreferencesClient : INotificationPreferencesClie
         return updated ?? new UserNotificationSettingsModel(pushEnabled, 0, DateTimeOffset.UtcNow);
     }
 
-    public Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
+    public async Task<long?> GetDeviceOwnershipVersionAsync(
         string token,
-        PushPlatformModel platform,
-        string? deviceName = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
@@ -51,7 +49,37 @@ public sealed class NotificationPreferencesClient : INotificationPreferencesClie
             throw new ArgumentException("Push device token is required.", nameof(token));
         }
 
-        var request = new RegisterPushDeviceRequestModel(token.Trim(), platform, deviceName);
+        var result = await _apiClient.GetAsync<PushDeviceOwnershipVersionModel>(
+            $"{BaseEndpoint}/devices/version?token={Uri.EscapeDataString(token.Trim())}",
+            cancellationToken);
+
+        return result?.OwnershipVersion;
+    }
+
+    public Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
+        string token,
+        PushPlatformModel platform,
+        string? deviceName = null,
+        CancellationToken cancellationToken = default) =>
+        RegisterDeviceAsync(token, platform, deviceName, expectedOwnershipVersion: null, cancellationToken);
+
+    public Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
+        string token,
+        PushPlatformModel platform,
+        string? deviceName,
+        long? expectedOwnershipVersion,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new ArgumentException("Push device token is required.", nameof(token));
+        }
+
+        var request = new RegisterPushDeviceRequestModel(
+            token.Trim(),
+            platform,
+            deviceName,
+            expectedOwnershipVersion);
         return _apiClient.PostAsync<RegisterPushDeviceRequestModel, PushDeviceRegistrationModel>(
             $"{BaseEndpoint}/devices",
             request,

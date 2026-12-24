@@ -111,7 +111,11 @@ public sealed record UpdateNotificationSettingsRequestModel(
 public sealed record RegisterPushDeviceRequestModel(
     [property: JsonPropertyName("token")] string Token,
     [property: JsonPropertyName("platform")] PushPlatformModel Platform,
-    [property: JsonPropertyName("deviceName")] string? DeviceName = null);
+    [property: JsonPropertyName("deviceName")] string? DeviceName = null,
+    [property: JsonPropertyName("expectedOwnershipVersion")] long? ExpectedOwnershipVersion = null);
+
+public sealed record PushDeviceOwnershipVersionModel(
+    [property: JsonPropertyName("ownershipVersion")] long OwnershipVersion);
 
 public sealed record PushDeviceRegistrationModel(
     [property: JsonPropertyName("id")] string Id,

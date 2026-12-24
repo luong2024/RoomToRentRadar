@@ -57,7 +57,10 @@ public sealed class RegisterPushDeviceUseCase : IRegisterPushDeviceUseCase
         }
 
         // Atomically claim single-account ownership for this device token and persist registration (P1).
-        var saved = await _deviceRepository.ClaimAndUpsertAsync(registration, cancellationToken);
+        var saved = await _deviceRepository.ClaimAndUpsertAsync(
+            registration,
+            command.ExpectedOwnershipVersion,
+            cancellationToken);
         return new PushDeviceDto(
             saved.Id,
             saved.Platform,

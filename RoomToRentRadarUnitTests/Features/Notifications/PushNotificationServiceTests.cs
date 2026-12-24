@@ -859,4 +859,296 @@ public sealed class PushNotificationServiceTests
             x => x.RegisterDeviceAsync("fcm-serialized-fresh-token", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
     }
+
+    [Test]
+    public async Task UnregisterCurrentDeviceAsync_WhenNativeGetTokenNeverCompletes_CancelsAndFinishesWithinBoundedTime()
+    {
+        var userId = Guid.NewGuid();
+        var user = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userId, "student@ictu.edu.vn", "Student", "Local", true);
+        var store = new Dictionary<string, string?>();
+
+        var getTokenStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var neverCompletingGetToken = new TaskCompletionSource<PushTokenResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(true);
+        authState.SetupGet(x => x.CurrentUser).Returns(user);
+        permService.SetupGet(x => x.CurrentPlatform).Returns(PushPlatformModel.Android);
+        permService.SetupGet(x => x.DeviceDisplayName).Returns("Pixel 9");
+        permService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+
+        tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken _) =>
+            {
+                getTokenStarted.TrySetResult();
+                return neverCompletingGetToken.Task;
+            });
+
+        using var service = new PushNotificationService(
+            prefsClient.Object,
+            permService.Object,
+            tokenProvider.Object,
+            storage.Object,
+            authState.Object,
+            nativeTokenOperationTimeout: TimeSpan.FromSeconds(5));
+
+        var registerTask = service.RegisterIfPermissionGrantedAsync();
+        await getTokenStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Logout must immediately cancel the hung GetToken() wait and complete well below the 5s timeout.
+        var logoutTask = service.UnregisterCurrentDeviceAsync();
+        await Task.WhenAll(registerTask, logoutTask).WaitAsync(TimeSpan.FromSeconds(2));
+
+        prefsClient.Verify(
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False);
+    }
+
+    [Test]
+    public async Task UnregisterCurrentDeviceAsync_WhenNativeDeleteTokenNeverCompletes_TimesOutPersistsPendingDeleteAndFinishes()
+    {
+        var userId = Guid.NewGuid();
+        var user = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userId, "student@ictu.edu.vn", "Student", "Local", true);
+        var store = new Dictionary<string, string?>
+        {
+            [PushNotificationService.DevicePushTokenStorageKey] = "fcm-active-token"
+        };
+
+        var neverCompletingDelete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(true);
+        authState.SetupGet(x => x.CurrentUser).Returns(user);
+
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken _) => neverCompletingDelete.Task);
+
+        using var service = new PushNotificationService(
+            prefsClient.Object,
+            permService.Object,
+            tokenProvider.Object,
+            storage.Object,
+            authState.Object,
+            nativeTokenOperationTimeout: TimeSpan.FromMilliseconds(120));
+
+        await service.UnregisterCurrentDeviceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-active-token", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False);
+            Assert.That(store[PushNotificationService.PendingNativeTokenDeleteStorageKey], Is.EqualTo("1"),
+                "Timed-out native token deletion must persist PendingNativeTokenDeleteStorageKey for retry.");
+        });
+    }
+
+    [Test]
+    public async Task ReconcilePendingLifecycleAsync_WhenPendingDeleteRetrySucceedsAfterTimeout_FetchesAndRegistersNewTokenOnce()
+    {
+        var userId = Guid.NewGuid();
+        var user = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userId, "student@ictu.edu.vn", "Student", "Local", true);
+        var store = new Dictionary<string, string?>
+        {
+            [PushNotificationService.PendingNativeTokenDeleteStorageKey] = "1"
+        };
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(true);
+        authState.SetupGet(x => x.CurrentUser).Returns(user);
+        permService.SetupGet(x => x.CurrentPlatform).Returns(PushPlatformModel.Android);
+        permService.SetupGet(x => x.DeviceDisplayName).Returns("Pixel 9");
+        permService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PushTokenResult.Real("fcm-post-timeout-fresh"));
+
+        using var service = new PushNotificationService(
+            prefsClient.Object,
+            permService.Object,
+            tokenProvider.Object,
+            storage.Object,
+            authState.Object,
+            nativeTokenOperationTimeout: TimeSpan.FromMilliseconds(250));
+
+        await service.ReconcilePendingLifecycleAsync();
+
+        tokenProvider.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        tokenProvider.Verify(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        prefsClient.Verify(
+            x => x.RegisterDeviceAsync("fcm-post-timeout-fresh", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.False);
+            Assert.That(store[PushNotificationService.DevicePushTokenStorageKey], Is.EqualTo("fcm-post-timeout-fresh"));
+        });
+    }
+
+    [Test]
+    public async Task RegisterIfPermissionGrantedAsync_WhenNativeGetTokenCompletesLateAfterLogout_DoesNotStoreOrRegisterForOldSession()
+    {
+        var userId = Guid.NewGuid();
+        var user = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userId, "student@ictu.edu.vn", "Student", "Local", true);
+        var isAuthenticated = true;
+        var sessionEpoch = 1L;
+        var store = new Dictionary<string, string?>();
+
+        var getTokenStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lateNativeToken = new TaskCompletionSource<PushTokenResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(() => isAuthenticated);
+        authState.SetupGet(x => x.CurrentUser).Returns(() => isAuthenticated ? user : null);
+        authState.SetupGet(x => x.SessionEpoch).Returns(() => sessionEpoch);
+
+        permService.SetupGet(x => x.CurrentPlatform).Returns(PushPlatformModel.Android);
+        permService.SetupGet(x => x.DeviceDisplayName).Returns("Pixel 9");
+        permService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+
+        tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken _) =>
+            {
+                getTokenStarted.TrySetResult();
+                return lateNativeToken.Task;
+            });
+
+        using var service = new PushNotificationService(
+            prefsClient.Object,
+            permService.Object,
+            tokenProvider.Object,
+            storage.Object,
+            authState.Object,
+            nativeTokenOperationTimeout: TimeSpan.FromSeconds(5));
+
+        var registerTask = service.RegisterIfPermissionGrantedAsync();
+        await getTokenStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Logout completes while native GetToken() callback is still pending.
+        await service.UnregisterCurrentDeviceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        isAuthenticated = false;
+        sessionEpoch++;
+        authState.Raise(x => x.CurrentUserChanged += null, authState.Object, (RoomToRentRadar.Core.Models.Authentication.AuthUser?)null!);
+
+        // Native Firebase callback finally fires late after logout.
+        lateNativeToken.TrySetResult(PushTokenResult.Real("fcm-late-old-session-token"));
+        await registerTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        prefsClient.Verify(
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        prefsClient.Verify(
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False,
+            "A late native token callback after logout must never persist or register for the old session.");
+    }
+
+    [Test]
+    public async Task RegisterIfPermissionGrantedAsync_FetchesOwnershipVersionAndPassesItToRegisterDevice()
+    {
+        var userId = Guid.NewGuid();
+        var user = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userId, "student@ictu.edu.vn", "Student", "Local", true);
+        var store = new Dictionary<string, string?>();
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(true);
+        authState.SetupGet(x => x.CurrentUser).Returns(user);
+        permService.SetupGet(x => x.CurrentPlatform).Returns(PushPlatformModel.Android);
+        permService.SetupGet(x => x.DeviceDisplayName).Returns("Pixel 9");
+        permService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+        tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PushTokenResult.Real("fcm-versioned-token"));
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync("fcm-versioned-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(3L);
+
+        using var service = new PushNotificationService(
+            prefsClient.Object, permService.Object, tokenProvider.Object, storage.Object, authState.Object);
+
+        await service.RegisterIfPermissionGrantedAsync();
+
+        prefsClient.Verify(
+            x => x.GetDeviceOwnershipVersionAsync("fcm-versioned-token", It.IsAny<CancellationToken>()),
+            Times.Once);
+        prefsClient.Verify(
+            x => x.RegisterDeviceAsync("fcm-versioned-token", PushPlatformModel.Android, "Pixel 9", 3L, It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.That(store[PushNotificationService.DevicePushTokenStorageKey], Is.EqualTo("fcm-versioned-token"));
+    }
 }

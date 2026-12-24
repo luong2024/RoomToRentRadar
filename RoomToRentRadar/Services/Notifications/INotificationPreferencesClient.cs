@@ -13,11 +13,24 @@ public interface INotificationPreferencesClient
         bool pushEnabled,
         CancellationToken cancellationToken = default);
 
+    Task<long?> GetDeviceOwnershipVersionAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<long?>(null);
+
     Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
         string token,
         PushPlatformModel platform,
         string? deviceName = null,
         CancellationToken cancellationToken = default);
+
+    Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
+        string token,
+        PushPlatformModel platform,
+        string? deviceName,
+        long? expectedOwnershipVersion,
+        CancellationToken cancellationToken = default) =>
+        RegisterDeviceAsync(token, platform, deviceName, cancellationToken);
 
     Task UnregisterDeviceAsync(string token, CancellationToken cancellationToken = default);
 
