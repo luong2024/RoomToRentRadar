@@ -22,6 +22,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
     private DateTimeOffset? _nextBeforeUpdatedAt;
     private string? _nextBeforeId;
     private bool _hasLoadedPage;
+    private bool _hasLoadedOlderPage;
     private bool _isActive;
 
     public ConversationsViewModel(
@@ -135,6 +136,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
         {
             Conversations.Clear();
             _hasLoadedPage = false;
+            _hasLoadedOlderPage = false;
             IsEmpty = true;
             HasMore = false;
             ErrorMessage = "Verify your account to view messages.";
@@ -165,6 +167,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 {
                     Conversations.Clear();
                     _hasLoadedPage = false;
+                    _hasLoadedOlderPage = false;
                     IsEmpty = true;
                     HasMore = false;
                     OnPropertyChanged(nameof(HasConversations));
@@ -175,7 +178,10 @@ public sealed partial class ConversationsViewModel : ObservableObject
             var previouslyLoadedIds = polling
                 ? Conversations.Select(row => row.ConversationId).ToHashSet(StringComparer.Ordinal)
                 : [];
+            var historyCursorUpdatedAt = _nextBeforeUpdatedAt;
+            var historyCursorId = _nextBeforeId;
             var headPage = result.Data;
+            var polledSummaries = new List<ConversationSummaryModel>(headPage.Items);
             var serverIds = headPage.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             var serverSnapshotComplete = !headPage.HasMore;
             if (polling && headPage.HasMore && previouslyLoadedIds.Count > 0)
@@ -197,6 +203,9 @@ public sealed partial class ConversationsViewModel : ObservableObject
                         break;
                     }
 
+                    polledSummaries.AddRange(pageResult.Data.Items.Where(item =>
+                        !_hasLoadedOlderPage || historyCursorUpdatedAt is null || historyCursorId is null ||
+                        IsAtOrAheadOfCursor(item, historyCursorUpdatedAt.Value, historyCursorId)));
                     serverIds.UnionWith(pageResult.Data.Items.Select(item => item.Id));
                     if (!pageResult.Data.HasMore)
                     {
@@ -209,7 +218,7 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 }
             }
 
-            var rows = await Task.WhenAll(headPage.Items.Select(async conversation =>
+            var rows = await Task.WhenAll((polling ? polledSummaries : headPage.Items).Select(async conversation =>
                 new ConversationListItem(conversation, await _metadataResolver.ResolveAsync(conversation.RoomId, currentCts.Token))));
             if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
             {
@@ -219,12 +228,22 @@ public sealed partial class ConversationsViewModel : ObservableObject
             if (reset)
             {
                 Conversations.Clear();
+                _hasLoadedOlderPage = false;
             }
 
             MergeRows(rows, polling);
-            _nextBeforeUpdatedAt = headPage.NextBeforeUpdatedAt;
-            _nextBeforeId = headPage.NextBeforeId;
-            HasMore = headPage.HasMore;
+            if (!polling || !_hasLoadedOlderPage)
+            {
+                _nextBeforeUpdatedAt = headPage.NextBeforeUpdatedAt;
+                _nextBeforeId = headPage.NextBeforeId;
+                HasMore = headPage.HasMore;
+            }
+
+            if (!polling && !reset)
+            {
+                _hasLoadedOlderPage = true;
+            }
+
             _hasLoadedPage = true;
 
             if (polling && (serverSnapshotComplete || previouslyLoadedIds.IsSubsetOf(serverIds)))
@@ -301,6 +320,14 @@ public sealed partial class ConversationsViewModel : ObservableObject
             headIndex++;
         }
     }
+
+    private static bool IsAtOrAheadOfCursor(
+        ConversationSummaryModel conversation,
+        DateTimeOffset cursorUpdatedAt,
+        string cursorId) =>
+        conversation.UpdatedAt > cursorUpdatedAt ||
+        conversation.UpdatedAt == cursorUpdatedAt &&
+        string.CompareOrdinal(conversation.Id, cursorId) >= 0;
 
     private void OnSyncTickReceived(object? sender, EventArgs eventArgs)
     {

@@ -166,6 +166,70 @@ public sealed class ChatRegressionTests
     }
 
     [Test]
+    public async Task InboxPolling_AfterLoadingTwoPagesKeepsCursorForThirdPage()
+    {
+        var firstPage = Enumerable.Range(0, 20).Select(index => Summary($"first-{index}", 100 - index)).ToArray();
+        var secondPage = Enumerable.Range(0, 20).Select(index => Summary($"second-{index}", 80 - index)).ToArray();
+        var thirdPage = Enumerable.Range(0, 20).Select(index => Summary($"third-{index}", 60 - index)).ToArray();
+        var firstCursor = firstPage[^1];
+        var secondCursor = secondPage[^1];
+        _conversations.SetupSequence(service => service.GetConversationsAsync(20, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage(firstPage, firstCursor))
+            .ReturnsAsync(InboxPage(firstPage, firstCursor));
+        _conversations.Setup(service => service.GetConversationsAsync(20, firstCursor.UpdatedAt, firstCursor.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage(secondPage, secondCursor));
+        _conversations.Setup(service => service.GetConversationsAsync(20, secondCursor.UpdatedAt, secondCursor.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage(thirdPage));
+        var viewModel = new ConversationsViewModel(_conversations.Object, _metadata.Object, _realtime.Object,
+            _session.Object, Mock.Of<INavigationService>());
+
+        await viewModel.ActivateAsync();
+        await viewModel.LoadMoreAsync();
+        Tick();
+        while (viewModel.IsBusy)
+        {
+            await Task.Delay(1);
+        }
+        await viewModel.LoadMoreAsync();
+
+        Assert.That(viewModel.Conversations, Has.Count.EqualTo(60));
+        Assert.That(viewModel.Conversations.Select(row => row.ConversationId), Does.Contain(thirdPage[0].Id));
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
+    public async Task InboxPolling_MergesNewConversationsBeyondPageSize()
+    {
+        var existing = Summary("existing", 1);
+        var headPage = Enumerable.Range(0, 20).Select(index => Summary($"new-{index}", 100 - index)).ToArray();
+        var overflow = Enumerable.Range(0, 5).Select(index => Summary($"overflow-{index}", 50 - index)).ToArray();
+        var headCursor = headPage[^1];
+        var overflowPage = overflow.Append(existing).ToArray();
+        _conversations.SetupSequence(service => service.GetConversationsAsync(20, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage([existing]))
+            .ReturnsAsync(InboxPage(headPage, headCursor));
+        _conversations.Setup(service => service.GetConversationsAsync(20, headCursor.UpdatedAt, headCursor.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage(overflowPage));
+        var viewModel = new ConversationsViewModel(_conversations.Object, _metadata.Object, _realtime.Object,
+            _session.Object, Mock.Of<INavigationService>());
+
+        await viewModel.ActivateAsync();
+        Tick();
+        while (viewModel.IsBusy)
+        {
+            await Task.Delay(1);
+        }
+
+        Assert.That(viewModel.Conversations, Has.Count.EqualTo(26));
+        Assert.That(viewModel.HasMore, Is.True);
+        await viewModel.LoadMoreAsync();
+
+        Assert.That(viewModel.Conversations, Has.Count.EqualTo(26));
+        Assert.That(viewModel.HasMore, Is.False);
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
     public async Task TimelinePolling_RemovesMessagesDeletedFromServerSnapshot()
     {
         _messages.SetupSequence(service => service.GetMessagesAsync(ConversationId, 30, null, It.IsAny<CancellationToken>()))
@@ -194,6 +258,28 @@ public sealed class ChatRegressionTests
         Tick();
 
         Assert.That(viewModel.Messages, Is.Empty);
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
+    public async Task TimelinePolling_WithThirtyOneMessagesPreservesSnapshotAndLoadedOlderPage()
+    {
+        var newestPage = Enumerable.Range(2, 30).Reverse().Select(sequence => Message(sequence)).ToArray();
+        _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage(newestPage, 2));
+        _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage([Message(1)]));
+        var viewModel = CreateConversation();
+
+        await viewModel.ActivateAsync();
+        await TickAndWaitAsync(viewModel);
+        await TickAndWaitAsync(viewModel);
+        Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(Enumerable.Range(2, 30)));
+
+        await viewModel.LoadOlderAsync();
+        await TickAndWaitAsync(viewModel);
+
+        Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(Enumerable.Range(1, 31)));
         await viewModel.DeactivateAsync();
     }
 
