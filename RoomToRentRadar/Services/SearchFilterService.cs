@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Refit;
 using RoomToRentRadar.Models.Contracts;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.Services;
 
@@ -52,6 +53,15 @@ public sealed class SearchFilterService : ISearchFilterService
                 pageIndex: query.PageIndex,
                 pageSize: query.PageSize,
                 cancellationToken: cancellationToken);
+
+            if (ThaiNguyenCampusCatalog.ShouldFallbackEmptyCampus(
+                    query.CampusId, query.PageIndex, response.TotalCount, response.Items.Count))
+            {
+                _logger.LogWarning(
+                    "Backend chưa có dữ liệu lọc cho cơ sở {CampusId}. Chuyển sang bộ lọc offline.",
+                    query.CampusId);
+                return await _mockService.SearchAsync(query, cancellationToken);
+            }
 
             return new SearchFilterFetchResult(response, IsFromLiveApi: true);
         }

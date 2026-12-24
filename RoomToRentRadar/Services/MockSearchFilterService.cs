@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using RoomToRentRadar.Models.Contracts;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.Services;
 
@@ -108,7 +109,7 @@ public sealed class MockSearchFilterService : ISearchFilterService
     {
         if (_listingsSource is null)
         {
-            return _catalog;
+            return ThaiNguyenCampusCatalog.ProjectForCampus(_catalog, campusId);
         }
 
         var safeCampusId = string.IsNullOrWhiteSpace(campusId) ? "ictu-main" : campusId.Trim();

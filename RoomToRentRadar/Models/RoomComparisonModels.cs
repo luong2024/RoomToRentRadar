@@ -226,7 +226,7 @@ public static class RoomComparisonMatrixBuilder
             Row("deposit", string.Empty, "Tiền cọc", r1.FormattedDeposit, false, r2?.FormattedDeposit, false, r3?.FormattedDeposit, false),
             Row("area", string.Empty, "Diện tích", r1.FormattedArea, r1.IsLargestArea, r2?.FormattedArea, r2?.IsLargestArea ?? false, r3?.FormattedArea, r3?.IsLargestArea ?? false),
             Row("unitPrice", string.Empty, "Đơn giá / m²", r1.FormattedPricePerSqm, evaluate && r1.PricePerSqm == minUnitPrice, r2?.FormattedPricePerSqm, r2 is not null && evaluate && r2.PricePerSqm == minUnitPrice, r3?.FormattedPricePerSqm, r3 is not null && evaluate && r3.PricePerSqm == minUnitPrice),
-            Row("distance", string.Empty, "Cách ICTU", r1.FormattedDistance, r1.IsClosestToIctu, r2?.FormattedDistance, r2?.IsClosestToIctu ?? false, r3?.FormattedDistance, r3?.IsClosestToIctu ?? false),
+            Row("distance", string.Empty, "Cách trường", r1.FormattedDistance, r1.IsClosestToIctu, r2?.FormattedDistance, r2?.IsClosestToIctu ?? false, r3?.FormattedDistance, r3?.IsClosestToIctu ?? false),
             Row("roomType", string.Empty, "Loại phòng", r1.RoomType, false, r2?.RoomType, false, r3?.RoomType, false),
             Row("security", string.Empty, "Điểm an ninh", r1.FormattedSecurity, r1.IsHighestSecurity, r2?.FormattedSecurity, r2?.IsHighestSecurity ?? false, r3?.FormattedSecurity, r3?.IsHighestSecurity ?? false),
             Row("amenities", string.Empty, "Tiện ích chính", r1.AmenitiesSummary, false, r2?.AmenitiesSummary, false, r3?.AmenitiesSummary, false),
@@ -238,7 +238,7 @@ public static class RoomComparisonMatrixBuilder
         {
             var cheapest = comparedRooms.OrderBy(r => r.Rent).First();
             var closest = comparedRooms.OrderBy(r => r.DistanceMeters).First();
-            bestValueSummary = $"Rẻ nhất: {cheapest.ShortTitle} ({cheapest.FormattedRent}) • Gần ICTU nhất: {closest.ShortTitle} ({closest.FormattedDistance})";
+            bestValueSummary = $"Rẻ nhất: {cheapest.ShortTitle} ({cheapest.FormattedRent}) • Gần trường nhất: {closest.ShortTitle} ({closest.FormattedDistance})";
         }
         else
         {

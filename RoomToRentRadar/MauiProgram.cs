@@ -67,7 +67,19 @@ namespace RoomToRentRadar
                 sp.GetRequiredService<IListingsService>(),
                 sp.GetService<IFavouritesService>(),
                 sp.GetService<INavigationService>(),
-                sp.GetRequiredService<ISearchFilterService>(), sp.GetRequiredService<IAuthSessionService>()));
+                sp.GetRequiredService<ISearchFilterService>(),
+                sp.GetRequiredService<IAuthSessionService>(),
+                async ct =>
+                {
+                    var places = await sp.GetRequiredService<MapPlacesService>().LoadAsync(ct);
+                    if (!places.IsFromLiveApi)
+                        return RoomToRentRadar.Utilities.ThaiNguyenCampusCatalog.AllCampuses;
+
+                    return RoomToRentRadar.Utilities.ThaiNguyenCampusCatalog.MapFromLiveCampuses(
+                        places.Items
+                            .Where(p => string.Equals(p.Category, "campus", StringComparison.OrdinalIgnoreCase))
+                            .Select(p => (p.Id, p.Name, p.Latitude, p.Longitude)));
+                }));
             builder.Services.AddSingleton<RoomListPage>();
             builder.Services.AddRadarRefitClient<IListingNotificationsApiService>();
 

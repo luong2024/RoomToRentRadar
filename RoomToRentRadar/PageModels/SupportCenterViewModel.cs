@@ -54,7 +54,7 @@ public partial class SupportCenterViewModel : ObservableObject
         ChatMessages.Add(new SupportChatMessageModel
         {
             SenderLabel = "AI RoomRadar",
-            Text = "Chào bạn! Mình có thể gợi ý phòng theo giá, khoảng cách tới ICTU hoặc mức độ an ninh khu vực.",
+            Text = "Chào bạn! Mình có thể gợi ý phòng theo giá, khoảng cách tới trường hoặc mức độ an ninh khu vực.",
             IsUser = false
         });
     }
@@ -242,7 +242,7 @@ public partial class SupportCenterViewModel : ObservableObject
               .Append(item.Title)
               .Append(" — ")
               .Append(string.Format(vi, "{0:N0}đ", item.Rent))
-              .Append($" • {item.DistanceMeters:0}m tới ICTU")
+              .Append($" • {item.DistanceMeters:0}m tới trường")
               .AppendLine();
         }
         return sb.ToString().TrimEnd();

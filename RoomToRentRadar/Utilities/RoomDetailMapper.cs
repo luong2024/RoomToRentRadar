@@ -22,8 +22,8 @@ public static class RoomDetailMapper
         : $"{distanceMeters / 1000.0:0.1} km";
 
     public static string FormatCommuteEstimate(int distanceMeters) => distanceMeters <= 500
-        ? "Đi bộ ~5 phút tới ICTU"
-        : "Đi xe ~3 phút tới ICTU";
+        ? "Đi bộ ~5 phút tới trường"
+        : "Đi xe ~3 phút tới trường";
 
     public static string FormatInitials(string? landlordName) => string.IsNullOrWhiteSpace(landlordName)
         ? "CT"

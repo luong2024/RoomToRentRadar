@@ -78,7 +78,7 @@
                                                   WidthRequest="14"
                                                   HeightRequest="14"
                                                   Aspect="Uniform" />
-                                            <Label Text="Đã xác minh ICTU"
+                                            <Label Text="Đã xác minh"
                                                    FontSize="11.5"
                                                    FontAttributes="Bold"
                                                    TextColor="White" />
@@ -351,7 +351,7 @@
 
                             <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="12,10">
                                 <VerticalStackLayout Spacing="3">
-                                    <Label Text="Khoảng cách tới ICTU" FontSize="11.5" TextColor="#64748B" />
+                                    <Label Text="Khoảng cách tới trường" FontSize="11.5" TextColor="#64748B" />
                                     <Label Text="{Binding FormattedDistance}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="14" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                                 </VerticalStackLayout>
                             </Border>

@@ -49,7 +49,7 @@ public sealed class MockSupportCenterService : ISupportCenterService
         if (q.Contains("1.5", StringComparison.OrdinalIgnoreCase)
             || q.Contains("rẻ", StringComparison.OrdinalIgnoreCase))
         {
-            reply = "Hiện có phòng <= 1.5tr gần ICTU (Ngõ 118 Z115, 1.450.000đ, cách 320m).";
+            reply = "Hiện có phòng <= 1.5tr gần trường (Ngõ 118 Z115, 1.450.000đ, cách 320m).";
         }
         else if (q.Contains("an ninh", StringComparison.OrdinalIgnoreCase)
                  || q.Contains("an toàn", StringComparison.OrdinalIgnoreCase))
@@ -62,7 +62,7 @@ public sealed class MockSupportCenterService : ISupportCenterService
         }
         else
         {
-            reply = "Mình gợi ý các phòng phù hợp tiêu chí của bạn quanh ICTU bên dưới:";
+            reply = "Mình gợi ý các phòng phù hợp tiêu chí của bạn tại Thái Nguyên bên dưới:";
         }
 
         return Task.FromResult(new SupportChatResponseContract
@@ -70,7 +70,7 @@ public sealed class MockSupportCenterService : ISupportCenterService
             Reply = reply,
             ReplySource = "rule",
             SuggestedListings = suggestions,
-            QuickPrompts = ["Phòng dưới 1.5tr gần ICTU", "Khu nào an ninh cao?"],
+            QuickPrompts = ["Phòng dưới 1.5tr gần trường", "Khu nào an ninh cao?"],
             GeneratedAt = DateTimeOffset.UtcNow
         });
     }
@@ -106,7 +106,7 @@ public sealed class MockSupportCenterService : ISupportCenterService
                 Id = "faq-2",
                 Category = "Tìm phòng",
                 Question = "Làm sao nhận cảnh báo khi có phòng mới?",
-                Answer = "Vào Bản đồ -> khoanh vùng quanh ICTU -> bấm Lưu vùng tìm kiếm (tối đa 3 thông báo/ngày)."
+                Answer = "Vào Bản đồ -> khoanh vùng quanh trường bạn chọn -> bấm Lưu vùng tìm kiếm (tối đa 3 thông báo/ngày)."
             }
         ];
 

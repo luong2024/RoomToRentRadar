@@ -51,7 +51,7 @@ public partial class CompareRoomsPage : ContentPage
 
             await Share.Default.RequestAsync(new ShareFileRequest
             {
-                Title = "Bảng so sánh phòng trọ quanh ICTU",
+                Title = "Bảng so sánh phòng trọ Thái Nguyên",
                 File = new ShareFile(filePath)
             });
             return true;
