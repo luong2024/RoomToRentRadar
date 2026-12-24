@@ -2,9 +2,9 @@ using Refit;
 
 namespace RoomToRentRadar.Services;
 
-// Provisional client contract pending the shared DTOs from US17/T17.1.
+// Wire contract matches RegisterRequestDto and AuthResponseDto on backend T17.1.
 public sealed record LoginRequest(string Email, string Password);
-public sealed record RegisterRequest(string Email, string Password, string DisplayName, string Role);
+public sealed record RegisterRequest(string Email, string Password, string FullName, string Phone, string Role);
 public sealed class AuthResponse
 {
     public string? Token { get; set; }
