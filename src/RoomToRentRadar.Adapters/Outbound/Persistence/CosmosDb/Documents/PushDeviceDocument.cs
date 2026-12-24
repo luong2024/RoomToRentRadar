@@ -30,6 +30,13 @@ public sealed class PushDeviceDocument
     [JsonProperty("ownerUserId", NullValueHandling = NullValueHandling.Ignore)]
     public string? OwnerUserId { get; set; }
 
+    /// <summary>
+    /// Monotonic fencing version assigned from the authoritative per-token lease document.
+    /// Prevents stale concurrent requests from overwriting or deactivating a newer owner's registration.
+    /// </summary>
+    [JsonProperty("ownershipVersion", NullValueHandling = NullValueHandling.Ignore)]
+    public long? OwnershipVersion { get; set; }
+
     [JsonProperty("createdAtUtc")]
     public DateTimeOffset CreatedAtUtc { get; set; }
 

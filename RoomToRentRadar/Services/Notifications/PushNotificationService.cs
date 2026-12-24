@@ -170,6 +170,8 @@ public sealed class PushNotificationService : IPushNotificationService
 
     public async Task FlushPendingUnregisterAsync(CancellationToken cancellationToken = default)
     {
+        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+
         var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
         if (string.IsNullOrWhiteSpace(pendingToken) || !_authSessionState.IsAuthenticated)
         {
@@ -180,12 +182,21 @@ public sealed class PushNotificationService : IPushNotificationService
         {
             // Do not call DELETE /devices under a different account's identity and do not clear
             // the previous account's pending state (P1).
-            await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
             return;
         }
 
         await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
         ClearPendingUnregisterState();
+    }
+
+    public async Task ReconcilePendingLifecycleAsync(CancellationToken cancellationToken = default)
+    {
+        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+
+        if (_authSessionState.IsAuthenticated)
+        {
+            await TryFlushPendingUnregisterQuietlyAsync(cancellationToken);
+        }
     }
 
     private async Task FlushPendingUnregisterIfDifferentAsync(string activeToken, CancellationToken cancellationToken)

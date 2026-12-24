@@ -207,6 +207,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISavedSearchAlertsClient, SavedSearchAlertsClient>();
         services.AddSingleton<INotificationPreferencesClient, NotificationPreferencesClient>();
         services.AddSingleton<IPushNotificationService, PushNotificationService>();
+        services.AddSingleton<INotificationNavigationCoordinator, NotificationNavigationCoordinator>();
         services.AddTransient<AlertSettingsViewModel>();
         services.AddTransient<AlertSettingsPage>();
         services.AddAdminModerationFeature();

@@ -1,9 +1,11 @@
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.Background;
 using RoomToRentRadar.Adapters.Outbound.Notifications;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -264,6 +266,218 @@ public class AlertRecoveryAndClaimRegressionTests
 
         Assert.That(activeForA.Count + activeForB.Count, Is.EqualTo(1),
             "Exactly one account must be the active owner of the physical device token.");
+    }
+
+    [Test]
+    public async Task ClaimAndUpsertAsync_WhenRequestBPremptsPausedRequestABeforeDeactivateOthers_PreservesWinnerBActiveRegistration()
+    {
+        using var innerContext = CosmosDbContext.CreateInMemory();
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string sharedToken = "fcm-interleaved-race-token-001";
+        var userAPartition = userA.ToString("D");
+
+        var requestAPausedBeforeDeactivateOthers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRequestA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestAPausedOnce = 0;
+
+        var interceptingPushDevices = new InterceptingPushDeviceContainer(
+            innerContext.PushDevices,
+            onBeforeQueryAsync: async query =>
+            {
+                if (query.Definition.GetQueryParameters()
+                        .Any(p => p.Name == "@activeUserId" && string.Equals(p.Value?.ToString(), userAPartition, StringComparison.Ordinal)) &&
+                    Interlocked.Exchange(ref requestAPausedOnce, 1) == 0)
+                {
+                    requestAPausedBeforeDeactivateOthers.TrySetResult();
+                    await releaseRequestA.Task;
+                }
+            });
+
+        var repo = new CosmosPushDeviceRepository(new PushDeviceInterceptingCosmosDbContext(innerContext, interceptingPushDevices));
+
+        // 1. Request A claims the lease, then pauses immediately before DeactivateOtherUsersOlderThanVersionAsync.
+        var regA = PushDeviceRegistration.Create(userA, sharedToken, PushPlatform.Android, "Phone-A", FixedNowUtc);
+        var taskA = repo.ClaimAndUpsertAsync(regA);
+
+        await requestAPausedBeforeDeactivateOthers.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 2. While A is paused, Request B claims the lease (v2) and writes B's active registration to completion.
+        var regB = PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B", FixedNowUtc.AddSeconds(1));
+        var savedB = await repo.ClaimAndUpsertAsync(regB);
+        Assert.That(savedB.IsActive, Is.True);
+
+        // 3. Release Request A so it runs DeactivateOtherUsersOlderThanVersionAsync + its own lease check.
+        releaseRequestA.TrySetResult();
+        var savedA = await taskA.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var activeForA = await repo.GetByUserIdAsync(userA, activeOnly: true);
+        var activeForB = await repo.GetByUserIdAsync(userB, activeOnly: true);
+        var rawDocB = await repo.GetByTokenAsync(userB, sharedToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedA.IsActive, Is.False, "Losing stale request A must not remain active.");
+            Assert.That(activeForA, Is.Empty, "Account A must have no active registration for the shared token.");
+            Assert.That(activeForB, Has.Count.EqualTo(1), "Winning account B must retain its active registration.");
+            Assert.That(activeForB[0].Token, Is.EqualTo(sharedToken));
+            Assert.That(rawDocB, Is.Not.Null);
+            Assert.That(rawDocB!.IsActive, Is.True, "Account B's user-partition document itself must remain IsActive = true.");
+        });
+    }
+
+    [Test]
+    public async Task ClaimAndUpsertAsync_WhenStaleRequestPreReadsPreviousOwnersDocBeforeWinnerReclaims_RejectsStaleDeactivationViaVersionAndEtag()
+    {
+        using var innerContext = CosmosDbContext.CreateInMemory();
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string sharedToken = "fcm-interleaved-etag-token-002";
+        var userBDocId = PushDeviceRegistration.BuildId(userB, sharedToken);
+        var userBPartition = userB.ToString("D");
+
+        var repoInitial = new CosmosPushDeviceRepository(innerContext);
+        // 0. User B initially owns the token at version 1.
+        await repoInitial.ClaimAndUpsertAsync(
+            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v1", FixedNowUtc));
+
+        var requestAPausedBeforeReplaceB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRequestA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pausedOnce = 0;
+
+        var interceptingPushDevices = new InterceptingPushDeviceContainer(
+            innerContext.PushDevices,
+            onBeforeReplaceAsync: async (item, id, pk) =>
+            {
+                // Pause Request A right before it attempts to replace B's v1 user doc with IsActive = false.
+                if (string.Equals(id, userBDocId, StringComparison.Ordinal) &&
+                    string.Equals(pk, userBPartition, StringComparison.Ordinal) &&
+                    !item.IsActive &&
+                    Interlocked.Exchange(ref pausedOnce, 1) == 0)
+                {
+                    requestAPausedBeforeReplaceB.TrySetResult();
+                    await releaseRequestA.Task;
+                }
+            });
+
+        var repo = new CosmosPushDeviceRepository(new PushDeviceInterceptingCosmosDbContext(innerContext, interceptingPushDevices));
+
+        // 1. Request A claims lease (v2, previousOwner = B), reads B's v1 user doc, and pauses right before ReplaceItemAsync.
+        var taskA = repo.ClaimAndUpsertAsync(
+            PushDeviceRegistration.Create(userA, sharedToken, PushPlatform.Android, "Phone-A-v2", FixedNowUtc.AddSeconds(1)));
+
+        await requestAPausedBeforeReplaceB.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 2. While A is paused with B's stale v1 ETag, User B re-claims lease (v3) and upgrades B's user doc to v3.
+        var savedB = await repo.ClaimAndUpsertAsync(
+            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v3", FixedNowUtc.AddSeconds(2)));
+        Assert.That(savedB.IsActive, Is.True);
+
+        // 3. Release A: A's ReplaceItemAsync hits 412 PreconditionFailed, re-reads B's v3 doc (3 >= 2), and aborts deactivating B.
+        releaseRequestA.TrySetResult();
+        var savedA = await taskA.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var activeForA = await repo.GetByUserIdAsync(userA, activeOnly: true);
+        var activeForB = await repo.GetByUserIdAsync(userB, activeOnly: true);
+        var rawDocB = await repo.GetByTokenAsync(userB, sharedToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedA.IsActive, Is.False);
+            Assert.That(activeForA, Is.Empty);
+            Assert.That(activeForB, Has.Count.EqualTo(1));
+            Assert.That(rawDocB, Is.Not.Null);
+            Assert.That(rawDocB!.IsActive, Is.True);
+            Assert.That(rawDocB.DeviceName, Is.EqualTo("Phone-B-v3"));
+        });
+    }
+
+    private sealed class InterceptingPushDeviceContainer(
+        ICosmosContainer<PushDeviceDocument> inner,
+        Func<CosmosReadQuery<PushDeviceDocument>, Task>? onBeforeQueryAsync = null,
+        Func<PushDeviceDocument, string, string, Task>? onBeforeReplaceAsync = null)
+        : ICosmosContainer<PushDeviceDocument>
+    {
+        public Task<PushDeviceDocument> CreateItemAsync(PushDeviceDocument item, string partitionKey, CancellationToken cancellationToken = default) =>
+            inner.CreateItemAsync(item, partitionKey, cancellationToken);
+
+        public Task<PushDeviceDocument> UpsertItemAsync(PushDeviceDocument item, string partitionKey, CancellationToken cancellationToken = default) =>
+            inner.UpsertItemAsync(item, partitionKey, cancellationToken);
+
+        public async Task<PushDeviceDocument> ReplaceItemAsync(
+            PushDeviceDocument item,
+            string id,
+            string partitionKey,
+            string? ifMatchEtag = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (onBeforeReplaceAsync is not null)
+            {
+                await onBeforeReplaceAsync(item, id, partitionKey);
+            }
+
+            return await inner.ReplaceItemAsync(item, id, partitionKey, ifMatchEtag, cancellationToken);
+        }
+
+        public Task<PushDeviceDocument?> ReadItemAsync(string id, string partitionKey, CancellationToken cancellationToken = default) =>
+            inner.ReadItemAsync(id, partitionKey, cancellationToken);
+
+        public Task DeleteItemAsync(string id, string partitionKey, CancellationToken cancellationToken = default) =>
+            inner.DeleteItemAsync(id, partitionKey, cancellationToken);
+
+        public async Task<IReadOnlyList<PushDeviceDocument>> QueryAsync(
+            CosmosReadQuery<PushDeviceDocument> query,
+            CancellationToken cancellationToken = default)
+        {
+            if (onBeforeQueryAsync is not null)
+            {
+                await onBeforeQueryAsync(query);
+            }
+
+            return await inner.QueryAsync(query, cancellationToken);
+        }
+
+        public Task<int> CountAsync(CosmosReadQuery<PushDeviceDocument> query, CancellationToken cancellationToken = default) =>
+            inner.CountAsync(query, cancellationToken);
+
+        public Task<IReadOnlyList<PushDeviceDocument>> QueryAsync(QueryDefinition queryDefinition, CancellationToken cancellationToken = default) =>
+            inner.QueryAsync(queryDefinition, cancellationToken);
+
+        public Task ExecuteBatchAsync(string partitionKey, IReadOnlyList<CosmosBatchOperation<PushDeviceDocument>> operations, CancellationToken cancellationToken = default) =>
+            inner.ExecuteBatchAsync(partitionKey, operations, cancellationToken);
+
+        public Task ExecuteTransactionalBatchAsync(string partitionKey, IReadOnlyList<CosmosBatchOperation<PushDeviceDocument>> operations, CancellationToken cancellationToken = default) =>
+            inner.ExecuteTransactionalBatchAsync(partitionKey, operations, cancellationToken);
+    }
+
+    private sealed class PushDeviceInterceptingCosmosDbContext(
+        CosmosDbContext inner,
+        ICosmosContainer<PushDeviceDocument> pushDevices) : ICosmosDbContext
+    {
+        public ICosmosContainer<UserDocument> Users => inner.Users;
+        public ICosmosContainer<RefreshTokenDocument> RefreshTokens => inner.RefreshTokens;
+        public ICosmosContainer<EmailIndexDocument> EmailIndex => inner.EmailIndex;
+        public ICosmosContainer<ExternalLoginIndexDocument> ExternalLoginIndex => inner.ExternalLoginIndex;
+        public ICosmosContainer<UserProfileDocument> UserProfiles => inner.UserProfiles;
+        public ICosmosContainer<FavouriteDocument> Favourites => inner.Favourites;
+        public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => inner.RentalConfirmations;
+        public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
+        public ICosmosContainer<ListingReportDocument> ListingReports => inner.ListingReports;
+        public ICosmosContainer<RoomPhotoDocument> RoomPhotos => inner.RoomPhotos;
+        public ICosmosContainer<ChatDocument> Chat => inner.Chat;
+        public ICosmosContainer<SavedSearchDocument> SavedSearches => inner.SavedSearches;
+        public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => inner.SavedSearchAlerts;
+        public ICosmosContainer<PushDeviceDocument> PushDevices => pushDevices;
+        public ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings => inner.UserNotificationSettings;
+        public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => inner.InspectionChecklists;
+        public Container? RoomsContainer => inner.RoomsContainer;
+        public Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default) => inner.EnsureDatabaseAndContainersAsync(cancellationToken);
+        public Task EnsureFavouritesContainerAsync(CancellationToken cancellationToken = default) => inner.EnsureFavouritesContainerAsync(cancellationToken);
+        public Task EnsureChatContainerAsync(CancellationToken cancellationToken = default) => inner.EnsureChatContainerAsync(cancellationToken);
+        public Task EnsureRoomPhotosContainerAsync(CancellationToken cancellationToken = default) => inner.EnsureRoomPhotosContainerAsync(cancellationToken);
+        public Task EnsureSavedSearchesContainersAsync(CancellationToken cancellationToken = default) => inner.EnsureSavedSearchesContainersAsync(cancellationToken);
+        public Task EnsureNotificationsContainersAsync(CancellationToken cancellationToken = default) => inner.EnsureNotificationsContainersAsync(cancellationToken);
+        public void Dispose() { }
     }
 
     private sealed class SingleRoomReader(Room room) : IRecentDisplayableRoomsReader

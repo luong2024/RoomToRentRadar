@@ -2,9 +2,8 @@
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
-using RoomToRentRadar.Core.Constants;
-using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Platforms.Android;
+using RoomToRentRadar.Services.Notifications;
 
 namespace RoomToRentRadar
 {
@@ -32,23 +31,18 @@ namespace RoomToRentRadar
                 return;
             }
 
-            intent?.RemoveExtra(RoomToRentRadarFirebaseMessagingService.RoomIdIntentExtraKey);
-
-            MainThread.BeginInvokeOnMainThread(async () =>
+            var coordinator = IPlatformApplication.Current?.Services?.GetService<INotificationNavigationCoordinator>();
+            if (coordinator is not null)
             {
-                try
-                {
-                    var nav = IPlatformApplication.Current?.Services?.GetService<INavigationService>();
-                    if (nav is not null)
-                    {
-                        await nav.GoToAsync(AppRoutes.RoomDetail, new Dictionary<string, object> { ["roomId"] = roomId });
-                    }
-                }
-                catch
-                {
-                    // Ignore navigation errors when Shell is not yet mounted.
-                }
-            });
+                coordinator.EnqueueRoomNavigation(roomId);
+                intent?.RemoveExtra(RoomToRentRadarFirebaseMessagingService.RoomIdIntentExtraKey);
+                _ = coordinator.TryProcessPendingNavigationAsync();
+            }
+            else
+            {
+                NotificationNavigationCoordinator.CaptureEarlyLaunchRoomId(roomId);
+                intent?.RemoveExtra(RoomToRentRadarFirebaseMessagingService.RoomIdIntentExtraKey);
+            }
         }
     }
 }

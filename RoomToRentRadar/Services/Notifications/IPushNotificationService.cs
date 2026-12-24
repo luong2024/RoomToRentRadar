@@ -22,4 +22,7 @@ public interface IPushNotificationService
     Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default);
 
     Task FlushPendingUnregisterAsync(CancellationToken cancellationToken = default);
+
+    Task ReconcilePendingLifecycleAsync(CancellationToken cancellationToken = default) =>
+        FlushPendingUnregisterAsync(cancellationToken);
 }

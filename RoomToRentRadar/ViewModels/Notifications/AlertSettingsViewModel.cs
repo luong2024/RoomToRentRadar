@@ -341,9 +341,11 @@ public partial class AlertSettingsViewModel : ObservableObject
 
         try
         {
+            var trimmedRoomId = alert.RoomId.Trim();
             var parameters = new Dictionary<string, object>
             {
-                ["roomId"] = alert.RoomId.Trim()
+                ["id"] = trimmedRoomId,
+                ["roomId"] = trimmedRoomId
             };
             await _navigationService.GoToAsync(AppRoutes.RoomDetail, parameters);
         }

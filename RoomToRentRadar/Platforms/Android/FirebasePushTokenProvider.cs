@@ -48,34 +48,31 @@ public sealed class FirebasePushTokenProvider : INativePushTokenProvider
     {
         if (!FirebaseBootstrapper.EnsureInitialized())
         {
-            return;
+            throw new InvalidOperationException("FirebaseApp is not initialized; native FCM registration token could not be deleted.");
         }
 
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var reg = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
 
-        try
-        {
-            FirebaseMessaging.Instance
-                .DeleteToken()
-                .AddOnCompleteListener(new VoidCompleteListener(tcs));
+        FirebaseMessaging.Instance
+            .DeleteToken()
+            .AddOnCompleteListener(new VoidCompleteListener(tcs));
 
-            await tcs.Task.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            // Best-effort token deletion; ignore Play Services errors when offline.
-        }
+        await tcs.Task.ConfigureAwait(false);
     }
 
     private sealed class VoidCompleteListener(TaskCompletionSource tcs)
         : Java.Lang.Object, IOnCompleteListener
     {
-        public void OnComplete(GmsTask task) => tcs.TrySetResult();
+        public void OnComplete(GmsTask task)
+        {
+            NativeTokenDeleteTaskCompletion.Complete(
+                tcs,
+                isSuccessful: task.IsSuccessful,
+                isCanceled: task.IsCanceled,
+                error: task.Exception,
+                errorMessage: task.Exception?.Message);
+        }
     }
 
     private sealed class TokenCompleteListener(TaskCompletionSource<PushTokenResult> tcs)

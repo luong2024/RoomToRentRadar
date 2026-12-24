@@ -414,4 +414,124 @@ public sealed class PushNotificationServiceTests
         prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()), Times.Exactly(2));
         Assert.That(store.ContainsKey(PushNotificationService.PendingUnregisterTokenStorageKey), Is.False);
     }
+
+    [Test]
+    public void NativeTokenDeleteTaskCompletion_WhenFirebaseTaskFails_FaultsTaskInsteadOfCompletingSuccessfully()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rootError = new IOException("SERVICE_NOT_AVAILABLE");
+
+        NativeTokenDeleteTaskCompletion.Complete(
+            tcs,
+            isSuccessful: false,
+            isCanceled: false,
+            error: rootError,
+            errorMessage: rootError.Message);
+
+        var ex = Assert.ThrowsAsync<InvalidOperationException>(async () => await tcs.Task);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tcs.Task.IsFaulted, Is.True);
+            Assert.That(ex!.Message, Does.Contain("SERVICE_NOT_AVAILABLE"));
+            Assert.That(ex.InnerException, Is.SameAs(rootError));
+        });
+    }
+
+    [Test]
+    public void NativeTokenDeleteTaskCompletion_WhenFirebaseTaskCanceled_CancelsTask()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        NativeTokenDeleteTaskCompletion.Complete(
+            tcs,
+            isSuccessful: false,
+            isCanceled: true);
+
+        Assert.That(tcs.Task.IsCanceled, Is.True);
+    }
+
+    [Test]
+    public async Task NativeTokenDeleteTaskCompletion_WhenFirebaseTaskSucceeds_CompletesTask()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        NativeTokenDeleteTaskCompletion.Complete(
+            tcs,
+            isSuccessful: true,
+            isCanceled: false);
+
+        await tcs.Task;
+        Assert.That(tcs.Task.IsCompletedSuccessfully, Is.True);
+    }
+
+    [Test]
+    public async Task OfflineLogout_WhenFirebaseDeleteFails_KeepsPendingFlagAcrossFailedAppReopenAndClearsOnlyAfterSuccessfulRetryOnStartup()
+    {
+        var userAId = Guid.NewGuid();
+        var currentUser = new RoomToRentRadar.Core.Models.Authentication.AuthUser(
+            userAId, "a@ictu.edu.vn", "Student", "Local", true);
+        var isAuthenticated = true;
+
+        var store = new Dictionary<string, string?>
+        {
+            [PushNotificationService.DevicePushTokenStorageKey] = "fcm-token-offline-A"
+        };
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(() => isAuthenticated);
+        authState.SetupGet(x => x.CurrentUser).Returns(() => isAuthenticated ? currentUser : null);
+
+        // 1. Account A logs out while offline: both backend unregister and Firebase DeleteToken fail.
+        prefsClient.Setup(x => x.UnregisterDeviceAsync("fcm-token-offline-A", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Network unavailable"));
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SERVICE_NOT_AVAILABLE"));
+
+        var service = new PushNotificationService(
+            prefsClient.Object, permService.Object, tokenProvider.Object, storage.Object, authState.Object);
+
+        Assert.ThrowsAsync<HttpRequestException>(() => service.UnregisterCurrentDeviceAsync());
+
+        // User is now logged out.
+        isAuthenticated = false;
+        Assert.Multiple(() =>
+        {
+            Assert.That(store[PushNotificationService.PendingNativeTokenDeleteStorageKey], Is.EqualTo("1"));
+            Assert.That(store[PushNotificationService.PendingUnregisterTokenStorageKey], Is.EqualTo("fcm-token-offline-A"));
+            Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(userAId.ToString("D")));
+        });
+
+        // 2. User reopens app while STILL offline and logged out: retry runs, fails again, and MUST keep the pending flag.
+        await service.ReconcilePendingLifecycleAsync();
+
+        tokenProvider.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.That(store[PushNotificationService.PendingNativeTokenDeleteStorageKey], Is.EqualTo("1"),
+            "Pending native delete flag must remain set until Firebase confirms deletion succeeded.");
+
+        // 3. Network returns and user reopens app (still logged out): retry succeeds and clears the pending native delete flag.
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        await service.ReconcilePendingLifecycleAsync();
+
+        tokenProvider.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.False);
+            Assert.That(store[PushNotificationService.PendingUnregisterTokenStorageKey], Is.EqualTo("fcm-token-offline-A"));
+        });
+    }
 }
