@@ -219,6 +219,7 @@ public sealed class ChatRegressionTests
         await TickAndWaitAsync(viewModel);
         await TickAndWaitAsync(viewModel);
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 2, 3, 4, 5 }));
+        _messages.Verify(service => service.GetMessagesAsync(ConversationId, 30, 2, It.IsAny<CancellationToken>()), Times.Never);
         await viewModel.LoadOlderAsync();
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 1, 2, 3, 4, 5 }));
         _conversations.Verify(service => service.MarkAsReadAsync(ConversationId, 4, It.IsAny<CancellationToken>()), Times.Once);
@@ -245,6 +246,7 @@ public sealed class ChatRegressionTests
         await TickAndWaitAsync(viewModel);
 
         Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 2, 3, 4, 5, 6, 7 }));
+        _messages.Verify(service => service.GetMessagesAsync(ConversationId, 30, 2, It.IsAny<CancellationToken>()), Times.Never);
         _conversations.Verify(service => service.MarkAsReadAsync(ConversationId, 7, It.IsAny<CancellationToken>()), Times.Once);
         await viewModel.LoadOlderAsync();
         Assert.That(viewModel.Messages[0].Sequence, Is.EqualTo(1));

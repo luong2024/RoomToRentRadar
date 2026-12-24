@@ -284,9 +284,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             }
 
             var cursor = reset || polling ? null : _nextBeforeSequence;
-            var oldestLoadedSequence = polling
-                ? Messages.Where(message => message.Sequence > 0).Select(message => message.Sequence).DefaultIfEmpty(0).Min()
-                : _latestLoadedSequence;
+            var oldestLoadedSequence = polling ? _nextBeforeSequence ?? 0 : _latestLoadedSequence;
             var incoming = new List<ChatMessageModel>();
             PagedMessagesResult page;
             do
