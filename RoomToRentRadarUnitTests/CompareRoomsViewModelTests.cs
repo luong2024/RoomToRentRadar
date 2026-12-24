@@ -42,13 +42,14 @@ public class CompareRoomsViewModelTests
             Assert.That(vm.HasSlot2, Is.True);
             Assert.That(vm.HasSlot3, Is.False);
             Assert.That(vm.ComparisonRows, Has.Count.EqualTo(10));
-            Assert.That(vm.CompareCountText, Is.EqualTo("Đang so sánh 2/3 phòng"));
+            Assert.That(vm.CanAddMoreRooms, Is.False);
+            Assert.That(vm.CompareCountText, Is.EqualTo("Đang so sánh 2/2 phòng"));
             Assert.That(vm.HasBestValueSummary, Is.True);
         });
     }
 
     [Test]
-    public async Task AddRoomCommand_AddsThirdRoomAndUpdatesAllThreeSlots()
+    public async Task AddRoomCommand_ExceedingTwoRooms_RejectsThirdRoom()
     {
         var vm = new CompareRoomsViewModel(new MockListingsService());
         await vm.LoadAvailableRoomsCommand.ExecuteAsync(null);
@@ -58,31 +59,12 @@ public class CompareRoomsViewModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(vm.ComparedRooms, Has.Count.EqualTo(3));
-            Assert.That(vm.HasSlot3, Is.True);
-            Assert.That(vm.Slot3, Is.SameAs(thirdRoom));
-            Assert.That(thirdRoom.IsInComparison, Is.True);
+            Assert.That(vm.ComparedRooms, Has.Count.EqualTo(2));
+            Assert.That(vm.HasSlot3, Is.False);
+            Assert.That(thirdRoom.IsInComparison, Is.False);
             Assert.That(vm.CanAddMoreRooms, Is.False);
-            Assert.That(vm.CompareCountText, Is.EqualTo("Đang so sánh 3/3 phòng"));
-            Assert.That(vm.ComparisonRows[0].HasSlot3, Is.True);
-        });
-    }
-
-    [Test]
-    public async Task AddRoomCommand_ExceedingThreeRooms_RejectsFourthRoom()
-    {
-        var vm = new CompareRoomsViewModel(new MockListingsService());
-        await vm.LoadAvailableRoomsCommand.ExecuteAsync(null);
-        vm.AddRoomCommand.Execute(vm.AvailableRooms[2]);
-        var fourthRoom = vm.AvailableRooms[3];
-
-        vm.AddRoomCommand.Execute(fourthRoom);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(vm.ComparedRooms, Has.Count.EqualTo(3));
-            Assert.That(fourthRoom.IsInComparison, Is.False);
-            Assert.That(vm.StatusMessage, Does.Contain("tối đa 3 phòng"));
+            Assert.That(vm.CompareCountText, Is.EqualTo("Đang so sánh 2/2 phòng"));
+            Assert.That(vm.StatusMessage, Does.Contain("tối đa 2 phòng"));
         });
     }
 

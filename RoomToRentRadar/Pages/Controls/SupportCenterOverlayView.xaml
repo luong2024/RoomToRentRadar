@@ -54,7 +54,7 @@
               HeightRequest="44"
               HorizontalOptions="End"
               VerticalOptions="End"
-              Margin="0,0,14,18">
+              Margin="0,0,14,72">
             <Border BackgroundColor="{StaticResource SupportFabBg}"
                     Stroke="{StaticResource SupportFabStroke}"
                     StrokeThickness="1"
@@ -98,7 +98,7 @@
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 5"
                 Padding="12,10"
-                Margin="14,0,66,18"
+                Margin="14,0,66,72"
                 VerticalOptions="End">
             <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
                 <Path Data="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3"
