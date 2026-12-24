@@ -221,8 +221,9 @@ public class CommuteServiceTests
     [Fact]
     public void CampusLocations_ContainsAllMauiCampuses()
     {
+        // 4 điểm MAUI T09.2 + đủ 9 trường Thái Nguyên (US18 / T18.1).
         CampusLocations.All.Select(c => c.Id).Should().BeEquivalentTo(
-            CampusIds.Default, CampusIds.IctuDorm, CampusIds.TnuCenter, CampusIds.TuafMain);
+            CampusIds.Universities.Concat([CampusIds.IctuDorm, CampusIds.TnuCenter]));
     }
 
     private static HttpResponseMessage Json(string body) =>

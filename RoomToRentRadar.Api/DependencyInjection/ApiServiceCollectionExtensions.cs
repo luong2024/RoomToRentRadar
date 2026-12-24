@@ -8,6 +8,7 @@ using RoomToRentRadar.Api.Services.HouseRules;
 using RoomToRentRadar.Api.Services.Landlord;
 using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.Notifications;
+using RoomToRentRadar.Api.Services.Places;
 using RoomToRentRadar.Api.Services.Recommendations;
 using RoomToRentRadar.Api.Services.Reports;
 using RoomToRentRadar.Api.Services.Safety;
@@ -66,6 +67,7 @@ public static class ApiServiceCollectionExtensions
         services.AddRadarAi(configuration);
         services.AddScoped<IRoomComparisonService, RoomComparisonService>();
         services.AddScoped<ISupportChatService, SupportChatService>();
+        services.AddSingleton<IMapPlacesService, MapPlacesService>();
         return services;
     }
 

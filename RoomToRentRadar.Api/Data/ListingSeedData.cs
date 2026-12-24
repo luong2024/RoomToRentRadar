@@ -1,4 +1,6 @@
 using RoomToRentRadar.Api.Models;
+using RoomToRentRadar.Api.Services.Landlord;
+using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Data;
 
@@ -191,7 +193,75 @@ public static class ListingSeedData
         };
 
         rooms.AddRange(rooms.Take(5).Select((room, index) => CloneWithId(room, $"room-ictu-{(index + 1):000}")));
+        rooms.AddRange(CreateMultiCampusRooms(rules));
         return rooms;
+    }
+
+    /// <summary>
+    /// US18 / T18.1 — mỗi trường còn lại (ngoài ICTU) trong 9 trường Thái Nguyên có 1 phòng công khai,
+    /// để CampusPicker (T18.3) chọn trường nào cũng có dữ liệu thật. Địa chỉ nhắc tới POI gần đó cho các chip
+    /// "Gần siêu thị / Gần chợ / Gần quảng trường".
+    /// </summary>
+    private static IEnumerable<ListingDocument> CreateMultiCampusRooms(HouseRulesDocument rules)
+    {
+        var seeds = new (string CampusId, string Slug, string Title, string RoomType, decimal Rent, double Area,
+            string Address, double LatOffset, double LngOffset, string[] Amenities)[]
+        {
+            (CampusIds.TnusMain, "tnus", "Phòng khép kín gần ĐH Khoa học (TNUS)", "Khép kín", 1_600_000m, 20,
+                "Ngõ 15 Tân Thịnh, gần chợ Tân Thịnh, TP. Thái Nguyên", 0.0018, -0.0012, ["Wifi", "WaterHeater", "PrivateWC"]),
+            (CampusIds.TuebaMain, "tueba", "Studio mới gần ĐH Kinh tế (TUEBA)", "Studio", 2_100_000m, 25,
+                "Đường 3/2, gần quảng trường trung tâm ĐH Thái Nguyên, TP. Thái Nguyên", -0.0015, 0.0010,
+                ["Wifi", "WaterHeater", "AirConditioner", "PrivateWC"]),
+            (CampusIds.TuafMain, "tuaf", "Phòng gác lửng cạnh ĐH Nông Lâm (TUAF)", "Gác lửng", 1_400_000m, 22,
+                "Tổ 3 Quyết Thắng, gần chợ Z115, TP. Thái Nguyên", 0.0016, 0.0009, ["Wifi", "Parking"]),
+            (CampusIds.TnutMain, "tnut", "Studio ban công gần ĐH Kỹ thuật Công nghiệp (TNUT)", "Studio", 1_900_000m, 24,
+                "Đường 3/2 Tích Lương, gần siêu thị mini, TP. Thái Nguyên", 0.0020, -0.0015,
+                ["Wifi", "WaterHeater", "AirConditioner", "Balcony"]),
+            (CampusIds.TnueMain, "tnue", "Phòng khép kín gần ĐH Sư phạm (TNUE)", "Khép kín", 1_700_000m, 19,
+                "Ngõ 40 Lương Ngọc Quyến, gần chợ Thái, TP. Thái Nguyên", -0.0012, 0.0016, ["Wifi", "WaterHeater", "PrivateWC"]),
+            (CampusIds.TumpMain, "tump", "Chung cư mini gần ĐH Y - Dược (TUMP)", "Chung cư mini", 2_400_000m, 28,
+                "Lương Ngọc Quyến, gần WinMart Vincom, TP. Thái Nguyên", 0.0014, -0.0010,
+                ["Wifi", "WaterHeater", "AirConditioner", "PrivateWC", "FingerprintLock"]),
+            (CampusIds.SflMain, "sfl", "Phòng trọ yên tĩnh gần Trường Ngoại ngữ (SFL)", "Khép kín", 1_500_000m, 18,
+                "Quyết Thắng, gần WinMart+ Z115 (siêu thị), TP. Thái Nguyên", -0.0016, -0.0008, ["Wifi", "WaterHeater"]),
+            (CampusIds.IsTnuMain, "is-tnu", "Studio full nội thất gần Khoa Quốc tế (IS-TNU)", "Studio", 2_200_000m, 26,
+                "Tân Thịnh, gần hồ điều hòa và quảng trường trung tâm, TP. Thái Nguyên", 0.0013, 0.0014,
+                ["Wifi", "WaterHeater", "AirConditioner", "PrivateWC", "Balcony"])
+        };
+
+        var updatedAt = DateTimeOffset.Parse("2026-12-20T08:00:00Z");
+        return seeds.Select((s, index) =>
+        {
+            var campus = CampusLocations.Get(s.CampusId);
+            double[] point = [Math.Round(campus[0] + s.LngOffset, 4), Math.Round(campus[1] + s.LatOffset, 4)];
+            return new ListingDocument
+            {
+                Id = $"room-tn-{s.Slug}-001",
+                CampusId = s.CampusId,
+                Title = s.Title,
+                Description = "Phòng đã xác minh, còn trống, gần trường (dữ liệu mẫu đa cơ sở US18).",
+                Status = "Available",
+                IsVerified = true,
+                Rent = s.Rent,
+                Deposit = s.Rent,
+                Area = s.Area,
+                RoomType = s.RoomType,
+                Address = s.Address,
+                DistanceMeters = Math.Round(CampusLocations.DistanceFromCampusMeters(s.CampusId, point)),
+                Location = new GeoJsonPoint { Coordinates = point },
+                Amenities = [.. s.Amenities],
+                SecurityScore = 4.0,
+                Photos = [new PhotoDocument { Url = $"https://cdn.example/tn-{s.Slug}.jpg", Is360 = false, Order = 1 }],
+                HouseRules = rules,
+                Landlord = new LandlordDocument
+                {
+                    Id = $"usr-landlord-tn-{index + 1:00}",
+                    Name = "Chủ trọ mẫu Thái Nguyên",
+                    Phone = $"09880000{index:00}"
+                },
+                UpdatedAt = updatedAt
+            };
+        });
     }
 
     private static ListingDocument CloneWithId(ListingDocument source, string id) => new()

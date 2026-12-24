@@ -103,3 +103,11 @@ Content-Type: application/json
   "history": [],
   "campusId": "ictu-main"
 }
+
+### US18 / T18.1 — 20 địa điểm Thái Nguyên (9 trường + 11 POI) cho bản đồ OSM
+GET {{RoomToRentRadar.Api_HostAddress}}/api/v1/map/places
+Accept: application/json
+
+### US18 / T18.1 — chợ gần ICTU (khoảng cách tới campus, gần nhất trước)
+GET {{RoomToRentRadar.Api_HostAddress}}/api/v1/map/places?category=market&campusId=ictu-main
+Accept: application/json

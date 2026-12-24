@@ -142,7 +142,8 @@ public class ModerationAndListingManagementTests
 
         var pending = await modSvc.GetModerationQueueAsync(ListingModerationStatus.PendingReview);
         pending.PendingCount.Should().Be(1);
-        pending.ApprovedCount.Should().Be(5);
+        // 5 tin ICTU + 8 tin đa cơ sở Thái Nguyên (US18 / T18.1).
+        pending.ApprovedCount.Should().Be(13);
         pending.RejectedCount.Should().Be(1);
         pending.Items.Should().ContainSingle(i => i.ListingId == "room-2026-006");
 
@@ -153,7 +154,7 @@ public class ModerationAndListingManagementTests
 
         var approved = await modSvc.GetModerationQueueAsync(ListingModerationStatus.Approved);
         approved.PendingCount.Should().Be(0);
-        approved.ApprovedCount.Should().Be(6);
+        approved.ApprovedCount.Should().Be(14);
         approved.Items.Single(i => i.ListingId == "room-2026-006").LatestModerationNote.Should().Be("Hợp lệ");
     }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using RoomToRentRadar.Api.Data;
 using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Services.Landlord;
@@ -14,14 +15,29 @@ public static class CampusLocations
 {
     private const double EarthRadiusMeters = 6_371_000;
 
-    /// <summary>Cùng danh sách campus với MAUI T09.2 (<c>MockCommuteService</c>).</summary>
-    private static readonly Dictionary<string, CampusLocation> Campuses = new CampusLocation[]
+    /// <summary>
+    /// 4 điểm đầu giữ nguyên tên/tọa độ như MAUI T09.2 (<c>MockCommuteService</c>);
+    /// US18 / T18.1 bổ sung các trường còn lại trong 9 trường Thái Nguyên từ <see cref="ThaiNguyenPlaces"/>.
+    /// </summary>
+    private static readonly Dictionary<string, CampusLocation> Campuses = BuildCampuses();
+
+    private static Dictionary<string, CampusLocation> BuildCampuses()
     {
-        new(CampusIds.IctuMain, "Cổng chính ICTU (Z115)", 105.8066, 21.5850),
-        new(CampusIds.IctuDorm, "Ký túc xá ĐH CNTT&TT", 105.8045, 21.5868),
-        new(CampusIds.TnuCenter, "Đại học Thái Nguyên (Trung tâm)", 105.8144, 21.5889),
-        new(CampusIds.TuafMain, "ĐH Nông Lâm Thái Nguyên", 105.8082, 21.5945)
-    }.ToDictionary(c => c.Id, StringComparer.OrdinalIgnoreCase);
+        var campuses = new CampusLocation[]
+        {
+            new(CampusIds.IctuMain, "Cổng chính ICTU (Z115)", 105.8066, 21.5850),
+            new(CampusIds.IctuDorm, "Ký túc xá ĐH CNTT&TT", 105.8045, 21.5868),
+            new(CampusIds.TnuCenter, "Đại học Thái Nguyên (Trung tâm)", 105.8144, 21.5889),
+            new(CampusIds.TuafMain, "ĐH Nông Lâm Thái Nguyên", 105.8082, 21.5945)
+        }.ToDictionary(c => c.Id, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var place in ThaiNguyenPlaces.Campuses)
+        {
+            campuses.TryAdd(place.Id, new CampusLocation(place.Id, place.Name, place.Longitude, place.Latitude));
+        }
+
+        return campuses;
+    }
 
     public static IReadOnlyCollection<CampusLocation> All => Campuses.Values;
 
