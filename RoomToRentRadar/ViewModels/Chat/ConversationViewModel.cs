@@ -223,9 +223,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             return;
         }
 
-        if (!_sessionService.IsAuthenticated)
+        if (_sessionService.CurrentUser?.CanUseChat != true)
         {
-            ErrorMessage = "Please sign in to view messages.";
+            ErrorMessage = "Verify your account to view messages.";
             return;
         }
 
@@ -257,8 +257,36 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 RoomTitle = metadata.RoomTitle;
                 RoomPriceText = metadata.PriceText;
             }
+            else if (polling)
+            {
+                var detail = await _conversationService.GetConversationDetailAsync(conversationId, currentCts.Token);
+                if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
+                {
+                    return;
+                }
+
+                if (!detail.IsSuccess && detail.IsNotFound)
+                {
+                    Messages.Clear();
+                    _nextBeforeSequence = null;
+                    _latestLoadedSequence = 0;
+                    _hasLoadedPage = false;
+                    HasOlderMessages = false;
+                    ErrorMessage = "This conversation is no longer available.";
+                    return;
+                }
+
+                if (!detail.IsSuccess)
+                {
+                    ErrorMessage = detail.ErrorMessage ?? "Unable to open this conversation.";
+                    return;
+                }
+            }
 
             var cursor = reset || polling ? null : _nextBeforeSequence;
+            var oldestLoadedSequence = polling
+                ? Messages.Where(message => message.Sequence > 0).Select(message => message.Sequence).DefaultIfEmpty(0).Min()
+                : _latestLoadedSequence;
             var incoming = new List<ChatMessageModel>();
             PagedMessagesResult page;
             do
@@ -280,7 +308,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 cursor = page.NextBeforeSequence;
                 // A busy conversation can gain more than one page between sync ticks.
             }
-            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence - 1 > _latestLoadedSequence);
+            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence - 1 >= oldestLoadedSequence);
 
             if (reset)
             {
@@ -293,6 +321,20 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             }
 
             MergeMessages(incoming, currentUserId);
+            if (polling)
+            {
+                var presentIds = incoming.Select(message => message.Id).ToHashSet(StringComparer.Ordinal);
+                var oldestCoveredSequence = incoming.Select(message => message.Sequence).DefaultIfEmpty(long.MaxValue).Min();
+                for (var index = Messages.Count - 1; index >= 0; index--)
+                {
+                    var message = Messages[index];
+                    if (message.Sequence > 0 &&
+                        (page.HasMore ? message.Sequence >= oldestCoveredSequence : !presentIds.Contains(message.Id)))
+                    {
+                        Messages.RemoveAt(index);
+                    }
+                }
+            }
             if (!polling)
             {
                 _nextBeforeSequence = page.NextBeforeSequence;

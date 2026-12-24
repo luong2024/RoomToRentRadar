@@ -172,7 +172,39 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 return;
             }
 
-            var rows = await Task.WhenAll(result.Data.Items.Select(async conversation =>
+            var previouslyLoadedIds = polling
+                ? Conversations.Select(row => row.ConversationId).ToHashSet(StringComparer.Ordinal)
+                : [];
+            var headPage = result.Data;
+            var serverIds = headPage.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var serverSnapshotComplete = !headPage.HasMore;
+            if (polling && headPage.HasMore && previouslyLoadedIds.Count > 0)
+            {
+                var beforeUpdatedAt = headPage.NextBeforeUpdatedAt;
+                var beforeId = headPage.NextBeforeId;
+                while (beforeUpdatedAt is not null && beforeId is not null &&
+                       !previouslyLoadedIds.IsSubsetOf(serverIds))
+                {
+                    var pageResult = await _conversationService.GetConversationsAsync(
+                        PageSize, beforeUpdatedAt, beforeId, currentCts.Token);
+                    if (!pageResult.IsSuccess || pageResult.Data is null)
+                    {
+                        break;
+                    }
+
+                    serverIds.UnionWith(pageResult.Data.Items.Select(item => item.Id));
+                    if (!pageResult.Data.HasMore)
+                    {
+                        serverSnapshotComplete = true;
+                        break;
+                    }
+
+                    beforeUpdatedAt = pageResult.Data.NextBeforeUpdatedAt;
+                    beforeId = pageResult.Data.NextBeforeId;
+                }
+            }
+
+            var rows = await Task.WhenAll(headPage.Items.Select(async conversation =>
                 new ConversationListItem(conversation, await _metadataResolver.ResolveAsync(conversation.RoomId, currentCts.Token))));
             if (!ReferenceEquals(_loadCts, currentCts) || !_isActive)
             {
@@ -184,14 +216,21 @@ public sealed partial class ConversationsViewModel : ObservableObject
                 Conversations.Clear();
             }
 
-            var hadRows = Conversations.Count > 0;
             MergeRows(rows, polling);
-            if (!polling || !hadRows)
+            _nextBeforeUpdatedAt = headPage.NextBeforeUpdatedAt;
+            _nextBeforeId = headPage.NextBeforeId;
+            HasMore = headPage.HasMore;
+            _hasLoadedPage = true;
+
+            if (polling && (serverSnapshotComplete || previouslyLoadedIds.IsSubsetOf(serverIds)))
             {
-                _nextBeforeUpdatedAt = result.Data.NextBeforeUpdatedAt;
-                _nextBeforeId = result.Data.NextBeforeId;
-                HasMore = result.Data.HasMore;
-                _hasLoadedPage = true;
+                for (var index = Conversations.Count - 1; index >= 0; index--)
+                {
+                    if (!serverIds.Contains(Conversations[index].ConversationId))
+                    {
+                        Conversations.RemoveAt(index);
+                    }
+                }
             }
 
             IsEmpty = Conversations.Count == 0;

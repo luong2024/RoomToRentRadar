@@ -114,8 +114,10 @@ public sealed class ChatRegressionTests
             .ReturnsAsync(InboxPage([newest, updatedSecond, updatedSecond], updatedSecond));
         _conversations.Setup(service => service.GetConversationsAsync(20, first.UpdatedAt, first.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(InboxPage([second], second));
+        _conversations.Setup(service => service.GetConversationsAsync(20, updatedSecond.UpdatedAt, updatedSecond.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage([second], second));
         _conversations.Setup(service => service.GetConversationsAsync(20, second.UpdatedAt, second.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(InboxPage([second, third]));
+            .ReturnsAsync(InboxPage([second, third, first]));
         var viewModel = new ConversationsViewModel(_conversations.Object, _metadata.Object, _realtime.Object,
             _session.Object, Mock.Of<INavigationService>());
         var states = new List<bool>();
@@ -143,6 +145,59 @@ public sealed class ChatRegressionTests
     }
 
     [Test]
+    public async Task InboxPolling_UpdatesPaginationCursorWhenNewHeadPageHasMoreRows()
+    {
+        var initial = Summary("initial", 1);
+        var head = Summary("head", 5);
+        _conversations.SetupSequence(service => service.GetConversationsAsync(20, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage([initial]))
+            .ReturnsAsync(InboxPage([head], head));
+        _conversations.Setup(service => service.GetConversationsAsync(20, head.UpdatedAt, head.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InboxPage([initial]));
+        var viewModel = new ConversationsViewModel(_conversations.Object, _metadata.Object, _realtime.Object,
+            _session.Object, Mock.Of<INavigationService>());
+
+        await viewModel.ActivateAsync();
+        Tick();
+        await viewModel.LoadMoreAsync();
+
+        Assert.That(viewModel.Conversations.Select(row => row.ConversationId), Is.EqualTo(new[] { "head", "initial" }));
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
+    public async Task TimelinePolling_RemovesMessagesDeletedFromServerSnapshot()
+    {
+        _messages.SetupSequence(service => service.GetMessagesAsync(ConversationId, 30, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage([Message(2), Message(1)]))
+            .ReturnsAsync(MessagePage([Message(2)]));
+        var viewModel = CreateConversation();
+
+        await viewModel.ActivateAsync();
+        Tick();
+
+        Assert.That(viewModel.Messages.Select(message => message.Sequence), Is.EqualTo(new long[] { 2 }));
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
+    public async Task TimelinePolling_WhenConversationWasDeleted_ClearsLoadedHistory()
+    {
+        _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage([Message(1)]));
+        _conversations.SetupSequence(service => service.GetConversationDetailAsync(ConversationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatResult<ConversationDetailModel>.Success(Detail()))
+            .ReturnsAsync(ChatResult<ConversationDetailModel>.Failure("Not found", isNotFound: true));
+        var viewModel = CreateConversation();
+
+        await viewModel.ActivateAsync();
+        Tick();
+
+        Assert.That(viewModel.Messages, Is.Empty);
+        await viewModel.DeactivateAsync();
+    }
+
+    [Test]
     public async Task TimelinePolling_PreservesOlderPagesAndMarksReadOnlyAfterSequenceAdvances()
     {
         _messages.SetupSequence(service => service.GetMessagesAsync(ConversationId, 30, null, It.IsAny<CancellationToken>()))
@@ -152,6 +207,8 @@ public sealed class ChatRegressionTests
             .ReturnsAsync(MessagePage([Message(5), Message(4)], 4));
         _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 3, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MessagePage([Message(2)], 2));
+        _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 4, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MessagePage([Message(3)], 3));
         _messages.Setup(service => service.GetMessagesAsync(ConversationId, 30, 2, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MessagePage([Message(1)]));
         var viewModel = CreateConversation();
