@@ -284,8 +284,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             }
 
             var cursor = reset || polling ? null : _nextBeforeSequence;
-            var oldestLoadedSequence = polling ? _nextBeforeSequence ?? 0 : _latestLoadedSequence;
+            var oldestLoadedSequence = polling ? _nextBeforeSequence : _latestLoadedSequence;
             var incoming = new List<ChatMessageModel>();
+            var coveredLoadedHistory = false;
             PagedMessagesResult page;
             do
             {
@@ -304,9 +305,12 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
                 page = result.Data;
                 incoming.AddRange(page.Items);
                 cursor = page.NextBeforeSequence;
+                coveredLoadedHistory = !page.HasMore ||
+                    oldestLoadedSequence is { } boundary && cursor is { } nextBefore && nextBefore <= boundary;
                 // A busy conversation can gain more than one page between sync ticks.
             }
-            while (polling && page.HasMore && cursor is { } beforeSequence && beforeSequence > oldestLoadedSequence);
+            while (polling && page.HasMore && cursor is { } beforeSequence &&
+                   (oldestLoadedSequence is null || beforeSequence > oldestLoadedSequence.Value));
 
             if (reset)
             {
@@ -319,15 +323,15 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
             }
 
             MergeMessages(incoming, currentUserId);
-            if (polling)
+            if (polling && coveredLoadedHistory)
             {
                 var presentIds = incoming.Select(message => message.Id).ToHashSet(StringComparer.Ordinal);
-                var oldestCoveredSequence = incoming.Select(message => message.Sequence).DefaultIfEmpty(long.MaxValue).Min();
                 for (var index = Messages.Count - 1; index >= 0; index--)
                 {
                     var message = Messages[index];
                     if (message.Sequence > 0 &&
-                        (page.HasMore ? message.Sequence >= oldestCoveredSequence : !presentIds.Contains(message.Id)))
+                        (oldestLoadedSequence is null || message.Sequence >= oldestLoadedSequence.Value) &&
+                        !presentIds.Contains(message.Id))
                     {
                         Messages.RemoveAt(index);
                     }
