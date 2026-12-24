@@ -175,6 +175,9 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <!-- US12 / T12.2: expandable house rules (AC1), before the landlord contact (AC2) -->
+                    <rooms:HouseRulesView Room="{Binding Room}" />
+
                     <!-- AC1 + AC4: landlord contact (phone masked for guests by the API) -->
                     <Border Style="{StaticResource SectionCard}">
                         <VerticalStackLayout Spacing="6">
@@ -193,22 +196,6 @@
                                     Command="{Binding CallLandlordCommand}"
                                     CornerRadius="20" HeightRequest="40"
                                     AutomationId="RoomDetailCallButton" />
-                        </VerticalStackLayout>
-                    </Border>
-
-                    <!-- AC1: house rules -->
-                    <Border Style="{StaticResource SectionCard}">
-                        <VerticalStackLayout Spacing="6">
-                            <Label Text="Nội quy" Style="{StaticResource SectionTitle}" />
-                            <Label Text="Giờ yên tĩnh" Style="{StaticResource FieldLabel}" />
-                            <Label Text="{Binding Room.QuietHours}" />
-                            <Label Text="Khách đến chơi" Style="{StaticResource FieldLabel}" />
-                            <Label Text="{Binding Room.GuestPolicy}" />
-                            <Label Text="Nấu ăn" Style="{StaticResource FieldLabel}" />
-                            <Label Text="{Binding Room.CookingRules}" />
-                            <Label Text="Để xe" Style="{StaticResource FieldLabel}" />
-                            <Label Text="{Binding Room.ParkingRules}" />
-                            <Label Text="{Binding RulesVersionText}" Style="{StaticResource FieldLabel}" FontSize="11" />
                         </VerticalStackLayout>
                     </Border>
 
