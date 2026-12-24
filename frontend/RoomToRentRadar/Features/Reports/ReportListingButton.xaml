@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US13 / T13.2 AC1: "Báo cáo tin đăng" action for a listing detail screen.
+     Usage: <reports:ReportListingButton Room="{Binding Room}" /> -->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Features.Reports.ReportListingButton">
+    <Button Text="🚩 Báo cáo tin đăng"
+            Clicked="OnReportClicked"
+            BackgroundColor="Transparent"
+            BorderWidth="1"
+            BorderColor="{AppThemeBinding Light={StaticResource Gray300}, Dark={StaticResource Gray600}}"
+            TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}"
+            CornerRadius="20"
+            HeightRequest="40"
+            AutomationId="ReportListingButton"
+            SemanticProperties.Hint="Báo cáo tin đăng lừa đảo, sai giá hoặc đã cho thuê" />
+</ContentView>

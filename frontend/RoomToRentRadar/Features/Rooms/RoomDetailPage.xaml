@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:RoomToRentRadar.Models;assembly=RoomToRentRadar.Core"
              xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
+             xmlns:reports="clr-namespace:RoomToRentRadar.Features.Reports"
              x:Class="RoomToRentRadar.Features.Rooms.RoomDetailPage"
              x:DataType="rooms:RoomDetailPageModel"
              Title="Chi tiết phòng">
@@ -211,6 +212,9 @@
                             <Label Text="{Binding RulesVersionText}" Style="{StaticResource FieldLabel}" FontSize="11" />
                         </VerticalStackLayout>
                     </Border>
+
+                    <!-- US13 / T13.2 AC1: report this listing -->
+                    <reports:ReportListingButton Room="{Binding Room}" />
 
                     <!-- AC3: similar rooms (only when unavailable) -->
                     <VerticalStackLayout IsVisible="{Binding HasSimilarRooms}" Spacing="8">
