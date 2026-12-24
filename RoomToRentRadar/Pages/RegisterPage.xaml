@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             x:Class="RoomToRentRadar.Pages.RegisterPage" x:DataType="vm:AuthViewModel"
+             Shell.TabBarIsVisible="False" Shell.NavBarIsVisible="False" Shell.FlyoutBehavior="Disabled"
+             Title="Đăng ký" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="14">
+            <Label Text="Đăng ký" FontSize="26" FontAttributes="Bold" />
+            <Entry AutomationId="RegisterDisplayNameEntry" Placeholder="Họ và tên" Text="{Binding FullName}" />
+            <Picker AutomationId="RegisterRolePicker" Title="Vai trò" ItemsSource="{Binding Roles}" SelectedItem="{Binding Role}" />
+            <Entry AutomationId="RegisterEmailEntry" Placeholder="Email" Keyboard="Email" Text="{Binding Email}" />
+            <Entry AutomationId="RegisterPhoneEntry" Placeholder="Số điện thoại (không bắt buộc)" Keyboard="Telephone" Text="{Binding Phone}" MaxLength="20" />
+            <Entry AutomationId="RegisterPasswordEntry" Placeholder="Mật khẩu" IsPassword="True" Text="{Binding Password}" />
+            <Entry AutomationId="RegisterConfirmPasswordEntry" Placeholder="Xác nhận mật khẩu" IsPassword="True" Text="{Binding ConfirmPassword}" />
+            <Button AutomationId="RegisterSubmitButton" Text="Đăng ký" Command="{Binding RegisterCommand}"
+                    BackgroundColor="#1D4ED8" TextColor="White" CornerRadius="5" />
+            <Button AutomationId="BackToLoginButton" Text="Quay lại đăng nhập" Command="{Binding BackToLoginCommand}"
+                    BackgroundColor="Transparent" TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}" CornerRadius="5" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+            <Label AutomationId="RegisterMessageLabel" Text="{Binding Message}" TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             x:Class="RoomToRentRadar.Pages.LoginPage" x:DataType="vm:AuthViewModel"
+             Shell.TabBarIsVisible="False" Shell.NavBarIsVisible="False" Shell.FlyoutBehavior="Disabled"
+             Title="Đăng nhập" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="14">
+            <Label Text="Đăng nhập" FontSize="26" FontAttributes="Bold" />
+            <Entry AutomationId="LoginEmailEntry" Placeholder="Email" Keyboard="Email" Text="{Binding Email}" />
+            <Entry AutomationId="LoginPasswordEntry" Placeholder="Mật khẩu" IsPassword="True" Text="{Binding Password}" />
+            <Button AutomationId="LoginSubmitButton" Text="Đăng nhập" Command="{Binding LoginCommand}"
+                    BackgroundColor="#1D4ED8" TextColor="White" CornerRadius="5" />
+            <Button AutomationId="OpenRegisterButton" Text="Tạo tài khoản" Command="{Binding OpenRegisterCommand}" CornerRadius="5" />
+            <Button AutomationId="ContinueAsGuestButton" Text="Tiếp tục là khách" Command="{Binding ContinueAsGuestCommand}"
+                    BackgroundColor="Transparent" TextColor="{AppThemeBinding Light=#1D4ED8, Dark=#93C5FD}" CornerRadius="5" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+            <Label AutomationId="LoginMessageLabel" Text="{Binding Message}" TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

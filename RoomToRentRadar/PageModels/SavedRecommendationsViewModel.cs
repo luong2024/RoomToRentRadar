@@ -9,7 +9,7 @@ namespace RoomToRentRadar.PageModels;
 public partial class SavedRecommendationsViewModel(
     IFavouriteRecommendationsApiService api,
     INavigationService navigation,
-    ILogger<SavedRecommendationsViewModel> logger) : ObservableObject
+    ILogger<SavedRecommendationsViewModel> logger, IAuthSessionService session) : ObservableObject
 {
     private int _loadVersion;
 
@@ -29,7 +29,12 @@ public partial class SavedRecommendationsViewModel(
 
         try
         {
-            var response = await api.GetAsync(FavouritesService.DevelopmentUserId, cancellationToken);
+            if (session.UserRole != "Student" || session.UserId is not { } userId)
+            {
+                Message = "Đăng nhập bằng tài khoản sinh viên để xem gợi ý.";
+                return;
+            }
+            var response = await api.GetAsync(userId, cancellationToken);
             if (version != _loadVersion || cancellationToken.IsCancellationRequested)
                 return;
 

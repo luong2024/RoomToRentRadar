@@ -6,13 +6,15 @@ public partial class RoomListPage : ContentPage
 {
     private readonly RoomListViewModel _viewModel;
     private readonly IListingNotificationsApiService _notifications;
+    private readonly IAuthSessionService _session;
 
     public RoomListViewModel ViewModel => _viewModel;
 
-    public RoomListPage(RoomListViewModel viewModel, IListingNotificationsApiService notifications)
+    public RoomListPage(RoomListViewModel viewModel, IListingNotificationsApiService notifications, IAuthSessionService session)
     {
         _viewModel = viewModel;
         _notifications = notifications;
+        _session = session;
         BindingContext = viewModel;
         InitializeComponent();
     }
@@ -22,7 +24,9 @@ public partial class RoomListPage : ContentPage
         NotificationsButton.IsEnabled = false;
         try
         {
-            var entries = await _notifications.GetAsync(FavouritesService.DevelopmentUserId);
+            if (!_session.IsAuthenticated) { await Shell.Current.GoToAsync("login"); return; }
+            if (_session.UserRole != "Student" || _session.UserId is not { } userId) return;
+            var entries = await _notifications.GetAsync(userId);
             var recent = entries.OrderByDescending(entry => entry.SentAt).Take(3).ToArray();
             var message = recent.Length == 0
                 ? "Chưa có thông báo phòng mới từ tìm kiếm đã lưu."

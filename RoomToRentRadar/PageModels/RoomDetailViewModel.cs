@@ -23,6 +23,8 @@ public class RoomDetailViewModel : ObservableObject
 
     private readonly IRoomDetailService _roomDetailService;
     private readonly IAppNavigationService? _navigationService;
+    private readonly IAuthSessionService? _session;
+    private readonly INavigationService? _authNavigation;
 
     private bool _isAvailable = true, _isAuthenticated, _isBusy, _isFromLiveApi, _hasError, _isVerified = true;
     private string _errorMessage = string.Empty, _roomId = "room-2026-001", _campusId = "ictu-main";
@@ -41,11 +43,13 @@ public class RoomDetailViewModel : ObservableObject
     public RoomDetailViewModel(
         IRoomDetailService roomDetailService,
         IAppNavigationService? navigationService = null,
-        CommuteViewModel? commute = null)
+        CommuteViewModel? commute = null, IAuthSessionService? session = null, INavigationService? authNavigation = null)
     {
         ArgumentNullException.ThrowIfNull(roomDetailService);
         _roomDetailService = roomDetailService;
         _navigationService = navigationService;
+        _session = session;
+        _authNavigation = authNavigation;
         Commute = commute;
 
         ContactOrSignInCommand = new AsyncRelayCommand(ContactOrSignInAsync);
@@ -74,7 +78,7 @@ public class RoomDetailViewModel : ObservableObject
     public bool IsUnavailable => !IsAvailable;
     public string AvailabilityBadgeText => IsAvailable ? "Đang còn trống" : "Đã cho thuê";
     public string AvailabilityToggleButtonText => IsAvailable ? "Thử chế độ: Hết phòng" : "Thử chế độ: Còn trống";
-    public string AuthStatusBadgeText => IsAuthenticated ? "Đã xác thực sinh viên ICTU" : "Chưa đăng nhập • Đang ẩn SĐT";
+    public string AuthStatusBadgeText => IsAuthenticated ? "Đã đăng nhập" : "Chưa đăng nhập • Đang ẩn SĐT";
     public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
     public bool HasError { get => _hasError; private set => SetProperty(ref _hasError, value); }
     public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
@@ -102,7 +106,7 @@ public class RoomDetailViewModel : ObservableObject
 
     public bool IsAuthenticated
     {
-        get => _isAuthenticated;
+        get => _session?.IsAuthenticated ?? _isAuthenticated;
         set
         {
             if (!SetProperty(ref _isAuthenticated, value)) return;
@@ -188,7 +192,7 @@ public class RoomDetailViewModel : ObservableObject
             ? idStr
             : RoomId;
 
-        if (TryParseBoolQuery(query, "isAuthenticated", out var parsedAuth)) IsAuthenticated = parsedAuth;
+        IsAuthenticated = _session?.IsAuthenticated == true;
         bool? forceAvailable = TryParseBoolQuery(query, "isAvailable", out var parsedAvail) ? parsedAvail : null;
 
         await LoadRoomDetailAsync(targetRoomId, forceAvailable);
@@ -201,6 +205,7 @@ public class RoomDetailViewModel : ObservableObject
     {
         var targetRoomId = string.IsNullOrWhiteSpace(roomId) ? "room-2026-001" : roomId.Trim();
         var loadVersion = ++_loadVersion;
+        if (_session is not null) IsAuthenticated = _session.IsAuthenticated;
 
         try
         {
@@ -336,22 +341,10 @@ public class RoomDetailViewModel : ObservableObject
 
     private async Task ContactOrSignInAsync()
     {
+        if (_session is not null) IsAuthenticated = _session.IsAuthenticated;
         if (!IsAuthenticated)
         {
-            IsAuthenticated = true;
-            var fetchResult = await _roomDetailService.GetRoomDetailAsync(RoomId, isAuthenticated: true);
-            if (fetchResult.Detail?.Landlord is { } landlord && !string.IsNullOrWhiteSpace(landlord.Phone) && !landlord.Phone.Contains('*'))
-            {
-                RawLandlordPhone = landlord.Phone;
-            }
-
-            if (_navigationService is not null)
-            {
-                await _navigationService.ShowAlertAsync(
-                    "Xác thực tài khoản thành công",
-                    $"Đã mở khóa thông tin liên hệ!\nChủ trọ: {LandlordName}\nSố điện thoại: {RawLandlordPhone}",
-                    "Tuyệt vời");
-            }
+            if (_authNavigation is not null) await _authNavigation.GoToAsync("login");
             return;
         }
 

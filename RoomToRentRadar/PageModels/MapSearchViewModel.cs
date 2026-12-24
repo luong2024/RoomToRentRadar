@@ -29,8 +29,11 @@ public partial class MapSearchViewModel : ObservableObject
     private bool _isApplyingSavedArea;
     private int _searchVersion;
 
-    public MapSearchViewModel(ISpatialSearchService spatialSearchService, INavigationService? navigationService = null)
+    private readonly IAuthSessionService? _session;
+
+    public MapSearchViewModel(ISpatialSearchService spatialSearchService, INavigationService? navigationService = null, IAuthSessionService? session = null)
     {
+        _session = session;
         _spatialSearchService = spatialSearchService;
         _navigationService = navigationService;
 
@@ -45,7 +48,8 @@ public partial class MapSearchViewModel : ObservableObject
         ApplySavedAreaCommand = new AsyncRelayCommand<SavedSearchAreaModel>(ApplySavedAreaAsync);
         RemoveSavedAreaCommand = new RelayCommand<SavedSearchAreaModel>(RemoveSavedArea);
 
-        SeedDefaultSavedAreas();
+        if (session is null) SeedDefaultSavedAreas();
+        else session.Changed += (_, _) => { SavedAreas.Clear(); OnPropertyChanged(nameof(HasSavedAreas)); };
     }
 
     /// <summary>Danh sách phòng khớp vùng vẽ (kết quả của T05.1 và đầu vào cho T05.3).</summary>
@@ -297,6 +301,11 @@ public partial class MapSearchViewModel : ObservableObject
 
     private void SaveCurrentArea()
     {
+        if (_session is not null && _session.UserRole != "Student")
+        {
+            StatusMessage = "Đăng nhập bằng tài khoản sinh viên để lưu khu vực tìm kiếm.";
+            return;
+        }
         if (!CanSaveCurrentArea)
         {
             StatusMessage = "Hãy vẽ hoặc chọn một khu vực trước khi lưu.";

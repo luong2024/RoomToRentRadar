@@ -10,6 +10,32 @@ namespace RoomToRentRadarUnitTests;
 public class FavouritesViewModelTests
 {
     [NUnit.Framework.Test]
+    public async Task LoadFavouritesAsync_WhenOffline_ShowsRetryAndRecovers()
+    {
+        var service = new OfflineFavouritesService();
+        var vm = new FavouritesViewModel(service);
+        await vm.LoadFavouritesAsync();
+        NUnit.Framework.Assert.That(vm.HasError, NUnit.Framework.Is.True);
+        NUnit.Framework.Assert.That(vm.IsEmpty, NUnit.Framework.Is.False);
+        service.Offline = false;
+        await vm.LoadFavouritesAsync();
+        NUnit.Framework.Assert.That(vm.HasError, NUnit.Framework.Is.False);
+        NUnit.Framework.Assert.That(vm.FavouriteCount, NUnit.Framework.Is.EqualTo(2));
+    }
+
+    private sealed class OfflineFavouritesService : IFavouritesService
+    {
+        private readonly MockFavouritesService _mock = new();
+        public bool Offline { get; set; } = true;
+        public event EventHandler? FavouritesChanged { add { } remove { } }
+        public Task<IReadOnlyList<RoomListingItemModel>> GetFavouritesAsync(CancellationToken cancellationToken = default) =>
+            Offline ? Task.FromException<IReadOnlyList<RoomListingItemModel>>(new HttpRequestException()) : _mock.GetFavouritesAsync(cancellationToken);
+        public Task<bool> IsFavouriteAsync(string listingId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ToggleFavouriteAsync(RoomListingItemModel room, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddFavouriteAsync(RoomListingItemModel room, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RemoveFavouriteAsync(string listingId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+    [NUnit.Framework.Test]
     public async Task LoadFavouritesAsync_LoadsSavedRoomsWithHeartActive()
     {
         var vm = new FavouritesViewModel(new MockFavouritesService(), TimeSpan.FromMilliseconds(50));
