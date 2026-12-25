@@ -570,6 +570,9 @@ public sealed class ExtendedListingIntegrationTests
             UserRole.Student,
             now);
         verifiedUser.MarkAsVerified(now);
+        verifiedUser.AcceptTerms(AuthWebApplicationFactory.TestTermsVersion, now);
+        verifiedUser.AcceptPrivacy(AuthWebApplicationFactory.TestPrivacyVersion, now);
+        verifiedUser.ConfirmAge18Plus(now);
 
         var userDoc = CosmosUnitOfWork.MapUserToDocument(verifiedUser);
         await _factory.CosmosDb.Users.CreateItemAsync(userDoc, userDoc.Id);

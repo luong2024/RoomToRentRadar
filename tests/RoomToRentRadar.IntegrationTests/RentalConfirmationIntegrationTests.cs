@@ -593,6 +593,12 @@ public sealed class RentalConfirmationIntegrationTests
         var user = role == UserRole.Admin
             ? User.ProvisionAdminUser(email, "test-hash", now)
             : User.RegisterLocalUser(email, "test-hash", role, now);
+        if (role != UserRole.Admin)
+        {
+            user.AcceptTerms(AuthWebApplicationFactory.TestTermsVersion, now);
+            user.AcceptPrivacy(AuthWebApplicationFactory.TestPrivacyVersion, now);
+            user.ConfirmAge18Plus(now);
+        }
         await services.GetRequiredService<IUserRepository>().AddAsync(user);
         await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
         _tokens.Add(user.Id, services.GetRequiredService<ITokenService>().GenerateAccessToken(user, now).Token);
