@@ -85,7 +85,7 @@ public class TermsAcceptanceIntegrationTests
                 TermsVersion: "2025-01",
                 PrivacyAccepted: true,
                 PrivacyVersion: "2026-01",
-                AgeConfirmed: true));
+                AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -140,7 +140,9 @@ public class TermsAcceptanceIntegrationTests
             TermsAccepted: true,
             TermsVersion: "2026-01",
             PrivacyAccepted: true,
-            PrivacyVersion: "2026-01");
+            PrivacyVersion: "2026-01",
+            TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash,
+            PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash);
         var acceptResponses = await Task.WhenAll(
             authedClient.PostAsJsonAsync("/api/v1/auth/terms/accept", acceptPayload),
             authedClient.PostAsJsonAsync("/api/v1/auth/terms/accept", acceptPayload));

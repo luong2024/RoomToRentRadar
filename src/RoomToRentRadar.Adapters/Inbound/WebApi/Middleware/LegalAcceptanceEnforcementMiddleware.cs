@@ -1,7 +1,9 @@
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Enums;
 
@@ -53,7 +55,32 @@ public sealed class LegalAcceptanceEnforcementMiddleware
             return;
         }
 
-        var user = await userReader.GetByIdAsync(userId, context.RequestAborted);
+        RoomToRentRadar.Domain.Entities.User? user;
+        try
+        {
+            user = await userReader.GetByIdAsync(userId, context.RequestAborted);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests
+            or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.RequestTimeout)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            var unavailable = new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Service Temporarily Unavailable",
+                Detail = "Unable to verify legal acceptance status right now. Please retry.",
+                Instance = context.Request.Path
+            };
+            unavailable.Extensions["code"] = "storage_unavailable";
+            await context.Response.WriteAsJsonAsync(
+                unavailable,
+                options: null,
+                contentType: "application/problem+json",
+                cancellationToken: context.RequestAborted);
+            return;
+        }
+
         if (user is null || user.Role == UserRole.Admin)
         {
             await _next(context);
@@ -81,6 +108,8 @@ public sealed class LegalAcceptanceEnforcementMiddleware
         problem.Extensions["code"] = ErrorCode;
         problem.Extensions["currentTermsVersion"] = current.Terms.Version;
         problem.Extensions["currentPrivacyVersion"] = current.Privacy.Version;
+        problem.Extensions["currentTermsDocumentHash"] = current.Terms.DocumentHash;
+        problem.Extensions["currentPrivacyDocumentHash"] = current.Privacy.DocumentHash;
         problem.Extensions["requiresTermsAcceptance"] = requiresTerms;
         problem.Extensions["requiresPrivacyAcceptance"] = requiresPrivacy;
         problem.Extensions["requiresLegalAcceptance"] = true;

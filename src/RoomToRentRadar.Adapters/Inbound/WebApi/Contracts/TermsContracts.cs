@@ -18,7 +18,9 @@ public sealed record AcceptTermsRequest(
     bool TermsAccepted = false,
     string? TermsVersion = null,
     bool PrivacyAccepted = false,
-    string? PrivacyVersion = null);
+    string? PrivacyVersion = null,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record TermsAcceptanceResponse(
     Guid UserId,

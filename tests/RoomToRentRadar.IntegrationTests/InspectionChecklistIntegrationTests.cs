@@ -238,7 +238,7 @@ public sealed class InspectionChecklistIntegrationTests
     {
         var register = await _client.PostAsJsonAsync(
             "/api/v1/auth/register",
-            new RegisterUserRequest(email, "StrongPassword123!", role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true));
+            new RegisterUserRequest(email, "StrongPassword123!", role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         Assert.That(register.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var login = await _client.PostAsJsonAsync(

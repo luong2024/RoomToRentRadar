@@ -127,7 +127,8 @@ public class TermsAcceptanceUseCasesTests
             TermsAccepted: false,
             TermsVersion: null,
             PrivacyAccepted: true,
-            PrivacyVersion: "2026-01"));
+            PrivacyVersion: "2026-01",
+            PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash));
 
         Assert.Multiple(() =>
         {
@@ -177,7 +178,13 @@ public class TermsAcceptanceUseCasesTests
 
         var useCase = new AcceptTermsUseCase(_userRepository, _termsRepository, _termsProvider, _unitOfWork, _timeProvider);
         var result = await useCase.ExecuteAsync(new AcceptTermsCommand(
-            user.Id, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01"));
+            user.Id,
+            TermsAccepted: true,
+            TermsVersion: "2026-01",
+            PrivacyAccepted: true,
+            PrivacyVersion: "2026-01",
+            TermsDocumentHash: FakeTermsProvider.DefaultTermsHash,
+            PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash));
 
         Assert.Multiple(() =>
         {
@@ -186,6 +193,99 @@ public class TermsAcceptanceUseCasesTests
             Assert.That(user.PrivacyAcceptedAt, Is.EqualTo(earlier));
             Assert.That(user.UpdatedAt, Is.EqualTo(FixedNow));
             Assert.That(_termsRepository.Records, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task AcceptTermsUseCase_WhenAuditWriteFails_ShouldNeverUpdateUserDocument()
+    {
+        var user = User.RegisterLocalUser(EmailAddress.Create("auditfail@example.com"), "hash", UserRole.Student, FixedNow);
+        await _userRepository.AddAsync(user);
+
+        _unitOfWork.SimulatedSaveChangesException = new InvalidOperationException("Simulated audit container failure");
+
+        var useCase = new AcceptTermsUseCase(_userRepository, _termsRepository, _termsProvider, _unitOfWork, _timeProvider);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await useCase.ExecuteAsync(new AcceptTermsCommand(
+                user.Id,
+                TermsAccepted: true,
+                TermsVersion: "2026-01",
+                PrivacyAccepted: true,
+                PrivacyVersion: "2026-01",
+                TermsDocumentHash: FakeTermsProvider.DefaultTermsHash,
+                PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(user.AcceptedTermsVersion, Is.Null);
+            Assert.That(user.AcceptedPrivacyVersion, Is.Null);
+            Assert.That(user.RequiresLegalAcceptance("2026-01", "2026-01"), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task AcceptTermsUseCase_WhenSameVersionButDocumentHashChanged_ShouldThrowLegalVersionMismatch()
+    {
+        var user = User.RegisterLocalUser(EmailAddress.Create("hashmismatch@example.com"), "hash", UserRole.Student, FixedNow);
+        await _userRepository.AddAsync(user);
+
+        var staleHash = FakeTermsProvider.DefaultTermsHash;
+        _termsProvider.TermsContent = "Updated legal content under the same version";
+
+        var useCase = new AcceptTermsUseCase(_userRepository, _termsRepository, _termsProvider, _unitOfWork, _timeProvider);
+        var ex = Assert.ThrowsAsync<LegalVersionMismatchException>(async () =>
+            await useCase.ExecuteAsync(new AcceptTermsCommand(
+                user.Id,
+                TermsAccepted: true,
+                TermsVersion: "2026-01",
+                PrivacyAccepted: true,
+                PrivacyVersion: "2026-01",
+                TermsDocumentHash: staleHash,
+                PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Errors.ContainsKey("termsDocumentHash"), Is.True);
+            Assert.That(user.AcceptedTermsVersion, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task AcceptTermsUseCase_WhenVersionUpgradesDuringRetry_ShouldRejectStaleV1AndNotDowngradeUser()
+    {
+        var user = User.RegisterLocalUser(EmailAddress.Create("hotreload@example.com"), "hash", UserRole.Student, FixedNow);
+        await _userRepository.AddAsync(user);
+
+        var saveAttempt = 0;
+        _unitOfWork.OnSaveChanges = () =>
+        {
+            saveAttempt++;
+            if (saveAttempt == 1)
+            {
+                // Simulate concurrent hot-reload from 2026-01 -> 2026-02 and user accepting 2026-02
+                _termsProvider.TermsVersion = "2026-02";
+                _termsProvider.PrivacyVersion = "2026-02";
+                user.AcceptTerms("2026-02", FixedNow.AddSeconds(1));
+                user.AcceptPrivacy("2026-02", FixedNow.AddSeconds(1));
+                throw new RoomToRentRadar.Application.Exceptions.ConcurrencyConflictException("ETag mismatch");
+            }
+        };
+
+        var useCase = new AcceptTermsUseCase(_userRepository, _termsRepository, _termsProvider, _unitOfWork, _timeProvider);
+        Assert.ThrowsAsync<LegalVersionMismatchException>(async () =>
+            await useCase.ExecuteAsync(new AcceptTermsCommand(
+                user.Id,
+                TermsAccepted: true,
+                TermsVersion: "2026-01",
+                PrivacyAccepted: true,
+                PrivacyVersion: "2026-01",
+                TermsDocumentHash: FakeTermsProvider.DefaultTermsHash,
+                PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(user.AcceptedTermsVersion, Is.EqualTo("2026-02"));
+            Assert.That(user.AcceptedPrivacyVersion, Is.EqualTo("2026-02"));
         });
     }
 }

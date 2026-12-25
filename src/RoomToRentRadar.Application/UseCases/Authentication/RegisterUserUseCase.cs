@@ -54,8 +54,10 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
         LegalAcceptanceValidator.ValidateRegistration(
             command.TermsAccepted,
             command.TermsVersion,
+            command.TermsDocumentHash,
             command.PrivacyAccepted,
             command.PrivacyVersion,
+            command.PrivacyDocumentHash,
             command.AgeConfirmed,
             currentDocs);
 
@@ -96,10 +98,14 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
 
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await _userRepository.AddAsync(user, ct);
+            // Persist immutable audit records FIRST so a partial failure can never create
+            // an account with granted legal-acceptance flags lacking audit evidence.
             await _termsAcceptanceRepository.AddAsync(termsRecord, ct);
             await _termsAcceptanceRepository.AddAsync(privacyRecord, ct);
             await _termsAcceptanceRepository.AddAsync(ageRecord, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            await _userRepository.AddAsync(user, ct);
             await _unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
 

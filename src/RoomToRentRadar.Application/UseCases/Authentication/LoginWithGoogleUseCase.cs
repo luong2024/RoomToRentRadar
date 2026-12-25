@@ -116,8 +116,10 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
         LegalAcceptanceValidator.CollectRegistrationErrors(
             command.TermsAccepted,
             command.TermsVersion,
+            command.TermsDocumentHash,
             command.PrivacyAccepted,
             command.PrivacyVersion,
+            command.PrivacyDocumentHash,
             command.AgeConfirmed,
             currentLegalDocs,
             validationErrors,
@@ -130,7 +132,9 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
                 throw new LegalVersionMismatchException(
                     currentLegalDocs.Terms.Version,
                     currentLegalDocs.Privacy.Version,
-                    validationErrors);
+                    validationErrors,
+                    currentTermsDocumentHash: currentLegalDocs.Terms.DocumentHash,
+                    currentPrivacyDocumentHash: currentLegalDocs.Privacy.DocumentHash);
             }
 
             throw new RequestValidationException(validationErrors);
@@ -167,10 +171,13 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
                 TermsAcceptanceSource.GoogleRegister,
                 documentHash: null);
 
-            await _userRepository.AddAsync(newUser, ct);
+            // Persist immutable audit records FIRST before creating the User and issuing tokens.
             await _termsAcceptanceRepository.AddAsync(termsRecord, ct);
             await _termsAcceptanceRepository.AddAsync(privacyRecord, ct);
             await _termsAcceptanceRepository.AddAsync(ageRecord, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            await _userRepository.AddAsync(newUser, ct);
 
             return await IssueTokensForUserAsync(newUser, currentLegalDocs, utcNow, ct);
         }, cancellationToken);

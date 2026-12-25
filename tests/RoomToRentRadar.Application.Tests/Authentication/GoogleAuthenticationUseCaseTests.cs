@@ -55,7 +55,9 @@ public class GoogleAuthenticationUseCaseTests
             TermsVersion: "2026-01",
             PrivacyAccepted: true,
             PrivacyVersion: "2026-01",
-            AgeConfirmed: true));
+            AgeConfirmed: true,
+            TermsDocumentHash: FakeTermsProvider.DefaultTermsHash,
+            PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash));
 
         var savedUser = await _userRepository.GetByExternalLoginAsync(UserExternalLogin.GoogleProvider, "google-sub-101");
 

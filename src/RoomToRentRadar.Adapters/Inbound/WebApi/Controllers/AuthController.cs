@@ -53,7 +53,9 @@ public sealed class AuthController : ControllerBase
                 TermsVersion: request.TermsVersion,
                 PrivacyAccepted: request.PrivacyAccepted,
                 PrivacyVersion: request.PrivacyVersion,
-                AgeConfirmed: request.AgeConfirmed),
+                AgeConfirmed: request.AgeConfirmed,
+                TermsDocumentHash: request.TermsDocumentHash,
+                PrivacyDocumentHash: request.PrivacyDocumentHash),
             cancellationToken);
 
         var response = new RegisterUserResponse(
@@ -99,7 +101,9 @@ public sealed class AuthController : ControllerBase
                 TermsVersion: request.TermsVersion,
                 PrivacyAccepted: request.PrivacyAccepted,
                 PrivacyVersion: request.PrivacyVersion,
-                AgeConfirmed: request.AgeConfirmed),
+                AgeConfirmed: request.AgeConfirmed,
+                TermsDocumentHash: request.TermsDocumentHash,
+                PrivacyDocumentHash: request.PrivacyDocumentHash),
             cancellationToken);
 
         return Ok(MapToSessionResponse(result));

@@ -165,6 +165,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     ["code"] = LegalVersionMismatchException.ErrorCode,
                     ["currentTermsVersion"] = legalVersionEx.CurrentTermsVersion,
                     ["currentPrivacyVersion"] = legalVersionEx.CurrentPrivacyVersion,
+                    ["currentTermsDocumentHash"] = legalVersionEx.CurrentTermsDocumentHash,
+                    ["currentPrivacyDocumentHash"] = legalVersionEx.CurrentPrivacyDocumentHash,
                     ["errors"] = legalVersionEx.Errors
                 }),
 

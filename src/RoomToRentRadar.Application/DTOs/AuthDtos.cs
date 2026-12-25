@@ -8,7 +8,9 @@ public sealed record RegisterUserCommand(
     string? TermsVersion = null,
     bool PrivacyAccepted = false,
     string? PrivacyVersion = null,
-    bool AgeConfirmed = false);
+    bool AgeConfirmed = false,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record RegisterUserResult(
     Guid UserId,
@@ -27,7 +29,9 @@ public sealed record LoginWithGoogleCommand(
     string? TermsVersion = null,
     bool PrivacyAccepted = false,
     string? PrivacyVersion = null,
-    bool AgeConfirmed = false);
+    bool AgeConfirmed = false,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record RefreshSessionCommand(
     string RefreshToken);
@@ -70,7 +74,9 @@ public sealed record AcceptTermsCommand(
     bool TermsAccepted,
     string? TermsVersion,
     bool PrivacyAccepted,
-    string? PrivacyVersion);
+    string? PrivacyVersion,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record TermsAcceptanceResult(
     Guid UserId,

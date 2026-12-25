@@ -8,7 +8,9 @@ public sealed record RegisterUserRequest(
     string? TermsVersion = null,
     bool PrivacyAccepted = false,
     string? PrivacyVersion = null,
-    bool AgeConfirmed = false);
+    bool AgeConfirmed = false,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record RegisterUserResponse(
     Guid UserId,
@@ -27,7 +29,9 @@ public sealed record LoginWithGoogleRequest(
     string? TermsVersion = null,
     bool PrivacyAccepted = false,
     string? PrivacyVersion = null,
-    bool AgeConfirmed = false);
+    bool AgeConfirmed = false,
+    string? TermsDocumentHash = null,
+    string? PrivacyDocumentHash = null);
 
 public sealed record RefreshSessionRequest(
     string RefreshToken);

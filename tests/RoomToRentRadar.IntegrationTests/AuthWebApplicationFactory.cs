@@ -21,6 +21,14 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
     public const string TestJwtSecret = "integration-test-hmac-sha256-secret-key-at-least-32-bytes";
     public const string TestIssuer = "RoomToRentRadar.Api";
     public const string TestAudience = "RoomToRentRadar.Client";
+    public const string TestTermsVersion = "2026-01";
+    public const string TestTermsContent = "Test Terms of Service content for integration tests.";
+    public const string TestPrivacyVersion = "2026-01";
+    public const string TestPrivacyContent = "Test Privacy Policy content for integration tests.";
+    public static readonly string TestTermsDocumentHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TestTermsVersion, TestTermsContent);
+    public static readonly string TestPrivacyDocumentHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TestPrivacyVersion, TestPrivacyContent);
 
     private readonly int _authPermitLimit;
     private readonly int _routingPermitLimit;

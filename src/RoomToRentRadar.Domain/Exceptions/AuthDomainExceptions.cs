@@ -54,17 +54,23 @@ public sealed class LegalVersionMismatchException : DomainException
 
     public string CurrentTermsVersion { get; }
     public string CurrentPrivacyVersion { get; }
+    public string? CurrentTermsDocumentHash { get; }
+    public string? CurrentPrivacyDocumentHash { get; }
     public IReadOnlyDictionary<string, string[]> Errors { get; }
 
     public LegalVersionMismatchException(
         string currentTermsVersion,
         string currentPrivacyVersion,
         IDictionary<string, string[]> errors,
-        string message = "The accepted legal document version is outdated or invalid. Please review and accept the latest version.")
+        string message = "The accepted legal document version or content is outdated or invalid. Please review and accept the latest version.",
+        string? currentTermsDocumentHash = null,
+        string? currentPrivacyDocumentHash = null)
         : base(message)
     {
         CurrentTermsVersion = currentTermsVersion;
         CurrentPrivacyVersion = currentPrivacyVersion;
+        CurrentTermsDocumentHash = currentTermsDocumentHash;
+        CurrentPrivacyDocumentHash = currentPrivacyDocumentHash;
         Errors = new Dictionary<string, string[]>(errors, StringComparer.Ordinal);
     }
 }

@@ -42,7 +42,17 @@ public class EmailAuthenticationUseCaseTests
         new(_userRepository, _refreshTokenRepository, _termsProvider, _passwordHasher, _tokenService, _unitOfWork, _timeProvider);
 
     private static RegisterUserCommand ValidRegister(string email, string password, string role) =>
-        new(email, password, role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true);
+        new(
+            email,
+            password,
+            role,
+            TermsAccepted: true,
+            TermsVersion: "2026-01",
+            PrivacyAccepted: true,
+            PrivacyVersion: "2026-01",
+            AgeConfirmed: true,
+            TermsDocumentHash: FakeTermsProvider.DefaultTermsHash,
+            PrivacyDocumentHash: FakeTermsProvider.DefaultPrivacyHash);
 
     [Test]
     public async Task RegisterUser_WhenValidStudent_ShouldNormalizeEmailHashPasswordAndPersist()
@@ -66,7 +76,8 @@ public class EmailAuthenticationUseCaseTests
             Assert.That(savedUser.AcceptedPrivacyVersion, Is.EqualTo("2026-01"));
             Assert.That(savedUser.AgeConfirmedAt, Is.EqualTo(FixedNow));
             Assert.That(_termsAcceptanceRepository.Records, Has.Count.EqualTo(3));
-            Assert.That(_unitOfWork.SaveChangesCallCount, Is.EqualTo(1));
+            // Two flushes: immutable audit records first, then User aggregate.
+            Assert.That(_unitOfWork.SaveChangesCallCount, Is.EqualTo(2));
         });
     }
 
@@ -318,14 +329,21 @@ internal sealed class InMemoryFakeRefreshTokenRepository : IRefreshTokenReposito
 
 internal sealed class FakeTermsProvider : ITermsProvider
 {
+    public const string DefaultTermsContent = "Terms content";
+    public const string DefaultPrivacyContent = "Privacy content";
+    public static readonly string DefaultTermsHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash("2026-01", DefaultTermsContent);
+    public static readonly string DefaultPrivacyHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash("2026-01", DefaultPrivacyContent);
+
     public string TermsVersion { get; set; } = "2026-01";
     public string PrivacyVersion { get; set; } = "2026-01";
+    public string TermsContent { get; set; } = DefaultTermsContent;
+    public string PrivacyContent { get; set; } = DefaultPrivacyContent;
 
     public LegalDocumentsSnapshot GetCurrentTerms()
     {
         var effective = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        const string termsContent = "Terms content";
-        const string privacyContent = "Privacy content";
         return new LegalDocumentsSnapshot(
             new LegalDocumentSnapshot(
                 LegalDocumentType.TermsOfService,
@@ -333,18 +351,18 @@ internal sealed class FakeTermsProvider : ITermsProvider
                 effective,
                 "Terms of Service",
                 "Terms summary",
-                termsContent,
+                TermsContent,
                 null,
-                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TermsVersion, termsContent)),
+                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TermsVersion, TermsContent)),
             new LegalDocumentSnapshot(
                 LegalDocumentType.PrivacyPolicy,
                 PrivacyVersion,
                 effective,
                 "Privacy Policy",
                 "Privacy summary",
-                privacyContent,
+                PrivacyContent,
                 null,
-                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(PrivacyVersion, privacyContent)));
+                RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(PrivacyVersion, PrivacyContent)));
     }
 }
 

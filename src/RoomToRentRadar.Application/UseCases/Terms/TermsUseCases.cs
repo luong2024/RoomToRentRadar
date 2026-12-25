@@ -126,54 +126,14 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
             throw new AuthenticationFailedException("Authenticated user identifier is missing.");
         }
 
-        var current = _termsProvider.GetCurrentTerms();
         var utcNow = _timeProvider.GetUtcNow();
-
-        var initialUser = await _userRepository.GetByIdAsync(command.UserId, cancellationToken)
-            ?? throw new NotFoundException("User account was not found.");
-
-        initialUser.EnsureActive();
-
-        // D1: Admin accounts are exempt from the legal re-acceptance gate.
-        if (initialUser.Role == UserRole.Admin)
-        {
-            return new AcceptTermsResult(
-                GetMyTermsStatusUseCase.BuildStatus(initialUser, current),
-                Array.Empty<TermsAcceptanceResult>());
-        }
-
-        var needTerms = initialUser.RequiresTermsAcceptance(current.Terms.Version);
-        var needPrivacy = initialUser.RequiresPrivacyAcceptance(current.Privacy.Version);
-
-        LegalAcceptanceValidator.ValidateReAcceptance(
-            needTerms,
-            needPrivacy,
-            command.TermsAccepted,
-            command.TermsVersion,
-            command.PrivacyAccepted,
-            command.PrivacyVersion,
-            current);
-
-        var targets = new List<LegalDocumentSnapshot>(2);
-        if (needTerms || command.TermsAccepted)
-        {
-            targets.Add(current.Terms);
-        }
-
-        if (needPrivacy || command.PrivacyAccepted)
-        {
-            targets.Add(current.Privacy);
-        }
-
-        if (targets.Count == 0)
-        {
-            return new AcceptTermsResult(
-                GetMyTermsStatusUseCase.BuildStatus(initialUser, current),
-                Array.Empty<TermsAcceptanceResult>());
-        }
 
         for (var attempt = 1; attempt <= MaxSyncRetryAttempts; attempt++)
         {
+            // Always re-read the authoritative legal snapshot on every attempt so a hot-reload
+            // from V1 -> V2 during retry rejects stale V1 commands instead of downgrading User.
+            var current = _termsProvider.GetCurrentTerms();
+
             try
             {
                 return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -182,6 +142,7 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
                         ?? throw new NotFoundException("User account was not found.");
                     user.EnsureActive();
 
+                    // D1: Admin accounts are exempt from the legal re-acceptance gate.
                     if (user.Role == UserRole.Admin)
                     {
                         return new AcceptTermsResult(
@@ -189,8 +150,43 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
                             Array.Empty<TermsAcceptanceResult>());
                     }
 
+                    var needTerms = user.RequiresTermsAcceptance(current.Terms.Version);
+                    var needPrivacy = user.RequiresPrivacyAcceptance(current.Privacy.Version);
+
+                    LegalAcceptanceValidator.ValidateReAcceptance(
+                        needTerms,
+                        needPrivacy,
+                        command.TermsAccepted,
+                        command.TermsVersion,
+                        command.TermsDocumentHash,
+                        command.PrivacyAccepted,
+                        command.PrivacyVersion,
+                        command.PrivacyDocumentHash,
+                        current);
+
+                    var targets = new List<LegalDocumentSnapshot>(2);
+                    if (needTerms || command.TermsAccepted)
+                    {
+                        targets.Add(current.Terms);
+                    }
+
+                    if (needPrivacy || command.PrivacyAccepted)
+                    {
+                        targets.Add(current.Privacy);
+                    }
+
+                    if (targets.Count == 0)
+                    {
+                        return new AcceptTermsResult(
+                            GetMyTermsStatusUseCase.BuildStatus(user, current),
+                            Array.Empty<TermsAcceptanceResult>());
+                    }
+
+                    // Step 1: Durably persist immutable audit records FIRST (never grant access on
+                    // UserDocument before the corresponding audit record exists in storage).
                     var recorded = new List<TermsAcceptanceResult>(targets.Count);
-                    var userModified = false;
+                    var resolvedRecords = new List<(LegalDocumentSnapshot Doc, TermsAcceptanceRecord Record)>(targets.Count);
+                    var auditAdded = false;
 
                     foreach (var doc in targets)
                     {
@@ -203,6 +199,23 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
                         TermsAcceptanceRecord effectiveRecord;
                         if (existing is not null)
                         {
+                            if (!string.IsNullOrWhiteSpace(existing.DocumentHash) &&
+                                !string.Equals(existing.DocumentHash, doc.DocumentHash, StringComparison.OrdinalIgnoreCase))
+                            {
+                                var mismatchField = doc.DocumentType == LegalDocumentType.PrivacyPolicy
+                                    ? LegalAcceptanceValidator.PrivacyDocumentHashField
+                                    : LegalAcceptanceValidator.TermsDocumentHashField;
+                                throw new LegalVersionMismatchException(
+                                    current.Terms.Version,
+                                    current.Privacy.Version,
+                                    new Dictionary<string, string[]>(StringComparer.Ordinal)
+                                    {
+                                        [mismatchField] = ["Stored acceptance hash does not match current document content. Please review and accept the latest version."]
+                                    },
+                                    currentTermsDocumentHash: current.Terms.DocumentHash,
+                                    currentPrivacyDocumentHash: current.Privacy.DocumentHash);
+                            }
+
                             effectiveRecord = existing;
                         }
                         else
@@ -215,8 +228,22 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
                                 TermsAcceptanceSource.ReAcceptance,
                                 doc.DocumentHash);
                             await _termsAcceptanceRepository.AddAsync(effectiveRecord, ct);
+                            auditAdded = true;
                         }
 
+                        resolvedRecords.Add((doc, effectiveRecord));
+                        recorded.Add(MapAcceptance(effectiveRecord));
+                    }
+
+                    if (auditAdded)
+                    {
+                        await _unitOfWork.SaveChangesAsync(ct);
+                    }
+
+                    // Step 2: Only after audit records are durably stored, update UserDocument.
+                    var userModified = false;
+                    foreach (var (doc, effectiveRecord) in resolvedRecords)
+                    {
                         if (doc.DocumentType == LegalDocumentType.TermsOfService &&
                             !user.HasAcceptedTermsVersion(doc.Version))
                         {
@@ -229,16 +256,13 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
                             user.AcceptPrivacy(doc.Version, effectiveRecord.AcceptedAt, updatedAtUtc: utcNow);
                             userModified = true;
                         }
-
-                        recorded.Add(MapAcceptance(effectiveRecord));
                     }
 
                     if (userModified)
                     {
                         _userRepository.Update(user);
+                        await _unitOfWork.SaveChangesAsync(ct);
                     }
-
-                    await _unitOfWork.SaveChangesAsync(ct);
 
                     return new AcceptTermsResult(
                         GetMyTermsStatusUseCase.BuildStatus(user, current),
@@ -248,11 +272,11 @@ public sealed class AcceptTermsUseCase : IAcceptTermsUseCase
             catch (TermsRecordAlreadyExistsException) when (attempt < MaxSyncRetryAttempts)
             {
                 // Concurrent acceptance created the deterministic record first.
-                // Re-read both record and User and ensure UserDocument is synced.
+                // Retry with fresh snapshot and fresh User ETag to sync UserDocument safely.
             }
             catch (ConcurrencyConflictException) when (attempt < MaxSyncRetryAttempts)
             {
-                // Another update (e.g. LastLoginAt) bumped User ETag; retry with fresh ETag.
+                // Another update (e.g. LastLoginAt) bumped User ETag; retry with fresh snapshot and ETag.
             }
         }
 

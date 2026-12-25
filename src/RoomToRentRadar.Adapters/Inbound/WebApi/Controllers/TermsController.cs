@@ -79,7 +79,9 @@ public sealed class TermsController : ControllerBase
                 TermsAccepted: request.TermsAccepted,
                 TermsVersion: request.TermsVersion,
                 PrivacyAccepted: request.PrivacyAccepted,
-                PrivacyVersion: request.PrivacyVersion),
+                PrivacyVersion: request.PrivacyVersion,
+                TermsDocumentHash: request.TermsDocumentHash,
+                PrivacyDocumentHash: request.PrivacyDocumentHash),
             cancellationToken);
 
         return Ok(new AcceptTermsResponse(
