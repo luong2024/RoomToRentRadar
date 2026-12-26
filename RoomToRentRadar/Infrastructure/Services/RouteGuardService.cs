@@ -139,8 +139,8 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Roles,
             [UserRoleConstants.Admin]),
         new(
-            [AppRoutes.Booking, AppRoutes.Profile],
-            ["booking/", "profile/"],
+            [AppRoutes.Booking, AppRoutes.Profile, AppRoutes.AlertSettings],
+            ["booking/", "profile/", "alert-settings/"],
             RouteRequirement.Authenticated,
             []),
         new(

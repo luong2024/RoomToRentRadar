@@ -358,6 +358,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 alertDailyLimitEx.Message,
                 null),
 
+            NotificationDomainException notificationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Notification Request",
+                notificationEx.Message,
+                null),
+
             ViewingPastTimeException viewingPastEx => (
                 StatusCodes.Status400BadRequest,
                 "Invalid Viewing Time",

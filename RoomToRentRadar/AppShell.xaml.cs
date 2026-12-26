@@ -16,6 +16,7 @@ using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Services.Notifications;
 using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
@@ -25,6 +26,8 @@ namespace RoomToRentRadar
     {
         private IAuthenticationSessionService? _sessionService;
         private readonly IRouteGuardService? _routeGuardService;
+        private readonly IPushNotificationService? _pushNotificationService;
+        private Task? _activeSignInPushRegistrationTask;
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
         private volatile bool _isSigningOut;
@@ -54,6 +57,7 @@ namespace RoomToRentRadar
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
@@ -73,12 +77,14 @@ namespace RoomToRentRadar
             ProfilePage profilePage,
             IAuthenticationSessionService sessionService,
             IRouteGuardService routeGuardService,
-            ChatBubble chatBubble)
+            ChatBubble chatBubble,
+            IPushNotificationService? pushNotificationService = null)
         {
             LocalizationResourceManager.Instance.SetCulture(new CultureInfo("en"));
             InitializeComponent();
             _sessionService = sessionService;
             _routeGuardService = routeGuardService;
+            _pushNotificationService = pushNotificationService;
             UpdateAuthVisibility();
 
             _chatBubble = chatBubble;
@@ -96,6 +102,7 @@ namespace RoomToRentRadar
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
@@ -353,7 +360,27 @@ namespace RoomToRentRadar
             {
                 UpdateAuthVisibility();
 
-                if (user != null || _isRedirecting || Current is not { } shell)
+                if (user != null)
+                {
+                    if (!wasSigningOut && !_isSigningOut && !_isLogoutInProgress && _pushNotificationService is not null)
+                    {
+                        _activeSignInPushRegistrationTask = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await _pushNotificationService.RegisterIfPermissionGrantedAsync();
+                            }
+                            catch
+                            {
+                                // Best-effort silent token ownership sync on sign-in / account switch.
+                            }
+                        });
+                    }
+
+                    return;
+                }
+
+                if (_isRedirecting || Current is not { } shell)
                 {
                     return;
                 }
@@ -542,6 +569,12 @@ namespace RoomToRentRadar
                 Shell.SetFlyoutItemIsVisible(LogoutMenuItem, isAuthenticated);
             }
 
+            if (AlertSettingsShellContent != null)
+            {
+                AlertSettingsShellContent.IsVisible = isAuthenticated;
+                Shell.SetFlyoutItemIsVisible(AlertSettingsShellContent, isAuthenticated);
+            }
+
             if (CreateListingShellContent != null)
             {
                 var canAccessCreateListing = _routeGuardService != null &&
@@ -631,6 +664,36 @@ namespace RoomToRentRadar
                 }
 
                 _isSigningOut = true;
+                if (_pushNotificationService is not null)
+                {
+                    try
+                    {
+                        // Best-effort device unregistration before clearing auth credentials so the previous account
+                        // stops receiving push notifications on this device (P1).
+                        await _pushNotificationService.UnregisterCurrentDeviceAsync();
+                    }
+                    catch
+                    {
+                        // Never block user logout if offline or server unreachable; Backend also enforces single-owner on next login.
+                    }
+                }
+
+                if (_activeSignInPushRegistrationTask is { } signInPushTask)
+                {
+                    try
+                    {
+                        await signInPushTask;
+                    }
+                    catch
+                    {
+                        // Sign-in registration was cancelled or failed; continue logout cleanly.
+                    }
+                    finally
+                    {
+                        _activeSignInPushRegistrationTask = null;
+                    }
+                }
+
                 await session.LogoutAsync();
                 await ShellNavigationService.NavigateAsync(this, AppRoutes.Explore);
 

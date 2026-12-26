@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient, IPatchApiClient
+public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient, IMultipartPutApiClient
 {
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan DefaultMultipartTimeout = TimeSpan.FromSeconds(120);

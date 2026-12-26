@@ -10,6 +10,7 @@
     xmlns:roomViews="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:moderationViews="clr-namespace:RoomToRentRadar.Views.Moderation"
     xmlns:profileViews="clr-namespace:RoomToRentRadar.Views.Profile"
+    xmlns:notificationViews="clr-namespace:RoomToRentRadar.Views.Notifications"
     xmlns:mapViews="clr-namespace:RoomToRentRadar.Views.MapSearch"
     xmlns:viewingViews="clr-namespace:RoomToRentRadar.Views.Viewings"
     xmlns:chatViews="clr-namespace:RoomToRentRadar.Views.Chat"
@@ -225,6 +226,16 @@
         Route="profile"
         SemanticProperties.Description="View and edit your profile"
         SemanticProperties.Hint="Open your profile" />
+
+    <ShellContent
+        x:Name="AlertSettingsShellContent"
+        Shell.FlyoutItemIsVisible="False"
+        Title="{loc:Translate AlertSettings_Title}"
+        ContentTemplate="{DataTemplate notificationViews:AlertSettingsPage}"
+        Icon="{StaticResource IconProjects}"
+        Route="{x:Static routes:AppRoutes.AlertSettings}"
+        SemanticProperties.Description="Manage saved search alerts and push notifications"
+        SemanticProperties.Hint="Open alert settings" />
 
     <ShellContent
         x:Name="CreateListingShellContent"

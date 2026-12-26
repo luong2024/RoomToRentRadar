@@ -21,7 +21,21 @@ public sealed class SavedMapAreaStore(string path)
     }
 
     public Task SaveAsync(Guid accountId, string name, GeoCoordinate[] boundary) =>
-        UpdateAsync(accountId, areas => areas.Add(new SavedMapArea(Guid.NewGuid(), name.Trim(), boundary)));
+        SaveAsync(accountId, Guid.NewGuid(), name, boundary);
+
+    public Task SaveAsync(Guid accountId, Guid id, string name, GeoCoordinate[] boundary) =>
+        UpdateAsync(accountId, areas =>
+        {
+            areas.RemoveAll(area => area.Id == id);
+            areas.Add(new SavedMapArea(id, name.Trim(), boundary));
+        });
+
+    public Task ReplaceAllAsync(Guid accountId, IReadOnlyList<SavedMapArea> replacement) =>
+        UpdateAsync(accountId, areas =>
+        {
+            areas.Clear();
+            areas.AddRange(replacement);
+        });
 
     public Task RenameAsync(Guid accountId, Guid id, string name) => UpdateAsync(accountId, areas =>
     {

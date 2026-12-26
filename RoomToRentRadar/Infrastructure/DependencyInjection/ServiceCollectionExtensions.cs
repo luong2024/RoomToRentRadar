@@ -15,6 +15,9 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.Notifications;
+using RoomToRentRadar.ViewModels.Notifications;
+using RoomToRentRadar.Views.Notifications;
 using RoomToRentRadar.Services.RentalConfirmations;
 using RoomToRentRadar.Services.Viewings;
 using RoomToRentRadar.Services.Chat;
@@ -75,8 +78,8 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
-        services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IConversationService, ConversationService>();
         services.AddSingleton<IMessageService, MessageService>();
         services.AddSingleton<IConversationMetadataResolver, ConversationMetadataResolver>();
@@ -206,6 +209,19 @@ public static class ServiceCollectionExtensions
         services.AddTransient<EditListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
+        services.AddSingleton<IPlatformNotificationPermissionService, PlatformNotificationPermissionService>();
+#if ANDROID
+        services.AddSingleton<INativePushTokenProvider, RoomToRentRadar.Platforms.Android.FirebasePushTokenProvider>();
+#else
+        services.AddSingleton<INativePushTokenProvider, NativePushTokenProvider>();
+#endif
+        services.AddSingleton<ISavedSearchCriteriaSummaryFormatter, SavedSearchCriteriaSummaryFormatter>();
+        services.AddSingleton<ISavedSearchAlertsClient, SavedSearchAlertsClient>();
+        services.AddSingleton<INotificationPreferencesClient, NotificationPreferencesClient>();
+        services.AddSingleton<IPushNotificationService, PushNotificationService>();
+        services.AddSingleton<INotificationNavigationCoordinator, NotificationNavigationCoordinator>();
+        services.AddTransient<AlertSettingsViewModel>();
+        services.AddTransient<AlertSettingsPage>();
         services.AddAdminModerationFeature();
         services.AddDepositPaymentFeature();
         services.AddInspectionChecklistFeature();

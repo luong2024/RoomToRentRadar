@@ -16,6 +16,14 @@ public partial class ProfilePage : ContentPage
         BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
+    private async void OnAlertSettingsClicked(object? sender, EventArgs e)
+    {
+        if (Shell.Current is not null)
+        {
+            await ShellNavigationService.NavigateAsync(Shell.Current, AppRoutes.AlertSettings);
+        }
+    }
+
     private async void OnOpenMessagesClicked(object? sender, EventArgs e)
     {
         if (Shell.Current is AppShell shell)
