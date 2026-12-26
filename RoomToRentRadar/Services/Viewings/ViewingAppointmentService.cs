@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Serialization;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.Viewings;
 
@@ -9,10 +10,12 @@ namespace RoomToRentRadar.Services.Viewings;
 public sealed class ViewingAppointmentService : IViewingAppointmentService
 {
     private readonly IApiClient _apiClient;
+    private readonly IErrorHandler? _errorHandler;
 
-    public ViewingAppointmentService(IApiClient apiClient)
+    public ViewingAppointmentService(IApiClient apiClient, IErrorHandler? errorHandler = null)
     {
         _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
+        _errorHandler = errorHandler;
     }
 
     public async Task<ViewingActionResult> RequestViewingAsync(
@@ -39,8 +42,8 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
 
         return await ExecuteActionAsync(
             () => _apiClient.PostAsync<RequestViewingApiRequest, ViewingAppointmentApiResponse>(endpoint, payload, cancellationToken),
-            conflictMessage: "This time slot conflicts with an existing viewing.",
-            badRequestMessage: "Viewing date and time must be in the future and valid for this room.",
+            conflictMessage: "This time slot is already booked or you already have an overlapping request for this room.",
+            badRequestMessage: "Viewing date and time must be in the future (within 30 days) and valid for this room.",
             cancellationToken: cancellationToken);
     }
 
@@ -49,14 +52,90 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         int page = 1,
         int pageSize = 20,
         CancellationToken cancellationToken = default) =>
-        GetListAsync("api/v1/tenant/viewings", status, page, pageSize, cancellationToken);
+        GetListAsync("api/v1/tenant/viewings", status, roomId: null, page, pageSize, cancellationToken);
+
+    public Task<ViewingListResult> GetTenantViewingsAsync(
+        ViewingAppointmentStatus? status,
+        string? roomId,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default) =>
+        GetListAsync("api/v1/tenant/viewings", status, roomId, page, pageSize, cancellationToken);
 
     public Task<ViewingListResult> GetLandlordViewingsAsync(
         ViewingAppointmentStatus? status = null,
         int page = 1,
         int pageSize = 20,
         CancellationToken cancellationToken = default) =>
-        GetListAsync("api/v1/landlord/viewings", status, page, pageSize, cancellationToken);
+        GetListAsync("api/v1/landlord/viewings", status, roomId: null, page, pageSize, cancellationToken);
+
+    public Task<ViewingListResult> GetLandlordViewingsAsync(
+        ViewingAppointmentStatus? status,
+        string? roomId,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default) =>
+        GetListAsync("api/v1/landlord/viewings", status, roomId, page, pageSize, cancellationToken);
+
+    public async Task<LandlordViewingSummary?> GetLandlordSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _apiClient.GetAsync<LandlordViewingSummaryApiResponse>(
+                "api/v1/landlord/viewings/summary",
+                cancellationToken);
+
+            return response is null
+                ? null
+                : new LandlordViewingSummary(
+                    response.PendingCount,
+                    response.ConfirmedTodayCount,
+                    response.UpcomingCount);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _errorHandler?.HandleError(ex);
+            return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<ViewingSlotItem>> GetRoomSlotsAsync(
+        string roomId,
+        DateOnly date,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return Array.Empty<ViewingSlotItem>();
+        }
+
+        try
+        {
+            var endpoint = $"api/v1/rooms/{Uri.EscapeDataString(roomId.Trim())}/viewings/slots?date={date:yyyy-MM-dd}";
+            var response = await _apiClient.GetAsync<List<ViewingSlotApiResponse>>(endpoint, cancellationToken);
+            if (response is null)
+            {
+                return Array.Empty<ViewingSlotItem>();
+            }
+
+            return response
+                .Select(s => new ViewingSlotItem(s.StartUtc, s.EndUtc, s.IsAvailable))
+                .ToList();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _errorHandler?.HandleError(ex);
+            return Array.Empty<ViewingSlotItem>();
+        }
+    }
 
     public Task<ViewingActionResult> ConfirmViewingAsync(
         string appointmentId,
@@ -114,9 +193,39 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
             cancellationToken: cancellationToken);
     }
 
+    public Task<ViewingActionResult> CancelViewingByLandlordAsync(
+        string appointmentId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(appointmentId))
+        {
+            return Task.FromResult(ViewingActionResult.Failure("Appointment ID is missing.", isValidationError: true));
+        }
+
+        var normalizedReason = reason?.Trim() ?? string.Empty;
+        if (normalizedReason.Length < 5)
+        {
+            return Task.FromResult(ViewingActionResult.Failure(
+                "Please provide a cancellation reason of at least 5 characters.",
+                isValidationError: true));
+        }
+
+        var endpoint = $"api/v1/landlord/viewings/{Uri.EscapeDataString(appointmentId.Trim())}/cancel";
+        return ExecuteActionAsync(
+            () => _apiClient.PostAsync<CancelViewingByLandlordApiRequest, ViewingAppointmentApiResponse>(
+                endpoint,
+                new CancelViewingByLandlordApiRequest(normalizedReason),
+                cancellationToken),
+            conflictMessage: "This viewing appointment can no longer be cancelled.",
+            badRequestMessage: "Please provide a valid cancellation reason (5-500 characters) before the scheduled time.",
+            cancellationToken: cancellationToken);
+    }
+
     private async Task<ViewingListResult> GetListAsync(
         string basePath,
         ViewingAppointmentStatus? status,
+        string? roomId,
         int page,
         int pageSize,
         CancellationToken cancellationToken)
@@ -129,6 +238,10 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         if (status.HasValue)
         {
             queryParts.Add($"status={((int)status.Value).ToString(CultureInfo.InvariantCulture)}");
+        }
+        if (!string.IsNullOrWhiteSpace(roomId))
+        {
+            queryParts.Add($"roomId={Uri.EscapeDataString(roomId.Trim())}");
         }
 
         var endpoint = $"{basePath}?{string.Join("&", queryParts)}";
@@ -157,23 +270,27 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
+            _errorHandler?.HandleError(ex);
             return ViewingListResult.Failure("Please sign in to view your appointments.", isUnauthorized: true);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
+            _errorHandler?.HandleError(ex);
             return ViewingListResult.Failure("Your account role cannot access this viewing list.", isForbidden: true);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
         {
+            _errorHandler?.HandleError(ex);
             return ViewingListResult.Failure("Too many requests. Please wait a moment and try again.");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _errorHandler?.HandleError(ex);
             return ViewingListResult.Failure("Unable to load viewing appointments right now. Please try again.");
         }
     }
 
-    private static async Task<ViewingActionResult> ExecuteActionAsync(
+    private async Task<ViewingActionResult> ExecuteActionAsync(
         Func<Task<ViewingAppointmentApiResponse?>> apiCall,
         string conflictMessage,
         string badRequestMessage,
@@ -195,6 +312,7 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {
+            _errorHandler?.HandleError(ex);
             return status switch
             {
                 HttpStatusCode.BadRequest => ViewingActionResult.Failure(badRequestMessage, isValidationError: true),
@@ -206,8 +324,9 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
                 _ => ViewingActionResult.Failure($"Request failed ({(int)status}). Please try again.")
             };
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _errorHandler?.HandleError(ex);
             return ViewingActionResult.Failure("Network or server error. Please try again.");
         }
     }
@@ -227,7 +346,21 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
                 : ViewingAppointmentStatus.Pending,
             DeclineReason: dto.DeclineReason,
             CreatedAtUtc: dto.CreatedAtUtc,
-            UpdatedAtUtc: dto.UpdatedAtUtc);
+            UpdatedAtUtc: dto.UpdatedAtUtc,
+            CancelledByRole: dto.CancelledByRole,
+            CancellationReason: dto.CancellationReason,
+            ConfirmedAtUtc: dto.ConfirmedAtUtc,
+            DeclinedAtUtc: dto.DeclinedAtUtc,
+            CancelledAtUtc: dto.CancelledAtUtc,
+            RoomAddress: dto.RoomAddress,
+            RoomThumbnailUrl: dto.RoomThumbnailUrl,
+            RoomPrice: dto.RoomPrice,
+            TenantDisplayName: dto.TenantDisplayName,
+            TenantAvatarUrl: dto.TenantAvatarUrl,
+            TenantPhone: dto.TenantPhone,
+            LandlordDisplayName: dto.LandlordDisplayName,
+            LandlordAvatarUrl: dto.LandlordAvatarUrl,
+            LandlordPhone: dto.LandlordPhone);
 
     private sealed record RequestViewingApiRequest(
         [property: JsonPropertyName("scheduledStartUtc")] DateTimeOffset ScheduledStartUtc,
@@ -235,6 +368,19 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
 
     private sealed record DeclineViewingApiRequest(
         [property: JsonPropertyName("reason")] string? Reason);
+
+    private sealed record CancelViewingByLandlordApiRequest(
+        [property: JsonPropertyName("reason")] string Reason);
+
+    private sealed record ViewingSlotApiResponse(
+        [property: JsonPropertyName("startUtc")] DateTimeOffset StartUtc,
+        [property: JsonPropertyName("endUtc")] DateTimeOffset EndUtc,
+        [property: JsonPropertyName("isAvailable")] bool IsAvailable);
+
+    private sealed record LandlordViewingSummaryApiResponse(
+        [property: JsonPropertyName("pendingCount")] int PendingCount,
+        [property: JsonPropertyName("confirmedTodayCount")] int ConfirmedTodayCount,
+        [property: JsonPropertyName("upcomingCount")] int UpcomingCount);
 
     private sealed record ViewingAppointmentApiResponse(
         [property: JsonPropertyName("id")] string Id,
@@ -248,7 +394,21 @@ public sealed class ViewingAppointmentService : IViewingAppointmentService
         [property: JsonPropertyName("status")] int Status,
         [property: JsonPropertyName("declineReason")] string? DeclineReason,
         [property: JsonPropertyName("createdAtUtc")] DateTimeOffset CreatedAtUtc,
-        [property: JsonPropertyName("updatedAtUtc")] DateTimeOffset UpdatedAtUtc);
+        [property: JsonPropertyName("updatedAtUtc")] DateTimeOffset UpdatedAtUtc,
+        [property: JsonPropertyName("cancelledByRole")] string? CancelledByRole = null,
+        [property: JsonPropertyName("cancellationReason")] string? CancellationReason = null,
+        [property: JsonPropertyName("confirmedAtUtc")] DateTimeOffset? ConfirmedAtUtc = null,
+        [property: JsonPropertyName("declinedAtUtc")] DateTimeOffset? DeclinedAtUtc = null,
+        [property: JsonPropertyName("cancelledAtUtc")] DateTimeOffset? CancelledAtUtc = null,
+        [property: JsonPropertyName("roomAddress")] string? RoomAddress = null,
+        [property: JsonPropertyName("roomThumbnailUrl")] string? RoomThumbnailUrl = null,
+        [property: JsonPropertyName("roomPrice")] decimal? RoomPrice = null,
+        [property: JsonPropertyName("tenantDisplayName")] string? TenantDisplayName = null,
+        [property: JsonPropertyName("tenantAvatarUrl")] string? TenantAvatarUrl = null,
+        [property: JsonPropertyName("tenantPhone")] string? TenantPhone = null,
+        [property: JsonPropertyName("landlordDisplayName")] string? LandlordDisplayName = null,
+        [property: JsonPropertyName("landlordAvatarUrl")] string? LandlordAvatarUrl = null,
+        [property: JsonPropertyName("landlordPhone")] string? LandlordPhone = null);
 
     private sealed record PagedViewingAppointmentsApiResponse(
         [property: JsonPropertyName("items")] IReadOnlyList<ViewingAppointmentApiResponse>? Items,

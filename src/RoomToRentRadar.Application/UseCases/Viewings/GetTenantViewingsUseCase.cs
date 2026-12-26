@@ -9,10 +9,14 @@ public sealed class GetTenantViewingsUseCase : IGetTenantViewingsUseCase
 {
     private const int MaxPageSize = 50;
     private readonly IViewingAppointmentRepository _appointmentRepository;
+    private readonly ViewingAppointmentEnricher _enricher;
 
-    public GetTenantViewingsUseCase(IViewingAppointmentRepository appointmentRepository)
+    public GetTenantViewingsUseCase(
+        IViewingAppointmentRepository appointmentRepository,
+        ViewingAppointmentEnricher? enricher = null)
     {
         _appointmentRepository = appointmentRepository ?? throw new ArgumentNullException(nameof(appointmentRepository));
+        _enricher = enricher ?? new ViewingAppointmentEnricher();
     }
 
     public async Task<PagedResult<ViewingAppointmentDto>> ExecuteAsync(
@@ -33,16 +37,20 @@ public sealed class GetTenantViewingsUseCase : IGetTenantViewingsUseCase
 
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var roomId = string.IsNullOrWhiteSpace(query.RoomId) ? null : query.RoomId.Trim();
 
         var result = await _appointmentRepository.GetByTenantIdAsync(
             tenantId: query.UserId,
             status: query.Status,
+            roomId: roomId,
             page: page,
             pageSize: pageSize,
             cancellationToken: cancellationToken);
 
+        var enriched = await _enricher.EnrichManyAsync(result.Items, cancellationToken);
+
         return new PagedResult<ViewingAppointmentDto>(
-            Items: result.Items.Select(a => a.ToDto()).ToList(),
+            Items: enriched,
             Page: result.Page,
             PageSize: result.PageSize,
             TotalCount: result.TotalCount);

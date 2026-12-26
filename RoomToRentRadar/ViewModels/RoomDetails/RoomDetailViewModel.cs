@@ -832,11 +832,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             IsRequestViewingVisible = false;
             ViewingNote = string.Empty;
-            await DisplayAlertAsync(
+            var openList = await DisplayAlertAsync(
                 "Viewing Requested",
                 $"Your viewing request is now {result.Appointment.StatusDisplayText} for {result.Appointment.LocalDateText} ({result.Appointment.LocalTimeRangeText}).",
-                "OK",
-                null);
+                "View My Viewings",
+                "OK");
+            if (openList)
+            {
+                await NavigateAsync($"//{AppRoutes.ViewingAppointments}");
+            }
         }
         catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
         {

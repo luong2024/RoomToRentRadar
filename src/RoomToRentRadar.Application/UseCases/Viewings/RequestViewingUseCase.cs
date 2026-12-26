@@ -12,15 +12,18 @@ public sealed class RequestViewingUseCase : IRequestViewingUseCase
     private readonly IRoomReader _roomReader;
     private readonly IViewingAppointmentRepository _appointmentRepository;
     private readonly TimeProvider _timeProvider;
+    private readonly ViewingAppointmentEnricher _enricher;
 
     public RequestViewingUseCase(
         IRoomReader roomReader,
         IViewingAppointmentRepository appointmentRepository,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ViewingAppointmentEnricher? enricher = null)
     {
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
         _appointmentRepository = appointmentRepository ?? throw new ArgumentNullException(nameof(appointmentRepository));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _enricher = enricher ?? new ViewingAppointmentEnricher(roomReader);
     }
 
     public async Task<ViewingAppointmentDto> ExecuteAsync(
@@ -34,10 +37,29 @@ public sealed class RequestViewingUseCase : IRequestViewingUseCase
             throw new ViewingValidationException("RoomId is required.");
         }
 
-        var room = await _roomReader.GetByIdAsync(command.RoomId.Trim(), cancellationToken);
+        var roomId = command.RoomId.Trim();
+        var normalizedIdempotencyKey = string.IsNullOrWhiteSpace(command.IdempotencyKey)
+            ? null
+            : command.IdempotencyKey.Trim();
+
+        if (normalizedIdempotencyKey is not null)
+        {
+            var existing = await _appointmentRepository.GetByIdempotencyKeyAsync(
+                command.TenantId,
+                roomId,
+                normalizedIdempotencyKey,
+                cancellationToken);
+
+            if (existing is not null)
+            {
+                return await _enricher.EnrichAsync(existing, cancellationToken);
+            }
+        }
+
+        var room = await _roomReader.GetByIdAsync(roomId, cancellationToken);
         if (room is null)
         {
-            throw new NotFoundException($"Room '{command.RoomId}' was not found.");
+            throw new NotFoundException($"Room '{roomId}' was not found.");
         }
 
         if (!room.IsDisplayable)
@@ -57,9 +79,35 @@ public sealed class RequestViewingUseCase : IRequestViewingUseCase
             landlordId: room.LandlordId.Value,
             scheduledStartUtc: command.ScheduledStartUtc,
             note: command.Note,
-            utcNow: _timeProvider.GetUtcNow());
+            utcNow: _timeProvider.GetUtcNow(),
+            idempotencyKey: normalizedIdempotencyKey);
+
+        var confirmedInRange = await _appointmentRepository.GetConfirmedForRoomInRangeAsync(
+            room.Id,
+            appointment.ScheduledStartUtc,
+            appointment.ScheduledEndUtc,
+            cancellationToken);
+
+        if (confirmedInRange.Any(existing => appointment.OverlapsConfirmedSlot(existing)))
+        {
+            throw new ViewingSlotConflictException(
+                "This time slot is already booked by another confirmed viewing. Please choose a different time.");
+        }
+
+        var hasDuplicateOpenRequest = await _appointmentRepository.HasActiveTenantSlotAsync(
+            command.TenantId,
+            room.Id,
+            appointment.ScheduledStartUtc,
+            appointment.ScheduledEndUtc,
+            cancellationToken);
+
+        if (hasDuplicateOpenRequest)
+        {
+            throw new ViewingSlotConflictException(
+                "You already have an active viewing request for this room at an overlapping time.");
+        }
 
         var created = await _appointmentRepository.AddAsync(appointment, cancellationToken);
-        return created.ToDto();
+        return await _enricher.EnrichAsync(created, cancellationToken);
     }
 }

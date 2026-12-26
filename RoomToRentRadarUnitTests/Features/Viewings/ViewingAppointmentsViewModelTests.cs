@@ -491,4 +491,63 @@ public class ViewingAppointmentsViewModelTests
             Assert.That(guard.EvaluateRouteAccess(AppRoutes.ViewingAppointments, landlord), Is.EqualTo(RouteAccessStatus.Allowed));
         });
     }
+
+    [Test]
+    public async Task ApplyQueryAttributes_WhenAlreadyLoaded_ReloadsWithNewRoomIdWithoutDoubleUnescape()
+    {
+        var item = CreateSampleItem();
+        var viewingService = new Mock<IViewingAppointmentService>();
+        viewingService
+            .Setup(s => s.GetLandlordViewingsAsync(null, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)));
+        viewingService
+            .Setup(s => s.GetLandlordViewingsAsync(null, "room%2F1", 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ViewingListResult.Success(new PagedViewingAppointmentsResult([item], 1, 20, 1)));
+
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(item.LandlordId, "l@ictu.edu.vn", "Landlord", "LANDLORD", true));
+
+        var vm = new ViewingAppointmentsViewModel(
+            viewingService.Object,
+            session.Object,
+            Mock.Of<IErrorHandler>());
+
+        await vm.LoadAsync();
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["roomId"] = "room%2F1" });
+        await Task.Delay(50);
+
+        Assert.That(vm.ActiveRoomId, Is.EqualTo("room%2F1"));
+        viewingService.Verify(s => s.GetLandlordViewingsAsync(null, "room%2F1", 1, 20, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task CancelAppointment_WhenDialogAlreadyOpen_BlocksConcurrentSecondDialog()
+    {
+        var item = CreateSampleItem();
+        var dialogTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogCalls = 0;
+
+        var viewingService = new Mock<IViewingAppointmentService>();
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(item.TenantId, "s@ictu.edu.vn", "Student", "STUDENT", true));
+
+        var vm = new ViewingAppointmentsViewModel(
+            viewingService.Object,
+            session.Object,
+            Mock.Of<IErrorHandler>(),
+            displayAlertAsync: (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref dialogCalls);
+                return dialogTcs.Task;
+            });
+
+        var first = vm.CancelAppointmentAsync(item);
+        var second = vm.CancelAppointmentAsync(item);
+        dialogTcs.SetResult(false);
+        await Task.WhenAll(first, second);
+
+        Assert.That(dialogCalls, Is.EqualTo(1));
+    }
 }

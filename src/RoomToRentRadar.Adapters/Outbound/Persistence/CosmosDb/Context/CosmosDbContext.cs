@@ -505,6 +505,50 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
                         new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
                         new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
                         new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
+                        new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
                     }
                 }
             }
@@ -579,6 +623,112 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
                 new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
                 new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
                 new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/landlordId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/landlordId", CompositePathSortOrder.Ascending),
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/landlordId", CompositePathSortOrder.Ascending),
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
             });
             modified = true;
         }

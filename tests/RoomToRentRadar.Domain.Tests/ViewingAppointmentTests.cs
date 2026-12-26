@@ -211,4 +211,50 @@ public class ViewingAppointmentTests
             Assert.That(differentRoom.OverlapsConfirmedSlot(slot14), Is.False);
         });
     }
+
+    [Test]
+    public void Create_BeyondMaxLeadDays_ThrowsViewingValidationException()
+    {
+        Assert.Throws<ViewingValidationException>(() =>
+            ViewingAppointment.Create(
+                roomId: "room-101",
+                roomTitle: "Studio",
+                tenantId: Guid.NewGuid(),
+                landlordId: Guid.NewGuid(),
+                scheduledStartUtc: BaseUtcNow.AddDays(ViewingAppointment.MaxLeadDays + 1),
+                note: null,
+                utcNow: BaseUtcNow));
+    }
+
+    [Test]
+    public void CancelByLandlord_WithValidReason_SetsCancelledMetadataAndRole()
+    {
+        var landlordId = Guid.NewGuid();
+        var appointment = ViewingAppointment.Create(
+            "room-101", "Studio", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        appointment.Confirm(landlordId, BaseUtcNow.AddMinutes(5));
+
+        var cancelTime = BaseUtcNow.AddMinutes(15);
+        appointment.CancelByLandlord(landlordId, "  Emergency maintenance  ", cancelTime);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(appointment.Status, Is.EqualTo(ViewingAppointmentStatus.Cancelled));
+            Assert.That(appointment.CancelledByRole, Is.EqualTo(ViewingAppointment.RoleLandlord));
+            Assert.That(appointment.CancellationReason, Is.EqualTo("Emergency maintenance"));
+            Assert.That(appointment.CancelledAtUtc, Is.EqualTo(cancelTime));
+            Assert.That(appointment.ConfirmedAtUtc, Is.EqualTo(BaseUtcNow.AddMinutes(5)));
+        });
+    }
+
+    [Test]
+    public void CancelByLandlord_WithTooShortReason_ThrowsViewingValidationException()
+    {
+        var landlordId = Guid.NewGuid();
+        var appointment = ViewingAppointment.Create(
+            "room-101", "Studio", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+
+        Assert.Throws<ViewingValidationException>(() =>
+            appointment.CancelByLandlord(landlordId, "busy", BaseUtcNow.AddMinutes(5)));
+    }
 }

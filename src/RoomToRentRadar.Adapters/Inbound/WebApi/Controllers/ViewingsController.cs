@@ -24,6 +24,10 @@ public sealed class ViewingsController : ControllerBase
     private readonly IConfirmViewingUseCase _confirmViewingUseCase;
     private readonly IDeclineViewingUseCase _declineViewingUseCase;
     private readonly ICancelViewingUseCase _cancelViewingUseCase;
+    private readonly IGetViewingByIdUseCase _getViewingByIdUseCase;
+    private readonly IGetRoomViewingSlotsUseCase _getRoomViewingSlotsUseCase;
+    private readonly IGetLandlordViewingSummaryUseCase _getLandlordViewingSummaryUseCase;
+    private readonly ICancelViewingByLandlordUseCase _cancelViewingByLandlordUseCase;
 
     public ViewingsController(
         IRequestViewingUseCase requestViewingUseCase,
@@ -31,7 +35,11 @@ public sealed class ViewingsController : ControllerBase
         IGetLandlordViewingsUseCase getLandlordViewingsUseCase,
         IConfirmViewingUseCase confirmViewingUseCase,
         IDeclineViewingUseCase declineViewingUseCase,
-        ICancelViewingUseCase cancelViewingUseCase)
+        ICancelViewingUseCase cancelViewingUseCase,
+        IGetViewingByIdUseCase getViewingByIdUseCase,
+        IGetRoomViewingSlotsUseCase getRoomViewingSlotsUseCase,
+        IGetLandlordViewingSummaryUseCase getLandlordViewingSummaryUseCase,
+        ICancelViewingByLandlordUseCase cancelViewingByLandlordUseCase)
     {
         _requestViewingUseCase = requestViewingUseCase ?? throw new ArgumentNullException(nameof(requestViewingUseCase));
         _getTenantViewingsUseCase = getTenantViewingsUseCase ?? throw new ArgumentNullException(nameof(getTenantViewingsUseCase));
@@ -39,6 +47,58 @@ public sealed class ViewingsController : ControllerBase
         _confirmViewingUseCase = confirmViewingUseCase ?? throw new ArgumentNullException(nameof(confirmViewingUseCase));
         _declineViewingUseCase = declineViewingUseCase ?? throw new ArgumentNullException(nameof(declineViewingUseCase));
         _cancelViewingUseCase = cancelViewingUseCase ?? throw new ArgumentNullException(nameof(cancelViewingUseCase));
+        _getViewingByIdUseCase = getViewingByIdUseCase ?? throw new ArgumentNullException(nameof(getViewingByIdUseCase));
+        _getRoomViewingSlotsUseCase = getRoomViewingSlotsUseCase ?? throw new ArgumentNullException(nameof(getRoomViewingSlotsUseCase));
+        _getLandlordViewingSummaryUseCase = getLandlordViewingSummaryUseCase ?? throw new ArgumentNullException(nameof(getLandlordViewingSummaryUseCase));
+        _cancelViewingByLandlordUseCase = cancelViewingByLandlordUseCase ?? throw new ArgumentNullException(nameof(cancelViewingByLandlordUseCase));
+    }
+
+    [HttpGet("api/v1/rooms/{roomId}/viewings/slots")]
+    [Authorize]
+    [ProducesResponseType(typeof(IReadOnlyList<ViewingSlotResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRoomSlots(
+        string roomId,
+        [FromQuery] DateOnly date,
+        CancellationToken cancellationToken = default)
+    {
+        Guid? requesterId = null;
+        var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(claim, out var parsedId) && parsedId != Guid.Empty)
+        {
+            requesterId = parsedId;
+        }
+
+        var slots = await _getRoomViewingSlotsUseCase.ExecuteAsync(
+            new GetRoomViewingSlotsQuery(roomId, date, requesterId),
+            cancellationToken);
+
+        return Ok(slots.Select(s => new ViewingSlotResponse(s.StartUtc, s.EndUtc, s.IsAvailable)).ToList());
+    }
+
+    [HttpGet("api/v1/viewings/{id}")]
+    [Authorize]
+    [ProducesResponseType(typeof(ViewingAppointmentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetViewingById(
+        string id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError))
+        {
+            return authError!;
+        }
+
+        var role = User.FindFirst(ClaimTypes.Role)?.Value ?? User.FindFirst("role")?.Value ?? string.Empty;
+        var dto = await _getViewingByIdUseCase.ExecuteAsync(
+            new GetViewingByIdQuery(userId, role, id),
+            cancellationToken);
+
+        return Ok(ViewingAppointmentResponse.FromDto(dto));
     }
 
     [HttpPost("api/v1/rooms/{roomId}/viewings")]
@@ -48,6 +108,7 @@ public sealed class ViewingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RequestViewing(
         string roomId,
         [FromBody] RequestViewingRequest? request,
@@ -63,16 +124,19 @@ public sealed class ViewingsController : ControllerBase
             throw new RequestValidationException("request", "Request body is required.");
         }
 
+        var idempotencyKey = Request.Headers["Idempotency-Key"].FirstOrDefault();
+
         var dto = await _requestViewingUseCase.ExecuteAsync(
             new RequestViewingCommand(
                 TenantId: tenantId,
                 RoomId: roomId,
                 ScheduledStartUtc: request.ScheduledStartUtc,
-                Note: request.Note),
+                Note: request.Note,
+                IdempotencyKey: idempotencyKey),
             cancellationToken);
 
         var response = ViewingAppointmentResponse.FromDto(dto);
-        return StatusCode(StatusCodes.Status201Created, response);
+        return CreatedAtAction(nameof(GetViewingById), new { id = response.Id }, response);
     }
 
     [HttpGet("api/v1/tenant/viewings")]
@@ -83,6 +147,7 @@ public sealed class ViewingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTenantViewings(
         [FromQuery] ViewingAppointmentStatus? status = null,
+        [FromQuery] string? roomId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -97,7 +162,8 @@ public sealed class ViewingsController : ControllerBase
                 UserId: tenantId,
                 Status: status,
                 Page: page,
-                PageSize: pageSize),
+                PageSize: pageSize,
+                RoomId: roomId),
             cancellationToken);
 
         return Ok(ToPagedResponse(result));
@@ -127,6 +193,25 @@ public sealed class ViewingsController : ControllerBase
         return Ok(ViewingAppointmentResponse.FromDto(dto));
     }
 
+    [HttpGet("api/v1/landlord/viewings/summary")]
+    [Authorize(Policy = AuthorizationPolicies.LandlordOnly)]
+    [ProducesResponseType(typeof(LandlordViewingSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetLandlordSummary(CancellationToken cancellationToken = default)
+    {
+        if (!TryGetCurrentUserId(out var landlordId, out var authError))
+        {
+            return authError!;
+        }
+
+        var summary = await _getLandlordViewingSummaryUseCase.ExecuteAsync(landlordId, cancellationToken);
+        return Ok(new LandlordViewingSummaryResponse(
+            summary.PendingCount,
+            summary.ConfirmedTodayCount,
+            summary.UpcomingCount));
+    }
+
     [HttpGet("api/v1/landlord/viewings")]
     [Authorize(Policy = AuthorizationPolicies.LandlordOnly)]
     [ProducesResponseType(typeof(PagedViewingAppointmentsResponse), StatusCodes.Status200OK)]
@@ -135,6 +220,7 @@ public sealed class ViewingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetLandlordViewings(
         [FromQuery] ViewingAppointmentStatus? status = null,
+        [FromQuery] string? roomId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -149,7 +235,8 @@ public sealed class ViewingsController : ControllerBase
                 UserId: landlordId,
                 Status: status,
                 Page: page,
-                PageSize: pageSize),
+                PageSize: pageSize,
+                RoomId: roomId),
             cancellationToken);
 
         return Ok(ToPagedResponse(result));
@@ -202,6 +289,39 @@ public sealed class ViewingsController : ControllerBase
                 LandlordId: landlordId,
                 AppointmentId: id,
                 Reason: request?.Reason),
+            cancellationToken);
+
+        return Ok(ViewingAppointmentResponse.FromDto(dto));
+    }
+
+    [HttpPost("api/v1/landlord/viewings/{id}/cancel")]
+    [Authorize(Policy = AuthorizationPolicies.LandlordOnly)]
+    [ProducesResponseType(typeof(ViewingAppointmentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelViewingByLandlord(
+        string id,
+        [FromBody] CancelViewingByLandlordRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var landlordId, out var authError))
+        {
+            return authError!;
+        }
+
+        if (request is null)
+        {
+            throw new RequestValidationException("request", "Request body is required.");
+        }
+
+        var dto = await _cancelViewingByLandlordUseCase.ExecuteAsync(
+            new CancelViewingByLandlordCommand(
+                LandlordId: landlordId,
+                AppointmentId: id,
+                Reason: request.Reason),
             cancellationToken);
 
         return Ok(ViewingAppointmentResponse.FromDto(dto));

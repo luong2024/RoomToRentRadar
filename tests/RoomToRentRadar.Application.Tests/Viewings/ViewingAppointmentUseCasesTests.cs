@@ -352,4 +352,155 @@ public class ViewingAppointmentUseCasesTests
             Assert.That(confirmedByNew.LandlordId, Is.EqualTo(newLandlordId));
         });
     }
+
+    [Test]
+    public async Task RequestViewing_WhenOverlappingConfirmedSlot_ThrowsViewingSlotConflictException()
+    {
+        var landlordId = Guid.NewGuid();
+        var slotStart = BaseUtcNow.AddHours(4);
+        var confirmed = ViewingAppointment.Create("room-1", "Room 1", Guid.NewGuid(), landlordId, slotStart, null, BaseUtcNow);
+        confirmed.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
+        var repo = new FakeViewingAppointmentRepository();
+        repo.Seed(confirmed);
+
+        var useCase = new RequestViewingUseCase(roomReader, repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+
+        Assert.ThrowsAsync<ViewingSlotConflictException>(() =>
+            useCase.ExecuteAsync(new RequestViewingCommand(Guid.NewGuid(), "room-1", slotStart.AddMinutes(30), "Overlap")));
+    }
+
+    [Test]
+    public async Task CancelViewingByLandlord_ByCurrentOwner_CancelsWithReason()
+    {
+        var landlordId = Guid.NewGuid();
+        var appointment = ViewingAppointment.Create("room-1", "Room 1", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(5), null, BaseUtcNow);
+        appointment.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
+        var repo = new FakeViewingAppointmentRepository();
+        repo.Seed(appointment);
+
+        var useCase = new CancelViewingByLandlordUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(10)));
+        var result = await useCase.ExecuteAsync(new CancelViewingByLandlordCommand(landlordId, appointment.Id, "Urgent water repair"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ViewingAppointmentStatus.Cancelled));
+            Assert.That(result.CancelledByRole, Is.EqualTo(ViewingAppointment.RoleLandlord));
+            Assert.That(result.CancellationReason, Is.EqualTo("Urgent water repair"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomSlots_MarksConfirmedAndPastSlotsUnavailable()
+    {
+        var landlordId = Guid.NewGuid();
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
+        var targetDate = new DateOnly(2026, 12, 11);
+        // 14:00 ICT = 07:00 UTC
+        var bookedUtc = new DateTimeOffset(2026, 12, 11, 7, 0, 0, TimeSpan.Zero);
+        var confirmed = ViewingAppointment.Create("room-1", "Room 1", Guid.NewGuid(), landlordId, bookedUtc, null, BaseUtcNow);
+        confirmed.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        var repo = new FakeViewingAppointmentRepository();
+        repo.Seed(confirmed);
+
+        var useCase = new GetRoomViewingSlotsUseCase(roomReader, repo, new FixedTimeProvider(BaseUtcNow));
+        var slots = await useCase.ExecuteAsync(new GetRoomViewingSlotsQuery("room-1", targetDate));
+
+        var bookedSlot = slots.Single(s => s.StartUtc == bookedUtc);
+        var openSlot = slots.Single(s => s.StartUtc == bookedUtc.AddHours(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(slots, Has.Count.EqualTo(12));
+            Assert.That(bookedSlot.IsAvailable, Is.False);
+            Assert.That(openSlot.IsAvailable, Is.True);
+        });
+    }
+
+    [Test]
+    public void GetViewingById_WithStaleLandlordIdAndMissingOrStudentRole_ThrowsForbidden()
+    {
+        var oldLandlordId = Guid.NewGuid();
+        var newLandlordId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var appointment = ViewingAppointment.Create("room-1", "Room 1", tenantId, oldLandlordId, BaseUtcNow.AddHours(3), null, BaseUtcNow);
+
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = newLandlordId
+        });
+
+        var repo = new FakeViewingAppointmentRepository();
+        repo.Seed(appointment);
+
+        var useCase = new GetViewingByIdUseCase(repo, roomReader);
+
+        Assert.ThrowsAsync<ViewingAccessForbiddenException>(() =>
+            useCase.ExecuteAsync(new GetViewingByIdQuery(oldLandlordId, string.Empty, appointment.Id)));
+        Assert.ThrowsAsync<ViewingAccessForbiddenException>(() =>
+            useCase.ExecuteAsync(new GetViewingByIdQuery(oldLandlordId, "STUDENT", appointment.Id)));
+    }
+
+    [Test]
+    public async Task GetRoomSlots_ForUnpublishedRoom_RejectsNonOwnerAndAllowsOwner()
+    {
+        var ownerId = Guid.NewGuid();
+        var strangerId = Guid.NewGuid();
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-hidden",
+            Title = "Hidden Room",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Pending,
+            IsVerified = false,
+            IsPublished = false,
+            LandlordId = ownerId
+        });
+
+        var repo = new FakeViewingAppointmentRepository();
+        var useCase = new GetRoomViewingSlotsUseCase(roomReader, repo, new FixedTimeProvider(BaseUtcNow));
+        var targetDate = new DateOnly(2026, 12, 11);
+
+        Assert.ThrowsAsync<ViewingValidationException>(() =>
+            useCase.ExecuteAsync(new GetRoomViewingSlotsQuery("room-hidden", targetDate, strangerId)));
+
+        var ownerSlots = await useCase.ExecuteAsync(new GetRoomViewingSlotsQuery("room-hidden", targetDate, ownerId));
+        Assert.That(ownerSlots, Has.Count.EqualTo(12));
+    }
 }

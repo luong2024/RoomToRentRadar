@@ -11,8 +11,39 @@ public interface IViewingAppointmentRepository
 {
     Task<ViewingAppointment?> GetByIdAsync(string appointmentId, CancellationToken cancellationToken = default);
 
+    Task<ViewingAppointment?> GetByIdempotencyKeyAsync(
+        Guid tenantId,
+        string roomId,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<ViewingAppointment?>(null);
+
+    Task<bool> HasActiveTenantSlotAsync(
+        Guid tenantId,
+        string roomId,
+        DateTimeOffset scheduledStartUtc,
+        DateTimeOffset scheduledEndUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+
     Task<PagedResult<ViewingAppointment>> GetByTenantIdAsync(
         Guid tenantId,
+        ViewingAppointmentStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
+    Task<PagedResult<ViewingAppointment>> GetByTenantIdAsync(
+        Guid tenantId,
+        ViewingAppointmentStatus? status,
+        string? roomId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default) =>
+        GetByTenantIdAsync(tenantId, status, page, pageSize, cancellationToken);
+
+    Task<PagedResult<ViewingAppointment>> GetByLandlordIdAsync(
+        Guid landlordId,
         ViewingAppointmentStatus? status,
         int page,
         int pageSize,
@@ -21,9 +52,19 @@ public interface IViewingAppointmentRepository
     Task<PagedResult<ViewingAppointment>> GetByLandlordIdAsync(
         Guid landlordId,
         ViewingAppointmentStatus? status,
+        string? roomId,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        GetByLandlordIdAsync(landlordId, status, page, pageSize, cancellationToken);
+
+    Task<LandlordViewingSummaryDto> GetLandlordSummaryAsync(
+        Guid landlordId,
+        DateTimeOffset utcNow,
+        DateTimeOffset todayStartUtc,
+        DateTimeOffset todayEndUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new LandlordViewingSummaryDto(0, 0, 0));
 
     Task<IReadOnlyList<ViewingAppointment>> GetConfirmedForRoomInRangeAsync(
         string roomId,

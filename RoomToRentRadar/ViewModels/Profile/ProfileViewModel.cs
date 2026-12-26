@@ -404,6 +404,24 @@ public partial class ProfileViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public async Task OpenViewingAppointmentsAsync()
+    {
+        if (!IsStudent && !IsLandlord)
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync($"//{AppRoutes.ViewingAppointments}");
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+        }
+    }
+
+    [RelayCommand]
     public async Task OpenAdminModerationAsync()
     {
         if (!IsAdmin)

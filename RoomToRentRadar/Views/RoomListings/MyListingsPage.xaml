@@ -67,41 +67,92 @@
                         TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                 </VerticalStackLayout>
 
-                <Border
-                    Grid.Column="2"
-                    Padding="14,0"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
-                    HeightRequest="44"
-                    MinimumHeightRequest="44"
-                    SemanticProperties.Description="Post a new rental listing"
-                    StrokeShape="RoundRectangle 14"
-                    StrokeThickness="0"
-                    VerticalOptions="Center">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding OpenCreateListingCommand}" />
-                    </Border.GestureRecognizers>
-                    <HorizontalStackLayout
-                        CascadeInputTransparent="True"
-                        InputTransparent="True"
-                        Spacing="6"
+                <HorizontalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center">
+                    <Border
+                        Padding="10,0"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                        HeightRequest="44"
+                        MinimumHeightRequest="44"
+                        SemanticProperties.Description="Open viewing requests"
+                        Stroke="{AppThemeBinding Light=#BFDBFE, Dark=#1E40AF}"
+                        StrokeShape="RoundRectangle 14"
+                        StrokeThickness="1"
                         VerticalOptions="Center">
-                        <Label
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="18"
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenViewingRequestsCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout
+                            CascadeInputTransparent="True"
                             InputTransparent="True"
-                            Text="{x:Static f:FluentUI.add_20_regular}"
-                            TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}"
-                            VerticalOptions="Center" />
-                        <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="13"
+                            Spacing="5"
+                            VerticalOptions="Center">
+                            <Label
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="17"
+                                InputTransparent="True"
+                                Text="{x:Static f:FluentUI.calendar_ltr_16_regular}"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                VerticalOptions="Center" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="12.5"
+                                InputTransparent="True"
+                                Text="Viewings"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                VerticalOptions="Center" />
+                            <Border
+                                BackgroundColor="#DC2626"
+                                IsVisible="{Binding HasPendingViewings}"
+                                Padding="6,1"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="0"
+                                VerticalOptions="Center">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="10.5"
+                                    InputTransparent="True"
+                                    Text="{Binding PendingViewingsCount}"
+                                    TextColor="White" />
+                            </Border>
+                        </HorizontalStackLayout>
+                    </Border>
+
+                    <Border
+                        Padding="14,0"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                        HeightRequest="44"
+                        MinimumHeightRequest="44"
+                        SemanticProperties.Description="Post a new rental listing"
+                        StrokeShape="RoundRectangle 14"
+                        StrokeThickness="0"
+                        VerticalOptions="Center">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenCreateListingCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout
+                            CascadeInputTransparent="True"
                             InputTransparent="True"
-                            Text="Post Room"
-                            TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}"
-                            VerticalOptions="Center" />
-                    </HorizontalStackLayout>
-                </Border>
+                            Spacing="6"
+                            VerticalOptions="Center">
+                            <Label
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="18"
+                                InputTransparent="True"
+                                Text="{x:Static f:FluentUI.add_20_regular}"
+                                TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}"
+                                VerticalOptions="Center" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="13"
+                                InputTransparent="True"
+                                Text="Post Room"
+                                TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}"
+                                VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </Border>
+                </HorizontalStackLayout>
             </Grid>
 
             <!-- Error Banner -->
@@ -684,6 +735,43 @@
                                                     </HorizontalStackLayout>
                                                 </Border>
                                             </Grid>
+
+                                            <!-- Quick Link to Viewing Requests for this room -->
+                                            <Border
+                                                Padding="12,9"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                                MinimumHeightRequest="40"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                                StrokeShape="RoundRectangle 12"
+                                                StrokeThickness="1">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer
+                                                        Command="{Binding Source={x:Reference MyListingsRoot}, Path=BindingContext.OpenRoomViewingsCommand}"
+                                                        CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <HorizontalStackLayout
+                                                    CascadeInputTransparent="True"
+                                                    HorizontalOptions="Center"
+                                                    InputTransparent="True"
+                                                    Spacing="6"
+                                                    VerticalOptions="Center">
+                                                    <Label
+                                                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                        FontSize="15"
+                                                        InputTransparent="True"
+                                                        Text="{x:Static f:FluentUI.calendar_ltr_16_regular}"
+                                                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                                        VerticalOptions="Center" />
+                                                    <Label
+                                                        FontAttributes="Bold"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="12.5"
+                                                        InputTransparent="True"
+                                                        Text="View Viewing Requests"
+                                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                                        VerticalOptions="Center" />
+                                                </HorizontalStackLayout>
+                                            </Border>
                                         </VerticalStackLayout>
                                     </VerticalStackLayout>
                                 </Border>

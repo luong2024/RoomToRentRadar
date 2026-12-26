@@ -496,6 +496,26 @@
                                 TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                         </VerticalStackLayout>
 
+                        <Button
+                            Command="{Binding OpenViewingAppointmentsCommand}"
+                            CornerRadius="16"
+                            FontAttributes="Bold"
+                            HeightRequest="48"
+                            IsVisible="{Binding IsStudent}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                            Text="My Viewing Appointments"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+                        <Button
+                            Command="{Binding OpenViewingAppointmentsCommand}"
+                            CornerRadius="16"
+                            FontAttributes="Bold"
+                            HeightRequest="48"
+                            IsVisible="{Binding IsLandlord}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                            Text="Viewing Requests"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
