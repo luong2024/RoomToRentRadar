@@ -27,12 +27,13 @@ Appium + UiAutomator2 end-to-end journeys for the .NET MAUI Android app (`T00.23
 
 Follow this order on an 8 GB RAM machine (shut down MSBuild/Roslyn servers before booting the emulator or running tests):
 
-### Step 1 — Start the local API (port `5000`)
+### Step 1 — Start the local API (port `5000`, isolated SQLite DB)
 ```powershell
 $env:Routing__UseMock = "true"
+$env:Sqlite__ConnectionString = "Data Source=roomtorentradar-appium.db"
 dotnet run --project RoomToRentRadar.Api --launch-profile http
 ```
-Wait until `http://localhost:5000/api/health` returns `Healthy`.
+Wait until `http://localhost:5000/api/health` returns `Healthy`. Use a dedicated SQLite file so E2E journeys stay isolated from your manual development database.
 
 ### Step 2 — Start the Android emulator and wait for boot
 ```powershell
@@ -86,6 +87,6 @@ All environment variables are optional and have defaults:
 | `Journeys/US04_FilterRoomsJourney.cs` | J3a `<= 1 km` filter + chip; J3b clear filters restores `> 1 km` rooms |
 | `Journeys/US02_RoomDetailJourney.cs` | J4 open first card, title matches, price present, navigate back |
 | `Journeys/US13_RegisterTermsJourney.cs` | J5a submit without Terms blocked (`BR-AUTH-08`); J5b accept Terms checks box (stops before SMTP submit) |
-| `Journeys/US12_ReportListingJourney.cs` | J6a guest report listing shows sign-in prompt (`UC-15 A1`); J6b signed-in student validates `Other` note (`UC-15 E2`), submits `201` with confirmation (`US12 AC1–AC3`), and hits `409 ALREADY_REPORTED` on duplicate (`UC-15 E1`), then cleans up via Admin Dismiss |
+| `Journeys/US12_ReportListingJourney.cs` | J6a guest report listing shows sign-in prompt (`UC-15 A1`); J6b signed-in student picks an unreported listing, validates `Other` note (`UC-15 E2`), submits `201` with confirmation (`US12 AC1–AC3`), asserts exact `409 ALREADY_REPORTED` text and zero extra reports on duplicate (`UC-15 E1`), then dismisses only the exact report ID created by the run via Admin Resolve |
 
 All locators live in `Support/Locators.cs` using `AutomationId` only (`MobileBy.Id("<pkg>:id/<id>")`). `RoomToRentRadarUnitTests/Architecture/AutomationIdContractTests.cs` runs in CI to ensure every locator constant stays present in MAUI XAML.

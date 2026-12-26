@@ -134,35 +134,6 @@ public sealed class TestSettings
             "Could not find a valid Admin seed account with Email and Password in appsettings.Development.json.");
     }
 
-    public string LoadDemoStudentId()
-    {
-        var rootDir = FindRepositoryRoot();
-        var devSettingsPath = Path.Combine(rootDir, "RoomToRentRadar.Api", "appsettings.Development.json");
-        if (!File.Exists(devSettingsPath))
-        {
-            throw new FileNotFoundException(
-                $"Could not find '{devSettingsPath}' to load demo student id.",
-                devSettingsPath);
-        }
-
-        using var doc = JsonDocument.Parse(File.ReadAllText(devSettingsPath));
-        if (doc.RootElement.TryGetProperty("DemoData", out var demoData) &&
-            demoData.TryGetProperty("Accounts", out var accounts) &&
-            accounts.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var account in accounts.EnumerateArray())
-            {
-                var id = account.TryGetProperty("Id", out var idProp) ? idProp.GetString() : null;
-                if (string.Equals(id, "seed-student", StringComparison.OrdinalIgnoreCase))
-                {
-                    return id!;
-                }
-            }
-        }
-
-        return "seed-student";
-    }
-
     public static string ResolveAdbExecutable()
     {
         var androidHome = Environment.GetEnvironmentVariable("ANDROID_HOME");

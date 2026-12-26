@@ -278,6 +278,7 @@
                                AutomationProperties.IsInAccessibleTree="False"
                                TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
                         <Label Grid.Column="1"
+                               AutomationId="ReportSubmitErrorMessage"
                                Text="{Binding SubmitErrorMessage}"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                FontSize="{StaticResource FontSizeBodyMedium}"

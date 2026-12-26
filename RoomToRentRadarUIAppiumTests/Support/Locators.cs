@@ -88,6 +88,7 @@ public static class Locators
     public const string ReportNoteEditor = "ReportNoteEditor";
     public const string ReportNoteErrorLabel = "ReportNoteErrorLabel";
     public const string ReportSubmitErrorBanner = "ReportSubmitErrorBanner";
+    public const string ReportSubmitErrorMessage = "ReportSubmitErrorMessage";
     public const string ReportSubmitButton = "ReportSubmitButton";
     public const string ReportConfirmationTitle = "ReportConfirmationTitle";
     public const string ReportConfirmationDoneButton = "ReportConfirmationDoneButton";
