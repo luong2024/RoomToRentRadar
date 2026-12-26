@@ -165,30 +165,30 @@ public sealed class LandlordListingQueryUseCasesTests
     [Test]
     public async Task GetLandlordListings_WhenListingRemovedByAdmin_ReportsRemovedHiddenAndCanPublishFalse()
     {
-        var removed = new Room
+        var room = new Room
         {
-            Id = "room-removed",
+            Id = "room-removed-by-admin",
             LandlordId = OwnerId,
             Title = "Removed room",
             Address = "10 Campus Street",
             Price = 2_000_000m,
             Deposit = 1_000_000m,
-            Area = 18,
+            Area = 20,
             RoomType = "BoardingRoom",
-            ImageUrls = ["a.jpg", "b.jpg", "c.jpg"],
+            ImageUrls = ["1.jpg", "2.jpg", "3.jpg"],
             Status = RoomStatus.Available,
-            IsVerified = true,
-            IsPublished = true
+            IsPublished = true,
+            IsVerified = false
         };
-        removed.RemoveByAdmin(Guid.NewGuid(), "Fraudulent listing", DateTimeOffset.UtcNow);
+        room.RemoveByAdmin(Guid.NewGuid(), "Tin đăng vi phạm chính sách", DateTimeOffset.UtcNow);
 
-        var useCase = new GetLandlordListingsUseCase(new StubLandlordRoomReader([removed]));
+        var useCase = new GetLandlordListingsUseCase(new StubLandlordRoomReader([room]));
         var results = await useCase.ExecuteAsync(OwnerId);
 
         Assert.Multiple(() =>
         {
             Assert.That(results, Has.Count.EqualTo(1));
-            Assert.That(results[0].ListingId, Is.EqualTo("room-removed"));
+            Assert.That(results[0].ListingId, Is.EqualTo("room-removed-by-admin"));
             Assert.That(results[0].ModerationState, Is.EqualTo("Removed"));
             Assert.That(results[0].IsPubliclyVisible, Is.False);
             Assert.That(results[0].IsVerified, Is.False);
@@ -198,8 +198,16 @@ public sealed class LandlordListingQueryUseCasesTests
 
     private sealed class StubLandlordRoomReader(IReadOnlyList<Room> rooms) : ILandlordRoomReader
     {
-        public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<Room>>(rooms.Where(r => r.LandlordId == landlordId).ToList());
+        public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (landlordId == Guid.Empty)
+            {
+                return Task.FromResult<IReadOnlyList<Room>>(Array.Empty<Room>());
+            }
+
+            return Task.FromResult<IReadOnlyList<Room>>(rooms.Where(r => r.LandlordId == landlordId).ToList());
+        }
     }
 
     private sealed class StubRoomReader(IReadOnlyList<Room> rooms) : IRoomReader

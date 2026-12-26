@@ -1,3 +1,4 @@
+using System.Net;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Infrastructure.Api;
 
@@ -23,8 +24,15 @@ public sealed class RoomDetailService : IRoomDetailService
         }
 
         var endpoint = $"api/rooms/{Uri.EscapeDataString(roomId.Trim())}";
-        var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
-        return dto is null ? null : MapDtoToModel(dto);
+        try
+        {
+            var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
+            return dto is null ? null : MapDtoToModel(dto);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task<List<SimilarRoomModel>> GetSimilarRoomsAsync(string roomId, CancellationToken cancellationToken = default)
@@ -184,7 +192,18 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             UpdatedAtUtc = dto.UpdatedAtUtc,
             UpdatedByUserId = dto.UpdatedByUserId,
-            IsLegacyFallback = dto.IsLegacyFallback
+            IsLegacyFallback = dto.IsLegacyFallback,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 
     private static HouseRulesVersionModel MapVersionDto(HouseRulesVersionApiDto dto) =>
@@ -199,6 +218,17 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             ChangeNote = dto.ChangeNote,
             UpdatedAtUtc = dto.UpdatedAtUtc,
-            UpdatedByUserId = dto.UpdatedByUserId
+            UpdatedByUserId = dto.UpdatedByUserId,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 }

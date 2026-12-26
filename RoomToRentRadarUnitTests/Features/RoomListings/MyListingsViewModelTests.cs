@@ -173,18 +173,18 @@ public sealed class MyListingsViewModelTests
         _viewModel.Listings.Add(rejected);
         _viewModel.Listings.Add(resubmittedPendingAdmin);
 
-        // Rejected and resubmitted PendingReview (RequiresAdminApproval) listings cannot be published via MyListingsViewModel
+     
         await _viewModel.PublishListingAsync(rejected);
         await _viewModel.PublishListingAsync(resubmittedPendingAdmin);
         _mockService.Verify(s => s.PublishListingAsync("listing-rejected", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockService.Verify(s => s.PublishListingAsync("listing-pending-admin", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Cancelled confirmation does not invoke API
+
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(false);
         await _viewModel.PublishListingAsync(hidden);
         _mockService.Verify(s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Confirmed publish failure retains hidden state and shows error
+       
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
         _mockService
             .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
@@ -197,7 +197,6 @@ public sealed class MyListingsViewModelTests
             Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
         });
 
-        // Confirmed publish success updates card to Published & visible
         _mockService
             .Setup(s => s.PublishListingAsync("listing-hidden", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ListingManagementOperationResult.Success("listing-hidden", isPublished: true));
@@ -263,7 +262,7 @@ public sealed class MyListingsViewModelTests
 
         var inFlight = _viewModel.EditListingCommand.ExecuteAsync(first);
 
-        // Other rows' Edit Listing buttons must stay visually enabled rather than dimming together.
+      
         Assert.That(_viewModel.EditListingCommand.CanExecute(second), Is.True);
 
         await _viewModel.EditListingCommand.ExecuteAsync(second);
@@ -363,59 +362,85 @@ public sealed class MyListingsViewModelTests
     }
 
     [Test]
-    public async Task PublishListingAsync_RemovedListing_BlocksClientPublishAndHandlesStale409ConflictWithoutRepublishing()
+    public void RemovedListingSummary_WhenServerCanPublishIsNull_DisablesPublishAndDisplaysRemovedBadge()
     {
-        // Part 1: Authoritative server flag ServerCanPublish = false blocks client-side publish without calling API.
-        var removedItem = CreateSummary("listing-removed", isVerified: false, isPubliclyVisible: false) with
+        var removed = CreateSummary("listing-removed-fallback", isVerified: false, isPubliclyVisible: false) with
+        {
+            Status = "Pending",
+            ModerationState = "Removed",
+            ServerCanPublish = null
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.CanUnpublish, Is.False);
+            Assert.That(removed.StatusDisplayText, Is.EqualTo("Removed"));
+            Assert.That(removed.StatusBadgeBackgroundHex, Is.EqualTo("#FEE2E2"));
+            Assert.That(removed.StatusBadgeTextHex, Is.EqualTo("#B91C1C"));
+        });
+    }
+
+    [Test]
+    public async Task PublishListingAsync_WhenListingIsRemoved_BlocksClientPublishWithoutCallingService()
+    {
+        var removed = CreateSummary("listing-removed", isVerified: false, isPubliclyVisible: false) with
         {
             Status = "Pending",
             ModerationState = "Removed",
             ServerCanPublish = false
         };
-        _viewModel.Listings.Add(removedItem);
+        _viewModel.Listings.Add(removed);
 
         Assert.Multiple(() =>
         {
-            Assert.That(removedItem.CanPublish, Is.False);
-            Assert.That(removedItem.CanUnpublish, Is.False);
+            Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.CanUnpublish, Is.False);
         });
-
-        await _viewModel.PublishListingAsync(removedItem);
+        await _viewModel.PublishListingAsync(removed);
 
         _mockService.Verify(
-            s => s.PublishListingAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.PublishListingAsync("listing-removed", It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Removed"));
             Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
         });
+    }
 
-        // Part 2: Stale client item (ServerCanPublish = true before refresh) hitting backend 409 Conflict shows error and never transitions to Published.
-        var staleRemovedItem = CreateSummary("listing-removed-stale", isVerified: false, isPubliclyVisible: false) with
+    [Test]
+    public async Task PublishListingAsync_WhenStaleCardReceives409Conflict_ShowsServiceConflictMessageAndKeepsCardUnpublished()
+    {
+        const string serviceConflictMessage =
+            "This listing cannot be published right now (it may require administrator approval or was updated elsewhere). Refresh My Listings and check its status.";
+
+        var staleBeforeRefresh = CreateSummary("listing-removed-stale", isVerified: false, isPubliclyVisible: false) with
         {
             Status = "Pending",
             ModerationState = "Unpublished",
             ServerCanPublish = true
         };
-        _viewModel.Listings.Add(staleRemovedItem);
+        _viewModel.Listings.Add(staleBeforeRefresh);
         _viewModel.ConfirmPublishHandler = _ => Task.FromResult(true);
-
         _mockService
             .Setup(s => s.PublishListingAsync("listing-removed-stale", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ListingManagementOperationResult.Failure(
-                "This listing cannot be published right now (it may require administrator approval or was updated elsewhere). Refresh My Listings and check its status.",
+                serviceConflictMessage,
                 hasConflictError: true));
 
-        await _viewModel.PublishListingAsync(staleRemovedItem);
+        await _viewModel.PublishListingAsync(staleBeforeRefresh);
 
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.HasError, Is.True);
-            Assert.That(_viewModel.ErrorMessage, Is.Not.Null.And.Not.Empty);
-            Assert.That(_viewModel.StatusMessage, Is.Null);
-            Assert.That(_viewModel.Listings[1].IsPubliclyVisible, Is.False);
-            Assert.That(_viewModel.Listings[1].ModerationState, Is.Not.EqualTo("Published"));
+            Assert.That(_viewModel.ErrorMessage, Is.EqualTo(serviceConflictMessage));
+            Assert.That(_viewModel.ErrorMessage, Does.Contain("Refresh My Listings"));
+            Assert.That(_viewModel.HasStatusMessage, Is.False);
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
         });
     }
 

@@ -14,15 +14,15 @@ public sealed record RentalHistoryItem(Guid RequestId, string RoomTitle, string 
     public static RentalHistoryItem From(RentalConfirmation request) => new(request.RequestId, request.Room.Title,
         request.Room.RoomId, string.Format(RentalScreenViewModel.Text("Rental_HistoryDates"),
             request.MoveInDate.ToString("d"), request.SubmittedAt.ToLocalTime().ToString("g")),
-        StatusText(request.Status));
+        StatusText(request.RequestStatus));
 
-    public static string StatusText(string status) => RentalScreenViewModel.Text(status switch
+    internal static string StatusText(RentalRequestStatus status) => RentalScreenViewModel.Text(status switch
     {
-        "pendingConfirmation" => "Rental_StatusPending",
-        "awaitingAssignment" => "Rental_StatusAwaitingAssignment",
-        "needsMoreInformation" => "Rental_StatusNeedsInfo",
-        "confirmed" => "Rental_StatusConfirmed",
-        "rejected" => "Rental_StatusRejected",
+        RentalRequestStatus.PendingConfirmation => "Rental_StatusPending",
+        RentalRequestStatus.AwaitingAssignment => "Rental_StatusAwaitingAssignment",
+        RentalRequestStatus.NeedsMoreInformation => "Rental_StatusNeedsInfo",
+        RentalRequestStatus.Confirmed => "Rental_StatusConfirmed",
+        RentalRequestStatus.Rejected => "Rental_StatusRejected",
         _ => "Rental_StatusUnknown"
     });
 }
