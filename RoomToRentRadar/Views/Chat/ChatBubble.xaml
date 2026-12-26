@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<AbsoluteLayout
+    x:Class="RoomToRentRadar.Views.Chat.ChatBubble"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    CascadeInputTransparent="False"
+    InputTransparent="True"
+    SizeChanged="OnSizeChanged"
+    ZIndex="100">
+    <Border
+        x:Name="Launcher"
+        AbsoluteLayout.LayoutBounds="1,1,60,60"
+        AbsoluteLayout.LayoutFlags="PositionProportional"
+        BackgroundColor="{StaticResource PrimaryBrand}"
+        SemanticProperties.Description="Open messages"
+        StrokeShape="Ellipse"
+        StrokeThickness="0">
+        <Border.Shadow>
+            <Shadow Brush="Black" Offset="0,4" Opacity="0.28" Radius="14" />
+        </Border.Shadow>
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnLauncherTapped" />
+            <PanGestureRecognizer PanUpdated="OnDrag" />
+        </Border.GestureRecognizers>
+        <Label
+            FontFamily="{x:Static f:FluentUI.FontFamily}"
+            FontSize="28"
+            HorizontalOptions="Center"
+            InputTransparent="True"
+            Text="{x:Static f:FluentUI.chat_24_regular}"
+            TextColor="White"
+            VerticalOptions="Center" />
+    </Border>
+    <Border
+        x:Name="Panel"
+        BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+        IsVisible="False"
+        Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+        StrokeShape="RoundRectangle 20"
+        StrokeThickness="1">
+        <Border.Shadow>
+            <Shadow Brush="Black" Offset="0,8" Opacity="0.25" Radius="24" />
+        </Border.Shadow>
+        <Grid RowDefinitions="Auto,1,*">
+            <Grid
+                Padding="8,4"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+                ColumnSpacing="2">
+                <Button
+                    x:Name="BackButton"
+                    BackgroundColor="Transparent"
+                    Clicked="OnInboxClicked"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    IsVisible="False"
+                    MinimumHeightRequest="44"
+                    Padding="8,0"
+                    Text="‹ Inbox"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                <Button
+                    x:Name="DeleteButton"
+                    Grid.Column="1"
+                    BackgroundColor="Transparent"
+                    Clicked="OnDeleteClicked"
+                    FontSize="14"
+                    IsVisible="False"
+                    MinimumHeightRequest="44"
+                    Padding="8,0"
+                    Text="Delete"
+                    TextColor="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}" />
+                <Button
+                    Grid.Column="3"
+                    BackgroundColor="Transparent"
+                    Clicked="OnHideClicked"
+                    FontSize="12"
+                    MinimumHeightRequest="44"
+                    Padding="8,0"
+                    Text="Hide bubble"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                <Button
+                    Grid.Column="4"
+                    BackgroundColor="Transparent"
+                    Clicked="OnMinimizeClicked"
+                    FontSize="20"
+                    MinimumHeightRequest="44"
+                    Padding="0"
+                    SemanticProperties.Description="Minimize chat"
+                    Text="&#8722;"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                    WidthRequest="44" />
+            </Grid>
+            <BoxView
+                Grid.Row="1"
+                Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+            <ContentView x:Name="ChatContent" Grid.Row="2" />
+        </Grid>
+    </Border>
+</AbsoluteLayout>

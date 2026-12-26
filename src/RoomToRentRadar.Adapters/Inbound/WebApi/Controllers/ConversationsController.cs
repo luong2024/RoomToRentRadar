@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,12 +8,13 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
+using RoomToRentRadar.Application.UseCases.Chat;
 
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 
 [ApiController]
 [Route("api/conversations")]
-[Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
+[Authorize(Policy = AuthorizationPolicies.VerifiedChatUser)]
 [EnableRateLimiting(RateLimitingPolicies.Chat)]
 [Produces("application/json")]
 public sealed class ConversationsController : ControllerBase
@@ -128,6 +128,20 @@ public sealed class ConversationsController : ControllerBase
 
         var message = await _sendMessage.ExecuteAsync(userId, id, request.ClientMessageId, request.Content, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, message);
+    }
+
+    [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteConversation(
+        [FromRoute] string id, [FromServices] DeleteConversationUseCase deleteConversation, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var failure))
+        {
+            return failure!;
+        }
+
+        await deleteConversation.ExecuteAsync(userId, id, cancellationToken);
+        return NoContent();
     }
 
     [HttpPatch("{id}/read")]

@@ -42,11 +42,7 @@ public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient, IMultipa
     public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
-        using var message = new HttpRequestMessage(HttpMethod.Patch, endpoint)
-        {
-            Content = JsonContent.Create(request)
-        };
-        using var response = await _httpClient.SendAsync(message, timeoutCts.Token);
+        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, timeoutCts.Token);
         if (response.StatusCode == HttpStatusCode.BadRequest &&
             await ReadValidationFieldsAsync(response.Content, timeoutCts.Token) is { Length: > 0 } fields)
         {

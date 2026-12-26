@@ -7,7 +7,7 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Hubs;
 /// <summary>
 /// Authenticated connection endpoint for chat events. Message writes remain REST use cases.
 /// </summary>
-[Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
+[Authorize(Policy = AuthorizationPolicies.VerifiedChatUser)]
 public sealed class ChatHub : Hub
 {
 }

@@ -13,6 +13,7 @@
     xmlns:notificationViews="clr-namespace:RoomToRentRadar.Views.Notifications"
     xmlns:mapViews="clr-namespace:RoomToRentRadar.Views.MapSearch"
     xmlns:viewingViews="clr-namespace:RoomToRentRadar.Views.Viewings"
+    xmlns:chatViews="clr-namespace:RoomToRentRadar.Views.Chat"
     xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
     Title="{loc:Translate App_Name}"
     FlyoutBackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource DesktopRailBackgroundDark}}"
@@ -262,6 +263,22 @@
         Route="{x:Static routes:AppRoutes.ViewingAppointments}"
         SemanticProperties.Description="Manage room viewing appointments"
         SemanticProperties.Hint="Open viewing appointments list" />
+
+    <ShellContent
+        Title="Messages"
+        Shell.FlyoutItemIsVisible="False"
+        Icon="{StaticResource IconProjects}"
+        ContentTemplate="{DataTemplate chatViews:ConversationsPage}"
+        Route="{x:Static routes:AppRoutes.Conversations}"
+        SemanticProperties.Description="View rental room conversations"
+        SemanticProperties.Hint="Open messages" />
+
+    <MenuItem
+        x:Name="OpenMessagesMenuItem"
+        Clicked="OnOpenMessagesClicked"
+        IconImageSource="{StaticResource IconProjects}"
+        Shell.FlyoutItemIsVisible="False"
+        Text="Messages" />
 
     <ShellContent
         x:Name="AdminModerationShellContent"

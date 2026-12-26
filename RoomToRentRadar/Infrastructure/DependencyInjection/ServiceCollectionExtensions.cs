@@ -20,6 +20,9 @@ using RoomToRentRadar.ViewModels.Notifications;
 using RoomToRentRadar.Views.Notifications;
 using RoomToRentRadar.Services.RentalConfirmations;
 using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.ViewModels.Chat;
+using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.ViewModels.Viewings;
 using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
@@ -77,6 +80,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IConversationService, ConversationService>();
+        services.AddSingleton<IMessageService, MessageService>();
+        services.AddSingleton<IConversationMetadataResolver, ConversationMetadataResolver>();
+        services.AddTransient<IChatRealtimeClient, PollingChatRealtimeClient>();
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -182,6 +189,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonPage>();
         services.AddTransient<ViewingAppointmentsViewModel>();
         services.AddTransient<ViewingAppointmentsPage>();
+        services.AddTransient<ChatBubble>();
+        services.AddTransient<ConversationsViewModel>();
+        services.AddTransient<ConversationsPage>();
+        services.AddTransient<ConversationViewModel>();
+        services.AddTransient<ConversationPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();

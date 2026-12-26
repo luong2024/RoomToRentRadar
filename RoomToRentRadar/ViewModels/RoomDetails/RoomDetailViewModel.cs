@@ -10,6 +10,7 @@ using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.Deposits;
 using RoomToRentRadar.Models.RoomDetails;
+using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Services.Deposits;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
@@ -42,6 +43,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _reportCts;
     private CancellationTokenSource? _viewingRequestCts;
     private readonly IViewingAppointmentService? _viewingAppointmentService;
+    private readonly IConversationService? _conversationService;
     private readonly IDepositAttemptStore? _depositAttemptStore;
     private Guid? _activeDepositTransactionId;
     private bool _hasActiveDepositAttempt;
@@ -161,7 +163,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _comparisonSelection?.GetRooms().Count ?? 0,
         RoomComparisonSelection.MaximumRooms);
 
-    partial void OnRoomChanged(RoomDetailModel? value) => SetComparisonMessage(null);
+    partial void OnRoomChanged(RoomDetailModel? value)
+    {
+        SetComparisonMessage(null);
+        OnPropertyChanged(nameof(CanMessageLandlord));
+    }
 
     private void SetComparisonMessage(string? key) =>
         SetProperty(ref _comparisonMessageKey, key, nameof(ComparisonMessage));
@@ -497,7 +503,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public string LandlordTypeDisplay => IsAvailable ? (Room?.LandlordTypeDisplay ?? string.Empty) : string.Empty;
     public bool HasLandlordType => !string.IsNullOrWhiteSpace(LandlordTypeDisplay);
-    public bool HasLandlordZalo => IsAvailable && _sessionService.IsAuthenticated && !string.IsNullOrWhiteSpace(Room?.ContactInformation?.ContactZalo);
+    public bool CanSeeLandlordContact => _sessionService.IsAuthenticated && _sessionService.CurrentUser?.IsVerified == true;
+    public bool ShowContactVerificationHint => IsAvailable && _sessionService.IsAuthenticated && !CanSeeLandlordContact;
+    public bool HasLandlordZalo => IsAvailable && CanSeeLandlordContact && !string.IsNullOrWhiteSpace(Room?.ContactInformation?.ContactZalo);
     public string LandlordZaloDisplay => HasLandlordZalo
         ? string.Format(LocalizationResourceManager.Instance["Room_ContactZaloFormat"], Room!.ContactInformation!.ContactZalo)
         : string.Empty;
@@ -509,7 +517,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     {
         get
         {
-            if (!IsAvailable || !_sessionService.IsAuthenticated || Room is null)
+            if (!IsAvailable || !CanSeeLandlordContact || Room is null)
             {
                 return null;
             }
@@ -530,8 +538,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public bool HasLandlordContact => !string.IsNullOrWhiteSpace(EffectiveLandlordPhone);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
+    public bool CanMessageLandlord => IsAvailable && CanSeeLandlordContact && _conversationService is not null &&
+        string.Equals(_sessionService.CurrentUser?.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase);
     public bool RequiresSignInForContact => IsAvailable && !_sessionService.IsAuthenticated;
-    public bool ShowCallLandlordButton => !RequiresSignInForContact;
+    public bool ShowCallLandlordButton => IsAvailable && CanSeeLandlordContact;
     public string DisplayPhoneNumber
     {
         get
@@ -600,6 +610,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         RoomGalleryViewModel? galleryViewModel = null,
         RoomComparisonSelection? comparisonSelection = null,
         IViewingAppointmentService? viewingAppointmentService = null,
+        IConversationService? conversationService = null,
         IDepositAttemptStore? depositAttemptStore = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
@@ -615,6 +626,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _openReportDialogAsync = openReportDialogAsync;
         _comparisonSelection = comparisonSelection;
         _viewingAppointmentService = viewingAppointmentService;
+        _conversationService = conversationService;
         _depositAttemptStore = depositAttemptStore;
         _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
         _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
@@ -713,6 +725,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
 
         OnPropertyChanged(nameof(CanEditHouseRules));
+        OnPropertyChanged(nameof(CanSeeLandlordContact));
+        OnPropertyChanged(nameof(ShowContactVerificationHint));
+        OnPropertyChanged(nameof(CanMessageLandlord));
         OnPropertyChanged(nameof(CanToggleFavorite));
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
@@ -854,12 +869,23 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 {
                     room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
                 }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+                {
+                    room = null;
+                }
                 catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
                 {
                     // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
                     // retry once as an anonymous guest so room details remain viewable with contact info masked.
                     requestSession = CaptureSessionStamp();
-                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                    try
+                    {
+                        room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                    }
+                    catch (HttpRequestException retryEx) when (retryEx.StatusCode == HttpStatusCode.NotFound)
+                    {
+                        room = null;
+                    }
                 }
 
                 if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))
@@ -1298,6 +1324,33 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             currentCts.Dispose();
         }
+    }
+
+    [RelayCommand]
+    private async Task StartConversationAsync()
+    {
+        if (!CanMessageLandlord || Room is not { } room || _conversationService is null)
+        {
+            return;
+        }
+
+        var roomId = RoomId;
+        var sessionEpoch = _sessionService.SessionEpoch;
+        var userId = _sessionService.CurrentUser?.Id;
+        var result = await _conversationService.CreateOrGetConversationAsync(room.Id);
+        if (sessionEpoch != _sessionService.SessionEpoch || userId != _sessionService.CurrentUser?.Id ||
+            !CanSeeLandlordContact || !IsSameRoomContext(room, roomId))
+        {
+            return;
+        }
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            await ShowFeedbackAsync("Messages", result.ErrorMessage ?? "Unable to start a conversation.");
+            return;
+        }
+
+        await _navigationService.GoToAsync($"{AppRoutes.Conversation}?id={Uri.EscapeDataString(result.Data.Id)}");
     }
 
     private void ResetViewingRequestUiState()
@@ -2075,11 +2128,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(IsUnavailable));
         OnPropertyChanged(nameof(IsAddressHidden));
         OnPropertyChanged(nameof(CanBookOrContact));
+        OnPropertyChanged(nameof(ShowContactVerificationHint));
         OnPropertyChanged(nameof(ShowSimilarRooms));
         OnPropertyChanged(nameof(ListingStatusTitle));
         OnPropertyChanged(nameof(ListingStatusMessage));
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
+        OnPropertyChanged(nameof(CanMessageLandlord));
         OnPropertyChanged(nameof(RequiresSignInForContact));
         OnPropertyChanged(nameof(ShowCallLandlordButton));
         OnPropertyChanged(nameof(DisplayPhoneNumber));

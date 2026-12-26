@@ -637,6 +637,35 @@ public class RoomDetailViewModelTests
         _serviceMock.Verify(s => s.GetSimilarRoomsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [TestCase(null, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public void LandlordContact_ShouldBeVisibleOnlyForVerifiedAccounts(bool? isVerified, bool expectedVisible)
+    {
+        AuthUser? user = isVerified is bool verified
+            ? new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = verified }
+            : null;
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(user is not null);
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(user);
+        _viewModel.Room = new RoomDetailModel
+        {
+            Status = ListingStatus.Available,
+            ContactInformation = new ContactInformationApiDto
+            {
+                ContactPhone = "0987654321",
+                ContactZalo = "0987654321"
+            }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLandlordContact, Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.DisplayPhoneNumber == "0987654321", Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.HasLandlordZalo, Is.EqualTo(expectedVisible));
+            Assert.That(_viewModel.ShowContactVerificationHint, Is.EqualTo(isVerified == false));
+        });
+    }
+
     [Test]
     public void RoomInformation_ShouldRemainVisible_WhenUserIsNotLoggedIn_WhilePhoneRemainsHidden()
     {
@@ -675,9 +704,11 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
-    public void SignedInUser_ShouldSeeLandlordPhoneAndZalo_AndEnableCall()
+    public void VerifiedUser_ShouldSeeLandlordPhoneAndZalo_AndEnableCall()
     {
         _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
         _viewModel.Room = new RoomDetailModel
         {
             Status = ListingStatus.Available,
@@ -709,6 +740,8 @@ public class RoomDetailViewModelTests
     public void HasLandlordContact_WhenSignedInButBackendReturnsMaskedPhone_IsFalse()
     {
         _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(session => session.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
         _viewModel.Room = new RoomDetailModel
         {
             Status = ListingStatus.Available,
@@ -765,6 +798,121 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.IsNotFound, Is.True);
             Assert.That(_viewModel.HasLoadError, Is.False);
         });
+    }
+
+    [Test]
+    public async Task ApplyQueryAttributes_WhenDirectLinkTargetsRemovedListing_ShowsNotFoundAndDisablesActions()
+    {
+        const string removedRoomId = "room-removed-direct-link";
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true));
+        _serviceMock
+            .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RoomDetailModel?)null);
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["id"] = removedRoomId });
+        Assert.That(_viewModel.LoadRoomDetailsCommand.ExecutionTask, Is.Not.Null);
+        await _viewModel.LoadRoomDetailsCommand.ExecutionTask!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.RoomId, Is.EqualTo(removedRoomId));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.SimilarRooms, Is.Empty);
+            Assert.That(_viewModel.CanBookOrContact, Is.False);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+        });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
+    }
+
+    [Test]
+    public async Task ApplyQueryAttributes_WhenDirectLinkReceivesHttp404Exception_ShowsNotFoundAndDisablesActions()
+    {
+        const string removedRoomId = "room-removed-direct-link-404";
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true));
+        _serviceMock
+            .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Room not found", null, HttpStatusCode.NotFound));
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["id"] = removedRoomId });
+        Assert.That(_viewModel.LoadRoomDetailsCommand.ExecutionTask, Is.Not.Null);
+        await _viewModel.LoadRoomDetailsCommand.ExecutionTask!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.RoomId, Is.EqualTo(removedRoomId));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.SimilarRooms, Is.Empty);
+            Assert.That(_viewModel.CanBookOrContact, Is.False);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+        });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenExpiredSessionRetriesAnonymouslyAndReceivesHttp404_ShowsNotFoundWithoutLoadError()
+    {
+        const string removedRoomId = "room-removed-retry-404";
+        var isAuthenticated = true;
+        var callCount = 0;
+
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() =>
+            isAuthenticated ? new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true) : null);
+        _serviceMock
+            .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, _) =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    isAuthenticated = false;
+                    return Task.FromException<RoomDetailModel?>(
+                        new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized));
+                }
+
+                return Task.FromException<RoomDetailModel?>(
+                    new HttpRequestException("Room not found", null, HttpStatusCode.NotFound));
+            });
+
+        _viewModel.RoomId = removedRoomId;
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.CanBookOrContact, Is.False);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+        });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
     }
 
     [Test]
@@ -2304,7 +2452,7 @@ public class RoomDetailViewModelTests
         // Session changes from guest -> signed-in while the initial guest API call is still in flight.
         isAuthenticated = true;
         sessionEpoch = 2L;
-        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
         _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, currentUser);
 
         // First (stale guest) request returns masked phone.
@@ -2408,7 +2556,7 @@ public class RoomDetailViewModelTests
     public void SessionSignOut_ImmediatelyScrubsCachedPhoneAndZalo()
     {
         var isAuthenticated = true;
-        var user = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        var user = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
         _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
         _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() => isAuthenticated ? user : null);
         _sessionServiceMock.SetupGet(s => s.SessionEpoch).Returns(() => isAuthenticated ? 1L : 2L);
@@ -2491,7 +2639,7 @@ public class RoomDetailViewModelTests
         // User signs in on LoginPage while RoomDetailPage is inactive, then returns to RoomDetailPage.
         isAuthenticated = true;
         sessionEpoch = 2L;
-        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true);
+        currentUser = new AuthUser(Guid.NewGuid(), "student@ictu.edu.vn", "STUDENT", "local", true) { IsVerified = true };
         _sessionServiceMock.Raise(s => s.CurrentUserChanged += null, _sessionServiceMock.Object, currentUser);
 
         await _viewModel.RefreshForSessionChangeIfNeededAsync();

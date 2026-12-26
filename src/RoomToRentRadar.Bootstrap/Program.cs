@@ -6,6 +6,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Hubs;
+using RoomToRentRadar.Bootstrap;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,18 +64,28 @@ app.MapHub<ChatHub>("/hubs/chat", options => options.CloseOnAuthenticationExpira
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var cosmosSettings = scope.ServiceProvider.GetRequiredService<IOptions<CosmosDbOptions>>().Value;
+    var chatDemoPassword = app.Configuration["ChatDemo:Password"];
+    var usesInMemoryCosmos = string.Equals(cosmosSettings.AccountEndpoint, "in-memory", StringComparison.OrdinalIgnoreCase);
+    var seedChatDemo = app.Environment.IsDevelopment() &&
+        !string.IsNullOrWhiteSpace(chatDemoPassword) && cosmosSettings.IsEmulator &&
+        Uri.TryCreate(cosmosSettings.AccountEndpoint, UriKind.Absolute, out var cosmosEndpoint) && cosmosEndpoint.IsLoopback;
     try
     {
         var cosmosDbContext = scope.ServiceProvider.GetRequiredService<ICosmosDbContext>();
         await cosmosDbContext.EnsureDatabaseAndContainersAsync();
 
-        if (!string.Equals(cosmosSettings.AccountEndpoint, "in-memory", StringComparison.OrdinalIgnoreCase))
+        if (!usesInMemoryCosmos)
         {
             var initializer = scope.ServiceProvider.GetRequiredService<CosmosDbInitializer>();
             await initializer.InitializeAsync(app.Environment.IsDevelopment());
         }
+
+        if (seedChatDemo)
+        {
+            await ChatDemoSeed.RunAsync(scope.ServiceProvider, chatDemoPassword!, CancellationToken.None);
+        }
     }
-    catch (Exception ex) when (app.Environment.IsDevelopment() && IsCosmosEmulatorConnectionException(ex))
+    catch (Exception ex) when (!seedChatDemo && app.Environment.IsDevelopment() && IsCosmosEmulatorConnectionException(ex))
     {
         app.Logger.LogWarning(ex, "Could not connect to Cosmos DB Emulator at startup in Development. Ensure Cosmos Emulator is running if working with real database.");
     }
