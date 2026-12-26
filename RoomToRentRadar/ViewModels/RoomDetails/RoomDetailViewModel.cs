@@ -854,12 +854,23 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 {
                     room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
                 }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+                {
+                    room = null;
+                }
                 catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized && !_sessionService.IsAuthenticated)
                 {
                     // An expired token whose refresh failed and cleared the session may cause a 401 on the first call;
                     // retry once as an anonymous guest so room details remain viewable with contact info masked.
                     requestSession = CaptureSessionStamp();
-                    room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                    try
+                    {
+                        room = await _roomDetailService.GetRoomDetailAsync(roomId, token);
+                    }
+                    catch (HttpRequestException retryEx) when (retryEx.StatusCode == HttpStatusCode.NotFound)
+                    {
+                        room = null;
+                    }
                 }
 
                 if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts))

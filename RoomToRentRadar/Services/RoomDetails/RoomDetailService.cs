@@ -1,3 +1,4 @@
+using System.Net;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Infrastructure.Api;
 
@@ -23,8 +24,15 @@ public sealed class RoomDetailService : IRoomDetailService
         }
 
         var endpoint = $"api/rooms/{Uri.EscapeDataString(roomId.Trim())}";
-        var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
-        return dto is null ? null : MapDtoToModel(dto);
+        try
+        {
+            var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
+            return dto is null ? null : MapDtoToModel(dto);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task<List<SimilarRoomModel>> GetSimilarRoomsAsync(string roomId, CancellationToken cancellationToken = default)
