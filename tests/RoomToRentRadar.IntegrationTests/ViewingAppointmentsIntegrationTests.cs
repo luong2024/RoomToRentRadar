@@ -88,9 +88,26 @@ public class ViewingAppointmentsIntegrationTests
             student1.AccessToken,
             new RequestViewingRequest(slot14, "Check natural light"));
         Assert.That(create1Res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-        Assert.That(create1Res.Headers.Location, Is.Null);
         var viewing1 = (await create1Res.Content.ReadFromJsonAsync<ViewingAppointmentResponse>())!;
         Assert.That(viewing1.Status, Is.EqualTo(ViewingAppointmentStatus.Pending));
+        Assert.That(create1Res.Headers.Location?.PathAndQuery, Is.EqualTo($"/api/v1/viewings/{viewing1.Id}"));
+
+        var getByIdRes = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/viewings/{viewing1.Id}", student1.AccessToken);
+        Assert.That(getByIdRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var forbiddenGetRes = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/viewings/{viewing1.Id}", student2.AccessToken);
+        Assert.That(forbiddenGetRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        // Landlord summary & room slots endpoints
+        var summaryRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/landlord/viewings/summary", landlordOwner.AccessToken);
+        Assert.That(summaryRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var summary = (await summaryRes.Content.ReadFromJsonAsync<LandlordViewingSummaryResponse>())!;
+        Assert.That(summary.PendingCount, Is.GreaterThanOrEqualTo(1));
+
+        var slotDate = DateOnly.FromDateTime(slot14.AddHours(7));
+        var slotsRes = await SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/rooms/{room.Id}/viewings/slots?date={slotDate:yyyy-MM-dd}", student1.AccessToken);
+        Assert.That(slotsRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var slots = (await slotsRes.Content.ReadFromJsonAsync<List<ViewingSlotResponse>>())!;
+        Assert.That(slots, Has.Count.EqualTo(12));
 
         // 5. Student 2 requests overlapping time -> 201 Pending
         var create2Res = await SendAuthorizedAsync(

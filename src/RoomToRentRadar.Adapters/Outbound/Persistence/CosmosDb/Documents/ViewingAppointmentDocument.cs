@@ -8,6 +8,7 @@ public sealed class ViewingAppointmentDocument
 {
     public const string AppointmentDocumentType = "appointment";
     public const string RoomCoordinatorDocumentType = "room-schedule-coordinator";
+    public const string IdempotencyDocumentType = "viewing-idempotency";
 
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
@@ -42,6 +43,24 @@ public sealed class ViewingAppointmentDocument
     [JsonProperty("declineReason")]
     public string? DeclineReason { get; set; }
 
+    [JsonProperty("cancelledByRole")]
+    public string? CancelledByRole { get; set; }
+
+    [JsonProperty("cancellationReason")]
+    public string? CancellationReason { get; set; }
+
+    [JsonProperty("confirmedAtUtc")]
+    public DateTimeOffset? ConfirmedAtUtc { get; set; }
+
+    [JsonProperty("declinedAtUtc")]
+    public DateTimeOffset? DeclinedAtUtc { get; set; }
+
+    [JsonProperty("cancelledAtUtc")]
+    public DateTimeOffset? CancelledAtUtc { get; set; }
+
+    [JsonProperty("idempotencyKey")]
+    public string? IdempotencyKey { get; set; }
+
     [JsonProperty("createdAtUtc")]
     public DateTimeOffset CreatedAtUtc { get; set; }
 
@@ -53,6 +72,37 @@ public sealed class ViewingAppointmentDocument
 
     public static string BuildRoomCoordinatorId(string roomId) =>
         $"__room-schedule-coordinator_{roomId.Trim()}";
+
+    public static string BuildIdempotencyId(Guid tenantId, string roomId, string idempotencyKey)
+    {
+        var input = $"{tenantId:D}|{roomId.Trim().ToLowerInvariant()}|{idempotencyKey.Trim()}";
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input)));
+        return $"__viewing-idempotency_{hash}";
+    }
+
+    public static ViewingAppointmentDocument CreateIdempotencyRecord(
+        Guid tenantId,
+        string roomId,
+        string idempotencyKey,
+        string appointmentId,
+        DateTimeOffset createdAtUtc)
+    {
+        return new ViewingAppointmentDocument
+        {
+            Id = BuildIdempotencyId(tenantId, roomId, idempotencyKey),
+            DocumentType = IdempotencyDocumentType,
+            RoomId = roomId.Trim(),
+            RoomTitle = appointmentId,
+            TenantId = tenantId,
+            LandlordId = Guid.Empty,
+            IdempotencyKey = idempotencyKey.Trim(),
+            ScheduledStartUtc = createdAtUtc.ToUniversalTime(),
+            ScheduledEndUtc = createdAtUtc.ToUniversalTime(),
+            Status = 0,
+            CreatedAtUtc = createdAtUtc.ToUniversalTime(),
+            UpdatedAtUtc = createdAtUtc.ToUniversalTime()
+        };
+    }
 
     public static ViewingAppointmentDocument CreateRoomCoordinator(
         string roomId,
@@ -93,6 +143,12 @@ public sealed class ViewingAppointmentDocument
             Note = appointment.Note,
             Status = (int)appointment.Status,
             DeclineReason = appointment.DeclineReason,
+            CancelledByRole = appointment.CancelledByRole,
+            CancellationReason = appointment.CancellationReason,
+            ConfirmedAtUtc = appointment.ConfirmedAtUtc,
+            DeclinedAtUtc = appointment.DeclinedAtUtc,
+            CancelledAtUtc = appointment.CancelledAtUtc,
+            IdempotencyKey = appointment.IdempotencyKey,
             CreatedAtUtc = appointment.CreatedAtUtc,
             UpdatedAtUtc = appointment.UpdatedAtUtc,
             ETag = appointment.ConcurrencyToken
@@ -116,6 +172,12 @@ public sealed class ViewingAppointmentDocument
             declineReason: DeclineReason,
             createdAtUtc: CreatedAtUtc,
             updatedAtUtc: UpdatedAtUtc,
-            concurrencyToken: ETag);
+            concurrencyToken: ETag,
+            cancelledByRole: CancelledByRole,
+            cancellationReason: CancellationReason,
+            confirmedAtUtc: ConfirmedAtUtc,
+            declinedAtUtc: DeclinedAtUtc,
+            cancelledAtUtc: CancelledAtUtc,
+            idempotencyKey: IdempotencyKey);
     }
 }

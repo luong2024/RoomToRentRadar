@@ -11,15 +11,18 @@ public sealed class ConfirmViewingUseCase : IConfirmViewingUseCase
     private readonly IViewingAppointmentRepository _appointmentRepository;
     private readonly IRoomReader _roomReader;
     private readonly TimeProvider _timeProvider;
+    private readonly ViewingAppointmentEnricher _enricher;
 
     public ConfirmViewingUseCase(
         IViewingAppointmentRepository appointmentRepository,
         IRoomReader roomReader,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ViewingAppointmentEnricher? enricher = null)
     {
         _appointmentRepository = appointmentRepository ?? throw new ArgumentNullException(nameof(appointmentRepository));
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _enricher = enricher ?? new ViewingAppointmentEnricher(roomReader);
     }
 
     public async Task<ViewingAppointmentDto> ExecuteAsync(
@@ -67,6 +70,6 @@ public sealed class ConfirmViewingUseCase : IConfirmViewingUseCase
         }
 
         var updated = await _appointmentRepository.ConfirmAtomicallyAsync(appointment, cancellationToken);
-        return updated.ToDto();
+        return await _enricher.EnrichAsync(updated, cancellationToken);
     }
 }

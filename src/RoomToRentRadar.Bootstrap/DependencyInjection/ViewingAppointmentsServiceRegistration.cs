@@ -16,12 +16,19 @@ public static class ViewingAppointmentsServiceRegistration
         services.TryAddSingleton<IViewingAppointmentsContainerProvider>(sp =>
             (IViewingAppointmentsContainerProvider)sp.GetRequiredService<ICosmosDbContext>());
         services.TryAddScoped<IViewingAppointmentRepository, CosmosViewingAppointmentRepository>();
+        services.TryAddScoped<ViewingAppointmentEnricher>(sp => new ViewingAppointmentEnricher(
+            sp.GetService<IRoomReader>(),
+            sp.GetService<IUserProfileRepository>()));
         services.TryAddScoped<IRequestViewingUseCase, RequestViewingUseCase>();
         services.TryAddScoped<IGetTenantViewingsUseCase, GetTenantViewingsUseCase>();
         services.TryAddScoped<IGetLandlordViewingsUseCase, GetLandlordViewingsUseCase>();
+        services.TryAddScoped<IGetViewingByIdUseCase, GetViewingByIdUseCase>();
+        services.TryAddScoped<IGetRoomViewingSlotsUseCase, GetRoomViewingSlotsUseCase>();
+        services.TryAddScoped<IGetLandlordViewingSummaryUseCase, GetLandlordViewingSummaryUseCase>();
         services.TryAddScoped<IConfirmViewingUseCase, ConfirmViewingUseCase>();
         services.TryAddScoped<IDeclineViewingUseCase, DeclineViewingUseCase>();
         services.TryAddScoped<ICancelViewingUseCase, CancelViewingUseCase>();
+        services.TryAddScoped<ICancelViewingByLandlordUseCase, CancelViewingByLandlordUseCase>();
 
         return services;
     }

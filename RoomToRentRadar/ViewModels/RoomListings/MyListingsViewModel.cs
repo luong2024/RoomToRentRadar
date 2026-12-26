@@ -5,6 +5,7 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Services.Viewings;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
@@ -16,6 +17,7 @@ public partial class MyListingsViewModel : ObservableObject
     private readonly ILandlordListingManagementService _listingManagementService;
     private readonly INavigationService _navigationService;
     private readonly IAuthSessionState? _sessionState;
+    private readonly IViewingAppointmentService? _viewingAppointmentService;
     private long _loadVersion;
     private long _mutationVersion;
     private long? _loadedSessionEpoch;
@@ -26,12 +28,20 @@ public partial class MyListingsViewModel : ObservableObject
     public MyListingsViewModel(
         ILandlordListingManagementService listingManagementService,
         INavigationService navigationService,
-        IAuthSessionState? sessionState = null)
+        IAuthSessionState? sessionState = null,
+        IViewingAppointmentService? viewingAppointmentService = null)
     {
         _listingManagementService = listingManagementService ?? throw new ArgumentNullException(nameof(listingManagementService));
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionState = sessionState;
+        _viewingAppointmentService = viewingAppointmentService;
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingViewings))]
+    public partial int PendingViewingsCount { get; set; }
+
+    public bool HasPendingViewings => PendingViewingsCount > 0;
 
     public ObservableCollection<LandlordListingSummaryModel> Listings { get; } = [];
 
@@ -93,6 +103,7 @@ public partial class MyListingsViewModel : ObservableObject
             HasError = false;
             ErrorMessage = null;
             StatusMessage = null;
+            PendingViewingsCount = 0;
             NotifyListingSummaryChanged();
         }
     }
@@ -133,6 +144,7 @@ public partial class MyListingsViewModel : ObservableObject
                 Listings.Add(item);
             }
             NotifyListingSummaryChanged();
+            _ = RefreshViewingSummarySafeAsync(loadVersion, sessionEpoch, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -401,6 +413,66 @@ public partial class MyListingsViewModel : ObservableObject
         catch
         {
             await _navigationService.GoToAsync("//create-listing");
+        }
+    }
+
+    [RelayCommand]
+    public async Task OpenViewingRequestsAsync()
+    {
+        await _navigationService.GoToAsync($"//{AppRoutes.ViewingAppointments}");
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    public async Task OpenRoomViewingsAsync(LandlordListingSummaryModel? listing)
+    {
+        if (listing is null || string.IsNullOrWhiteSpace(listing.ListingId))
+        {
+            await OpenViewingRequestsAsync();
+            return;
+        }
+
+        var encodedId = Uri.EscapeDataString(listing.ListingId.Trim());
+        await _navigationService.GoToAsync($"//{AppRoutes.ViewingAppointments}?roomId={encodedId}");
+    }
+
+    private async Task RefreshViewingSummarySafeAsync(long loadVersion, long? sessionEpoch, CancellationToken cancellationToken)
+    {
+        if (_viewingAppointmentService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var summary = await _viewingAppointmentService.GetLandlordSummaryAsync(cancellationToken);
+            if (summary is not null &&
+                loadVersion == Interlocked.Read(ref _loadVersion) &&
+                sessionEpoch == _sessionState?.SessionEpoch)
+            {
+#if ANDROID || IOS || MACCATALYST || WINDOWS
+                if (Application.Current is not null && !MainThread.IsMainThread)
+                {
+                    MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        if (loadVersion == Interlocked.Read(ref _loadVersion) &&
+                            sessionEpoch == _sessionState?.SessionEpoch)
+                        {
+                            PendingViewingsCount = summary.PendingCount;
+                        }
+                    });
+                    return;
+                }
+#endif
+                PendingViewingsCount = summary.PendingCount;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ignore cancellation
+        }
+        catch (Exception)
+        {
+            // Badge refresh is best-effort and must not surface unobserved task exceptions.
         }
     }
 
