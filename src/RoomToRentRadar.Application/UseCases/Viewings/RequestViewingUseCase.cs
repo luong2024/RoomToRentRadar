@@ -52,6 +52,12 @@ public sealed class RequestViewingUseCase : IRequestViewingUseCase
 
             if (existing is not null)
             {
+                if (!existing.MatchesRequestPayload(command.ScheduledStartUtc, command.Note))
+                {
+                    throw new ViewingSlotConflictException(
+                        "This Idempotency-Key was already used with a different viewing request payload.");
+                }
+
                 return await _enricher.EnrichAsync(existing, cancellationToken);
             }
         }

@@ -283,10 +283,10 @@ public sealed class ViewingAppointment
     {
         EnsureLandlordOwner(actorLandlordId);
 
-        if (Status is not (ViewingAppointmentStatus.Pending or ViewingAppointmentStatus.Confirmed))
+        if (Status != ViewingAppointmentStatus.Confirmed)
         {
             throw new InvalidViewingStatusTransitionException(
-                $"Only Pending or Confirmed appointments can be cancelled. Current status is '{Status}'.");
+                $"Only Confirmed appointments can be cancelled by the landlord. Use Decline for Pending requests. Current status is '{Status}'.");
         }
 
         var normalizedUtcNow = utcNow.ToUniversalTime();
@@ -308,6 +308,17 @@ public sealed class ViewingAppointment
         CancellationReason = normalizedReason;
         CancelledAtUtc = normalizedUtcNow;
         UpdatedAtUtc = normalizedUtcNow;
+    }
+
+    /// <summary>
+    /// Returns true when the requested start time and normalized note match this appointment's booking payload.
+    /// Used to validate safe replay of an Idempotency-Key.
+    /// </summary>
+    public bool MatchesRequestPayload(DateTimeOffset scheduledStartUtc, string? note)
+    {
+        var normalizedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        return ScheduledStartUtc == scheduledStartUtc.ToUniversalTime() &&
+               string.Equals(Note, normalizedNote, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -58,8 +58,8 @@ public class CosmosViewingAppointmentRepositoryTests
             "room-2", "Room 2", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
         confirmedOtherRoom.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
 
-        await repository.AddAsync(confirmedSlot);
         await repository.AddAsync(pendingSameTime);
+        await repository.AddAsync(confirmedSlot);
         await repository.AddAsync(confirmedOtherRoom);
 
         var overlaps = await repository.GetConfirmedForRoomInRangeAsync(
@@ -251,6 +251,74 @@ public class CosmosViewingAppointmentRepositoryTests
             Assert.That(updatedA2, Is.Not.Null);
             Assert.That(updatedA2!.LandlordId, Is.EqualTo(newLandlord));
         });
+    }
+
+    [Test]
+    public async Task AddAsync_ConcurrentOverlappingRequestsWithDifferentIdempotencyKeys_AllowsOnlyOne()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var inMemoryContainer = (InMemoryCosmosContainer<ViewingAppointmentDocument>)dbContext.ViewingAppointments;
+        var repository = new CosmosViewingAppointmentRepository(dbContext, TimeProvider.System);
+        var tenantId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+
+        var first = ViewingAppointment.Create(
+            "room-add-race", "Room Race", tenantId, landlordId, BaseUtcNow.AddHours(4), "First", BaseUtcNow, idempotencyKey: "key-A");
+        var second = ViewingAppointment.Create(
+            "room-add-race", "Room Race", tenantId, landlordId, BaseUtcNow.AddHours(4).AddMinutes(30), "Second", BaseUtcNow, idempotencyKey: "key-B");
+
+        var bothReachedBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = 0;
+        inMemoryContainer.OnBeforeBatchAsync = async _ =>
+        {
+            if (Interlocked.Increment(ref entered) == 2)
+            {
+                bothReachedBatch.TrySetResult();
+            }
+
+            await bothReachedBatch.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        };
+
+        var results = await Task.WhenAll(
+            TryAddAsync(repository, first),
+            TryAddAsync(repository, second));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(r => r), Is.EqualTo(1));
+            Assert.That(results.Count(r => !r), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task AddAsync_ReusingSameIdempotencyKeyWithDifferentPayload_ThrowsViewingSlotConflictException()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext, TimeProvider.System);
+        var tenantId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+
+        var first = ViewingAppointment.Create(
+            "room-idem", "Room Idem", tenantId, landlordId, BaseUtcNow.AddHours(3), "Morning slot", BaseUtcNow, idempotencyKey: "idem-1");
+        await repository.AddAsync(first);
+
+        var mismatched = ViewingAppointment.Create(
+            "room-idem", "Room Idem", tenantId, landlordId, BaseUtcNow.AddHours(6), "Morning slot", BaseUtcNow, idempotencyKey: "idem-1");
+
+        Assert.ThrowsAsync<ViewingSlotConflictException>(() => repository.AddAsync(mismatched));
+    }
+
+    private static async Task<bool> TryAddAsync(CosmosViewingAppointmentRepository repository, ViewingAppointment appointment)
+    {
+        try
+        {
+            await repository.AddAsync(appointment);
+            return true;
+        }
+        catch (ViewingSlotConflictException)
+        {
+            return false;
+        }
     }
 
     private static async Task<bool> TryConfirmAsync(CosmosViewingAppointmentRepository repository, ViewingAppointment appointment)

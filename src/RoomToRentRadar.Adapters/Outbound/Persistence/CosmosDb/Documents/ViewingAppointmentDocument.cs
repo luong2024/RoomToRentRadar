@@ -75,7 +75,7 @@ public sealed class ViewingAppointmentDocument
 
     public static string BuildIdempotencyId(Guid tenantId, string roomId, string idempotencyKey)
     {
-        var input = $"{tenantId:D}|{roomId.Trim()}|{idempotencyKey.Trim()}";
+        var input = $"{tenantId:D}|{roomId.Trim().ToLowerInvariant()}|{idempotencyKey.Trim()}";
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input)));
         return $"__viewing-idempotency_{hash}";
     }

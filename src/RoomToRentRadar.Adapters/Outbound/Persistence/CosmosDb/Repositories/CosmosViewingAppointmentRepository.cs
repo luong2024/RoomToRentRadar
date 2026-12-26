@@ -361,65 +361,116 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
     {
         ArgumentNullException.ThrowIfNull(appointment);
 
-        var doc = ViewingAppointmentDocument.FromDomain(appointment);
+        const int maxAttempts = 5;
+        var coordinatorId = ViewingAppointmentDocument.BuildRoomCoordinatorId(appointment.RoomId);
 
-        if (string.IsNullOrWhiteSpace(appointment.IdempotencyKey))
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var created = await _containerProvider.ViewingAppointments.CreateItemAsync(
-                doc,
-                doc.RoomId,
-                cancellationToken);
-
-            appointment.SetConcurrencyToken(created.ETag);
-            return created.ToDomain();
-        }
-
-        // Atomically create the appointment and a deterministic idempotency record in the same /roomId partition.
-        var idempotencyDoc = ViewingAppointmentDocument.CreateIdempotencyRecord(
-            appointment.TenantId,
-            appointment.RoomId,
-            appointment.IdempotencyKey,
-            appointment.Id,
-            appointment.CreatedAtUtc);
-
-        var operations = new List<CosmosBatchOperation<ViewingAppointmentDocument>>
-        {
-            CosmosBatchOperation<ViewingAppointmentDocument>.Create(doc.Id, doc),
-            CosmosBatchOperation<ViewingAppointmentDocument>.Create(idempotencyDoc.Id, idempotencyDoc)
-        };
-
-        try
-        {
-            await _containerProvider.ViewingAppointments.ExecuteTransactionalBatchAsync(
-                doc.RoomId,
-                operations,
-                cancellationToken);
-
-            var persisted = await _containerProvider.ViewingAppointments.ReadItemAsync(
-                doc.Id,
-                doc.RoomId,
-                cancellationToken);
-
-            var eTag = persisted?.ETag ?? doc.ETag;
-            appointment.SetConcurrencyToken(eTag);
-            return persisted?.ToDomain() ?? appointment;
-        }
-        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
-        {
-            var existing = await GetByIdempotencyKeyAsync(
-                appointment.TenantId,
+            var coordinator = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                coordinatorId,
                 appointment.RoomId,
-                appointment.IdempotencyKey,
                 cancellationToken);
 
-            if (existing is not null)
+            // Re-verify idempotency key, confirmed slot overlaps, and tenant active slot overlaps
+            // against the coordinator ETag snapshot before executing the atomic batch write.
+            if (!string.IsNullOrWhiteSpace(appointment.IdempotencyKey))
             {
-                return existing;
+                var existingByKey = await GetByIdempotencyKeyAsync(
+                    appointment.TenantId,
+                    appointment.RoomId,
+                    appointment.IdempotencyKey,
+                    cancellationToken);
+
+                if (existingByKey is not null)
+                {
+                    if (!existingByKey.MatchesRequestPayload(appointment.ScheduledStartUtc, appointment.Note))
+                    {
+                        throw new ViewingSlotConflictException(
+                            "This Idempotency-Key was already used with a different viewing request payload.");
+                    }
+
+                    return existingByKey;
+                }
             }
 
-            throw new ViewingSlotConflictException(
-                "A duplicate viewing request conflicted concurrently. Please refresh and try again.");
+            var confirmedInRange = await GetConfirmedForRoomInRangeAsync(
+                appointment.RoomId,
+                appointment.ScheduledStartUtc,
+                appointment.ScheduledEndUtc,
+                cancellationToken);
+
+            if (confirmedInRange.Any(existing => appointment.OverlapsConfirmedSlot(existing)))
+            {
+                throw new ViewingSlotConflictException(
+                    "This time slot is already booked by another confirmed viewing. Please choose a different time.");
+            }
+
+            var hasDuplicateOpenRequest = await HasActiveTenantSlotAsync(
+                appointment.TenantId,
+                appointment.RoomId,
+                appointment.ScheduledStartUtc,
+                appointment.ScheduledEndUtc,
+                cancellationToken);
+
+            if (hasDuplicateOpenRequest)
+            {
+                throw new ViewingSlotConflictException(
+                    "You already have an active viewing request for this room at an overlapping time.");
+            }
+
+            var doc = ViewingAppointmentDocument.FromDomain(appointment);
+            var coordinatorDoc = ViewingAppointmentDocument.CreateRoomCoordinator(
+                appointment.RoomId,
+                appointment.CreatedAtUtc,
+                coordinator?.ETag);
+
+            var operations = new List<CosmosBatchOperation<ViewingAppointmentDocument>>
+            {
+                CosmosBatchOperation<ViewingAppointmentDocument>.Create(doc.Id, doc),
+                coordinator is null
+                    ? CosmosBatchOperation<ViewingAppointmentDocument>.Create(coordinatorDoc.Id, coordinatorDoc)
+                    : CosmosBatchOperation<ViewingAppointmentDocument>.Replace(coordinatorDoc.Id, coordinatorDoc, coordinator.ETag)
+            };
+
+            if (!string.IsNullOrWhiteSpace(appointment.IdempotencyKey))
+            {
+                var idempotencyDoc = ViewingAppointmentDocument.CreateIdempotencyRecord(
+                    appointment.TenantId,
+                    appointment.RoomId,
+                    appointment.IdempotencyKey,
+                    appointment.Id,
+                    appointment.CreatedAtUtc);
+                operations.Add(CosmosBatchOperation<ViewingAppointmentDocument>.Create(idempotencyDoc.Id, idempotencyDoc));
+            }
+
+            try
+            {
+                await _containerProvider.ViewingAppointments.ExecuteTransactionalBatchAsync(
+                    doc.RoomId,
+                    operations,
+                    cancellationToken);
+
+                var persisted = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                    doc.Id,
+                    doc.RoomId,
+                    cancellationToken);
+
+                var eTag = persisted?.ETag ?? doc.ETag;
+                appointment.SetConcurrencyToken(eTag);
+                return persisted?.ToDomain() ?? appointment;
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+            {
+                if (attempt == maxAttempts)
+                {
+                    throw new ViewingSlotConflictException(
+                        "A concurrent viewing request modified this room schedule. Please refresh and try again.");
+                }
+            }
         }
+
+        throw new ViewingSlotConflictException(
+            "A concurrent viewing request modified this room schedule. Please refresh and try again.");
     }
 
     public async Task<ViewingAppointment> UpdateAsync(

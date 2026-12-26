@@ -503,4 +503,70 @@ public class ViewingAppointmentUseCasesTests
         var ownerSlots = await useCase.ExecuteAsync(new GetRoomViewingSlotsQuery("room-hidden", targetDate, ownerId));
         Assert.That(ownerSlots, Has.Count.EqualTo(12));
     }
+
+    [Test]
+    public async Task RequestViewing_ReusingIdempotencyKeyWithDifferentPayload_ThrowsViewingSlotConflictException()
+    {
+        var landlordId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var slot1 = BaseUtcNow.AddHours(4);
+        var slot2 = BaseUtcNow.AddHours(6);
+
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
+        var existing = ViewingAppointment.Create("room-1", "Room 1", tenantId, landlordId, slot1, "First note", BaseUtcNow, idempotencyKey: "key-123");
+        var repo = new IdempotencyFakeRepo(existing);
+        var useCase = new RequestViewingUseCase(roomReader, repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(1)));
+
+        var replay = await useCase.ExecuteAsync(new RequestViewingCommand(tenantId, "room-1", slot1, "First note", "key-123"));
+        Assert.That(replay.Id, Is.EqualTo(existing.Id));
+
+        Assert.ThrowsAsync<ViewingSlotConflictException>(() =>
+            useCase.ExecuteAsync(new RequestViewingCommand(tenantId, "room-1", slot2, "First note", "key-123")));
+        Assert.ThrowsAsync<ViewingSlotConflictException>(() =>
+            useCase.ExecuteAsync(new RequestViewingCommand(tenantId, "room-1", slot1, "Changed note", "key-123")));
+    }
+
+    private sealed class IdempotencyFakeRepo(ViewingAppointment seed) : IViewingAppointmentRepository
+    {
+        public Task<ViewingAppointment?> GetByIdAsync(string appointmentId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ViewingAppointment?>(seed.Id == appointmentId ? seed : null);
+
+        public Task<ViewingAppointment?> GetByIdempotencyKeyAsync(Guid tenantId, string roomId, string idempotencyKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ViewingAppointment?>(
+                seed.TenantId == tenantId &&
+                string.Equals(seed.RoomId, roomId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(seed.IdempotencyKey, idempotencyKey, StringComparison.Ordinal)
+                    ? seed
+                    : null);
+
+        public Task<PagedResult<ViewingAppointment>> GetByTenantIdAsync(Guid tenantId, ViewingAppointmentStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<PagedResult<ViewingAppointment>> GetByLandlordIdAsync(Guid landlordId, ViewingAppointmentStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ViewingAppointment>> GetConfirmedForRoomInRangeAsync(string roomId, DateTimeOffset rangeStartUtc, DateTimeOffset rangeEndUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ViewingAppointment>>([]);
+
+        public Task<ViewingAppointment> AddAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default) =>
+            throw new AssertionException("AddAsync should not be called on idempotency replay or mismatch.");
+
+        public Task<ViewingAppointment> UpdateAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ViewingAppointment> ConfirmAtomicallyAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<int> ReassignPendingLandlordForRoomAsync(string roomId, Guid newLandlordId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
 }

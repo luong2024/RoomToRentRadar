@@ -253,8 +253,35 @@ public class ViewingAppointmentTests
         var landlordId = Guid.NewGuid();
         var appointment = ViewingAppointment.Create(
             "room-101", "Studio", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        appointment.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
 
         Assert.Throws<ViewingValidationException>(() =>
             appointment.CancelByLandlord(landlordId, "busy", BaseUtcNow.AddMinutes(5)));
+    }
+
+    [Test]
+    public void CancelByLandlord_WhenPending_ThrowsInvalidViewingStatusTransitionException()
+    {
+        var landlordId = Guid.NewGuid();
+        var appointment = ViewingAppointment.Create(
+            "room-101", "Studio", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+
+        Assert.Throws<InvalidViewingStatusTransitionException>(() =>
+            appointment.CancelByLandlord(landlordId, "Valid reason text", BaseUtcNow.AddMinutes(5)));
+    }
+
+    [Test]
+    public void MatchesRequestPayload_ChecksStartUtcAndNormalizedNote()
+    {
+        var startUtc = BaseUtcNow.AddHours(4);
+        var appointment = ViewingAppointment.Create(
+            "room-101", "Studio", Guid.NewGuid(), Guid.NewGuid(), startUtc, "  Check light  ", BaseUtcNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(appointment.MatchesRequestPayload(startUtc, "Check light"), Is.True);
+            Assert.That(appointment.MatchesRequestPayload(startUtc.AddHours(1), "Check light"), Is.False);
+            Assert.That(appointment.MatchesRequestPayload(startUtc, "Different note"), Is.False);
+        });
     }
 }
