@@ -352,8 +352,11 @@ public class ReportListingPageModelRealApiTests
 
         await firstVm.SubmitAsync();
 
+        // Confirm the real HTTP TokenRefreshCoordinator cleared the cached session on 401 before SignInAsync runs.
+        var cachedAfter401 = await student.Session.GetCachedUserProfileAsync();
         Assert.Multiple(() =>
         {
+            Assert.That(cachedAfter401, Is.Null);
             Assert.That(firstVm.IsGuest, Is.True);
             Assert.That(firstVm.IsSubmitted, Is.False);
             Assert.That(firstVm.HasSubmitError, Is.False);
@@ -394,6 +397,81 @@ public class ReportListingPageModelRealApiTests
             Assert.That(restoredVm.IsSubmitted, Is.True);
             Assert.That(restoredVm.CreatedReport, Is.Not.Null);
             Assert.That(restoredVm.CreatedReport!.Status, Is.EqualTo(ReportStatus.Open));
+        });
+    }
+
+    [Test]
+    [CancelAfter(30000)]
+    public async Task SubmitAsync_SessionExpired401MidFlow_DifferentAccountBSignsIn_DoesNotLeakDraftAndPurgesIt()
+    {
+        var landlord = await RegisterAndSignInAsync("pm-401-switch-ll@example.com", "Landlord", "Landlord");
+        var studentA = await RegisterAndSignInAsync("pm-401-switch-a@example.com", "Student", "Student A");
+        _ = await RegisterAndSignInAsync("pm-401-switch-b@example.com", "Student", "Student B");
+        var roomId = SeedRoom("room-pm-401-switch", landlord.User.Id, "Phong tro 401 switch", ListingStatus.Available);
+
+        var draftStore = new ReportDraftStore();
+        var navigation = Substitute.For<INavigationService>();
+        navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+
+        // 1. Account A starts reporting on the shared device and hits real 401.
+        using var vmA = new ReportListingPageModel(studentA.Reports, studentA.Session, navigation, draftStore)
+        {
+            RoomId = roomId,
+            LandlordId = landlord.User.Id
+        };
+        await vmA.InitializeAsync();
+        vmA.SelectReason(vmA.Reasons.Single(r => r.Reason == ReportReason.Scam));
+        vmA.Note = "Account A confidential report note";
+
+        await studentA.Session.SaveSessionAsync(new AuthTokensDto(
+            AccessToken: "invalid.jwt.token",
+            AccessTokenExpiresAtUtc: DateTime.UtcNow.AddMinutes(10),
+            RefreshToken: "revoked-refresh-token",
+            RefreshTokenExpiresAtUtc: DateTime.UtcNow.AddDays(1),
+            User: studentA.User));
+
+        await vmA.SubmitAsync();
+        Assert.That(vmA.IsGuest, Is.True);
+
+        await vmA.SignInAsync();
+
+        // 2. Account B signs in on the SAME device/session store through real /api/auth/login.
+        var tokensB = await studentA.Auth.LoginAsync(new LoginRequest("pm-401-switch-b@example.com", Password));
+        await studentA.Session.SaveSessionAsync(tokensB);
+
+        using var vmB = new ReportListingPageModel(studentA.Reports, studentA.Session, navigation, draftStore)
+        {
+            RoomId = roomId,
+            LandlordId = landlord.User.Id
+        };
+        await vmB.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vmB.IsGuest, Is.False);
+            Assert.That(vmB.IsFormVisible, Is.True);
+            Assert.That(vmB.SelectedReason, Is.Null);
+            Assert.That(vmB.Reasons.All(r => !r.IsSelected), Is.True);
+            Assert.That(vmB.Note, Is.Empty);
+            Assert.That(vmB.CanSubmit, Is.False);
+        });
+
+        // 3. Even if Account A signs back in afterwards, switching to Account B already purged A's draft.
+        var tokensA = await studentA.Auth.LoginAsync(new LoginRequest("pm-401-switch-a@example.com", Password));
+        await studentA.Session.SaveSessionAsync(tokensA);
+
+        using var vmALater = new ReportListingPageModel(studentA.Reports, studentA.Session, navigation, draftStore)
+        {
+            RoomId = roomId,
+            LandlordId = landlord.User.Id
+        };
+        await vmALater.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vmALater.SelectedReason, Is.Null);
+            Assert.That(vmALater.Note, Is.Empty);
+            Assert.That(vmALater.CanSubmit, Is.False);
         });
     }
 

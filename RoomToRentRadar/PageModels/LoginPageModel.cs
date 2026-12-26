@@ -23,6 +23,7 @@ public partial class LoginPageModel : ObservableObject
     private readonly INotificationBadgeService? _notificationBadgeService;
     private readonly IGoogleAuthClient? _googleAuthClient;
     private readonly IGooglePendingRegistrationStore? _googlePendingRegistrationStore;
+    private readonly IReportDraftStore? _reportDraftStore;
 
     public Func<string>? DeviceModelOverride { get; set; }
     public Func<string, string, string, Task>? DisplayAlertOverride { get; set; }
@@ -70,7 +71,8 @@ public partial class LoginPageModel : ObservableObject
         IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
         INotificationBadgeService? notificationBadgeService = null,
         IGoogleAuthClient? googleAuthClient = null,
-        IGooglePendingRegistrationStore? googlePendingRegistrationStore = null)
+        IGooglePendingRegistrationStore? googlePendingRegistrationStore = null,
+        IReportDraftStore? reportDraftStore = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -79,6 +81,7 @@ public partial class LoginPageModel : ObservableObject
         _notificationBadgeService = notificationBadgeService;
         _googleAuthClient = googleAuthClient;
         _googlePendingRegistrationStore = googlePendingRegistrationStore;
+        _reportDraftStore = reportDraftStore;
 
         _ = new WeakLocalizationSubscription<LoginPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
@@ -145,6 +148,8 @@ public partial class LoginPageModel : ObservableObject
                     HasGeneralError = true;
                     return;
                 }
+
+                _reportDraftStore?.ClearForOtherUser(response.User?.Id);
 
                 try
                 {
@@ -255,6 +260,8 @@ public partial class LoginPageModel : ObservableObject
                     return;
                 }
 
+                _reportDraftStore?.ClearForOtherUser(response.Tokens.User?.Id);
+
                 try
                 {
                     await _navigation.CompleteSignInAsync();
@@ -325,6 +332,7 @@ public partial class LoginPageModel : ObservableObject
     [RelayCommand]
     private async Task ContinueAsGuestAsync()
     {
+        _reportDraftStore?.ClearAll();
         await _navigation.GoToAsync("//" + AppRoutes.Explore);
     }
 

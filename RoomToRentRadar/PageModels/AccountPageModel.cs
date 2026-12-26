@@ -49,6 +49,7 @@ public partial class AccountPageModel : ObservableObject
     private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
     private readonly ILanguageService? _languageService;
     private readonly IThemeService? _themeService;
+    private readonly IReportDraftStore? _reportDraftStore;
     private string _fallbackThemeCode = ThemeCodes.System;
     private bool _suppressPushToggleSync;
 
@@ -150,7 +151,8 @@ public partial class AccountPageModel : ObservableObject
         IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
         ITermsAcceptanceCoordinator? termsCoordinator = null,
         ILanguageService? languageService = null,
-        IThemeService? themeService = null)
+        IThemeService? themeService = null,
+        IReportDraftStore? reportDraftStore = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -161,6 +163,7 @@ public partial class AccountPageModel : ObservableObject
         _termsCoordinator = termsCoordinator;
         _languageService = languageService;
         _themeService = themeService;
+        _reportDraftStore = reportDraftStore;
 
         if (_campusSelection != null)
         {
@@ -393,6 +396,7 @@ public partial class AccountPageModel : ObservableObject
         finally
         {
             await _sessionStore.ClearSessionAsync();
+            _reportDraftStore?.ClearAll();
             _notificationBadgeService?.Clear();
             NotificationsCount = string.Empty;
             _currentUserRole = null;

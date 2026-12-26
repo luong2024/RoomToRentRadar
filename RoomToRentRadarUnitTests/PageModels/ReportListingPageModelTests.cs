@@ -1144,11 +1144,264 @@ public class ReportListingPageModelTests
     }
 
     [Test]
+    public async Task SignInAsync_After401WhenSessionProfileCleared_RestoresForSameAccountA()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        var userA = new UserProfileDto(
+            "student-a", "a@ictu.edu.vn", "Student A", "Student", "Local", null, null, true, FixedCreatedAt);
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ =>
+            {
+                // Real TokenRefreshCoordinator clears session on definitive 401 before the exception reaches the PageModel.
+                _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+                _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns((UserProfileDto?)null);
+                throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
+            });
+
+        using var vmA = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-401-a",
+            LandlordId = "landlord-1"
+        };
+
+        await vmA.InitializeAsync();
+        vmA.SelectReason(vmA.Reasons.Single(r => r.Reason == ReportReason.Scam));
+        vmA.Note = "Private note written by A";
+        await vmA.SubmitAsync();
+        Assert.That(vmA.IsGuest, Is.True);
+
+        // Even though cached profile is now null after 401, vmA captured student-a before session loss.
+        await vmA.SignInAsync();
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
+        using var restoredVmA = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-401-a",
+            LandlordId = "landlord-1"
+        };
+        await restoredVmA.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(restoredVmA.SelectedReason, Is.EqualTo(ReportReason.Scam));
+            Assert.That(restoredVmA.Reasons.Single(r => r.Reason == ReportReason.Scam).IsSelected, Is.True);
+            Assert.That(restoredVmA.Note, Is.EqualTo("Private note written by A"));
+            Assert.That(restoredVmA.CanSubmit, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task SignInAsync_After401WhenDifferentAccountBSignsIn_DoesNotLeakDraftAndPurgesStoredDraft()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        var userA = new UserProfileDto(
+            "student-a", "a@ictu.edu.vn", "Student A", "Student", "Local", null, null, true, FixedCreatedAt);
+        var userB = new UserProfileDto(
+            "student-b", "b@ictu.edu.vn", "Student B", "Student", "Local", null, null, true, FixedCreatedAt);
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
+        _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ =>
+            {
+                _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+                _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns((UserProfileDto?)null);
+                throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
+            });
+
+        using var vmA = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-401-b",
+            LandlordId = "landlord-1"
+        };
+        await vmA.InitializeAsync();
+        vmA.SelectReason(vmA.Reasons.Single(r => r.Reason == ReportReason.IncorrectInformation));
+        vmA.Note = "Confidential note from student A";
+        await vmA.SubmitAsync();
+        await vmA.SignInAsync();
+
+        // Account B signs in on the shared device and lands on the same room report screen.
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userB);
+        using var vmB = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-401-b",
+            LandlordId = "landlord-1"
+        };
+        await vmB.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vmB.IsFormVisible, Is.True);
+            Assert.That(vmB.SelectedReason, Is.Null);
+            Assert.That(vmB.Reasons.All(r => !r.IsSelected), Is.True);
+            Assert.That(vmB.Note, Is.Empty);
+            Assert.That(vmB.CanSubmit, Is.False);
+        });
+
+        // Account switch purged A's draft; even if A signs back in later, nothing remains in the store.
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
+        using var vmALater = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-401-b",
+            LandlordId = "landlord-1"
+        };
+        await vmALater.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vmALater.SelectedReason, Is.Null);
+            Assert.That(vmALater.Note, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task SignInAsync_After401WhenSameVmReusedByDifferentAccountB_ClearsInMemoryInputs()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        var userA = new UserProfileDto(
+            "student-a", "a@ictu.edu.vn", "Student A", "Student", "Local", null, null, true, FixedCreatedAt);
+        var userB = new UserProfileDto(
+            "student-b", "b@ictu.edu.vn", "Student B", "Student", "Local", null, null, true, FixedCreatedAt);
+
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
+        _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
+            .Returns<ReportCreatedDto>(_ =>
+            {
+                _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+                _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns((UserProfileDto?)null);
+                throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
+            });
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(_ =>
+        {
+            _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+            _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userB);
+            return Task.FromResult(true);
+        });
+
+        using var sharedVm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
+        {
+            RoomId = "room-reused-vm",
+            LandlordId = "landlord-1"
+        };
+        await sharedVm.InitializeAsync();
+        sharedVm.SelectReason(sharedVm.Reasons.Single(r => r.Reason == ReportReason.Scam));
+        sharedVm.Note = "Secret note from A on reused VM";
+        await sharedVm.SubmitAsync();
+
+        await sharedVm.SignInAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sharedVm.IsGuest, Is.False);
+            Assert.That(sharedVm.IsFormVisible, Is.True);
+            Assert.That(sharedVm.SelectedReason, Is.Null);
+            Assert.That(sharedVm.Reasons.All(r => !r.IsSelected), Is.True);
+            Assert.That(sharedVm.Note, Is.Empty);
+            Assert.That(sharedVm.CanSubmit, Is.False);
+            Assert.That(draftStore.TryConsume("student-a", ReportTargetType.Listing, "room-reused-vm", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportDraftStore_TryConsumeWithDifferentUser_ReturnsFalseAndPurgesPendingDraft()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            "user-a", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Sensitive note"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(draftStore.TryConsume("user-b", ReportTargetType.Listing, "room-123", out var leaked), Is.False);
+            Assert.That(leaked, Is.Null);
+            Assert.That(draftStore.TryConsume("user-a", ReportTargetType.Listing, "room-123", out var afterSwitch), Is.False);
+            Assert.That(afterSwitch, Is.Null);
+        });
+    }
+
+    [Test]
+    public void ReportDraftStore_ClearForOtherUser_KeepsForSameUserAndClearsForDifferentOrNullUser()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            "user-a", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Keep for A"));
+
+        draftStore.ClearForOtherUser("user-a");
+        Assert.That(draftStore.TryConsume("user-a", ReportTargetType.Listing, "room-123", out var kept), Is.True);
+        Assert.That(kept?.Note, Is.EqualTo("Keep for A"));
+
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            "user-a", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Purge for B"));
+        draftStore.ClearForOtherUser("user-b");
+        Assert.That(draftStore.TryConsume("user-a", ReportTargetType.Listing, "room-123", out _), Is.False);
+    }
+
+    [Test]
+    public async Task LoginPageModel_WhenDifferentUserSignsIn_PurgesPendingReportDraft()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            "user-a", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Account A draft"));
+
+        var authGateway = Substitute.For<IAuthGateway>();
+        var sessionStore = Substitute.For<ISessionStore>();
+        var navigation = Substitute.For<INavigationService>();
+        var userB = new UserProfileDto(
+            "user-b", "b@ictu.edu.vn", "Student B", "Student", "Local", null, null, true, FixedCreatedAt);
+        authGateway.LoginAsync(Arg.Any<RoomToRentRadar.Ports.Contracts.Requests.Auth.LoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AuthTokensDto(
+                AccessToken: "tok-b",
+                RefreshToken: "ref-b",
+                AccessTokenExpiresAtUtc: FixedCreatedAt.AddHours(1),
+                RefreshTokenExpiresAtUtc: FixedCreatedAt.AddDays(7),
+                User: userB));
+        sessionStore.SaveSessionAsync(Arg.Any<AuthTokensDto>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var loginVm = new LoginPageModel(authGateway, sessionStore, navigation, reportDraftStore: draftStore)
+        {
+            Email = "b@ictu.edu.vn",
+            Password = "Password123!"
+        };
+
+        await loginVm.LoginCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(draftStore.TryConsume("user-b", ReportTargetType.Listing, "room-123", out _), Is.False);
+            Assert.That(draftStore.TryConsume("user-a", ReportTargetType.Listing, "room-123", out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task AccountPageModel_SignOut_ClearsPendingReportDraft()
+    {
+        var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
+        draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
+            "user-a", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Account A draft"));
+
+        var authGateway = Substitute.For<IAuthGateway>();
+        var sessionStore = Substitute.For<ISessionStore>();
+        var navigation = Substitute.For<INavigationService>();
+        var accountVm = new AccountPageModel(authGateway, sessionStore, navigation, reportDraftStore: draftStore);
+
+        await accountVm.SignOutCommand.ExecuteAsync(null);
+
+        Assert.That(draftStore.TryConsume("user-a", ReportTargetType.Listing, "room-123", out _), Is.False);
+    }
+
+    [Test]
     public async Task CloseAsync_ClearsPendingDraftFromStore()
     {
         var draftStore = new RoomToRentRadar.PageModels.Base.ReportDraftStore();
         draftStore.Save(new RoomToRentRadar.PageModels.Base.ReportDraft(
-            ReportTargetType.Listing, "room-123", ReportReason.Scam, "Old draft"));
+            "reporter-1", ReportTargetType.Listing, "room-123", ReportReason.Scam, "Old draft"));
 
         using var vm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
         {
@@ -1157,7 +1410,7 @@ public class ReportListingPageModelTests
 
         await vm.CloseAsync();
 
-        Assert.That(draftStore.TryConsume(ReportTargetType.Listing, "room-123", out _), Is.False);
+        Assert.That(draftStore.TryConsume("reporter-1", ReportTargetType.Listing, "room-123", out _), Is.False);
     }
 
     #endregion

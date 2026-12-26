@@ -87,6 +87,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
 
     private ReportTargetType _populatedTargetType = ReportTargetType.Listing;
+    private string? _draftAuthorUserId;
     private string? _noteErrorKey;
     private Exception? _lastSubmitException;
     private bool _cultureSubscribed;
@@ -370,16 +371,28 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-RPT-02 / BR-RPT-06 / US12 / US18 AC2: users cannot report themselves or their own listing
-        // (covers guest -> sign-in-as-owner and deep-links).
-        IsSelfReport = await IsReportingSelfAsync();
+        // BR-RPT-02 / BR-RPT-06 / US12 / US18 AC2 / GUARDRAILS §1.5.6: capture signed-in author before any
+        // session loss, purge draft on account switch, and block self/own-listing reports.
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        var currentUserId = profile?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(_draftAuthorUserId)
+            && !string.Equals(_draftAuthorUserId, currentUserId, StringComparison.Ordinal))
+        {
+            ResetDraftInputs();
+            _draftStore?.ClearAll();
+        }
+
+        _draftAuthorUserId = string.IsNullOrWhiteSpace(currentUserId) ? null : currentUserId;
+
+        IsSelfReport = IsReportingSelf(profile);
         if (IsSelfReport)
         {
+            _draftStore?.ClearForOtherUser(currentUserId);
             ClearPendingDraft();
             return;
         }
 
-        TryRestorePendingDraft(activeTargetId.Trim());
+        TryRestorePendingDraft(currentUserId, activeTargetId.Trim());
     }
 
     [RelayCommand]
@@ -421,7 +434,14 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        if (await IsReportingSelfAsync())
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        var currentUserId = profile?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(currentUserId))
+        {
+            _draftAuthorUserId = currentUserId;
+        }
+
+        if (IsReportingSelf(profile))
         {
             ClearErrors();
             ClearPendingDraft();
@@ -655,7 +675,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         NotifyTargetContextTextChanged();
     }
 
-    private async Task<bool> IsReportingSelfAsync()
+    private bool IsReportingSelf(RoomToRentRadar.Ports.Contracts.Responses.Auth.UserProfileDto? profile)
     {
         var ownerOrSelfId = IsUserTarget ? UserId : LandlordId;
         if (string.IsNullOrWhiteSpace(ownerOrSelfId))
@@ -663,14 +683,13 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return false;
         }
 
-        var profile = await _sessionStore.GetCachedUserProfileAsync();
         return profile is not null
             && string.Equals(profile.Id, ownerOrSelfId.Trim(), StringComparison.Ordinal);
     }
 
     private void SavePendingDraftIfPresent()
     {
-        if (_draftStore is null)
+        if (_draftStore is null || string.IsNullOrWhiteSpace(_draftAuthorUserId))
         {
             return;
         }
@@ -687,20 +706,33 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         }
 
         _draftStore.Save(new ReportDraft(
+            _draftAuthorUserId,
             TargetType,
             activeTargetId.Trim(),
             SelectedReason,
             Note ?? string.Empty));
     }
 
-    private void TryRestorePendingDraft(string activeTargetId)
+    private void TryRestorePendingDraft(string? currentUserId, string activeTargetId)
     {
-        if (_draftStore is null || SelectedReason.HasValue || !string.IsNullOrEmpty(Note))
+        if (_draftStore is null)
         {
             return;
         }
 
-        if (!_draftStore.TryConsume(TargetType, activeTargetId, out var draft) || draft is null)
+        if (string.IsNullOrWhiteSpace(currentUserId))
+        {
+            _draftStore.ClearAll();
+            return;
+        }
+
+        if (SelectedReason.HasValue || !string.IsNullOrEmpty(Note))
+        {
+            _draftStore.ClearForOtherUser(currentUserId);
+            return;
+        }
+
+        if (!_draftStore.TryConsume(currentUserId, TargetType, activeTargetId, out var draft) || draft is null)
         {
             return;
         }
@@ -718,6 +750,18 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         {
             Note = draft.Note;
         }
+    }
+
+    private void ResetDraftInputs()
+    {
+        SelectedReason = null;
+        foreach (var item in Reasons)
+        {
+            item.IsSelected = false;
+        }
+
+        Note = string.Empty;
+        ClearErrors();
     }
 
     private void ClearPendingDraft()
