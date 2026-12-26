@@ -217,7 +217,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
 | `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
-| `PaymentReconciliationService` | every 60 s | recover `CAPTURED` payments missed while the Dev Tunnel was down (matched attempt `Succeeded`, other non-terminal attempts `Expired`), expire stale active orders with +5 min grace on provider 5xx/timeout (marking non-terminal attempts `Expired` when provider healthy), record unknown-order evidence as `UnmatchedOrder` without order mutation, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-016) |
+| `PaymentReconciliationService` | initial sweep immediately after startup, then every 60 s (`PeriodicTimer` + `TimeProvider`; fresh DI scope per tick; one sweep at a time; a failed tick logs the exception type and retries next tick) | recover `CAPTURED` payments missed while the Dev Tunnel was down (matched attempt `Succeeded`, other non-terminal attempts `Expired`), expire stale active orders with +5 min grace on provider 5xx/timeout (marking non-terminal attempts `Expired` when provider healthy), record unknown-order evidence as `UnmatchedOrder` without order mutation, never mark `Failed` from timeout alone (BR-PAY-12, BR-PAY-13, ADR-016); see §7.7 |
 
 ## 7. Cross-cutting concerns
 
@@ -280,10 +280,66 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `DemoData:SeedPhotos` | dev-only: attach the photos in `RoomToRentRadar.Api/SeedMedia/` to demo rooms and serve them under `/media/seed/rooms/` (ignored outside Dev) | `false` (`true` in `appsettings.Development.json`) |
 | Client `ApiOptions:BaseUrl` | per build/environment | emulator `http://10.0.2.2:5000` |
 
-### 7.6 Localization (US15)
+### 7.6 Localization (NFR-08)
 - **Client:** `Resources/Strings/AppResources.resx` (en-US, neutral/fallback) + `AppResources.vi.resx`. A singleton `LocalizedStrings` (indexer `this[string key]`, implements `INotifyPropertyChanged`) wraps `AppResources.ResourceManager`; XAML binds `{Binding [Key], Source={x:Static loc:LocalizedStrings.Instance}}`. `ILanguageService.SetLanguage(code)` sets `CultureInfo.CurrentUICulture`/`CurrentCulture` (+ `DefaultThread*`), saves `AppLanguage` in `Preferences`, raises `PropertyChanged(string.Empty)` so open pages re-render, and (signed in) calls the profile gateway (`updateMyProfile`). PageModels format money/dates with the current culture via shared converters — never `ToString("N0")` with a fixed culture.
 - **Server:** only text the server itself generates is localized — push and inbox notifications. Templates per language live in the Application layer (`Resources/NotificationTexts.resx` + `.vi.resx`, plain .NET, no ASP.NET dependency) and are chosen from `Users.PreferredLanguage` (BR-I18N-04). API errors stay English `ProblemDetails` + `errorCode`; the client translates `errorCode`.
 - **Reference data:** enums and catalog codes (room types, amenities, safety features, statuses) are sent as codes; the client maps code → label from `.resx`. Campus names are proper nouns and are not translated.
+
+### 7.7 Sandbox payment setup (US15)
+
+SePay **Payment Gateway Sandbox** is the real payment provider; `MockPaymentProviderAdapter` exists only for Development/CI (ADR-016, BR-PAY-08). Production money movement and production provider credentials are out of course scope.
+
+**Provider selection (DI + `PaymentSettings.ValidateForEnvironment`):**
+
+| Environment / configuration | Startup | `IPaymentProviderPort` |
+|---|---|---|
+| Development, `Payments:UseMockProvider=true` | OK; no merchant keys, network call or URL check required (mock webhook auth still compares `X-Secret-Key` with `Payments:IpnSecretKey`, so an unset key rejects all IPNs) | `MockPaymentProviderAdapter` with shared `MockPaymentScenarioStore` |
+| Development, `UseMockProvider=false`, all 6 required keys present | OK only when `CheckoutInitUrl`/`OrderApiBaseUrl` are absolute HTTPS URLs on the approved sandbox hosts (`pay-sandbox.sepay.vn` / `pgapi-sandbox.sepay.vn`, no userinfo, default port) and `PublicBaseUrl` is absolute HTTPS | `SepayPaymentGatewayAdapter` |
+| Development, `UseMockProvider=false`, any required key missing | Warning only; never falls back to mock | `UnconfiguredPaymentProviderAdapter` — fail-closed: checkout form and lookup throw `PaymentProviderUnavailableException` (`503 PAYMENT_PROVIDER_UNAVAILABLE`), webhook auth is always `Rejected` |
+| Non-Development, `UseMockProvider=true` | Startup fails (`InvalidOperationException`: mock payment provider prohibited outside Development) | — |
+| Non-Development, `UseMockProvider=false`, any required key missing | Startup fails, naming only the missing keys (no secret values) | — |
+| Non-Development, `UseMockProvider=false`, all keys present | OK only with the same approved sandbox hosts (`pay-sandbox.sepay.vn` / `pgapi-sandbox.sepay.vn`) and HTTPS `PublicBaseUrl` | `SepayPaymentGatewayAdapter` |
+
+`Payments:RateLimitPerMinute` and `Payments:WebhookRateLimitPerMinute` (both default 60) must be positive or startup fails.
+
+**Local configuration:**
+
+Copy `RoomToRentRadar.Api/appsettings.Development.local.json.example` to `RoomToRentRadar.Api/appsettings.Development.local.json` (git-ignored via `appsettings.*.local.json`) and replace the placeholders, or provide the same keys via `dotnet user-secrets` / environment variables (e.g. `Payments__MerchantId`). The API loads `appsettings.{Environment}.local.json` when present. Never commit real sandbox credentials.
+
+`Payments:UseMockProvider` (default `false`) selects the Development/CI mock; the 6 required keys for SePay are:
+
+| Required key | Purpose |
+|---|---|
+| `Payments:MerchantId` | SePay sandbox merchant identifier (checkout form `merchant` field and Basic Auth username for order lookup) |
+| `Payments:CheckoutSecretKey` | Signs the browser-submitted checkout form (HMAC-SHA256) and is the Basic Auth password (`MerchantId:CheckoutSecretKey`) for order lookup; never sent to the client or browser |
+| `Payments:IpnSecretKey` | Separate secret compared with the webhook `X-Secret-Key` header using constant-time `CryptographicOperations.FixedTimeEquals` before any JSON parsing; distinct from the checkout key |
+| `Payments:CheckoutInitUrl` | Browser auto-submit action for the signed form: `https://pay-sandbox.sepay.vn/v1/checkout/init` (its origin is also the launcher CSP `form-action`) |
+| `Payments:OrderApiBaseUrl` | Order-detail lookup base: `https://pgapi-sandbox.sepay.vn` → `GET {OrderApiBaseUrl}/v1/order/detail/{order_invoice_number}` for cancel and reconciliation |
+| `Payments:PublicBaseUrl` | Public HTTPS API origin (Dev Tunnel, ADR-013) used to build the checkout return URL (`/api/payments/return?orderId=...`); `http://localhost:5000` is not a valid provider callback URL |
+
+No raw IPN body, HTTP headers, card data or PII is logged or stored: the IPN parser hashes the raw body for `PayloadSha256`, discards non-whitelisted wire fields (`card_number`, `card_holder_name`, …) and keeps only whitelisted normalized fields; rejected-auth events store the hash only.
+
+**SePay Payment Gateway Sandbox setup:**
+
+1. Use **SePay Payment Gateway Sandbox** (hosted gateway merchant), not SePay Bank Webhook Test Mode — the two differ in endpoint, payload, credentials and authentication (ADR-016).
+2. Take the sandbox `MerchantId` and checkout secret from the shared team sandbox account and store them only in user-secrets/env or the git-ignored local config file.
+3. In Payment Gateway → IPN settings, choose authentication type `SECRET_KEY`, set a separate IPN secret key (`Payments:IpnSecretKey`) and set the IPN URL to `https://<public-dev-tunnel-host>/api/webhooks/payments/sepay`.
+4. Expose the API over Microsoft Dev Tunnels HTTPS per ADR-013 (public HTTPS origin forwarding to `http://localhost:5000`); set `Payments:PublicBaseUrl` to that HTTPS origin and keep it, and the IPN URL configured in SePay, in sync whenever the tunnel URL changes.
+5. Outbound HTTPS (443) to `pay-sandbox.sepay.vn` and `pgapi-sandbox.sepay.vn` is required. The browser auto-posts the HMAC-SHA256 signed form to `https://pay-sandbox.sepay.vn/v1/checkout/init`; order lookup calls `GET https://pgapi-sandbox.sepay.vn/v1/order/detail/{order_invoice_number}` with Basic Auth where `order_invoice_number` = `ProviderOrderRef` (`RTR-{OrderId12}-A{n}`).
+
+**Switching between mock and SePay:**
+
+- `PaymentOrders.Provider` is snapshotted at order creation (`Mock` or `SepayGateway`); changing `Payments:UseMockProvider` never rewrites existing orders.
+- Mock and SePay orders share the same SQLite database. The reconciliation worker only queries active (`Created`/`Pending`) orders whose snapshotted `Provider` matches the configured provider (`ListActiveAsync(..., provider)`); active orders of another provider are left untouched (no lookup/expiry). Prefer not to switch providers while active orders of the other provider exist.
+- Before switching: finish, cancel, expire or reconcile active orders until none remain, or isolate/reset the local Development database (for example remove the git-ignored `roomtorentradar.db` with its `-wal`/`-shm` files). Then change `Payments:*` and restart the API so `PaymentSettings` and `IPaymentProviderPort` are rebuilt.
+- Run a single API process (local-disk SQLite + in-process worker, ADR-013); no runtime guard prevents mixing providers; automatic provider scoping only prevents the worker from reconciling the wrong provider's active orders.
+
+**Known limitations:**
+
+- The reconciliation worker queries only active orders (`Created`/`Pending`) for the configured provider in batches of up to 100 per sweep (`ListActiveAsync`). Each batch advances a keyset cursor over `(ExpiresAtUtc, Id)` across sweeps and restarts from the beginning after the last batch; the use case returns the processed count and has-more flag from the same query, and the worker logs a warning when more active orders remain. Worker/use-case structured logs carry `paymentOrderId`, `correlationId`, `providerEventKey` (when an event exists), outcome/review reason and exception type, without secrets, raw payload or PII. A late IPN for an order already in a terminal state is handled by the webhook path → `RequiresReview`, not by the worker.
+- The 60 s tick is scheduling granularity, not an exact timer; the hold TTL remains 15 minutes, with up to +5 minutes provider-outage grace on lookup 5xx/timeout.
+- Single API instance assumption (one process owns the SQLite file and the background worker; ADR-013).
+- Real SePay Sandbox smoke checks (signed form accepted, lookup by invoice ref, real IPN) are manual; the real IPN-from-internet check (`I03`) waits for a Dev Tunnel.
 
 ## 8. Performance budget & tactics
 

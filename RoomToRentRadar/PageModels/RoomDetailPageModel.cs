@@ -159,7 +159,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsInCompare { get; set; } = false;
 
     public string CompareButtonDescription => string.Format(
-        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppCulture.Current,
         AppResources.GetString(IsInCompare ? "Card_RemoveCompareDescription" : "Card_CompareDescription"),
         Room?.Title ?? Title);
 
@@ -494,7 +494,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         AppResources.GetString(IsEditingReview ? "RoomDetail_Reviews_UpdateButton" : "RoomDetail_Reviews_SubmitButton");
 
     public string ReviewCommentCounterText => string.Format(
-        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppCulture.Current,
         AppResources.GetString("RoomDetail_Reviews_CharCounter"),
         ReviewCommentInput?.Trim().Length ?? 0);
 
@@ -1850,7 +1850,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private void RebuildReviewsPresentation(RoomRatingSummaryDto summary)
     {
-        var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var culture = AppCulture.Current;
         var total = summary.TotalReviews;
 
         var rows = new List<StarBreakdownRowModel>(5)

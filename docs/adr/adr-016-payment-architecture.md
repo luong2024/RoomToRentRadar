@@ -1,9 +1,9 @@
 # ADR-016: Online room deposit payment architecture, lifecycle and SePay Gateway integration (extends ADR-011)
 
-- **Status:** Proposed
-- **Date:** 2026-12-15
-- **Deciders:** Group 2 — pending PO/SM approval of the US15/T15.1 scope and payment design
-- **Related:** US15 / T15.1, BR-PAY-01..15, UC-53..UC-57, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), `docs/api/openapi.payment.proposed.yaml`, [business-analysis.md](../business-analysis.md) (§7.16)
+- **Status:** Accepted
+- **Date:** 2026-12-15 (accepted 2026-12-23)
+- **Deciders:** Group 2 (synced with Google Sheet `US15` = Online room deposit payment)
+- **Related:** US15 / T15.1, BR-PAY-01..15, UC-53..UC-57, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-010, ADR-011 (extends), ADR-012, ADR-013, [erd.md](../erd.md), [docs/api/openapi.yaml](../api/openapi.yaml) (payment contract promoted from the proposed contract in T15.2), [business-analysis.md](../business-analysis.md) (§7.16)
 
 ## Context
 
@@ -46,7 +46,7 @@ Business rules (full text in [business-analysis.md §7.16](../business-analysis.
 | BR-PAY-14 | Admin review resolution ConfirmSucceeded (excludes TransactionVoid evidence) vs ResolveOffline (5–500 note), If-Match + AuditLogs + notification |
 | BR-PAY-15 | Least-privilege query surfaces (Student/Landlord/Admin), anti-IDOR 404, zero PII in receipts/webhook log, no hard delete (FK RESTRICT) |
 
-### Why the OpenAPI contract is staged
+### Why the OpenAPI contract was staged
 
 `docs/api/openapi.yaml` is not a free-standing document: CI runs Contract Sync Tests that lock its `paths` and `components` 1:1 to compiled C# contracts (ADR-012 §1):
 
@@ -56,7 +56,7 @@ Business rules (full text in [business-analysis.md §7.16](../business-analysis.
 - `GatewayOperationMapTests` — every operation must map to an `I*Gateway` method (or an approved non-client exclusion), `If-Match` operations must take `long expectedVersion`, and gateway interface/method counts are fixed.
 - `HttpGatewayStubsTests` — gateway real/stub operationId coverage stays aligned with gateway interfaces; `CompareContractsAndMockTests` anchors `/api/rooms/compare` to `/api/rooms/{roomId}` so no path may be inserted between them.
 
-T15.1 is documentation-only (zero C#/XAML/SQL/test changes). Adding payment paths, error codes, or enum values directly to `docs/api/openapi.yaml` now would turn CI red. The payment contract is therefore staged in `docs/api/openapi.payment.proposed.yaml` (a complete, self-contained OpenAPI 3.1.0 document) and promoted atomically in Chặng B once the API and client gateways exist.
+T15.1 is documentation-only (zero C#/XAML/SQL/test changes). Adding payment paths, error codes, or enum values directly to `docs/api/openapi.yaml` now would turn CI red. The payment contract was therefore staged as a proposed file (a complete, self-contained OpenAPI 3.1.0 document) and promoted atomically into `docs/api/openapi.yaml` in T15.2 (Chặng B); the proposed file was deleted.
 
 ## Options considered
 
@@ -98,9 +98,9 @@ We will use **SePay Payment Gateway Sandbox** through outbound port `IPaymentPro
 Two lifecycles are kept separate (Phương án A):
 
 - **Runtime-synchronized contract:** `docs/api/openapi.yaml` keeps its `paths` and `components` 1:1 synchronized with C# code. T15.1 does not touch them, so all Contract Sync Tests stay green.
-- **Frozen proposed payment contract:** `docs/api/openapi.payment.proposed.yaml` is a complete OpenAPI 3.1.0 document defining all 12 payment operations, security schemes, headers, DTO/enum schemas, and the `x-runtime-sync-delta` manifest. It is frozen after T15.1. For the SePay IPN endpoint it documents the raw provider wire body with the documentation-only snake_case `SepayIpnWirePayload` schema (never model-bound), separate from the internal normalized camelCase `SepayIpnRequest` produced only after raw-body authentication and parsing (BR-PAY-09, §8).
+- **Frozen proposed payment contract (historical, promoted in T15.2):** the T15.1 proposed contract was a complete OpenAPI 3.1.0 document defining all 12 payment operations, security schemes, headers, DTO/enum schemas, and the `x-runtime-sync-delta` manifest. It was frozen after T15.1, then promoted into `docs/api/openapi.yaml` in T15.2 and the proposed file was deleted. For the SePay IPN endpoint it documented the raw provider wire body with the documentation-only snake_case `SepayIpnWirePayload` schema (never model-bound), separate from the internal normalized camelCase `SepayIpnRequest` produced only after raw-body authentication and parsing (BR-PAY-09, §8).
 
-The `x-runtime-sync-delta` manifest records what Chặng B must apply atomically when promoting the proposed contract into the runtime file:
+The `x-runtime-sync-delta` manifest recorded what Chặng B had to apply atomically when promoting the proposed contract into the runtime file:
 
 | Delta item | Count | Content |
 |---|---|---|
@@ -111,13 +111,13 @@ The `x-runtime-sync-delta` manifest records what Chặng B must apply atomically
 | Client gateways | 3 interfaces / 9 methods | `IPaymentGateway` (5), `ILandlordPaymentGateway` (1), `IAdminPaymentGateway` (3) |
 | Non-client operationIds | 3 | `launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification` |
 
-Promotion gate in Chặng B: merge the proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) into `docs/api/openapi.yaml`, delete `docs/api/openapi.payment.proposed.yaml`, add the 10 codes to `ProblemCodes.All`, append the notification enum values, register the 5 payment Domain enums in `ContractEnumsOpenApiSyncTests`, implement the 3 ISP client gateways, and update the sync tests (`ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`; `CompareContractsAndMockTests` anchor unchanged) — in one PR, only when Backend API + Domain/Ports + Client.Adapters are all implemented and green. Rollout stages (future code task IDs will be assigned by PO/SM in the project plan):
+Promotion gate in Chặng B (completed in T15.2): merge the proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) into `docs/api/openapi.yaml`, delete the proposed file, add the 10 codes to `ProblemCodes.All`, append the notification enum values, register the 5 payment Domain enums in `ContractEnumsOpenApiSyncTests`, implement the 3 ISP client gateways, and update the sync tests (`ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`; `CompareContractsAndMockTests` anchor unchanged) — in one PR, only when Backend API + Domain/Ports + Client.Adapters are all implemented and green. Rollout stages (future code task IDs will be assigned by PO/SM in the project plan):
 
 | Stage | Content | Runtime OpenAPI touched? |
 |---|---|---|
 | T15.1 (this ADR) | ADR-016, ERD, proposed OpenAPI, PRD/BA/UC/architecture docs | No (paths/components unchanged) |
 | Chặng A | Core Domain/Ports/Enums/DTOs, SQLite migration/repositories, SePay + Mock adapters, use cases | No; must not touch `ProblemCodes.All`, `NotificationType`, `Client.Adapters`, or `docs/api/openapi.yaml` |
-| Chặng B | Controllers, webhook, `PaymentReconciliationService`, 3 ISP client gateways, atomic OpenAPI promotion, sync test updates | Yes, atomic promotion + delete proposed file |
+| Chặng B (completed in T15.2) | Controllers, webhook, `PaymentReconciliationService`, 3 ISP client gateways, atomic OpenAPI promotion, sync test updates | Yes, atomic promotion into `docs/api/openapi.yaml` + delete proposed file |
 | Chặng C | MAUI payment/receipt/admin-review screens, i18n EN/VI strings, E2E journeys | No (consumes Chặng B gateways) |
 
 ### 3. Hexagonal architecture and 12 single-action use cases
@@ -399,7 +399,7 @@ Security controls:
   | `transaction.transaction_status` | `transaction.transactionStatus` | normalized provider transaction status, e.g. `APPROVED` |
   | `transaction.transaction_amount` | `transaction.transactionAmount` | compared server-side with `PaymentOrder.AmountVnd` |
   | `transaction.transaction_currency` | `transaction.transactionCurrency` | must equal `VND` |
-  | `notification_type` + provider order/transaction identifiers | `notificationId` | no top-level wire event id exists; the adapter derives the stable provider event key used for `(Provider, ProviderEventKey)` dedupe |
+  | `notification_type` + provider order/transaction identifiers + normalized evidence | `notificationId` | no top-level wire event id exists; the adapter derives a stable SHA-256 fingerprint of the notification type, invoice, transaction ID and normalized order/transaction amounts, currencies and statuses (trimmed/normalized; timestamps and non-whitelisted fields excluded). Identical semantic replay shares the key for `(Provider, ProviderEventKey)` dedupe; changed amount/currency/status yields a distinct key so contradictory evidence is retained and evaluated instead of being hidden as a duplicate |
 
   Non-whitelisted wire fields (`card_number`, `card_holder_name`, `card_expiry`, `card_brand`, `customer`, `user_agent`, `ip_address`, `order_description`, `custom_data`, …) are discarded during normalization and never stored or logged. In the proposed OpenAPI, `ContractsOpenApiSyncTests` compares only `Ports.Contracts` records to same-named schemas: the normalized camelCase `SepayIpnRequest`/`SepayIpnOrderDto`/`SepayIpnTransactionDto` records match their schemas, while the documentation-only snake_case wire schemas (`SepayIpnWirePayload` and children) intentionally have no `Ports.Contracts` record so the test scan ignores them (recorded in `x-runtime-sync-delta`).
 - IPN authentication compares `X-Secret-Key` with `IpnSecretKey` using `CryptographicOperations.FixedTimeEquals`; invalid/missing returns `401` and writes a rejected event row (`AuthenticationResult = Rejected`, `ProcessingStatus = RejectedAuth`) with no state change. Rejected-auth rows may store `ProviderEventKey = NULL` when the unauthenticated payload has no parseable event id and still record `Rejected`/`RejectedAuth` + `PayloadSha256` without raw payload or headers.
@@ -431,7 +431,7 @@ Chặng B exception mapping (aligned with system-architecture §7.2): `PaymentCo
 
 `PaymentReconciliationService` (`BackgroundService`):
 
-- Runs every 60 seconds; queries provider order detail for active (`Created`/`Pending`) and unverified orders (including stale launch tokens/attempts).
+- Runs every 60 seconds; queries provider order detail for active (`Created`/`Pending`) and unverified orders (including stale launch tokens/attempts) whose snapshotted `Provider` matches the currently configured provider; active orders of another provider are left untouched for manual cleanup.
 - Recovers a `CAPTURED` payment missed while the Dev Tunnel was down by applying the same verified-success transaction as IPN: matches any attempt's `ProviderOrderRef`, marks the matched attempt `Succeeded`, other non-terminal attempts `Expired`, and applies the atomic order/room/notification effects.
 - Expires active orders past the 15-minute hold (`Expired`, `ExpiredAtUtc`) and marks non-terminal attempts (`Initiated`/`Launched`) `Expired` when the provider is healthy; grants up to +5 minutes grace while the provider returns 5xx/timeout and never marks an order or attempt `Failed` from a timeout alone. A verified terminal provider failure reported for the order itself, or failure of the final allowed attempt (`AttemptNumber = 3`), moves the order to `Failed` per the state machine; a failure reported for one attempt only marks that attempt `Failed` while the order stays active for retry.
 - Records correlated known-order contradictory evidence as `RequiresReview` with the matching `ReviewReasonCode`; unknown-order evidence appends an accepted `UnmatchedOrder` event/ack with null order/attempt and no order/room/notification mutation.
@@ -469,16 +469,17 @@ Chặng B exception mapping (aligned with system-architecture §7.2): `PaymentCo
 ### 10. Consequences
 
 - **Positive:** one server-authoritative payment model with explicit invariants; verified success atomically rents the room and notifies both parties; exceptions never lose money evidence; provider is isolated behind `IPaymentProviderPort`; T15.1 stays docs-only and CI-green; staged OpenAPI avoids contract drift and merge breakage.
-- **Negative / trade-offs:** payment requires a live Dev Tunnel HTTPS URL during the demo for IPN; reconciliation adds up to ~60 s delay when IPN is missed; manual refunds are outside the system (ResolveOffline); sandbox credentials and merchant setup are required (shared team SePay Sandbox account, [business-analysis.md §10](../business-analysis.md)); the proposed OpenAPI lives separately until Chặng B.
+- **Negative / trade-offs:** payment requires a live Dev Tunnel HTTPS URL during the demo for IPN; reconciliation adds up to ~60 s delay when IPN is missed; manual refunds are outside the system (ResolveOffline); sandbox credentials and merchant setup are required (shared team SePay Sandbox account, [business-analysis.md §10](../business-analysis.md)); the proposed OpenAPI lived separately until Chặng B, when it was promoted into `docs/api/openapi.yaml` in T15.2 and the proposed file was deleted.
 - **Follow-up work (stages; no task IDs assigned):**
   - **Chặng A:** Domain `PaymentOrder` aggregate, `PaymentAttempt`, `PaymentWebhookEvent`, 5 payment enums, DTOs, ports, SQLite migration/repositories, `SepayPaymentGatewayAdapter`, `MockPaymentProviderAdapter`, use cases — without touching `ProblemCodes.All`, `Notification*` enums, `Client.Adapters`, or runtime `docs/api/openapi.yaml`.
-  - **Chặng B:** Controllers, webhook, checkout launcher/return, `PaymentReconciliationService`, 3 ISP client gateways (HTTP + Mock), atomic OpenAPI promotion (paths + complete components set) + delete proposed file, ProblemCodes/notification/enum/gateway sync test updates (including `HttpGatewayStubsTests`).
+  - **Chặng B (completed in T15.2):** Controllers, webhook, checkout launcher/return, `PaymentReconciliationService`, 3 ISP client gateways (HTTP + Mock), atomic OpenAPI promotion into `docs/api/openapi.yaml` (paths + complete components set) + delete proposed file, ProblemCodes/notification/enum/gateway sync test updates (including `HttpGatewayStubsTests`).
   - **Chặng C:** MAUI payment/status/receipt/admin-review pages and PageModels, EN/VI `.resx` strings, automation IDs, Appium/E2E journeys.
-  - The following approvals are still needed before this ADR moves from `Proposed` to `Accepted`: PO/SM confirmation of the task-sheet code `US15` / `T15.1` for payment (the team-added `US15` language-switch story currently shares the same story code); the `BR-PAY` business rules; the staged OpenAPI promotion approach; the 3 non-client operationIds (`launchPaymentCheckout`, `handlePaymentReturn`, `receiveSepayPaymentNotification`); and a shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
+  - This ADR is **Accepted** as the architecture reference for `US15` (Online room deposit payment, `8 SP` on Google Sheet; language switch is tracked under `NFR-08`).
+  - Remaining operational prerequisite before live demo: shared team SePay Payment Gateway Sandbox account ([business-analysis.md §10](../business-analysis.md)).
 
 ## Compliance
 
 - **T15.1 (now):** no change to `docs/api/openapi.yaml` paths/components, so `ProblemCodesOpenApiSyncTests`, `ContractEnumsOpenApiSyncTests`, `ContractsOpenApiSyncTests`, `GatewayOperationMapTests`, `HttpGatewayStubsTests`, `CompareContractsAndMockTests`, `ArchitectureTests`, and `AutomationIdContractTests` remain green; zero C#/XAML/SQL/test/csproj/workflow changes.
-- **Chặng B (future):** promotion is atomic — merge proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) into runtime `docs/api/openapi.yaml`, delete `docs/api/openapi.payment.proposed.yaml`, add the 10 ProblemCodes to `ProblemCodes.All`, append notification enum values in exact 1..N order, register the 5 payment Domain enums in `ContractEnumsOpenApiSyncTests`, implement the 3 ISP client gateways, and update sync tests in the same PR.
+- **Chặng B (completed in T15.2):** promotion was atomic — the proposed `paths` plus the complete proposed `components` set (`securitySchemes`, `headers`, `parameters`, `responses`, `schemas`) were merged into runtime `docs/api/openapi.yaml`, the proposed file was deleted, the 10 ProblemCodes were added to `ProblemCodes.All`, notification enum values were appended in exact 1..N order, the 5 payment Domain enums were registered in `ContractEnumsOpenApiSyncTests`, the 3 ISP client gateways were implemented, and sync tests were updated in the same PR.
 - **Later stages:** `ArchitectureTests` must verify `PaymentOrder` exposes `ConcurrencyToken`, constructor/method invariants, fake/mock provider defaults off, and single-action use cases; the PAY-01..PAY-24 matrix must be implemented as layer-appropriate tests.
-- **Approval:** this ADR stays `Proposed` until PO/SM approval and is registered in [docs/adr/index.md](index.md).
+- **Approval:** registered as `Accepted` in [docs/adr/index.md](index.md).

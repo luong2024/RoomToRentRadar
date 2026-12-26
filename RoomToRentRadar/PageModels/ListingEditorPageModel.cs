@@ -287,15 +287,15 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     public bool HasAvailableFrom => AvailableFrom.HasValue;
     public string AvailableFromText => AvailableFrom is { } date
-        ? CultureFormatting.FormatDate(date, Culture)
+        ? CultureFormatting.FormatDate(date, AppCulture.Current)
         : GetString("ListingEditor_Details_AvailableFromNone");
 
     public int TitleLength => (TitleText ?? string.Empty).Trim().Length;
-    public string TitleCounterText => string.Format(Culture, "{0}/{1}", TitleLength, Room.TitleMaxLength);
+    public string TitleCounterText => string.Format(AppCulture.Current, "{0}/{1}", TitleLength, Room.TitleMaxLength);
     public string DescriptionCounterText => string.Format(
-        Culture, "{0}/{1}", (DescriptionText ?? string.Empty).Trim().Length, Room.DescriptionMaxLength);
+        AppCulture.Current, "{0}/{1}", (DescriptionText ?? string.Empty).Trim().Length, Room.DescriptionMaxLength);
     public string MaxOccupantsText => MaxOccupants > 0
-        ? MaxOccupants.ToString(Culture)
+        ? MaxOccupants.ToString(AppCulture.Current)
         : GetString("ListingEditor_Details_OccupantsUnlimited");
     public DateTime MaximumAvailableFromDate => _timeProvider.GetUtcNow().UtcDateTime.Date.AddYears(2);
 
@@ -414,8 +414,8 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
                 return string.Empty;
             }
 
-            var distance = CultureFormatting.FormatDistance(distanceKm * 1000.0, Culture);
-            return string.Format(Culture, GetString("ListingEditor_Location_DistanceToCampus"), distance, _campusName);
+            var distance = CultureFormatting.FormatDistance(distanceKm * 1000.0, AppCulture.Current);
+            return string.Format(AppCulture.Current, GetString("ListingEditor_Location_DistanceToCampus"), distance, _campusName);
         }
     }
 
@@ -459,7 +459,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         {
             var total = ListingNumberAndCostHelper.EstimateMonthlyTotal(Form);
             return total is long amount
-                ? string.Format(Culture, GetString("RoomDetail_EstimatedMonthlyFormat"), CultureFormatting.FormatCurrency(amount, Culture))
+                ? string.Format(AppCulture.Current, GetString("RoomDetail_EstimatedMonthlyFormat"), CultureFormatting.FormatCurrency(amount, AppCulture.Current))
                 : string.Empty;
         }
     }
@@ -483,7 +483,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string DeletePhotoText => GetString("ListingEditor_Photos_Delete");
 
     public string PhotoCounterText => string.Format(
-        Culture,
+        AppCulture.Current,
         GetString("ListingEditor_Photos_Counter"),
         Math.Min(StandardPhotoCount, PhotoFileRules.MinStandardPhotos),
         PhotoFileRules.MinStandardPhotos);
@@ -508,11 +508,11 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
 
     public string ReviewTitleValue => (TitleText ?? string.Empty).Trim();
     public string ReviewRentValue => Form.MonthlyRentVnd is long rent
-        ? CultureFormatting.FormatCurrency(rent, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(rent, AppCulture.Current) : string.Empty;
     public string ReviewDepositValue => Form.DepositVnd is long deposit
-        ? CultureFormatting.FormatCurrency(deposit, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(deposit, AppCulture.Current) : string.Empty;
     public string ReviewAreaValue => Form.AreaM2 is double area
-        ? CultureFormatting.FormatArea(area, Culture) : string.Empty;
+        ? CultureFormatting.FormatArea(area, AppCulture.Current) : string.Empty;
     public string ReviewRoomTypeValue => SelectedRoomType is RoomType roomType
         ? GetString(RoomTypeOption.All.First(option => option.Value == roomType).LabelKey) : string.Empty;
     public string ReviewFurnishingValue => SelectedFurnishing switch
@@ -531,7 +531,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
         }.Select(part => (part ?? string.Empty).Trim())
             .Where(part => part.Length > 0));
     public string ReviewPhotoSummaryValue => string.Format(
-        Culture, GetString("ListingEditor_Review_PhotoSummary"), StandardPhotoCount, PanoramaPhotoCount);
+        AppCulture.Current, GetString("ListingEditor_Review_PhotoSummary"), StandardPhotoCount, PanoramaPhotoCount);
     public string ReviewAmenitiesValue => string.Join(", ",
         Amenities.Where(item => item.IsSelected).Select(item => GetString(item.LabelKey)));
     public string ReviewSafetyValue => string.Join(", ",
@@ -539,13 +539,13 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public string ReviewCostsValue => string.Join(" · ", new[]
     {
         Form.ElectricityPriceVndPerKwh is long electricity
-            ? $"{GetString("ListingEditor_Costs_Electricity")}: {CultureFormatting.FormatCurrency(electricity, Culture)}" : null,
+            ? $"{GetString("ListingEditor_Costs_Electricity")}: {CultureFormatting.FormatCurrency(electricity, AppCulture.Current)}" : null,
         Form.WaterPriceVnd is long water
-            ? $"{GetString("ListingEditor_Costs_Water")}: {CultureFormatting.FormatCurrency(water, Culture)}" : null,
+            ? $"{GetString("ListingEditor_Costs_Water")}: {CultureFormatting.FormatCurrency(water, AppCulture.Current)}" : null,
         Form.InternetFeeVnd is long internet
-            ? $"{GetString("ListingEditor_Costs_Internet")}: {CultureFormatting.FormatCurrency(internet, Culture)}" : null,
+            ? $"{GetString("ListingEditor_Costs_Internet")}: {CultureFormatting.FormatCurrency(internet, AppCulture.Current)}" : null,
         Form.ParkingFeeVnd is long parking
-            ? $"{GetString("ListingEditor_Costs_Parking")}: {CultureFormatting.FormatCurrency(parking, Culture)}" : null,
+            ? $"{GetString("ListingEditor_Costs_Parking")}: {CultureFormatting.FormatCurrency(parking, AppCulture.Current)}" : null,
         string.IsNullOrWhiteSpace(OtherFeesNote) ? null : OtherFeesNote.Trim()
     }.Where(part => !string.IsNullOrWhiteSpace(part)));
     public string ReviewEstimatedTotalValue => EstimatedMonthlyTotalText;
@@ -560,17 +560,17 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     public bool HasReviewCoverPhoto => !string.IsNullOrWhiteSpace(ReviewCoverPhotoPath);
 
     public string RentDisplay => Form.MonthlyRentVnd is long rent
-        ? CultureFormatting.FormatCurrency(rent, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(rent, AppCulture.Current) : string.Empty;
     public string DepositDisplay => Form.DepositVnd is long deposit
-        ? CultureFormatting.FormatCurrency(deposit, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(deposit, AppCulture.Current) : string.Empty;
     public string ElectricityDisplay => Form.ElectricityPriceVndPerKwh is long electricity
-        ? CultureFormatting.FormatCurrency(electricity, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(electricity, AppCulture.Current) : string.Empty;
     public string WaterDisplay => Form.WaterPriceVnd is long water
-        ? CultureFormatting.FormatCurrency(water, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(water, AppCulture.Current) : string.Empty;
     public string InternetDisplay => Form.InternetFeeVnd is long internet
-        ? CultureFormatting.FormatCurrency(internet, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(internet, AppCulture.Current) : string.Empty;
     public string ParkingDisplay => Form.ParkingFeeVnd is long parking
-        ? CultureFormatting.FormatCurrency(parking, Culture) : string.Empty;
+        ? CultureFormatting.FormatCurrency(parking, AppCulture.Current) : string.Empty;
 
     public bool HasErrors => _errors.Count > 0 || HasPhotosError;
 
@@ -1095,7 +1095,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnRentTextChanged(string value)
     {
         Form.RentText = value ?? string.Empty;
-        Form.MonthlyRentVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var rent) ? rent : null;
+        Form.MonthlyRentVnd = ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var rent) ? rent : null;
         ClearFieldError(ListingFormFields.MonthlyRentVnd);
         ClearFieldError(ListingFormFields.DepositVnd);
         OnPropertyChanged(nameof(RentDisplay));
@@ -1106,7 +1106,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnDepositTextChanged(string value)
     {
         Form.DepositText = value ?? string.Empty;
-        Form.DepositVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var deposit) ? deposit : null;
+        Form.DepositVnd = ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var deposit) ? deposit : null;
         ClearFieldError(ListingFormFields.DepositVnd);
         OnPropertyChanged(nameof(DepositDisplay));
         OnPropertyChanged(nameof(ReviewDepositValue));
@@ -1116,7 +1116,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnAreaTextChanged(string value)
     {
         Form.AreaText = value ?? string.Empty;
-        Form.AreaM2 = ListingNumberAndCostHelper.TryParseArea(value, Culture, out var area) ? area : null;
+        Form.AreaM2 = ListingNumberAndCostHelper.TryParseArea(value, AppCulture.Current, out var area) ? area : null;
         ClearFieldError(ListingFormFields.AreaM2);
         OnPropertyChanged(nameof(ReviewAreaValue));
         FormChanged();
@@ -1630,7 +1630,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     {
         Form.ElectricityText = value ?? string.Empty;
         Form.ElectricityPriceVndPerKwh =
-            ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var electricity) ? electricity : null;
+            ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var electricity) ? electricity : null;
         ClearFieldError(ListingFormFields.ElectricityPriceVndPerKwh);
         OnPropertyChanged(nameof(ElectricityDisplay));
         EstimateChanged();
@@ -1640,7 +1640,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnWaterTextChanged(string value)
     {
         Form.WaterText = value ?? string.Empty;
-        Form.WaterPriceVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var water) ? water : null;
+        Form.WaterPriceVnd = ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var water) ? water : null;
         if (Form.WaterPriceVnd is > 0 && SelectedWaterUnit == WaterPriceUnit.Included)
         {
             SelectedWaterUnit = WaterPriceUnit.PerCubicMeter;
@@ -1655,7 +1655,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnInternetTextChanged(string value)
     {
         Form.InternetText = value ?? string.Empty;
-        Form.InternetFeeVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var internet) ? internet : null;
+        Form.InternetFeeVnd = ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var internet) ? internet : null;
         ClearFieldError(ListingFormFields.InternetFeeVnd);
         OnPropertyChanged(nameof(InternetDisplay));
         EstimateChanged();
@@ -1665,7 +1665,7 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
     partial void OnParkingTextChanged(string value)
     {
         Form.ParkingText = value ?? string.Empty;
-        Form.ParkingFeeVnd = ListingNumberAndCostHelper.TryParseVnd(value, Culture, out var parking) ? parking : null;
+        Form.ParkingFeeVnd = ListingNumberAndCostHelper.TryParseVnd(value, AppCulture.Current, out var parking) ? parking : null;
         ClearFieldError(ListingFormFields.ParkingFeeVnd);
         OnPropertyChanged(nameof(ParkingDisplay));
         EstimateChanged();
@@ -2523,8 +2523,6 @@ public sealed partial class ListingEditorPageModel : ObservableObject, IDisposab
             SafetyFeatures.Add(safety);
         }
     }
-
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
 
     private static string GetString(string key) => AppResources.GetString(key);
 

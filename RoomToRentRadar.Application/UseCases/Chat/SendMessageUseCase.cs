@@ -27,6 +27,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
     private readonly IRealtimeNotifierPort _realtimeNotifier;
     private readonly IPushNotificationPort _pushNotifier;
     private readonly IDeviceRegistrationRepository _deviceRegistrationRepository;
+    private readonly INotificationRepository _notificationRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
 
@@ -38,6 +39,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
         IRealtimeNotifierPort realtimeNotifier,
         IPushNotificationPort pushNotifier,
         IDeviceRegistrationRepository deviceRegistrationRepository,
+        INotificationRepository notificationRepository,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
@@ -48,6 +50,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
         _realtimeNotifier = realtimeNotifier ?? throw new ArgumentNullException(nameof(realtimeNotifier));
         _pushNotifier = pushNotifier ?? throw new ArgumentNullException(nameof(pushNotifier));
         _deviceRegistrationRepository = deviceRegistrationRepository ?? throw new ArgumentNullException(nameof(deviceRegistrationRepository));
+        _notificationRepository = notificationRepository ?? throw new ArgumentNullException(nameof(notificationRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
@@ -159,6 +162,26 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
 
         try
         {
+            var sender = await _userRepository.GetByIdAsync(senderId, ct).ConfigureAwait(false);
+            var recipient = await _userRepository.GetByIdAsync(recipientId, ct).ConfigureAwait(false);
+            var senderDisplayName = sender?.FullName ?? "User";
+            var (title, body) = NotificationTextLocalizer.FormatNewMessage(
+                recipient?.PreferredLanguage,
+                senderDisplayName,
+                preview);
+
+            // ADR-010: every offline push also creates an inbox Notification; with no device token it stays inbox-only.
+            var notification = Notification.Create(
+                id: Guid.NewGuid().ToString("N"),
+                userId: recipientId,
+                type: NotificationType.NewMessage,
+                title: title,
+                body: body,
+                targetType: NotificationTargetType.Conversation,
+                targetId: conversation.Id,
+                utcNow: _clock.UtcNow);
+            await _notificationRepository.AddAsync(notification, ct).ConfigureAwait(false);
+
             var devices = await _deviceRegistrationRepository
                 .ListByUserIdAsync(recipientId, ct)
                 .ConfigureAwait(false);
@@ -172,14 +195,6 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
             {
                 return;
             }
-
-            var sender = await _userRepository.GetByIdAsync(senderId, ct).ConfigureAwait(false);
-            var recipient = await _userRepository.GetByIdAsync(recipientId, ct).ConfigureAwait(false);
-            var senderDisplayName = sender?.FullName ?? "User";
-            var (title, body) = NotificationTextLocalizer.FormatNewMessage(
-                recipient?.PreferredLanguage,
-                senderDisplayName,
-                preview);
 
             var pushMessage = new PushMessage(
                 Title: title,

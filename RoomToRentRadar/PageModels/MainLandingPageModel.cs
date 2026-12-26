@@ -270,8 +270,9 @@ public partial class MainLandingPageModel : BasePageModel
     }
 
     /// <summary>
-    /// Called whenever the screen appears. Coming back to an up-to-date list keeps it and its scroll
-    /// position; criteria changes reload through the store.
+    /// Called whenever the screen appears. Always re-fetches the current criteria: identical cards keep
+    /// their instances and scroll position, changed data (e.g. a newly published listing) replaces the list
+    /// without a spinner; criteria changes reload through the store.
     /// </summary>
     public async Task InitializeAsync()
     {
@@ -298,11 +299,6 @@ public partial class MainLandingPageModel : BasePageModel
             }
 
             _savedSearchDraftStore.ConsumePendingDraft();
-        }
-
-        if (State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria))
-        {
-            return;
         }
 
         await LoadWithCacheAsync();

@@ -7,7 +7,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Listings.Core;
 
-/// <summary>The four self-service transitions a landlord can trigger on SCR-LL-01 (UC-33).</summary>
 public enum MyListingTransitionAction
 {
     MarkRented,
@@ -16,7 +15,6 @@ public enum MyListingTransitionAction
     Republish
 }
 
-/// <summary>Profile load state of SCR-LL-01 (BR-AUTH-03); a network failure is never "unverified".</summary>
 public enum LandlordProfileState
 {
     Checking,
@@ -28,13 +26,8 @@ public enum LandlordProfileState
     ForbiddenRole
 }
 
-/// <summary>
-/// Pure mapping of <see cref="ListingStatus"/> to the actions a landlord may run (BR-LST-04 / ADR-011).
-/// Kept free of MAUI types so the PageModel and unit tests can share it.
-/// </summary>
 public static class MyListingStateRules
 {
-    /// <summary>True only for the transitions the current status allows.</summary>
     public static bool CanApply(ListingStatus status, MyListingTransitionAction action)
     {
         return status switch
@@ -46,14 +39,9 @@ public static class MyListingStateRules
         };
     }
 
-    /// <summary>Republish and MarkAvailable require <c>VerifiedLandlordPolicy</c> (BR-AUTH-03, BR-LST-06, ADR-011 §1).</summary>
     public static bool RequiresVerifiedLandlord(MyListingTransitionAction action) =>
         action is MyListingTransitionAction.Republish or MyListingTransitionAction.MarkAvailable;
 
-    /// <summary>
-    /// "All" chip count. Sums every status count when the server supplied them; otherwise falls back to
-    /// <paramref name="totalCount"/> only for the unfiltered view, so a filtered page never reuses its own total.
-    /// </summary>
     public static int ComputeAllCount(
         IReadOnlyDictionary<ListingStatus, int>? countsByStatus,
         int totalCount,
@@ -73,12 +61,10 @@ public static class MyListingStateRules
         return selectedStatus is null ? totalCount : 0;
     }
 
-    /// <summary>Localized status key; the null status is the "All" filter chip.</summary>
     public static string StatusLabelKey(ListingStatus? status) =>
         status is null ? "MyListings_Filter_All" : "MyListings_Status_" + status.Value;
 }
 
-/// <summary>One status filter chip of SCR-LL-01; <see cref="Label"/> follows the current UI language.</summary>
 public sealed partial class MyListingStatusChipItem : ObservableObject
 {
     private int _count;
@@ -95,7 +81,6 @@ public sealed partial class MyListingStatusChipItem : ObservableObject
 
     public string Label { get; private set; }
 
-    /// <summary>Server count for this status; always shown, including when zero.</summary>
     public int Count
     {
         get => _count;
@@ -108,7 +93,6 @@ public sealed partial class MyListingStatusChipItem : ObservableObject
         }
     }
 
-    /// <summary>Localized chip text such as "Live (3)" or "Đang hiển thị (3)".</summary>
     public string DisplayText =>
         string.Format(CultureInfo.CurrentCulture, AppResources.GetString("MyListings_ChipFormat"), Label, Count);
 
@@ -126,7 +110,6 @@ public sealed partial class MyListingStatusChipItem : ObservableObject
     }
 }
 
-/// <summary>One listing card of SCR-LL-01. Localized text is recomputed by <see cref="RefreshLocalized"/>.</summary>
 public sealed partial class MyListingCardItem : ObservableObject
 {
     private readonly MyListingSummaryDto _dto;
@@ -155,7 +138,6 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public string? CoverUrl => _dto.CoverThumbUrl;
 
-    /// <summary>Only absolute http(s) photo addresses are loaded; anything else shows the placeholder (BR-MED-05).</summary>
     public Uri? CoverUri =>
         Uri.TryCreate(CoverUrl, UriKind.Absolute, out var uri)
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
@@ -186,10 +168,8 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public bool CanEditHouseRules => Status != ListingStatus.Suspended;
 
-    /// <summary>True when the status allows at least one self-service transition; hides the empty action row.</summary>
     public bool HasAnyAction => CanMarkRented || CanMarkAvailable || CanUnpublish || CanRepublish;
 
-    /// <summary>Account verification, never the listing's own <c>IsVerified</c> flag.</summary>
     public bool IsLandlordVerified => _isLandlordVerified;
 
     public bool IsMarkRentedEnabled => CanMarkRented && !IsActionBusy;
@@ -202,11 +182,9 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public bool IsEditHouseRulesEnabled => CanEditHouseRules && !IsActionBusy;
 
-    /// <summary>Shows the verification hint when a visible action is locked (BR-AUTH-03).</summary>
     public bool ShowRequiresVerifiedHint =>
         !IsLandlordVerified && (CanRepublish || CanMarkAvailable);
 
-    /// <summary>True while this card's transition is running; disables every action on the card.</summary>
     public bool IsActionBusy
     {
         get => _isActionBusy;
@@ -223,7 +201,6 @@ public sealed partial class MyListingCardItem : ObservableObject
         }
     }
 
-    /// <summary>Screen-reader summary of the card: title, status and price.</summary>
     public string AccessibilityText => _accessibilityText;
 
     public void SetLandlordVerified(bool value)
@@ -242,7 +219,7 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public void RefreshLocalized(CultureInfo? culture = null)
     {
-        var effective = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var effective = AppCulture.Resolve(culture);
 
         _statusLabel = AppResources.GetString(MyListingStateRules.StatusLabelKey(Status), effective);
         _priceText = CultureFormatting.FormatMonthlyPrice(_dto.MonthlyRentVnd, effective);

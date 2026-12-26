@@ -5,10 +5,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Compare.Core;
 
-/// <summary>
-/// Pure deterministic generator of factual real-value comparison insights grouped per available room
-/// (US10 / T10.4, BR-CPR-02, BR-CPR-04, BR-LST-08, BR-SRCH-03).
-/// </summary>
 public static class ComparisonInsightBuilder
 {
     private const int MaxDisplayedAmenities = 3;
@@ -47,10 +43,9 @@ public static class ComparisonInsightBuilder
     {
         ArgumentNullException.ThrowIfNull(rooms);
 
-        var effectiveCulture = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var effectiveCulture = AppCulture.Resolve(culture);
         var campusLabel = string.IsNullOrWhiteSpace(campusDisplayName) ? "ICTU" : campusDisplayName.Trim();
 
-        // UC-13 A2: only Available rooms compete for factual advantages.
         var eligible = rooms.Where(r => r.Status == ListingStatus.Available).ToList();
         var hasIncompleteUtilities = eligible.Any(ComparisonMetricHelper.IsUtilityIncomplete);
         var cautionText = ResolveCautionText(eligible, hasIncompleteUtilities, effectiveCulture);
@@ -150,7 +145,6 @@ public static class ComparisonInsightBuilder
     {
         var highlights = new List<string>(6);
 
-        // BR-CPR-04: fall back to base rent when any available room is missing utility prices.
         if (ranges.MaxMonthly > ranges.MinMonthly && ranges.MonthlyCosts[index] == ranges.MinMonthly)
         {
             var diffText = ComparisonMetricHelper.FormatRoundedShortMoney(ranges.MaxMonthly - ranges.MinMonthly, culture);

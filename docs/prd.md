@@ -3,11 +3,11 @@
 <!--
 CONTEXT NOTE (2026-11-12) — scope change log, newest last:
 - 2026-11-11: US14 in-app chat added by the team (PO stories stay US01–US13). Admin console = supporting capability, not a story.
-- 2026-11-12: US15 English/Vietnamese switch added; "Vietnamese UI" removed from §5.2 out-of-scope.
+- 2026-11-12: English/Vietnamese language switch added as cross-cutting capability (NFR-08); "Vietnamese UI" removed from §5.2 out-of-scope.
 - 2026-11-12: course scope — Android only, no store/APK distribution, no public hosting (NFR-09, ADR-013).
-- Story points for US14/US15 are not in the plan sheet yet (business-analysis.md OQ-1).
+- Story points for US14–US21 are aligned with the Google Sheet backlog.
 - AC text of US01–US13 is copied from the plan sheet; never reword it — clarifications go below each story.
-- 2026-12-15: US15/T15.1 online room deposit payment design added per the project task sheet (ADR-016, docs/api/openapi.payment.proposed.yaml); the team-added US15 language switch is unchanged (same US15 code pending PO/SM disambiguation).
+- 2026-12-23: Synced with Google Sheet: US15 is exclusively Online room deposit payment (8 SP, ADR-016); US16 (Room rating/review & sentiment map pins, 8 SP) and US19 (Admin landlord verification & user management, 5 SP) added; Sprint 2–4 planned features (nearby amenities, area security, roommate sharing, odd-job marketplace, rideshare matching) restored to product scope; US08 retains direct publication (ADR-011).
 -->
 
 | Field | Value |
@@ -60,9 +60,11 @@ Reference product: **Rightmove** (rightmove.co.uk). We adopt its proven patterns
 
 ## 5. Scope
 
-### 5.1 In scope — MVP (all must ship)
+### 5.1 In scope — MVP & Planned Sprints
 
-The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). Online room deposit payment design is tracked as US15/T15.1 per the project task sheet (same story code as the US15 language switch pending PO/SM disambiguation). Story points from the plan.
+The Sprint 1 backlog covers `US01–US21` (`109 SP` total on the Google Sheet), where `US15` is **Online room deposit payment** (`8 SP`, `ADR-016`). English/Vietnamese in-app language switching (`BR-I18N-01..04`) is a cross-cutting usability requirement (`NFR-08`) rather than a separate `US15` story.
+
+Per the `Project Plan` sheet (4-Sprint release roadmap), the full product scope also includes Sprint 2–4 capabilities: nearby amenities, area security information, roommate sharing, odd-job marketplace, and rideshare matching (scheduled in Sprints 2–4).
 
 On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4).
 
@@ -81,19 +83,23 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E1 Discovery | **US11** | House rules and building regulations | 3 | Must |
 | E5 Trust | **US12** | Report a suspicious/inaccurate listing | 2 | Must |
 | E5 Trust | **US13** | Register, sign in, role-based access | 5 | Must |
-| E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
-| E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
-| E8 Payment | **US15** | Pay room deposit online (extends US08 / ADR-011) *(T15.1 design per task sheet; shared US15 code pending PO/SM)* | TBD | Must |
+| E6 Contact | **US14** | In-app chat with the landlord | 5 | Must |
+| E8 Payment | **US15** | Pay room reservation deposit online via sandbox gateway | 8 | Must |
+| E3 Decide | **US16** | Rate and review rooms with sentiment map pins | 8 | Must |
+| E7 Assistant | **US17** | Role-aware AI assistant inside the app | 13 | Must |
 | E5 Trust | **US18** | Report suspicious listings or abusive users and track submitted reports *(extends US12)* | 5 | Must |
+| E5 Trust | **US19** | Admin review/approve landlord registrations & manage user accounts | 5 | Must |
 | E5 Trust | **US20** | Unified Admin moderation center for listing & user reports *(extends US12/US18)* | 5 | Must |
 | E5 Trust | **US21** | Admin dashboard summary, campus master-data management & audit log viewer | 5 | Must |
 
-> **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 / US20 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
+> **Supporting capabilities:**
+> - **Bilingual UI (EN/VI, `NFR-08`):** switchable in-app (`Account → Language`, `UC-25`, `BR-I18N-01..04`).
+> - **Admin console inside the mobile app:** role-gated `Moderation` tab with **Users** and **Reports** queues (`UC-40`, `UC-42`, `UC-44`, `UC-45`).
 
 ### 5.2 Out of scope for this release (Post-MVP backlog)
 
-Listed in the Project Plan scope but **not** in the MVP backlog — do **not** implement, do not add data structures "for later":
-nearby-amenities map layer, area security data/crime map, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
+Per the `Project Plan` sheet (`D11`) and operational constraints (`ADR-013`), the following are out of scope for this release — do **not** implement:
+short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
 
 > Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features (shown as "Not verified" on direct-published listings until confirmed by Admin; a standalone Admin safety audit is post-MVP) — see `BR-LST-08`.
 
@@ -227,14 +233,14 @@ Locked rules: `BR-AUTH-01..07` (originally in `.agents/plans/US13_BACKEND_PLAN.m
 
 Rules: `BR-CHT-01..07`, [ADR-009](adr/adr-009-in-app-chat.md). Text only in MVP.
 
-### US15 — Switch the app language *(team addition)*
-*As a user (student, landlord or admin), I want to use the app in English or Vietnamese so that I understand every screen in the language I am most comfortable with.*
-- AC1: From *Account → Language*, any user (guest or signed in) can choose **English** or **Tiếng Việt**; every screen switches immediately, without restarting the app or losing the current screen.
-- AC2: On first launch the app uses Vietnamese when the device language is Vietnamese, otherwise English.
-- AC3: Labels, buttons, validation and error messages, empty states, room types, amenities, safety features and statuses are translated; prices, dates and distances use the chosen language's format (`2,500,000 ₫` / `2.500.000 ₫`). Content written by users (titles, descriptions, house rules, chat) is shown exactly as written.
-- AC4: The choice is remembered after the app restarts; for signed-in users it is saved to the profile, and new push notifications and inbox items arrive in that language.
+### US16 — Rate and review rental rooms & sentiment map pins
+*As a student, I want to rate and review rental rooms and see review sentiment visually on the map, so that I can quickly spot high-quality rooms and avoid problematic ones.*
+- AC1: Signed-in students can submit 1 rating (1–5 stars) + optional review text (≤ 500 chars) per room and edit/delete their own review.
+- AC2: Room detail displays average rating, review count, star breakdown, and paginated reviews (newest first); room cards show average rating badge.
+- AC3: On the map, room pins are color-coded by rating tier (e.g., low < 2.5★: red/dark warning; medium 2.5–3.9★: amber/orange; high ≥ 4.0★: green/bright; unrated: neutral gray/blue) with a clear map legend and WCAG AA contrast.
+- AC4: Landlords cannot rate their own rooms; duplicate reviews from the same student on the same room are rejected (`409`).
 
-Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--formatting-rules-en-us-vi-vn), SCR-ACC-03; UC-25.
+Clarifications: `BR-REV-01..04`, `RoomReviewsController` / `0011_room_reviews.sql`.
 
 ### US17 — Role-Aware AI Assistant *(team addition)*
 *As a user (student, landlord, or admin), I want a role-aware AI assistant inside the app that can navigate screens and execute actions on my behalf, so that I can complete tasks faster through natural language.*
@@ -255,6 +261,15 @@ Clarifications: `BR-AI-01..06`, `ADR-015`, `SCR-AI-01`. Authenticated users pers
 
 Clarifications: extends US12 (`BR-RPT-01..08`); reporting Admin accounts is rejected (`400 VALIDATION_FAILED`); Listing and User reports share the daily 10-report UTC+7 quota (`BR-RPT-02`); reporter notifications carry `targetType = Report` (`targetId = reportId`) for deep-linking to *My Reports*.
 
+### US19 — Admin landlord verification & user account management
+*As an admin, I want to review and approve or reject landlord registrations and manage user accounts, so that only legitimate landlords can publish listings on the platform.*
+- AC1: Admin sees a queue of pending landlord registrations (`IsVerified = false`) with full name, email, phone number, and registration date.
+- AC2: Admin can Approve (sets `IsVerified = true`, enables listing publishing immediately) or Reject (requires reason); landlord receives a notification.
+- AC3: Admin can search users by role/status and Lock/Suspend or Unlock violating accounts (revoking active refresh tokens immediately).
+- AC4: Every admin action writes an immutable entry to `AuditLogs` and is strictly protected by `AdminPolicy` (`403` for non-admin).
+
+Clarifications: `BR-ADM-01..04`, `UC-40`, `UC-45`, `SCR-ADM-01` (*Users* tab). Critical Level-1 trust gate under direct publication (`ADR-011`).
+
 ### US20 — Unified Admin Moderation Center for Listing & User Reports
 *As an admin, I want to review and resolve listing and user reports in a unified moderation center, so that scam listings and bad actors are removed quickly under post-moderation.*
 - AC1: Admin views a filterable queue of reports by target type (`Listing` / `User`), reason, and status (`Open`, `Dismissed`, `ActionTaken`).
@@ -272,7 +287,7 @@ Clarifications: extends US12/US18 (`BR-RPT-04`, `BR-RPT-08`, `BR-RPT-09`, `BR-CH
 - AC4: Duplicate, mismatched, late or voided payment evidence is never silently accepted: duplicate IPN is acknowledged idempotently without double effects; amount/currency mismatch, late success after `Expired`/`Cancelled`/`Failed`, `TRANSACTION_VOID` after `Succeeded`, a room no longer `Available`, or concurrent contradictory evidence for a known order moves the order to `RequiresReview`; an IPN whose reference matches no order is recorded as `UnmatchedOrder` with no order mutation; an invalid/missing `X-Secret-Key` returns `401` with no state change and is logged as `RejectedAuth` without raw JSON or PII (rejected-auth rows may store a null provider event key when no parseable event id exists). A verified terminal provider failure for one attempt marks only that attempt `Failed`; the order becomes `Failed` only on a verified order-level terminal failure or final 3rd attempt failure (hold released, other non-terminal attempts `Expired`), and timeouts never mark attempt/order `Failed`.
 - AC5: A verified landlord sees only own `Succeeded` deposit receipts (no payer PII, card/provider internals or raw payloads); an Admin can list/inspect orders and resolve `RequiresReview` with `If-Match` via `ConfirmSucceeded` (only when amount/currency match, `ReviewReasonCode != TransactionVoid`, the room is still `Available`, and no other active (`Created`/`Pending`) `PaymentOrder` exists for the same `RoomId`, checked in the same `BEGIN IMMEDIATE` transaction; else `409 PAYMENT_INVALID_STATE`; a `TransactionVoid` review is rejected even if the room later becomes `Available` through normal landlord/room moderation flow) or `ResolveOffline` (trimmed note 5–500 chars; manual refund outside the system; attempts unchanged; after `TRANSACTION_VOID` following `Succeeded` the room remains `Rented` with no automatic revert and only `ResolveOffline` resolves the review), audited via `AuditLogs`; automated online refunds, wallet/escrow and landlord payouts stay out of scope.
 
-Rules: BR-PAY-01..15; ADR-016; API contract staged in docs/api/openapi.payment.proposed.yaml; UC-53..UC-57.
+Rules: BR-PAY-01..15; ADR-016; API contract in docs/api/openapi.yaml (promoted from the T15.1 proposed contract in T15.2); UC-53..UC-57.
 
 ### US21 — Admin Dashboard, Master-Data Management & Audit Log Viewer
 *As an admin, I want an administration dashboard, master-data management, and audit log viewer, so that I can monitor platform health and trace administrative actions.*
@@ -294,7 +309,7 @@ Clarifications: `T21.1` delivers the backend APIs (`BR-ADM-05..07`, `BR-AUD-01..
 | NFR-05 | Security | OWASP ASVS L1 basics: PBKDF2 passwords, JWT 30 min + rotating refresh 7 days, HTTPS outside Development, rate limiting on auth/report/chat endpoints, no secrets in source. GUARDRAILS 1.5.x apply. |
 | NFR-06 | Privacy | Store the minimum personal data: no national ID, no student GPS history; landlord phone exposed only to signed-in users; chat visible only to its two participants and Admin on report. |
 | NFR-07 | Availability | Read features degrade gracefully offline: last list page, viewed details, favourites and conversations are served from the on-device cache with an "offline" banner. |
-| NFR-08 | Usability | Bilingual UI: English (en-US) and Vietnamese (vi-VN), switchable in-app (US15, `BR-I18N-01..04`); strings in `.resx`; touch targets ≥ 48 dp, WCAG 2.2 AA contrast, every list has loading/empty/error states. |
+| NFR-08 | Usability | Bilingual UI: English (en-US) and Vietnamese (vi-VN), switchable in-app (`BR-I18N-01..04`, `UC-25`, `SCR-ACC-03`); strings in `.resx`; touch targets ≥ 48 dp, WCAG 2.2 AA contrast, every list has loading/empty/error states. |
 | NFR-09 | Platform | Android 7.0+ (API 24) is the only tested target, demonstrated on the emulator and team phones (ADR-013; no store or APK distribution). Code stays cross-platform, but iOS is not built or tested (no Mac / Apple Developer account); Windows/MacCatalyst not supported in MVP. |
 | NFR-10 | Maintainability | Hexagonal architecture rules in `.agents/GUARDRAILS.md`; ≥ 80% line coverage on Domain/Application; CI green on every PR to `develop2`. |
 | NFR-11 | Cost | Only free tiers/free OSS (see [ADR index](adr/index.md)); budget sheet caps paid cloud at 11 M VND. |

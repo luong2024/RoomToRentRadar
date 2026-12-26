@@ -19,11 +19,6 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// Lifecycle of <c>SCR-LL-01</c> (US08, UC-30..UC-33, ADR-011): cached profile plus
-/// <c>GET /api/auth/me</c>, 5 status chips, server-side filter, paging, 4 self-service transitions
-/// and language switching.
-/// </summary>
 public partial class MyListingsPageModel : BasePageModel
 {
     public const int PageSize = 20;
@@ -71,10 +66,8 @@ public partial class MyListingsPageModel : BasePageModel
 
     public ObservableCollection<MyListingStatusChipItem> StatusChips { get; }
 
-    /// <summary>Test hook replacing the transition confirmation dialog (US08 UC-33).</summary>
     public Func<MyListingTransitionAction, string?, Task<bool>>? ConfirmTransitionOverride { get; set; }
 
-    /// <summary>Test hook replacing an informational alert dialog.</summary>
     public Func<string, Task>? ShowAlertOverride { get; set; }
 
     [ObservableProperty]
@@ -166,7 +159,6 @@ public partial class MyListingsPageModel : BasePageModel
 
     public string FilterDescription => AppResources.GetString("MyListings_FilterDescription");
 
-    /// <summary>Called by the page each time it appears.</summary>
     public async Task AppearAsync()
     {
         InvalidateRead();
@@ -202,7 +194,6 @@ public partial class MyListingsPageModel : BasePageModel
         }
     }
 
-    /// <summary>Called when the page disappears; cancels any in-flight read and rejects late responses.</summary>
     public void Disappear()
     {
         _readCts?.Cancel();
@@ -247,7 +238,6 @@ public partial class MyListingsPageModel : BasePageModel
         }
         catch (OperationCanceledException)
         {
-            // A newer intent owns the list now; keep the loaded cards.
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
@@ -369,7 +359,7 @@ public partial class MyListingsPageModel : BasePageModel
 
     protected override void OnLanguageChanged()
     {
-        var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var culture = AppCulture.Current;
 
         foreach (var chip in StatusChips)
         {
@@ -483,10 +473,6 @@ public partial class MyListingsPageModel : BasePageModel
         }
     }
 
-    /// <summary>
-    /// Best-effort token rotation after the cached verification flag may have changed (BR-AUTH-03).
-    /// Returns <c>true</c> only when a refreshed profile confirmed the account is verified.
-    /// </summary>
     private async Task<bool> TryRefreshSessionAsync()
     {
         try
@@ -515,15 +501,10 @@ public partial class MyListingsPageModel : BasePageModel
         }
         catch (Exception)
         {
-            // Best effort only: a refresh failure must never erase the latest profile.
             return false;
         }
     }
 
-    /// <summary>
-    /// Runs one of the four self-service transitions (UC-33, BR-LST-04/07): guard, latest GET for the
-    /// <c>Version</c>, confirmation, exactly one <c>If-Match</c> call, then a list+counts reload (UC-33, BR-LST-04/07, ADR-011/012).
-    /// </summary>
     private async Task RunTransitionAsync(MyListingCardItem? card, MyListingTransitionAction action)
     {
         if (card is null
@@ -535,7 +516,6 @@ public partial class MyListingsPageModel : BasePageModel
             return;
         }
 
-        // UC-33: set busy before the first await so a double tap cannot send a second request.
         card.IsActionBusy = true;
         try
         {
@@ -552,13 +532,12 @@ public partial class MyListingsPageModel : BasePageModel
 
             if (detail is null || detail.Status != card.Status || !MyListingStateRules.CanApply(detail.Status, action))
             {
-                // ADR-012: the listing moved on (or is no longer actionable); never send the stale transition.
                 await ShowAlertAsync(AppResources.GetString("Error_ETAG_MISMATCH"));
                 await ReloadCurrentFilterAsync();
                 return;
             }
 
-            var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+            var culture = AppCulture.Current;
             var message = BuildConfirmationMessage(action, culture);
             if (!await ConfirmTransitionAsync(action, message))
             {
@@ -575,7 +554,6 @@ public partial class MyListingsPageModel : BasePageModel
                 return;
             }
 
-            // ADR-011: reloading the current filter makes the changed item leave a filter it no longer matches.
             await ReloadCurrentFilterAsync();
         }
         finally
@@ -584,7 +562,6 @@ public partial class MyListingsPageModel : BasePageModel
         }
     }
 
-    /// <summary>One gateway switch for the four transitions; never retries on its own.</summary>
     private Task<MyListingDetailDto> SendTransitionAsync(
         MyListingTransitionAction action,
         string roomId,
@@ -601,7 +578,6 @@ public partial class MyListingsPageModel : BasePageModel
     {
         if (exception is ApiException { IsNetworkError: true })
         {
-            // UC-33: offline means an unknown outcome; keep the cards and never claim success.
             await ShowAlertAsync(AppResources.GetString("Error_NETWORK_ERROR"));
             return;
         }
@@ -611,7 +587,6 @@ public partial class MyListingsPageModel : BasePageModel
             switch (apiException.StatusCode)
             {
                 case HttpStatusCode.Unauthorized:
-                    // BR-AUTH-07: ask for sign-in at most once; no success claim.
                     await RequestSignInAsync(guarded: true);
                     return;
 
@@ -620,20 +595,17 @@ public partial class MyListingsPageModel : BasePageModel
                     return;
 
                 case HttpStatusCode.NotFound:
-                    // ADR-012: missing/not-owned listing; refresh the list and counts.
                     await ShowAlertAsync(AppResources.GetString("Error_ROOM_NOT_FOUND"));
                     await ReloadCurrentFilterAsync();
                     return;
 
                 case HttpStatusCode.Conflict:
                 case HttpStatusCode.PreconditionFailed:
-                    // ADR-012: show the mapped conflict, reload, and never resend the mutation.
                     await ShowAlertAsync(ErrorMessageMapper.Map(apiException, AppResources.Culture));
                     await ReloadCurrentFilterAsync();
                     return;
 
                 case HttpStatusCode.PreconditionRequired:
-                    // 428 has no dedicated client string; the documented data-changed message is used.
                     await ShowAlertAsync(AppResources.GetString("Error_ETAG_MISMATCH"));
                     await ReloadCurrentFilterAsync();
                     return;
@@ -653,7 +625,6 @@ public partial class MyListingsPageModel : BasePageModel
 
         if (string.Equals(exception.ErrorCode, ProblemCodes.LandlordNotApproved, StringComparison.Ordinal))
         {
-            // BR-AUTH-03: try one token/profile sync, then reflect the server's truth (never bypass).
             var refreshedVerified = await TryRefreshSessionAsync();
             if (!refreshedVerified)
             {
@@ -683,7 +654,7 @@ public partial class MyListingsPageModel : BasePageModel
 #if !UNIT_TESTS
         if (Microsoft.Maui.Controls.Shell.Current is { } shell)
         {
-            var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+            var culture = AppCulture.Current;
             return shell.DisplayAlertAsync(
                 AppResources.GetString($"MyListings_Confirm_{action}_Title", culture),
                 message,

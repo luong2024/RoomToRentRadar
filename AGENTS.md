@@ -4,7 +4,7 @@
 CONTEXT NOTE — read this first in a new session (last updated 2026-11-12).
 - Source of truth = docs/ in this repo. The PO plan "06. Project Plan - Group 2.xlsx" lives untracked at the repo root on the
   team's machines and is NEVER committed; sheet "Sprint 1" lists US01–US13 with task IDs Txx.y and owners.
-- Scope = US01–US13 (PO) + team additions US14 (chat, 2026-11-11) and US15 (EN/VI language switch, 2026-11-12).
+- Scope = US01–US21 (where US15 = online room deposit payment; EN/VI language switch is NFR-08). Sprint 2–4 roadmap features per Google Sheet are tracked in docs/prd.md §5.1.
   Tasks proposed by the team but not yet in the plan are marked "*": T07.3, T08.5, T08.6, T12.3, T13.4, T14.2, T15.1, T15.2.
   They (and a "base tasks" split to reduce merge conflicts) wait for confirmation at the next report meeting.
 - Target UI = Claude Design canvas https://claude.ai/artifact/BaGFGEWwf3G4W9ewRd5B1i (link-shared; ask thinhlai06 if it does not open).
@@ -23,7 +23,7 @@ CONTEXT NOTE — read this first in a new session (last updated 2026-11-12).
 ## 1. Overview
 
 - **Product:** mobile app that helps ICTU / Thái Nguyên University students find **verified** rooms near their campus ("Rightmove for students"). Landlords publish listings, an Admin moderates.
-- **MVP scope:** US01–US13 from the project plan + team additions US14 in-app chat and US15 English/Vietnamese language switch. Anything else is out of scope (`docs/prd.md` §5.2).
+- **MVP scope:** US01–US21 (US15 = online deposit payment; EN/VI language switch is cross-cutting `NFR-08`), plus Sprint 2–4 planned features per `docs/prd.md` §5.1. Anything else is out of scope (`docs/prd.md` §5.2).
 - **Team:** PO = instructor · SM = Nguyễn Văn Tuân (`ngvantun205`) · Devs: `thinhlai06`, `Hieu209Cnttqtk22a`, `thienthedude`, `tranthuyduyen`.
 - **Quality bar:** 100% of AC met · 0 Critical / ≤ 3 High defects · CI green on every PR.
 
@@ -33,7 +33,7 @@ CONTEXT NOTE — read this first in a new session (last updated 2026-11-12).
 |---|---|
 | Client | .NET MAUI 10 (Android first), CommunityToolkit.Mvvm, Mapsui with OpenStreetMap tiles (ADR-006), SQLite cache |
 | Server | ASP.NET Core 10 controllers, JWT bearer, SignalR, `BackgroundService` |
-| Data | **SQLite only** (`Datastore.Sqlite`); `Datastore.CosmosDb` is frozen (ADR-002) |
+| Data | **SQLite** (`Datastore.Sqlite`, local DB); online DB is **TBD (Chưa xác định)**; `Datastore.CosmosDb` is frozen (ADR-002) |
 | External | Google OIDC (ICTU SSO), FCM push, OpenRouteService routing — each behind a port with a mock |
 | Tests | NUnit 4 + NSubstitute; Appium for E2E |
 | CI | GitHub Actions `.github/workflows/ci.yml` (build API + unit tests, build Android) |

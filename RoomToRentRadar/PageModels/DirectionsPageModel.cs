@@ -214,9 +214,9 @@ public partial class DirectionsPageModel : ObservableObject
 
     public bool ShowTripCard => IsLoading || IsPreview || HasError;
 
-    public string MotorbikeChipDescription => $"{AppResources.GetString("Dir_Motorbike", Culture)}, {MotorbikeDurationText}";
+    public string MotorbikeChipDescription => $"{AppResources.GetString("Dir_Motorbike", AppCulture.Current)}, {MotorbikeDurationText}";
 
-    public string WalkingChipDescription => $"{AppResources.GetString("Dir_Walking", Culture)}, {WalkingDurationText}";
+    public string WalkingChipDescription => $"{AppResources.GetString("Dir_Walking", AppCulture.Current)}, {WalkingDurationText}";
 
     public string NextTurnDescription => $"{DistanceToTurnText}, {NextTurnInstruction}";
 
@@ -637,7 +637,7 @@ public partial class DirectionsPageModel : ObservableObject
         {
             _loadError = (SelectedMode == TravelMode.Motorbike ? motoError : walkError) ?? motoError ?? walkError;
             IsOffline = _loadError is ApiException { IsNetworkError: true };
-            ErrorText = ErrorMessageMapper.Map(_loadError, Culture);
+            ErrorText = ErrorMessageMapper.Map(_loadError, AppCulture.Current);
             State = DirectionsState.Error;
             _onSceneInvalidated();
             return;
@@ -772,7 +772,7 @@ public partial class DirectionsPageModel : ObservableObject
         _lastRerouteAt = _clock();
         _rerouteFailedNotice = false;
         State = DirectionsState.Rerouting;
-        RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", Culture);
+        RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", AppCulture.Current);
         _onSceneInvalidated();
 
         try
@@ -788,7 +788,7 @@ public partial class DirectionsPageModel : ObservableObject
 
             if (!IsDrivable(newRoute))
             {
-                KeepRouteAfterFailedReroute(AppResources.GetString("Dir_RerouteFailed", Culture));
+                KeepRouteAfterFailedReroute(AppResources.GetString("Dir_RerouteFailed", AppCulture.Current));
                 return;
             }
 
@@ -825,8 +825,8 @@ public partial class DirectionsPageModel : ObservableObject
             }
 
             KeepRouteAfterFailedReroute(ex is ApiException { ErrorCode: ProblemCodes.RateLimited }
-                ? ErrorMessageMapper.Map(ex, Culture)
-                : AppResources.GetString("Dir_RerouteFailed", Culture));
+                ? ErrorMessageMapper.Map(ex, AppCulture.Current)
+                : AppResources.GetString("Dir_RerouteFailed", AppCulture.Current));
         }
         finally
         {
@@ -869,11 +869,11 @@ public partial class DirectionsPageModel : ObservableObject
 
         if (IsRerouting)
         {
-            RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", Culture);
+            RouteBannerText = AppResources.GetString("Dir_OffRouteRerouting", AppCulture.Current);
         }
         else if (_rerouteFailedNotice)
         {
-            RouteBannerText = AppResources.GetString("Dir_RerouteFailed", Culture);
+            RouteBannerText = AppResources.GetString("Dir_RerouteFailed", AppCulture.Current);
         }
 
         if (IsArrived)
@@ -883,21 +883,21 @@ public partial class DirectionsPageModel : ObservableObject
 
         if (HasError && _loadError is not null)
         {
-            ErrorText = ErrorMessageMapper.Map(_loadError, Culture);
+            ErrorText = ErrorMessageMapper.Map(_loadError, AppCulture.Current);
         }
     }
 
     private void UpdateOriginAndDestinationTexts()
     {
         OriginText = OriginIsUserLocation
-            ? AppResources.GetString("Dir_YourLocation", Culture)
+            ? AppResources.GetString("Dir_YourLocation", AppCulture.Current)
             : _campusName;
         DestinationText = _roomTitle;
     }
 
     private void UpdatePreviewTexts(DirectionsDto route)
     {
-        var culture = Culture;
+        var culture = AppCulture.Current;
         MotorbikeDurationText = IsDrivable(_motorbikeRoute)
             ? DirectionTexts.FormatDuration(_motorbikeRoute!.DurationSeconds, culture)
             : NoDuration;
@@ -930,7 +930,7 @@ public partial class DirectionsPageModel : ObservableObject
 
     private void UpdateActiveTexts(RouteProgress progress)
     {
-        var culture = Culture;
+        var culture = AppCulture.Current;
         RemainingDurationText = DirectionTexts.FormatDuration(progress.RemainingDurationSeconds, culture);
         var eta = DirectionTexts.FormatArrivalTime(_clock().ToLocalTime(), progress.RemainingDurationSeconds, culture);
         var left = string.Format(
@@ -965,14 +965,12 @@ public partial class DirectionsPageModel : ObservableObject
 
     private void UpdateArrivedTexts()
     {
-        ArrivedText = AppResources.GetString("Dir_ArrivedTitle", Culture);
-        ArrivedSubtitleText = AppResources.GetString("Dir_ArrivedSubtitle", Culture);
+        ArrivedText = AppResources.GetString("Dir_ArrivedTitle", AppCulture.Current);
+        ArrivedSubtitleText = AppResources.GetString("Dir_ArrivedSubtitle", AppCulture.Current);
     }
 
     private static bool IsUnauthorized(Exception? ex) =>
         ex is ApiException { StatusCode: HttpStatusCode.Unauthorized };
-
-    private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
 
     private static double ComputeBearingDegrees(GeoPoint from, GeoPoint to)
     {

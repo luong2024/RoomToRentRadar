@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Maps.Core;
 
 namespace RoomToRentRadar.PageModels;
@@ -36,7 +37,7 @@ public partial class MapPageModel
         _directionsCampusId = _campusId;
 
         var destination = new GeoPoint(room.Latitude, room.Longitude);
-        var label = CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, TextCulture);
+        var label = CultureFormatting.FormatCompactMoney(room.MonthlyRentVnd, AppCulture.Current);
         await Directions.OpenAsync(room.Id, room.Title, destination, label, _campusPosition, CampusName);
     }
 

@@ -17,7 +17,6 @@ using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Display item for a single row in the SCR-ACC-03 language picker sheet (US15).</summary>
 public sealed record LanguageOptionItem(
     string Code,
     string Badge,
@@ -70,7 +69,7 @@ public partial class AccountPageModel : ObservableObject
 
     [ObservableProperty]
     public partial string LanguageName { get; set; } =
-        GetLanguageDisplayName(AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture);
+        GetLanguageDisplayName(AppCulture.CurrentUI);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AppearanceRowDescription))]
@@ -198,7 +197,7 @@ public partial class AccountPageModel : ObservableObject
 
     private void OnLocalizationChanged()
     {
-        var culture = AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+        var culture = AppCulture.CurrentUI;
         ApplyCultureMetadata(culture);
         RefreshLanguageOptions();
         RefreshThemeState();
@@ -230,7 +229,6 @@ public partial class AccountPageModel : ObservableObject
 
     public async Task InitializeAsync()
     {
-        // 1. Load instantly from cached profile in secure store
         var user = await _sessionStore.GetCachedUserProfileAsync();
         if (user != null)
         {
@@ -242,7 +240,6 @@ public partial class AccountPageModel : ObservableObject
             RoleBadgeText = AppResources.GetString("Role_Guest");
         }
 
-        // 2. Refresh asynchronously from Backend API /api/auth/me if online
         try
         {
             var token = await _sessionStore.GetAccessTokenAsync();
@@ -257,7 +254,6 @@ public partial class AccountPageModel : ObservableObject
         }
         catch (Exception ex)
         {
-            // Offline or network error: gracefully keep cached profile
             Trace.TraceWarning("Account profile refresh failed: {0}", ex.Message);
         }
 
@@ -276,7 +272,6 @@ public partial class AccountPageModel : ObservableObject
         }
     }
 
-    // BR-CMP-02 / UC-02 A1: reconcile with the profile, then resolve the campus short name.
     private async Task LoadCampusAsync()
     {
         if (_campusSelection == null)
@@ -291,7 +286,6 @@ public partial class AccountPageModel : ObservableObject
         }
         catch (Exception ex)
         {
-            // Offline: the stored campus id is still shown.
             Trace.TraceWarning("Campus refresh failed: {0}", ex.Message);
         }
 
@@ -306,7 +300,6 @@ public partial class AccountPageModel : ObservableObject
         }
     }
 
-    // BR-I18N-02: reconcile saved language with the signed-in profile when Account opens.
     private async Task LoadLanguageAsync()
     {
         if (_languageService == null)
@@ -377,17 +370,14 @@ public partial class AccountPageModel : ObservableObject
         {
             IsBusy = true;
 
-            // 1. Retrieve stored tokens
             var refreshToken = await _sessionStore.GetRefreshTokenAsync();
             var accessToken = await _sessionStore.GetAccessTokenAsync();
 
-            // 2. Unregister device push token while bearer token is still valid (ADR-010)
             if (_pushRegistrationCoordinator != null)
             {
                 await _pushRegistrationCoordinator.UnregisterOnSignOutAsync();
             }
 
-            // 3. Connect to Backend Logout API: POST /api/auth/revoke
             if (!string.IsNullOrWhiteSpace(refreshToken))
             {
                 try
@@ -397,14 +387,11 @@ public partial class AccountPageModel : ObservableObject
                 }
                 catch (Exception)
                 {
-                    // Fail-safe: Even if server or network fails, proceed to clear local store
-                    // to prevent locking the user out on this device.
                 }
             }
         }
         finally
         {
-            // 4. Purge device credentials & session profile
             await _sessionStore.ClearSessionAsync();
             _notificationBadgeService?.Clear();
             NotificationsCount = string.Empty;
@@ -418,7 +405,6 @@ public partial class AccountPageModel : ObservableObject
             RoleBadgeText = AppResources.GetString("Role_Guest", new System.Globalization.CultureInfo(GetCurrentLanguageCode()));
             IsBusy = false;
 
-            // 4. Return to the guest tab set (T00.15 AC-4: //explore)
             if (_navigation != null)
             {
                 await _navigation.SignOutToGuestAsync();
@@ -522,7 +508,7 @@ public partial class AccountPageModel : ObservableObject
     private void RefreshThemeState()
     {
         var currentCode = _themeService?.CurrentTheme ?? _fallbackThemeCode;
-        var uiCulture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        var uiCulture = AppCulture.CurrentUI;
 
         ThemeName = GetThemeDisplayName(currentCode, uiCulture);
         ThemeOptions =
@@ -596,8 +582,8 @@ public partial class AccountPageModel : ObservableObject
     private void RefreshLanguageOptions()
     {
         var currentCode = _languageService?.CurrentLanguage
-            ?? LanguageCodes.FromDeviceCulture(AppResources.Culture ?? CultureInfo.CurrentUICulture);
-        var uiCulture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            ?? LanguageCodes.FromDeviceCulture(AppCulture.CurrentUI);
+        var uiCulture = AppCulture.CurrentUI;
 
         LanguageOptions =
         [
@@ -814,7 +800,6 @@ public partial class AccountPageModel : ObservableObject
         }
     }
 
-    /// <summary>Keeps the singleton campus service from rooting this transient PageModel.</summary>
     private sealed class WeakCampusSubscription
     {
         private readonly WeakReference<AccountPageModel> _target;
@@ -836,7 +821,6 @@ public partial class AccountPageModel : ObservableObject
         }
     }
 
-    /// <summary>Keeps the singleton language service from rooting this transient PageModel.</summary>
     private sealed class WeakLanguageSubscription
     {
         private readonly WeakReference<AccountPageModel> _target;
@@ -858,7 +842,6 @@ public partial class AccountPageModel : ObservableObject
         }
     }
 
-    /// <summary>Keeps the singleton theme service from rooting this transient PageModel.</summary>
     private sealed class WeakThemeSubscription
     {
         private readonly WeakReference<AccountPageModel> _target;
