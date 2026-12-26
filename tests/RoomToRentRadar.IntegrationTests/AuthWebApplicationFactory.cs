@@ -21,6 +21,14 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
     public const string TestJwtSecret = "integration-test-hmac-sha256-secret-key-at-least-32-bytes";
     public const string TestIssuer = "RoomToRentRadar.Api";
     public const string TestAudience = "RoomToRentRadar.Client";
+    public const string TestTermsVersion = "2026-01";
+    public const string TestTermsContent = "Test Terms of Service content for integration tests.";
+    public const string TestPrivacyVersion = "2026-01";
+    public const string TestPrivacyContent = "Test Privacy Policy content for integration tests.";
+    public static readonly string TestTermsDocumentHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TestTermsVersion, TestTermsContent);
+    public static readonly string TestPrivacyDocumentHash =
+        RoomToRentRadar.Application.Options.TermsOptions.ComputeDocumentHash(TestPrivacyVersion, TestPrivacyContent);
 
     private readonly int _authPermitLimit;
     private readonly int _routingPermitLimit;
@@ -66,6 +74,18 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
                 ["RateLimiting:AuthWindowSeconds"] = "60",
                 ["RateLimiting:RoutingPermitLimit"] = _routingPermitLimit.ToString(),
                 ["RateLimiting:RoutingWindowSeconds"] = "60",
+                ["RateLimiting:TermsPermitLimit"] = "100",
+                ["RateLimiting:TermsWindowSeconds"] = "60",
+                ["Terms:TermsVersion"] = "2026-01",
+                ["Terms:TermsEffectiveAtUtc"] = "2026-01-01T00:00:00Z",
+                ["Terms:TermsTitle"] = "Terms of Service",
+                ["Terms:TermsSummary"] = "Test Terms of Service summary.",
+                ["Terms:TermsContent"] = "Test Terms of Service content for integration tests.",
+                ["Terms:PrivacyVersion"] = "2026-01",
+                ["Terms:PrivacyEffectiveAtUtc"] = "2026-01-01T00:00:00Z",
+                ["Terms:PrivacyTitle"] = "Privacy Policy",
+                ["Terms:PrivacySummary"] = "Test Privacy Policy summary.",
+                ["Terms:PrivacyContent"] = "Test Privacy Policy content for integration tests.",
                 ["KycStorage:AccountName"] = "devstoreaccount1",
                 ["KycStorage:AccountKey"] = "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==",
                 ["KycStorage:ContainerName"] = "kyc",

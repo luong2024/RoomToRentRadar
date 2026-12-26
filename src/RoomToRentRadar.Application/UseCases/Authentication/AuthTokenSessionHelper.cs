@@ -16,7 +16,8 @@ internal static class AuthTokenSessionHelper
         ITokenService tokenService,
         IUnitOfWork unitOfWork,
         DateTimeOffset utcNow,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LegalDocumentsSnapshot? currentLegalDocs = null)
     {
         var accessToken = tokenService.GenerateAccessToken(user, utcNow);
         var refreshToken = tokenService.GenerateRefreshToken(utcNow);
@@ -31,22 +32,35 @@ internal static class AuthTokenSessionHelper
         await refreshTokenRepository.AddAsync(refreshTokenEntity, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return MapToAuthenticationResult(user, accessToken, refreshToken.RawToken, refreshToken.ExpiresAt);
+        return MapToAuthenticationResult(user, accessToken, refreshToken.RawToken, refreshToken.ExpiresAt, currentLegalDocs);
     }
 
     public static AuthenticationResult MapToAuthenticationResult(
         User user,
         GeneratedAccessToken accessToken,
         string rawRefreshToken,
-        DateTimeOffset refreshTokenExpiresAt) =>
-        new(
-            user.Id,
-            user.Email.Value,
-            user.Role.ToRoleName(),
-            accessToken.Token,
-            accessToken.ExpiresAt,
-            rawRefreshToken,
-            refreshTokenExpiresAt);
+        DateTimeOffset refreshTokenExpiresAt,
+        LegalDocumentsSnapshot? currentLegalDocs = null)
+    {
+        var requiresTerms = currentLegalDocs is not null && user.RequiresTermsAcceptance(currentLegalDocs.Terms.Version);
+        var requiresPrivacy = currentLegalDocs is not null && user.RequiresPrivacyAcceptance(currentLegalDocs.Privacy.Version);
+
+        return new AuthenticationResult(
+            UserId: user.Id,
+            Email: user.Email.Value,
+            Role: user.Role.ToRoleName(),
+            AccessToken: accessToken.Token,
+            AccessTokenExpiresAt: accessToken.ExpiresAt,
+            RefreshToken: rawRefreshToken,
+            RefreshTokenExpiresAt: refreshTokenExpiresAt,
+            AcceptedTermsVersion: user.AcceptedTermsVersion,
+            CurrentTermsVersion: currentLegalDocs?.Terms.Version,
+            RequiresTermsAcceptance: requiresTerms,
+            AcceptedPrivacyVersion: user.AcceptedPrivacyVersion,
+            CurrentPrivacyVersion: currentLegalDocs?.Privacy.Version,
+            RequiresPrivacyAcceptance: requiresPrivacy,
+            RequiresLegalAcceptance: requiresTerms || requiresPrivacy);
+    }
 
     public static async Task RevokeTokenFamilyAsync(
         Guid tokenFamily,

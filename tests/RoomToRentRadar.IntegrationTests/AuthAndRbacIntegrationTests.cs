@@ -57,7 +57,7 @@ public class AuthAndRbacIntegrationTests
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "Student.User@ICTU.edu.vn",
             "SecurePass123",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var rawBody = await registerResponse.Content.ReadAsStringAsync();
         var registered = await registerResponse.Content.ReadFromJsonAsync<RegisterUserResponse>();
@@ -95,13 +95,13 @@ public class AuthAndRbacIntegrationTests
         var first = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "dup@example.com",
             "SecurePass123",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var duplicate = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "DUP@example.com",
             "AnotherPass123",
-            "LANDLORD"));
+            "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var problem = await duplicate.Content.ReadFromJsonAsync<ProblemDetails>();
 
@@ -119,7 +119,7 @@ public class AuthAndRbacIntegrationTests
         var response = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "escalate@example.com",
             "SecurePass123",
-            "ADMIN"));
+            "ADMIN", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
@@ -134,7 +134,7 @@ public class AuthAndRbacIntegrationTests
 
         var googleResponse = await _client.PostAsJsonAsync("/api/v1/auth/google", new LoginWithGoogleRequest(
             "google-token-landlord",
-            "LANDLORD"));
+            "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var session = await googleResponse.Content.ReadFromJsonAsync<AuthSessionResponse>();
 
@@ -150,7 +150,7 @@ public class AuthAndRbacIntegrationTests
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "local.only@example.com",
             "SecurePass123",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         _factory.GoogleVerifier.RegisterValidToken(
             "google-token-conflict",
@@ -159,7 +159,7 @@ public class AuthAndRbacIntegrationTests
 
         var conflictResponse = await _client.PostAsJsonAsync("/api/v1/auth/google", new LoginWithGoogleRequest(
             "google-token-conflict",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         Assert.That(conflictResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
     }
@@ -170,7 +170,7 @@ public class AuthAndRbacIntegrationTests
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "session@example.com",
             "SecurePass123",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
             "session@example.com",
@@ -215,7 +215,7 @@ public class AuthAndRbacIntegrationTests
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "student@example.com",
             "SecurePass123",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         var studentSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
             "student@example.com",
             "SecurePass123"))).Content.ReadFromJsonAsync<AuthSessionResponse>())!;
@@ -224,7 +224,7 @@ public class AuthAndRbacIntegrationTests
         await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "landlord@example.com",
             "SecurePass123",
-            "LANDLORD"));
+            "LANDLORD", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         var landlordSession = (await (await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
             "landlord@example.com",
             "SecurePass123"))).Content.ReadFromJsonAsync<AuthSessionResponse>())!;
@@ -355,11 +355,11 @@ public class AuthAndRbacIntegrationTests
 
         var request1 = _client.PostAsJsonAsync("/api/v1/auth/google", new LoginWithGoogleRequest(
             "concurrent-token-1",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var request2 = _client.PostAsJsonAsync("/api/v1/auth/google", new LoginWithGoogleRequest(
             "concurrent-token-2",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
 
         var responses = await Task.WhenAll(request1, request2);
 
@@ -405,7 +405,7 @@ public class AuthAndRbacIntegrationTests
     public async Task Logout_WithValidSession_ShouldReturn204NoContent_AndSubsequentRefreshShouldFailWith401()
     {
         var email = $"logout.valid.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
         var session = await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>();
 
@@ -420,7 +420,7 @@ public class AuthAndRbacIntegrationTests
     public async Task Logout_WhenAccessTokenExpired_ShouldStillSucceedWith204NoContent()
     {
         var email = $"logout.expiredjwt.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
         var session = await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>();
 
@@ -449,7 +449,7 @@ public class AuthAndRbacIntegrationTests
     public async Task Logout_WhenCalledRepeatedlyWithSameToken_ShouldBeIdempotentAndReturn204NoContent()
     {
         var email = $"logout.idempotent.{Guid.NewGuid():N}@ictu.edu.vn";
-        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT"));
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "SecurePass123", "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "SecurePass123"));
         var session = await loginRes.Content.ReadFromJsonAsync<AuthSessionResponse>();
 

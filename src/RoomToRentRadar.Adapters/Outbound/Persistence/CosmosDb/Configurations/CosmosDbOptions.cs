@@ -56,6 +56,8 @@ public sealed class CosmosDbOptions
 
     public string InspectionChecklistsContainerName { get; set; } = "InspectionChecklists";
 
+    public string TermsAcceptancesContainerName { get; set; } = "TermsAcceptances";
+
     private string _roomsContainerName = "Rooms";
     private string? _containerName;
 

@@ -21,11 +21,13 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
+using RoomToRentRadar.Adapters.Outbound.Terms;
 using RoomToRentRadar.Adapters.Outbound.Realtime;
 using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
+using RoomToRentRadar.Application.UseCases.Terms;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Application.UseCases.Chat;
@@ -72,6 +74,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
         services.AddScoped<IRefreshSessionUseCase, RefreshSessionUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
+        services.AddScoped<IGetCurrentTermsUseCase, GetCurrentTermsUseCase>();
+        services.AddScoped<IGetMyTermsStatusUseCase, GetMyTermsStatusUseCase>();
+        services.AddScoped<IAcceptTermsUseCase, AcceptTermsUseCase>();
         services.AddScoped<IAccountSecurityValidator, AccountSecurityValidator>();
         services.AddScoped<DeleteConversationUseCase>();
         services.AddScoped<ICreateConversationUseCase, CreateConversationUseCase>();
@@ -131,6 +136,17 @@ public static class ServiceCollectionExtensions
             .AddOptions<GoogleAuthOptions>()
             .Bind(configuration.GetSection(GoogleAuthOptions.SectionName));
 
+        services.AddSingleton<IValidateOptions<TermsOptions>>(sp =>
+        {
+            var resolvedEnvironment = environment ?? sp.GetService<IHostEnvironment>();
+            return new TermsOptionsValidator(allowHttpLocalhost: resolvedEnvironment?.IsDevelopment() ?? false);
+        });
+        services
+            .AddOptions<TermsOptions>()
+            .Bind(configuration.GetSection(TermsOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<ITermsProvider, ConfiguredTermsProvider>();
+
         services.AddSingleton<ICosmosDbContext>(sp =>
         {
             var cosmosOptions = sp.GetRequiredService<IOptions<CosmosDbOptions>>().Value;
@@ -143,6 +159,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CosmosUnitOfWork>());
         services.AddScoped<IUserRepository, CosmosUserRepository>();
         services.AddScoped<IUserReader>(sp => sp.GetRequiredService<IUserRepository>());
+        services.AddScoped<ITermsAcceptanceRepository, CosmosTermsAcceptanceRepository>();
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
         services.AddScoped<CosmosRentalConfirmationRepository>();
         services.AddScoped<IRentalConfirmationRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
@@ -293,6 +310,19 @@ public static class ServiceCollectionExtensions
                 limiterOptions,
                 RateLimitingPolicies.HouseRules,
                 options => (options.HouseRulesPermitLimit, options.HouseRulesWindowSeconds, 30, 60),
+                httpContext =>
+                {
+                    var claim = httpContext.User.FindFirst("sub")?.Value
+                        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    return Guid.TryParse(claim, out var userId) && userId != Guid.Empty
+                        ? $"user:{userId:N}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
+                });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.Terms,
+                options => (options.TermsPermitLimit, options.TermsWindowSeconds, 60, 60),
                 httpContext =>
                 {
                     var claim = httpContext.User.FindFirst("sub")?.Value

@@ -58,6 +58,7 @@ else
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.UseMiddleware<RoomToRentRadar.Adapters.Inbound.WebApi.Middleware.LegalAcceptanceEnforcementMiddleware>();
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat", options => options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
 

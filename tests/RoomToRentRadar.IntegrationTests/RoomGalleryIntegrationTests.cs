@@ -444,7 +444,7 @@ public class RoomGalleryIntegrationTests
     {
         var registerRes = await _client.PostAsJsonAsync(
             "/api/v1/auth/register",
-            new RegisterUserRequest(email, "StrongPass123!", role));
+            new RegisterUserRequest(email, "StrongPass123!", role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         Assert.That(registerRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var loginRes = await _client.PostAsJsonAsync(

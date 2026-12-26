@@ -100,7 +100,7 @@ public class RoomDetailsIntegrationTests
         var registerResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(
             "signedin.student@ictu.edu.vn",
             "StrongPassword123!",
-            "STUDENT"));
+            "STUDENT", TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         Assert.That(registerResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(
@@ -153,6 +153,9 @@ public class RoomDetailsIntegrationTests
             UserRole.Student,
             now);
         verifiedUser.MarkAsVerified(now);
+        verifiedUser.AcceptTerms(AuthWebApplicationFactory.TestTermsVersion, now);
+        verifiedUser.AcceptPrivacy(AuthWebApplicationFactory.TestPrivacyVersion, now);
+        verifiedUser.ConfirmAge18Plus(now);
 
         var userDoc = CosmosUnitOfWork.MapUserToDocument(verifiedUser);
         await _factory.CosmosDb.Users.CreateItemAsync(userDoc, userDoc.Id);

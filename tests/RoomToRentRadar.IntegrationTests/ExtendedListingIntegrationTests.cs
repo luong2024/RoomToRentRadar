@@ -570,6 +570,9 @@ public sealed class ExtendedListingIntegrationTests
             UserRole.Student,
             now);
         verifiedUser.MarkAsVerified(now);
+        verifiedUser.AcceptTerms(AuthWebApplicationFactory.TestTermsVersion, now);
+        verifiedUser.AcceptPrivacy(AuthWebApplicationFactory.TestPrivacyVersion, now);
+        verifiedUser.ConfirmAge18Plus(now);
 
         var userDoc = CosmosUnitOfWork.MapUserToDocument(verifiedUser);
         await _factory.CosmosDb.Users.CreateItemAsync(userDoc, userDoc.Id);
@@ -584,7 +587,7 @@ public sealed class ExtendedListingIntegrationTests
     private static async Task<AuthSessionResponse> RegisterAndLoginWithClientAsync(HttpClient client, string role)
     {
         var email = $"ext-{Guid.NewGuid():N}@example.test";
-        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role));
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role, TermsAccepted: true, TermsVersion: "2026-01", PrivacyAccepted: true, PrivacyVersion: "2026-01", AgeConfirmed: true, TermsDocumentHash: AuthWebApplicationFactory.TestTermsDocumentHash, PrivacyDocumentHash: AuthWebApplicationFactory.TestPrivacyDocumentHash));
         Assert.That(reg.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
         Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));

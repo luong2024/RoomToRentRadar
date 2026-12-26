@@ -271,10 +271,6 @@ public sealed class CosmosUserRepository : IUserRepository, ICosmosUnitOfWorkPar
             _userEtags.TryGetValue(user.Id, out var expectedEtag);
 
             var previous = await _dbContext.Users.ReadItemAsync(doc.Id, doc.Id, cancellationToken);
-            if (inTransaction && previous is not null)
-            {
-                rollbackActions.Add(() => _dbContext.Users.UpsertItemAsync(previous, previous.Id, CancellationToken.None));
-            }
 
             var previousExternalKeys = previous?.ExternalLogins
                 .Select(el => ExternalLoginIndexDocument.BuildId(el.Provider, el.ProviderSubject))
@@ -333,6 +329,16 @@ public sealed class CosmosUserRepository : IUserRepository, ICosmosUnitOfWorkPar
                     cancellationToken);
 
                 _userEtags[user.Id] = replaced.ETag;
+                if (inTransaction && previous is not null)
+                {
+                    var rollbackEtag = replaced.ETag;
+                    rollbackActions.Add(() => _dbContext.Users.ReplaceItemAsync(
+                        previous,
+                        previous.Id,
+                        previous.Id,
+                        rollbackEtag,
+                        CancellationToken.None));
+                }
             }
             catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
             {
@@ -422,17 +428,22 @@ public sealed class CosmosUserRepository : IUserRepository, ICosmosUnitOfWorkPar
             el.CreatedAt));
 
         return User.Reconstitute(
-            Guid.Parse(doc.Id),
-            EmailAddress.Create(doc.Email),
-            doc.PasswordHash,
-            UserRoleExtensions.ParseRole(doc.Role),
-            doc.IsActive,
-            doc.SecurityStamp,
-            doc.CreatedAt,
-            doc.UpdatedAt,
-            doc.LastLoginAt,
-            logins,
-            doc.IsVerified);
+            id: Guid.Parse(doc.Id),
+            email: EmailAddress.Create(doc.Email),
+            passwordHash: doc.PasswordHash,
+            role: UserRoleExtensions.ParseRole(doc.Role),
+            isActive: doc.IsActive,
+            securityStamp: doc.SecurityStamp,
+            createdAt: doc.CreatedAt,
+            updatedAt: doc.UpdatedAt,
+            lastLoginAt: doc.LastLoginAt,
+            externalLogins: logins,
+            isVerified: doc.IsVerified,
+            acceptedTermsVersion: doc.AcceptedTermsVersion,
+            termsAcceptedAt: doc.TermsAcceptedAt,
+            acceptedPrivacyVersion: doc.AcceptedPrivacyVersion,
+            privacyAcceptedAt: doc.PrivacyAcceptedAt,
+            ageConfirmedAt: doc.AgeConfirmedAt);
     }
 
     public static UserDocument MapToDocument(User user)
@@ -450,6 +461,11 @@ public sealed class CosmosUserRepository : IUserRepository, ICosmosUnitOfWorkPar
             CreatedAt = user.CreatedAt,
             UpdatedAt = user.UpdatedAt,
             LastLoginAt = user.LastLoginAt,
+            AcceptedTermsVersion = user.AcceptedTermsVersion,
+            TermsAcceptedAt = user.TermsAcceptedAt,
+            AcceptedPrivacyVersion = user.AcceptedPrivacyVersion,
+            PrivacyAcceptedAt = user.PrivacyAcceptedAt,
+            AgeConfirmedAt = user.AgeConfirmedAt,
             ExternalLogins = user.ExternalLogins.Select(el => new UserExternalLoginDocument
             {
                 Id = el.Id.ToString(),

@@ -32,6 +32,16 @@ public sealed class User
 
     public DateTimeOffset? LastLoginAt { get; private set; }
 
+    public string? AcceptedTermsVersion { get; private set; }
+
+    public DateTimeOffset? TermsAcceptedAt { get; private set; }
+
+    public string? AcceptedPrivacyVersion { get; private set; }
+
+    public DateTimeOffset? PrivacyAcceptedAt { get; private set; }
+
+    public DateTimeOffset? AgeConfirmedAt { get; private set; }
+
     public IReadOnlyCollection<UserExternalLogin> ExternalLogins => _externalLogins.AsReadOnly();
 
     private User()
@@ -158,6 +168,63 @@ public sealed class User
         UpdatedAt = utcNow;
     }
 
+    public void AcceptTerms(string termsVersion, DateTimeOffset acceptedAtUtc, DateTimeOffset? updatedAtUtc = null)
+    {
+        EnsureActive();
+        AcceptedTermsVersion = TermsAcceptanceRecord.NormalizeAndValidateVersion(
+            termsVersion,
+            LegalDocumentType.TermsOfService);
+        var normalizedAcceptedAt = acceptedAtUtc.ToUniversalTime();
+        TermsAcceptedAt = normalizedAcceptedAt;
+        var candidateUpdatedAt = (updatedAtUtc ?? normalizedAcceptedAt).ToUniversalTime();
+        UpdatedAt = candidateUpdatedAt > UpdatedAt ? candidateUpdatedAt : UpdatedAt;
+    }
+
+    public void AcceptPrivacy(string privacyVersion, DateTimeOffset acceptedAtUtc, DateTimeOffset? updatedAtUtc = null)
+    {
+        EnsureActive();
+        AcceptedPrivacyVersion = TermsAcceptanceRecord.NormalizeAndValidateVersion(
+            privacyVersion,
+            LegalDocumentType.PrivacyPolicy);
+        var normalizedAcceptedAt = acceptedAtUtc.ToUniversalTime();
+        PrivacyAcceptedAt = normalizedAcceptedAt;
+        var candidateUpdatedAt = (updatedAtUtc ?? normalizedAcceptedAt).ToUniversalTime();
+        UpdatedAt = candidateUpdatedAt > UpdatedAt ? candidateUpdatedAt : UpdatedAt;
+    }
+
+    public void ConfirmAge18Plus(DateTimeOffset utcNow)
+    {
+        EnsureActive();
+        if (AgeConfirmedAt.HasValue)
+        {
+            return;
+        }
+
+        var normalizedNow = utcNow.ToUniversalTime();
+        AgeConfirmedAt = normalizedNow;
+        UpdatedAt = normalizedNow > UpdatedAt ? normalizedNow : UpdatedAt;
+    }
+
+    public bool HasAcceptedTermsVersion(string requiredVersion) =>
+        !string.IsNullOrWhiteSpace(AcceptedTermsVersion) &&
+        !string.IsNullOrWhiteSpace(requiredVersion) &&
+        string.Equals(AcceptedTermsVersion.Trim(), requiredVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public bool HasAcceptedPrivacyVersion(string requiredVersion) =>
+        !string.IsNullOrWhiteSpace(AcceptedPrivacyVersion) &&
+        !string.IsNullOrWhiteSpace(requiredVersion) &&
+        string.Equals(AcceptedPrivacyVersion.Trim(), requiredVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public bool RequiresTermsAcceptance(string requiredTermsVersion) =>
+        Role != UserRole.Admin && !HasAcceptedTermsVersion(requiredTermsVersion);
+
+    public bool RequiresPrivacyAcceptance(string requiredPrivacyVersion) =>
+        Role != UserRole.Admin && !HasAcceptedPrivacyVersion(requiredPrivacyVersion);
+
+    public bool RequiresLegalAcceptance(string requiredTermsVersion, string requiredPrivacyVersion) =>
+        Role != UserRole.Admin &&
+        (!HasAcceptedTermsVersion(requiredTermsVersion) || !HasAcceptedPrivacyVersion(requiredPrivacyVersion));
+
     public void Deactivate(DateTimeOffset utcNow)
     {
         if (!IsActive)
@@ -236,7 +303,12 @@ public sealed class User
         DateTimeOffset updatedAt,
         DateTimeOffset? lastLoginAt,
         IEnumerable<UserExternalLogin>? externalLogins = null,
-        bool isVerified = false)
+        bool isVerified = false,
+        string? acceptedTermsVersion = null,
+        DateTimeOffset? termsAcceptedAt = null,
+        string? acceptedPrivacyVersion = null,
+        DateTimeOffset? privacyAcceptedAt = null,
+        DateTimeOffset? ageConfirmedAt = null)
     {
         var user = new User
         {
@@ -249,7 +321,12 @@ public sealed class User
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             LastLoginAt = lastLoginAt,
-            IsVerified = isVerified
+            IsVerified = isVerified,
+            AcceptedTermsVersion = string.IsNullOrWhiteSpace(acceptedTermsVersion) ? null : acceptedTermsVersion.Trim(),
+            TermsAcceptedAt = termsAcceptedAt?.ToUniversalTime(),
+            AcceptedPrivacyVersion = string.IsNullOrWhiteSpace(acceptedPrivacyVersion) ? null : acceptedPrivacyVersion.Trim(),
+            PrivacyAcceptedAt = privacyAcceptedAt?.ToUniversalTime(),
+            AgeConfirmedAt = ageConfirmedAt?.ToUniversalTime()
         };
 
         if (externalLogins is not null)
