@@ -28,7 +28,7 @@ public sealed class SqliteDbContext : IDisposable
         {
             _keepAliveInMemoryConnection = new SqliteConnection(settings.ConnectionString);
             _keepAliveInMemoryConnection.Open();
-            EnableForeignKeys(_keepAliveInMemoryConnection);
+            ConfigureConnection(_keepAliveInMemoryConnection);
         }
     }
 
@@ -43,7 +43,7 @@ public sealed class SqliteDbContext : IDisposable
 
         var connection = new SqliteConnection(_settings.ConnectionString);
         connection.Open();
-        EnableForeignKeys(connection);
+        ConfigureConnection(connection);
         return connection;
     }
 
@@ -67,28 +67,21 @@ public sealed class SqliteDbContext : IDisposable
             if (conn != _keepAliveInMemoryConnection)
             {
                 conn.Open();
-                // PRAGMA foreign_keys is a no-op inside a transaction, so it must precede Migrate.
-                EnableForeignKeys(conn);
+                ConfigureConnection(conn);
             }
 
             try
             {
                 SqliteMigrator.Migrate(conn);
 
-                // Campuses is reference data: always seeded, in every environment (H4 / ADR-002).
                 SeedCampuses(conn);
 
-                // BR-ADDR-01: address catalog is read-only reference data, seeded idempotently.
                 AddressCatalogSeeder.Seed(conn);
 
-                // Configured accounts (Admin:SeedAccounts, plus DemoData:Accounts in Development)
-                // run before SeedDemoLandlordUserIfMissing so configured credentials take precedence.
                 SeedConfiguredAccounts(conn, _settings.SeedAccounts);
 
                 if (_settings.SeedDemoRooms)
                 {
-                    // BR-LST-06: search only shows rooms whose landlord is verified, so the demo
-                    // landlord must exist (and be verified) before the demo rooms are inserted.
                     SeedDemoLandlordUserIfMissing(conn);
                     SeedRoomsIfEmpty(conn);
 
@@ -98,8 +91,6 @@ public sealed class SqliteDbContext : IDisposable
                     }
                 }
 
-                // BR-ADDR-04: backfill legacy room address ids unconditionally, so existing databases
-                // are migrated on startup (safe to run repeatedly; only fills NULL catalog ids).
                 AddressCatalogSeeder.BackfillLegacyRoomAddresses(conn);
 
                 _schemaInitialized = true;
@@ -114,17 +105,13 @@ public sealed class SqliteDbContext : IDisposable
         }
     }
 
-    private static void EnableForeignKeys(SqliteConnection conn)
+    private static void ConfigureConnection(SqliteConnection conn)
     {
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "PRAGMA foreign_keys = ON;";
+        cmd.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>
-    /// BR-CMP-01: inserts the eight campuses with <c>INSERT OR IGNORE</c>, so existing rows (and any
-    /// manual coordinate correction) are left untouched and exactly one row stays default.
-    /// </summary>
     private static void SeedCampuses(SqliteConnection conn)
     {
         using var tx = conn.BeginTransaction();
@@ -217,10 +204,6 @@ public sealed class SqliteDbContext : IDisposable
         tx.Commit();
     }
 
-    /// <summary>
-    /// BR-LST-06: the search read model joins <c>Users</c> on <c>IsVerified</c>, so demo rooms need a
-    /// verified landlord row. <c>INSERT OR IGNORE</c> keeps any real landlord that already owns the id.
-    /// </summary>
     private static void SeedDemoLandlordUserIfMissing(SqliteConnection conn)
     {
         const string landlordId = "seed-landlord";
@@ -245,10 +228,6 @@ public sealed class SqliteDbContext : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>
-    /// Chèn dữ liệu mẫu 8 phòng khi bảng Rooms còn rỗng (chỉ một lần, chỉ khi SeedDemoRooms bật).
-    /// Chạy trong transaction, trong cùng lock khởi tạo schema.
-    /// </summary>
     private static void SeedRoomsIfEmpty(SqliteConnection conn)
     {
         using (var countCmd = conn.CreateCommand())

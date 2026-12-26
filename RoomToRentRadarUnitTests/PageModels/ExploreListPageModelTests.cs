@@ -210,15 +210,22 @@ public class ExploreListPageModelTests
     }
 
     [Test]
-    public async Task Reappearing_WithAnUpToDateList_DoesNotReload()
+    public async Task Reappearing_RefreshesSilently_AndShowsNewlyPublishedRooms()
     {
         var model = await LoadTwoPageListAsync();
         await model.LoadMoreCommand.ExecuteAsync(null);
 
+        PageReturns(1, Page(1, 23, [99, .. Range(1, 19)]));
+
         await model.InitializeAsync();
 
-        Assert.That(model.Rooms, Has.Count.EqualTo(22));
-        Assert.That(Requests(1), Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Requests(1), Is.EqualTo(2));
+            Assert.That(model.Rooms, Has.Count.EqualTo(20));
+            Assert.That(model.Rooms[0].Id, Is.EqualTo("room-99"));
+            Assert.That(model.TotalRoomCount, Is.EqualTo(23));
+        });
     }
 
     // ----------------------------------------------------------------- load errors

@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace RoomToRentRadarUnitTests.Api;
 
-/// <summary>T00.10: the committed demo photos are served in Development only.</summary>
 [TestFixture]
 public class SeedMediaEndpointTests
 {
@@ -25,12 +24,17 @@ public class SeedMediaEndpointTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
-            // Required outside Development once real routing is configured (T09.1); never used by these tests.
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
             webHost.UseSetting("Push:FirebaseCredentialsPath", "test-firebase-credentials.json");
             webHost.UseSetting("Mail:Username", "test@example.com");
             webHost.UseSetting("Mail:Password", "test-app-password");
             webHost.UseSetting("Mail:FromAddress", "test@example.com");
+            webHost.UseSetting("Payments:MerchantId", "test-merchant-id");
+            webHost.UseSetting("Payments:CheckoutSecretKey", "test-checkout-secret");
+            webHost.UseSetting("Payments:IpnSecretKey", "test-ipn-secret");
+            webHost.UseSetting("Payments:CheckoutInitUrl", "https://pay-sandbox.sepay.vn/v1/checkout/init");
+            webHost.UseSetting("Payments:OrderApiBaseUrl", "https://pgapi-sandbox.sepay.vn");
+            webHost.UseSetting("Payments:PublicBaseUrl", "https://localhost");
         });
 
     [Test]
@@ -65,7 +69,6 @@ public class SeedMediaEndpointTests
     [Test]
     public async Task Development_WithoutTheImageFolder_StartsAndServesNoSeedPhotos()
     {
-        // Like running the built assembly: the content root has no SeedMedia/rooms folder.
         var contentRoot = Path.Combine(Path.GetTempPath(), $"rtr_no_seed_media_{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(contentRoot, "SeedMedia"));
         try

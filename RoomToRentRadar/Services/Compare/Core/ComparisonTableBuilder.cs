@@ -6,11 +6,6 @@ using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Services.Compare.Core;
 
-/// <summary>
-/// Builds localized <see cref="ComparisonTableModel"/> and <see cref="ComparisonExportDocument"/>
-/// enforcing BR-CPR-02 (Best Value highlighting &amp; amenity rows), BR-CPR-03 (export metadata),
-/// and BR-CPR-04 (value-based metrics, utility breakdown, inline deltas, and real-value insights).
-/// </summary>
 public static class ComparisonTableBuilder
 {
     public const string AppDisplayName = "RoomToRentRadar";
@@ -22,14 +17,12 @@ public static class ComparisonTableBuilder
     {
         ArgumentNullException.ThrowIfNull(comparison);
 
-        var effectiveCulture = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var effectiveCulture = AppCulture.Resolve(culture);
         var campusLabel = string.IsNullOrWhiteSpace(campusDisplayName) ? comparison.CampusId : campusDisplayName.Trim();
         var rooms = comparison.Rooms;
         var bestValueText = AppResources.GetString("Compare_BestValue", effectiveCulture);
         var columns = BuildColumns(rooms, effectiveCulture);
 
-        // Best Value rules (US10 / BR-CPR-02 / BR-CPR-04):
-        // Only Available rooms are eligible; >= 2 eligible candidates required; all-way tie highlights none.
         var (eligibleIndices, eligibleCompleteIndices) = ResolveEligibleIndices(rooms);
 
         var rows = new List<ComparisonRowModel>(24);
@@ -60,9 +53,6 @@ public static class ComparisonTableBuilder
             hasAnyOtherFeesNote);
     }
 
-    /// <summary>
-    /// Filters rows for on-screen display according to the Differences-only toggle and Cost Breakdown expansion state.
-    /// </summary>
     public static IReadOnlyList<ComparisonRowModel> FilterRows(
         ComparisonTableModel table,
         bool showDifferencesOnly,
@@ -83,7 +73,7 @@ public static class ComparisonTableBuilder
     {
         ArgumentNullException.ThrowIfNull(table);
 
-        var effectiveCulture = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var effectiveCulture = AppCulture.Resolve(culture);
         var datePattern = CultureFormatting.IsVietnamese(effectiveCulture) ? "dd'/'MM'/'yyyy" : "d MMM yyyy";
         var formattedDate = generatedLocalDate.ToString(datePattern, effectiveCulture);
 
@@ -112,7 +102,7 @@ public static class ComparisonTableBuilder
 
     public static IReadOnlyDictionary<ComparisonSectionKind, string> BuildSectionTitles(CultureInfo? culture = null)
     {
-        var effectiveCulture = culture ?? AppResources.Culture ?? CultureInfo.CurrentCulture;
+        var effectiveCulture = AppCulture.Resolve(culture);
         return new Dictionary<ComparisonSectionKind, string>
         {
             [ComparisonSectionKind.CostAndValue] = AppResources.GetString("Compare_Section_CostAndValue", effectiveCulture),
@@ -250,7 +240,6 @@ public static class ComparisonTableBuilder
             (value, best) => FormatMoneyDelta(value - best, culture),
             bestValueText));
 
-        // BR-CPR-04: only Available rooms with isUtilityPricingComplete == true may win Best Value here.
         rows.Add(BuildNullableNumericRow(
             ComparisonRowKind.EstimatedMonthlyCostPerM2,
             ComparisonSectionKind.CostAndValue,
@@ -680,7 +669,6 @@ public static class ComparisonTableBuilder
             return;
         }
 
-        // T10.4: differing amenities surface ahead of shared amenities, preserving enum order (1..15) within each group.
         var orderedAmenities = unionAmenities
             .Select(amenity =>
             {
@@ -850,7 +838,6 @@ public static class ComparisonTableBuilder
             return CultureFormatting.FallbackValue;
         }
 
-        // BR-SRCH-03 / ui-ux-spec §6: 1 decimal in km, "< 0.1 km" when rounded value is 0.0.
         if (distanceKm < 0.05)
         {
             return string.Format(

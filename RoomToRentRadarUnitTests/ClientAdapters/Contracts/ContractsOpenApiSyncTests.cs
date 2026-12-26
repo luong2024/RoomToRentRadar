@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Contracts.Requests.Payments;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -8,17 +9,9 @@ using RoomToRentRadarUnitTests.ClientAdapters.Support;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Contracts;
 
-/// <summary>
-/// T00.14 contract phases: every public contract record in <c>Ports.Contracts.Requests</c>/<c>Responses</c> that has a
-/// same-named schema in <c>docs/api/openapi.yaml</c> must expose exactly that schema's properties as positional
-/// constructor parameters (camelCase). Computed properties are ignored because they are not constructor parameters.
-/// </summary>
 [TestFixture]
 public class ContractsOpenApiSyncTests
 {
-    // Documented exclusions (plan Phase 2). Paged* wrappers expose computed paging members and merge PageMeta;
-    // RoomSearchRequest models GET query parameters, not a body schema; PageMeta/ProblemDetails are not Ports records.
-    // AuditLogDto is a pre-existing record that carries an extra 'userAgent' parameter absent from openapi — reported, not modified here.
     private static readonly HashSet<string> ExcludedRecordNames = new(StringComparer.Ordinal)
     {
         "PagedResult",
@@ -68,9 +61,6 @@ public class ContractsOpenApiSyncTests
     [Test]
     public void PagedNotifications_ConstructorParameters_MatchOpenApiSchema()
     {
-        // Paged* records are excluded from the generic scan because they merge PageMeta and expose computed
-        // paging members. PagedNotifications adds unreadCount, so its constructor is checked explicitly against
-        // PageMeta plus the inline properties (the generic allOf merge would also pick up the nested item $ref).
         var block = SchemaBlock("PagedNotifications");
         var inline = Regex.Matches(block, @"^            (?<name>[A-Za-z_][A-Za-z0-9_]*):", RegexOptions.Multiline)
             .Select(m => m.Groups["name"].Value);
@@ -91,8 +81,6 @@ public class ContractsOpenApiSyncTests
     [Test]
     public void PagedMyListings_ConstructorParameters_MatchOpenApiSchema()
     {
-        // Paged* records are excluded from the generic scan. PagedMyListings adds countsByStatus, so its constructor
-        // is checked explicitly against PageMeta plus the inline properties (minus computed paging members).
         var block = SchemaBlock("PagedMyListings");
         var inline = Regex.Matches(block, @"^            (?<name>[A-Za-z_][A-Za-z0-9_]*):", RegexOptions.Multiline)
             .Select(m => m.Groups["name"].Value);
@@ -113,16 +101,46 @@ public class ContractsOpenApiSyncTests
     [Test]
     public void UpsertListingRequest_HasNoServerControlledFields()
     {
-        // GUARDRAILS 1.5.1: the create/update payload must never carry server-controlled fields.
         var forbidden = new[] { "Status", "IsVerified", "LandlordId", "CreatedAt", "UpdatedAt", "Version" };
-        var offenders = typeof(UpsertListingRequest).GetProperties()
-            .Select(p => p.Name)
-            .Where(name => forbidden.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
+        var offenders = ForbiddenProperties(typeof(UpsertListingRequest), forbidden);
 
         Assert.That(offenders, Is.Empty,
             "UpsertListingRequest must not expose server-controlled fields (Status/IsVerified/LandlordId/CreatedAt/UpdatedAt/Version).");
     }
+
+    [Test]
+    public void CreatePaymentOrderRequest_HasNoServerControlledFields()
+    {
+        var forbidden = new[]
+        {
+            "AmountVnd", "Amount", "Currency", "Status", "PayerUserId", "PayerId", "Provider", "IsPaid",
+            "CreatedAt", "UpdatedAt", "Version", "PaymentOrderId", "ExpiresAtUtc"
+        };
+        var offenders = ForbiddenProperties(typeof(CreatePaymentOrderRequest), forbidden);
+
+        Assert.That(offenders, Is.Empty,
+            "CreatePaymentOrderRequest must not expose server-controlled fields (AmountVnd/Amount/Currency/Status/PayerUserId/PayerId/Provider/IsPaid/CreatedAt/UpdatedAt/Version/PaymentOrderId/ExpiresAtUtc).");
+    }
+
+    [Test]
+    public void ResolvePaymentReviewRequest_HasNoServerControlledFields()
+    {
+        var forbidden = new[]
+        {
+            "Status", "PaymentOrderId", "ReviewedByUserId", "ReviewedAtUtc", "ReviewResolutionNote", "Version",
+            "PayerUserId", "AmountVnd", "Provider", "CreatedAt", "UpdatedAt"
+        };
+        var offenders = ForbiddenProperties(typeof(ResolvePaymentReviewRequest), forbidden);
+
+        Assert.That(offenders, Is.Empty,
+            "ResolvePaymentReviewRequest must not expose server-controlled fields (Status/PaymentOrderId/ReviewedByUserId/ReviewedAtUtc/ReviewResolutionNote/Version/PayerUserId/AmountVnd/Provider/CreatedAt/UpdatedAt).");
+    }
+
+    private static string[] ForbiddenProperties(Type recordType, string[] forbidden) =>
+        recordType.GetProperties()
+            .Select(p => p.Name)
+            .Where(name => forbidden.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
 
     private static bool IsExcluded(string name) =>
         ExcludedRecordNames.Contains(name) || name.StartsWith("Paged", StringComparison.Ordinal);
@@ -137,9 +155,6 @@ public class ContractsOpenApiSyncTests
     {
         var block = SchemaBlock(schemaName);
 
-        // allOf compositions (UtilitiesView, HouseRulesDto, AreaSearchRequest) merge the referenced base schemas
-        // with the inline object's properties. OpenApiSpec.SchemaPropertyNames reads only block-style 'properties:',
-        // so the composition is resolved here and the base schemas are still read through the shared helper.
         if (Regex.IsMatch(block, @"^      allOf:\s*$", RegexOptions.Multiline))
         {
             var merged = new List<string>();
@@ -153,8 +168,6 @@ public class ContractsOpenApiSyncTests
             return merged.Distinct(StringComparer.Ordinal).ToArray();
         }
 
-        // A pure $ref alias (UpdateHouseRulesRequest -> HouseRulesFields) has no inline properties block;
-        // resolve the referenced schema so the alias is checked against the same properties.
         var alias = Regex.Match(block, @"^      \$ref: '#/components/schemas/(?<name>[A-Za-z0-9_]+)'\s*$", RegexOptions.Multiline);
         if (alias.Success)
         {

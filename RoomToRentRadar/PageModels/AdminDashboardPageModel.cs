@@ -10,10 +10,6 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>
-/// US21 / T21.2 (AC1): Admin Operational Dashboard displaying real-time platform KPI counters
-/// and quick navigation to Campus Master-Data Editor &amp; Audit Logs Viewer.
-/// </summary>
 public sealed partial class AdminDashboardPageModel : BasePageModel
 {
     private readonly IAdminGateway _adminGateway;
@@ -125,7 +121,7 @@ public sealed partial class AdminDashboardPageModel : BasePageModel
         LowRatedFlaggedCount = summary.Listings.LowRatedFlaggedCount;
         OpenReportsCount = summary.OpenReportsCount;
 
-        var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+        var culture = AppCulture.CurrentUI;
         var localTime = summary.GeneratedAtUtc.ToLocalTime();
         var formatted = localTime.ToString("g", culture);
         UpdatedAtText = string.Format(

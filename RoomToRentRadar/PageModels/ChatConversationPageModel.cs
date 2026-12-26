@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -130,7 +129,7 @@ public partial class ChatConversationPageModel : BasePageModel
                 return string.Empty;
             }
 
-            var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            var culture = AppCulture.CurrentUI;
             var statusKey = Conversation.Room.Status switch
             {
                 ListingStatus.Available => "RoomDetail_StatusAvailable",

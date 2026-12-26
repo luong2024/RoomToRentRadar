@@ -16,7 +16,6 @@ using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Grouped section (*Today* / *Earlier*) for <c>SCR-NOTI-01</c>.</summary>
 public sealed class NotificationGroup : ObservableCollection<NotificationRowItem>
 {
     public NotificationGroup(string titleKey, IEnumerable<NotificationRowItem> items)
@@ -35,7 +34,6 @@ public sealed class NotificationGroup : ObservableCollection<NotificationRowItem
     }
 }
 
-/// <summary>Single row view-model for <c>SCR-NOTI-01</c> (US07, UC-09).</summary>
 public sealed partial class NotificationRowItem : ObservableObject
 {
     public NotificationRowItem(NotificationDto dto)
@@ -73,7 +71,7 @@ public sealed partial class NotificationRowItem : ObservableObject
     {
         get
         {
-            var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            var culture = AppCulture.CurrentUI;
             var local = Dto.CreatedAtUtc.Kind == DateTimeKind.Utc
                 ? Dto.CreatedAtUtc.ToLocalTime()
                 : Dto.CreatedAtUtc;
@@ -95,9 +93,6 @@ public sealed partial class NotificationRowItem : ObservableObject
     }
 }
 
-/// <summary>
-/// <c>SCR-NOTI-01</c> Notifications inbox (US07, UC-09, BR-ALR-01..06, BR-I18N-03).
-/// </summary>
 public partial class NotificationsPageModel : BasePageModel
 {
     private const int PageSize = 20;
@@ -275,7 +270,6 @@ public partial class NotificationsPageModel : BasePageModel
             }
             catch
             {
-                // Best-effort mark-read must not block deep-link navigation.
             }
         }
 
