@@ -116,7 +116,7 @@ public partial class MapPageModel
 
         _directionsCampusId = campusId;
         var campus = FindCampus(campusId);
-        var position = campus is null ? DefaultCampusPosition : new GeoPoint(campus.Latitude, campus.Longitude);
+        var position = campus is null ? CampusDefaults.IctuPosition : new GeoPoint(campus.Latitude, campus.Longitude);
         _ = Directions.UpdateCampusIfPreviewFromCampusAsync(position, campus?.ShortName ?? campusId);
     }
 

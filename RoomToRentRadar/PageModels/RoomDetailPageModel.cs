@@ -331,10 +331,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool HasTravelTimes { get; set; } = false;
 
     [ObservableProperty]
-    public partial double Latitude { get; set; } = 21.5851;
+    public partial double Latitude { get; set; } = CampusDefaults.IctuLatitude;
 
     [ObservableProperty]
-    public partial double Longitude { get; set; } = 105.8066;
+    public partial double Longitude { get; set; } = CampusDefaults.IctuLongitude;
 
     public ObservableCollection<CommuteModeItem> CommuteTimes { get; } = [];
 

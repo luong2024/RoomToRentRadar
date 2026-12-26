@@ -24,7 +24,7 @@ namespace RoomToRentRadar.PageModels;
 
 public sealed partial class ListingEditorPageModel : ObservableObject, IDisposable
 {
-    public static readonly GeoPoint DefaultCampusPosition = new(21.5851, 105.8066);
+    public static readonly GeoPoint DefaultCampusPosition = CampusDefaults.IctuPosition;
     public static readonly TimeSpan DraftSaveDelay = TimeSpan.FromSeconds(1);
 
     private const double CampusViewWidthMeters = 1500;

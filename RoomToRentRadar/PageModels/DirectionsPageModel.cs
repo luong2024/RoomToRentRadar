@@ -34,7 +34,6 @@ public sealed record DirectionStepItem(
 
 public partial class DirectionsPageModel : ObservableObject
 {
-    private const string LocationAskedKey = "map.locationAsked";
     private const double MinBearingStepMeters = 3.0;
     private const string NoDuration = "–";
 
@@ -521,23 +520,23 @@ public partial class DirectionsPageModel : ObservableObject
             return;
         }
 
-        var askedBefore = _preferences.GetString(LocationAskedKey) is not null;
-        var rationaleBefore = _location.ShouldShowRationale();
-        _preferences.SetString(LocationAskedKey, "1");
-        await _location.RequestAsync();
-        var precise = await _location.IsPreciseGrantedAsync();
-        if (!NeedsPreciseLocation)
+        var result = await LocationPermissionFlow.RequestAsync(
+            _location,
+            _preferences,
+            requirePrecise: true,
+            shouldContinue: () => NeedsPreciseLocation);
+        if (result.Cancelled)
         {
             return;
         }
 
-        if (precise)
+        if (result.IsGranted)
         {
             await LoadRoutesFromBestOriginAsync();
             return;
         }
 
-        if (LocationPermissionFlow.NeedsSettings(askedBefore, rationaleBefore, _location.ShouldShowRationale()))
+        if (result.ShouldOpenSettings)
         {
             _location.OpenSettings(deviceLocation: false);
         }
