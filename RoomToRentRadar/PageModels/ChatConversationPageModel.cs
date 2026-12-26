@@ -379,7 +379,7 @@ public partial class ChatConversationPageModel : BasePageModel
         _loadedOnce = true;
         _realtime.ActiveConversationId = ConversationId;
         ScrollToEndRequested?.Invoke(true);
-        _ = MarkReadAsync();
+        MarkReadInBackground();
         return true;
     }
 
@@ -403,7 +403,7 @@ public partial class ChatConversationPageModel : BasePageModel
             {
                 OnPropertyChanged(nameof(ShowEmptyHint));
                 ScrollToEndRequested?.Invoke(false);
-                _ = MarkReadAsync();
+                MarkReadInBackground();
             }
         }
         catch (Exception ex) when (IsExpectedGatewayError(ex))
@@ -435,6 +435,9 @@ public partial class ChatConversationPageModel : BasePageModel
             }
         }
     }
+
+    private void MarkReadInBackground() =>
+        _ = ChatBackgroundTask.ObserveAsync(MarkReadAsync(), _logger, nameof(MarkReadAsync));
 
     internal async Task MarkReadAsync()
     {
@@ -497,7 +500,7 @@ public partial class ChatConversationPageModel : BasePageModel
         ScrollToEndRequested?.Invoke(e.IsMine);
         if (!e.IsMine)
         {
-            _ = MarkReadAsync();
+            MarkReadInBackground();
         }
     }
 
@@ -510,7 +513,8 @@ public partial class ChatConversationPageModel : BasePageModel
         }
     }
 
-    private void OnReconnected(object? sender, EventArgs e) => _ = RefreshNewestAsync();
+    private void OnReconnected(object? sender, EventArgs e) =>
+        _ = ChatBackgroundTask.ObserveAsync(RefreshNewestAsync(), _logger, nameof(RefreshNewestAsync));
 
     private static bool IsExpectedGatewayError(Exception ex) =>
         ex is ApiException or HttpRequestException or OperationCanceledException;

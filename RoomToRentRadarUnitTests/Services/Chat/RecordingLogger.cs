@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
 namespace RoomToRentRadarUnitTests.Services.Chat;
@@ -15,9 +16,24 @@ internal sealed class RecordingLogger<T> : ILogger<T>
 
     public sealed record Entry(LogLevel Level, Exception? Exception, string Message);
 
-    public List<Entry> Entries { get; } = [];
+    private readonly TaskCompletionSource<Entry> _firstError = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public ConcurrentQueue<Entry> Entries { get; } = new();
 
     public IReadOnlyList<Entry> Warnings => Entries.Where(e => e.Level == LogLevel.Warning).ToList();
+
+    public async Task AssertSingleSafeErrorAsync(string operation, Exception failure)
+    {
+        var error = await _firstError.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Entries.Count(e => e.Level == LogLevel.Error), Is.EqualTo(1));
+            Assert.That(error.Exception, Is.Null);
+            Assert.That(error.Message, Does.Contain(operation));
+            Assert.That(error.Message, Does.Contain(failure.GetType().Name));
+            Assert.That(error.Message, Does.Not.Contain(failure.Message));
+        });
+    }
 
     public IDisposable BeginScope<TState>(TState state) where TState : notnull => NoopScope.Instance;
 
@@ -30,6 +46,11 @@ internal sealed class RecordingLogger<T> : ILogger<T>
         Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
-        Entries.Add(new Entry(logLevel, exception, formatter(state, exception)));
+        var entry = new Entry(logLevel, exception, formatter(state, exception));
+        Entries.Enqueue(entry);
+        if (logLevel == LogLevel.Error)
+        {
+            _firstError.TrySetResult(entry);
+        }
     }
 }

@@ -84,7 +84,8 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         return _myUserId;
     }
 
-    public void Start() => _ = ReconcileAsync();
+    public void Start() =>
+        _ = ChatBackgroundTask.ObserveAsync(ReconcileAsync(), _logger, nameof(ReconcileAsync));
 
     public void SetForeground(bool isForeground)
     {
@@ -207,7 +208,7 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
         CancelRetry();
         var cts = new CancellationTokenSource();
         _retryCts = cts;
-        _ = RetryLoopAsync(cts.Token);
+        _ = ChatBackgroundTask.ObserveAsync(RetryLoopAsync(cts.Token), _logger, nameof(RetryLoopAsync));
     }
 
     private async Task RetryLoopAsync(CancellationToken ct)
@@ -289,7 +290,7 @@ public sealed class ChatRealtimeCoordinator : IChatRealtimeCoordinator, IDisposa
             return;
         }
 
-        _ = RefreshUnreadAsync();
+        _ = ChatBackgroundTask.ObserveAsync(RefreshUnreadAsync(), _logger, nameof(RefreshUnreadAsync));
         if (previous == ChatConnectionState.Reconnecting)
         {
             _dispatcher.Post(() => Reconnected?.Invoke(this, EventArgs.Empty));

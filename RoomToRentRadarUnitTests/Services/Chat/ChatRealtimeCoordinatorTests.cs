@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
@@ -65,6 +66,60 @@ public class ChatRealtimeCoordinatorTests
     {
         _sut.Dispose();
         await _connection.DisposeAsync();
+    }
+
+    [Test]
+    public async Task Start_DelayedUnexpectedFailure_LogsOnceAndCanRestart()
+    {
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new NullReferenceException("private startup detail");
+        _connection.StartAsync(Arg.Any<CancellationToken>()).Returns(
+            _ => pending.Task,
+            _ =>
+            {
+                _state = ChatConnectionState.Connected;
+                return Task.CompletedTask;
+            });
+
+        _sut.Start();
+        await _connection.Received(1).StartAsync(Arg.Any<CancellationToken>());
+        Assert.That(_logger.Entries, Is.Empty);
+        pending.SetException(failure);
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatRealtimeCoordinator.ReconcileAsync), failure);
+        _sut.Start();
+        await _connection.Received(2).StartAsync(Arg.Any<CancellationToken>());
+        Assert.That(_state, Is.EqualTo(ChatConnectionState.Connected));
+        Assert.That(_logger.Entries, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Start_RetryFailsUnexpectedly_LogsErrorAfterWarning()
+    {
+        var failure = new NullReferenceException("private retry detail");
+        _connection.StartAsync(Arg.Any<CancellationToken>()).Returns(
+            Task.FromException(new HttpRequestException("offline")),
+            Task.FromException(failure),
+            Task.CompletedTask);
+
+        _sut.Start();
+
+        await _logger.AssertSingleSafeErrorAsync("RetryLoopAsync", failure);
+        Assert.That(_logger.Entries.Select(e => e.Level), Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Error }));
+        await _connection.Received(2).StartAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Connected_UnreadRefreshFailsUnexpectedly_LogsError()
+    {
+        var failure = new NullReferenceException("private unread detail");
+        _unread.Set("a", 2);
+        _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>()).Throws(failure);
+
+        _connection.StateChanged += Raise.Event<EventHandler<ChatConnectionState>>(_connection, ChatConnectionState.Connected);
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatRealtimeCoordinator.RefreshUnreadAsync), failure);
+        Assert.That(_unread.TotalUnread, Is.EqualTo(2));
     }
 
     [Test]
@@ -238,9 +293,8 @@ public class ChatRealtimeCoordinatorTests
         _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>())
             .Throws(new OperationCanceledException(cts.Token));
 
-        await Assert.ThatAsync(
-            async () => await _sut.RefreshUnreadAsync(cts.Token),
-            Throws.TypeOf<OperationCanceledException>());
+        Assert.ThrowsAsync<OperationCanceledException>(async () => await _sut.RefreshUnreadAsync(cts.Token));
+        await _gateway.Received(1).ListMyConversationsAsync(1, 50, cts.Token);
         Assert.That(_logger.Entries, Is.Empty);
     }
 
@@ -250,9 +304,8 @@ public class ChatRealtimeCoordinatorTests
         _gateway.ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>())
             .Throws(new NullReferenceException("bug"));
 
-        await Assert.ThatAsync(
-            async () => await _sut.RefreshUnreadAsync(),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await _sut.RefreshUnreadAsync());
+        await _gateway.Received(1).ListMyConversationsAsync(1, 50, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -282,6 +335,7 @@ public class ChatRealtimeCoordinatorTests
         Assert.Multiple(() =>
         {
             Assert.That(attempts, Is.EqualTo(3));
+            Assert.That(_logger.Entries, Has.Count.EqualTo(2));
             Assert.That(_logger.Warnings, Has.Count.EqualTo(2));
             Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<HttpRequestException>());
             Assert.That(_logger.Warnings[1].Exception, Is.InstanceOf<IOException>());
@@ -304,9 +358,7 @@ public class ChatRealtimeCoordinatorTests
             return Task.CompletedTask;
         });
 
-        await Assert.ThatAsync(
-            async () => await _sut.ReconcileAsync(),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await _sut.ReconcileAsync());
 
         await _sut.ReconcileAsync();
         Assert.That(_state, Is.EqualTo(ChatConnectionState.Connected));

@@ -531,6 +531,50 @@ public class ChatConversationPageModelTests
     #endregion
 
     [Test]
+    public async Task Appear_MarkReadFailsUnexpectedly_LogsError()
+    {
+        var failure = new NullReferenceException("private read detail");
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>()).Throws(failure);
+        var vm = NewVm();
+
+        await vm.AppearAsync();
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatConversationPageModel.MarkReadAsync), failure);
+        Assert.That(vm.State, Is.EqualTo(ViewState.Content));
+        Assert.That(vm.Items.Count(i => i.IsMessage), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task MessageReceived_MarkReadFailsUnexpectedly_LogsError()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        var failure = new NullReferenceException("private incoming detail");
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>()).Throws(failure);
+        var message = Message("m3", Other, T0.AddMinutes(5));
+
+        _realtime.MessageReceived += Raise.Event<EventHandler<ChatMessageEvent>>(
+            _realtime, new ChatMessageEvent(message, false));
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatConversationPageModel.MarkReadAsync), failure);
+        Assert.That(vm.Items.Last().Key, Is.EqualTo("m3"));
+    }
+
+    [Test]
+    public async Task Reconnected_RefreshFailsUnexpectedly_LogsError()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        var failure = new NullReferenceException("private refresh detail");
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>()).Throws(failure);
+
+        _realtime.Reconnected += Raise.Event<EventHandler>(_realtime, EventArgs.Empty);
+
+        await _logger.AssertSingleSafeErrorAsync("RefreshNewestAsync", failure);
+        Assert.That(vm.Items.Count(i => i.IsMessage), Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task LoadOlder_WhenGatewayFailsWithApiException_LogsWarningAndSetsFailedFlag()
     {
         _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
@@ -561,9 +605,7 @@ public class ChatConversationPageModelTests
         var vm = NewVm();
         await vm.AppearAsync();
 
-        await Assert.ThatAsync(
-            async () => await vm.LoadOlderCommand.ExecuteAsync(null),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.LoadOlderCommand.ExecuteAsync(null));
         Assert.That(vm.IsLoadingOlder, Is.False);
     }
 
@@ -592,9 +634,7 @@ public class ChatConversationPageModelTests
         _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
             .Throws(new NullReferenceException("bug"));
 
-        await Assert.ThatAsync(
-            async () => await vm.AppearAsync(),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.AppearAsync());
     }
 
     [Test]
@@ -623,9 +663,7 @@ public class ChatConversationPageModelTests
         _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>())
             .Throws(new NullReferenceException("bug"));
 
-        await Assert.ThatAsync(
-            async () => await vm.MarkReadAsync(),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.MarkReadAsync());
     }
 
     [Test]
@@ -657,8 +695,6 @@ public class ChatConversationPageModelTests
         await vm.AppearAsync();
 
         vm.DraftText = "Hello";
-        await Assert.ThatAsync(
-            async () => await vm.SendCommand.ExecuteAsync(null),
-            Throws.TypeOf<NullReferenceException>());
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.SendCommand.ExecuteAsync(null));
     }
 }
