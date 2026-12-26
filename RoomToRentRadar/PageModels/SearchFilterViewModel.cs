@@ -76,7 +76,7 @@ public class SearchFilterViewModel : ObservableObject
 
     public IReadOnlyList<SearchSortOptionModel> SortOptions { get; } =
     [
-        new("distance", "Gần ICTU nhất"),
+        new("distance", "Gần trường nhất"),
         new("price_asc", "Giá thấp đến cao"),
         new("price_desc", "Giá cao đến thấp"),
         new("area_desc", "Diện tích lớn nhất")

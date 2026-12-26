@@ -173,7 +173,7 @@
                            VerticalOptions="Center" />
 
                     <Label Grid.Column="1"
-                           Text="ICTU"
+                           Text="trường"
                            FontSize="12"
                            FontAttributes="Bold"
                            TextColor="{AppThemeBinding Light=#0F172A, Dark=#F1F5F9}"

@@ -66,12 +66,12 @@ public static class RoomComparisonScoreHelper
             ? $"Chi phí: {cheaper.ShortTitle} tiết kiệm hơn {string.Format(ViCulture, "{0:N0}đ/tháng", priceDiff)}."
             : $"Chi phí: Cả hai phòng có cùng mức giá {cheaper.FormattedRent}/tháng.";
         var distanceBullet = distDiff >= 1
-            ? $"Di chuyển: {closer.ShortTitle} gần cổng ICTU hơn {distDiff:0}m."
-            : $"Di chuyển: Khoảng cách tới ICTU tương đương ({closer.FormattedDistance}).";
+            ? $"Di chuyển: {closer.ShortTitle} gần trường hơn {distDiff:0}m."
+            : $"Di chuyển: Khoảng cách tới trường tương đương ({closer.FormattedDistance}).";
         var spaceBullet = $"Không gian: {bigger.ShortTitle} rộng {bigger.FormattedArea}{(bigger.Has360 ? " (hỗ trợ xem ảnh 360°)" : string.Empty)}.";
         var sourceNote = isFromLiveApi
             ? "Phân tích từ API so sánh AI (T14.1)"
-            : "[AI Deterministic] Đánh giá 3 trục theo giá thuê, khoảng cách ICTU và tiện nghi thực tế";
+            : "[AI Deterministic] Đánh giá 3 trục theo giá thuê, khoảng cách tới trường và tiện nghi thực tế";
 
         return new RoomComparisonAiVerdict(
             scoreA,

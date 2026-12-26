@@ -57,8 +57,8 @@ public sealed class RoomListingItemModel : ObservableObject
     public string FormattedRent => string.Format(ViCulture, "{0:N0} đ/tháng", Rent);
     public string FormattedArea => $"{Area:0.#} m²";
     public string FormattedDistance => DistanceMeters < 1000
-        ? $"Cách ICTU {DistanceMeters:0} m"
-        : $"Cách ICTU {DistanceMeters / 1000.0:0.1} km";
+        ? $"Cách trường {DistanceMeters:0} m"
+        : $"Cách trường {DistanceMeters / 1000.0:0.1} km";
 
     public string CardAutomationId => $"RoomCard_{Id}";
     public string VerifiedBadgeAutomationId => $"VerifiedBadge_{Id}";

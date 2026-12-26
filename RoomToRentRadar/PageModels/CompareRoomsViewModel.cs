@@ -21,7 +21,7 @@ public partial class CompareRoomsViewModel : ObservableObject
     private readonly ICompareAiService _compareAiService;
     private bool _isPickerOpen, _isBusy, _hasError, _isAnalyzingAi;
     private string _errorMessage = string.Empty, _bestValueSummaryText = string.Empty;
-    private string _statusMessage = "Chọn tối đa 3 phòng quanh ICTU để so sánh cạnh nhau.";
+    private string _statusMessage = "Chọn tối đa 3 phòng khu vực Thái Nguyên để so sánh cạnh nhau.";
     private RoomComparisonAiVerdict? _aiVerdict;
 
     public CompareRoomsViewModel(
@@ -145,7 +145,7 @@ public partial class CompareRoomsViewModel : ObservableObject
             }
 
             StatusMessage = AvailableRooms.Count > 0
-                ? $"Đã tải {AvailableRooms.Count} phòng quanh ICTU để đối chiếu."
+                ? $"Đã tải {AvailableRooms.Count} phòng khu vực Thái Nguyên để đối chiếu."
                 : "Chưa có phòng nào khả dụng để so sánh.";
         }
         catch (Exception ex)

@@ -21,7 +21,7 @@ public partial class MapSearchViewModel : ObservableObject
     private bool _hasPolygon;
     private bool _isSearching;
     private int _resultCount;
-    private string _statusMessage = "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng quanh ICTU";
+    private string _statusMessage = "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng khu vực tìm trọ";
     private bool _hasError;
     private string _errorMessage = string.Empty;
     private MapPinItemModel? _selectedPin;
@@ -76,7 +76,7 @@ public partial class MapSearchViewModel : ObservableObject
                     ? "Rê ngón tay trên bản đồ để khoanh khu vực tìm phòng"
                     : HasPolygon
                         ? $"Tìm thấy {ResultCount} phòng trong vùng đã vẽ"
-                        : "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng quanh ICTU";
+                        : "Bấm \"Vẽ khoanh vùng\" rồi khoanh vùng khu vực tìm trọ";
             }
         }
     }
@@ -226,7 +226,7 @@ public partial class MapSearchViewModel : ObservableObject
 
             StatusMessage = ResultCount > 0
                 ? $"Tìm thấy {ResultCount} phòng trong vùng đã khoanh"
-                : "Không có phòng nào trong vùng vừa vẽ. Thử khoanh rộng hơn quanh ICTU.";
+                : "Không có phòng nào trong vùng vừa vẽ. Thử khoanh rộng hơn quanh khu vực trường.";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

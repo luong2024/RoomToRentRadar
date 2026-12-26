@@ -9,7 +9,7 @@
              x:Class="RoomToRentRadar.Pages.RoomListPage"
              x:Name="RoomListPageRoot"
              x:DataType="pageModels:RoomListViewModel"
-             Title="Phòng trọ quanh ICTU"
+             Title="Phòng trọ Thái Nguyên"
              BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
 
     <ContentPage.Resources>
@@ -29,7 +29,7 @@
 
         <!-- Thanh đếm phòng, bộ lọc, bản đồ và sắp xếp -->
         <Grid Grid.Row="0"
-              RowDefinitions="Auto,Auto" RowSpacing="8" ColumnDefinitions="*,Auto,Auto"
+              RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnDefinitions="*,Auto,Auto"
               ColumnSpacing="6">
             <VerticalStackLayout Grid.Column="0" Grid.ColumnSpan="2"
                                  VerticalOptions="Center">
@@ -37,7 +37,7 @@
                        FontSize="14"
                        FontAttributes="Bold"
                        TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
-                <Label Text="Đã xác minh quanh ICTU"
+                <Label Text="{Binding SelectedCampusSubtitle}"
                        FontSize="11.5"
                        TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}" />
             </VerticalStackLayout>
@@ -54,7 +54,33 @@
                 </ImageButton.Source>
             </ImageButton>
 
-            <Button Grid.Row="1" Grid.Column="1"
+            <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                    Padding="8,0"
+                    MinimumHeightRequest="38"
+                    VerticalOptions="Center"
+                    StrokeShape="RoundRectangle 5"
+                    BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark={StaticResource DarkSecondaryBackground}}"
+                    Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}"
+                    StrokeThickness="1">
+                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                    <Image HeightRequest="15" WidthRequest="15" VerticalOptions="Center">
+                        <Image.Source>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.location_20_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Color="{AppThemeBinding Light=#1D4ED8, Dark=#60A5FA}"
+                                             Size="15" />
+                        </Image.Source>
+                    </Image>
+                    <Picker AutomationId="CampusPicker"
+                            Title="{OnPlatform Android='Chọn trường ĐH/CĐ tại Thái Nguyên', WinUI=''}"
+                            FontSize="12.5"
+                            ItemsSource="{Binding CampusOptions}"
+                            SelectedItem="{Binding SelectedCampusOption}"
+                            VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </Border>
+
+            <Button Grid.Row="2" Grid.Column="1"
                     AutomationId="OpenFilterFromListButton"
                     Text="Lọc"
                     Command="{Binding OpenFilterCommand}"
@@ -67,7 +93,7 @@
                     CornerRadius="5"
                     VerticalOptions="Center" />
 
-            <Button Grid.Row="1" Grid.Column="2"
+            <Button Grid.Row="2" Grid.Column="2"
                     AutomationId="OpenMapFromListButton"
                     Text="Bản đồ"
                     Command="{Binding OpenMapSearchCommand}"
@@ -80,7 +106,7 @@
                     CornerRadius="5"
                     VerticalOptions="Center" />
 
-            <Border Grid.Row="1" Grid.Column="0"
+            <Border Grid.Row="2" Grid.Column="0"
                     Padding="8,0"
                     MinimumHeightRequest="38"
                     VerticalOptions="Center"
@@ -110,39 +136,73 @@
             </Border>
         </Grid>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="5">
-            <Button Text="Tất cả" AutomationId="QuickCategoryAllButton" Style="{StaticResource QuickCategoryButton}"
-                    Command="{Binding SelectQuickCategoryCommand}" CommandParameter="all">
-                <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="all">
-                        <Setter Property="BackgroundColor" Value="#1D4ED8" />
-                        <Setter Property="TextColor" Value="White" />
-                    </DataTrigger>
-                </Button.Triggers>
-            </Button>
-            <Button Grid.Column="1" Text="Gần ICTU" AutomationId="QuickCategoryNearIctuButton"
-                    Style="{StaticResource QuickCategoryButton}"
-                    Command="{Binding SelectQuickCategoryCommand}" CommandParameter="near-ictu">
-                <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-ictu">
-                        <Setter Property="BackgroundColor" Value="#1D4ED8" />
-                        <Setter Property="TextColor" Value="White" />
-                    </DataTrigger>
-                </Button.Triggers>
-            </Button>
-            <Button Grid.Column="2" Text="Giá ≤ 1,5tr" AutomationId="QuickCategoryPriceButton"
-                    Style="{StaticResource QuickCategoryButton}"
-                    Command="{Binding SelectQuickCategoryCommand}" CommandParameter="under-1.5">
-                <Button.Triggers>
-                    <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="under-1.5">
-                        <Setter Property="BackgroundColor" Value="#1D4ED8" />
-                        <Setter Property="TextColor" Value="White" />
-                    </DataTrigger>
-                </Button.Triggers>
-            </Button>
-            <Button Grid.Column="3" Text="Gần siêu thị" AutomationId="QuickCategorySupermarketButton"
-                    Style="{StaticResource QuickCategoryButton}" Clicked="OnSupermarketClicked" />
-        </Grid>
+        <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Spacing="6">
+                <Button Text="Tất cả" AutomationId="QuickCategoryAllButton" Style="{StaticResource QuickCategoryButton}"
+                        Padding="12,6" Command="{Binding SelectQuickCategoryCommand}" CommandParameter="all">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="all">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Gần trường" AutomationId="QuickCategoryNearIctuButton"
+                        Style="{StaticResource QuickCategoryButton}" Padding="12,6"
+                        Command="{Binding SelectQuickCategoryCommand}" CommandParameter="near-campus">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-campus">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-ictu">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Giá ≤ 1,5tr" AutomationId="QuickCategoryPriceButton"
+                        Style="{StaticResource QuickCategoryButton}" Padding="12,6"
+                        Command="{Binding SelectQuickCategoryCommand}" CommandParameter="under-1.5">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="under-1.5">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Gần siêu thị" AutomationId="QuickCategorySupermarketButton"
+                        Style="{StaticResource QuickCategoryButton}" Padding="12,6"
+                        Command="{Binding SelectQuickCategoryCommand}" CommandParameter="near-supermarket">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-supermarket">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Gần chợ" AutomationId="QuickCategoryMarketButton"
+                        Style="{StaticResource QuickCategoryButton}" Padding="12,6"
+                        Command="{Binding SelectQuickCategoryCommand}" CommandParameter="near-market">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-market">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Gần quảng trường" AutomationId="QuickCategorySquareButton"
+                        Style="{StaticResource QuickCategoryButton}" Padding="12,6"
+                        Command="{Binding SelectQuickCategoryCommand}" CommandParameter="near-square">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding ActiveQuickCategory}" Value="near-square">
+                            <Setter Property="BackgroundColor" Value="#1D4ED8" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
+        </ScrollView>
 
         <!-- Banner lỗi mất mạng êm ái -->
         <Border Grid.Row="2"
@@ -196,12 +256,12 @@
                                          Spacing="10">
                         <ActivityIndicator IsRunning="{Binding IsLoading}"
                                            IsVisible="{Binding IsLoading}" />
-                        <Label Text="Đang tải danh sách phòng quanh ICTU..."
+                        <Label Text="Đang tải danh sách phòng khu vực Thái Nguyên..."
                                Style="{StaticResource Body2}"
                                TextColor="{AppThemeBinding Light=#64748B, Dark={StaticResource Gray400}}"
                                IsVisible="{Binding IsLoading}"
                                HorizontalTextAlignment="Center" />
-                        <Label Text="Không tìm thấy phòng trọ phù hợp quanh ICTU."
+                        <Label Text="Không tìm thấy phòng trọ phù hợp quanh trường đã chọn."
                                Style="{StaticResource Body2}"
                                HorizontalTextAlignment="Center">
                             <Label.Triggers>

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Models.Contracts;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.Services;
 
@@ -29,9 +30,11 @@ public sealed class MockListingsService : IListingsService
         var safePageIndex = Math.Max(1, pageIndex);
         var safePageSize = Math.Clamp(pageSize, 1, 50);
 
+        var projectedRooms = ThaiNguyenCampusCatalog.ProjectForCampus(AllMockRooms, campusId);
+
         // US01 AC4: Chỉ trả về phòng Available và đã xác minh (IsVerified = true)
-        IEnumerable<ListingCardDto> query = AllMockRooms
-            .Where(r => r.CampusId == campusId
+        IEnumerable<ListingCardDto> query = projectedRooms
+            .Where(r => string.Equals(r.CampusId, campusId, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(r.Status, "Available", StringComparison.OrdinalIgnoreCase)
                         && r.IsVerified);
 

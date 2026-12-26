@@ -27,7 +27,7 @@
                     <VerticalStackLayout Spacing="6">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <Label Grid.Column="0"
-                                   Text="Đăng tin cho thuê quanh ICTU"
+                                   Text="Đăng tin cho thuê tại Thái Nguyên"
                                    FontSize="18"
                                    FontAttributes="Bold"
                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
@@ -153,7 +153,7 @@
                         <VerticalStackLayout Spacing="4">
                             <Label Text="Tiêu đề tin đăng *" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
                             <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
-                                <Entry AutomationId="ListingTitleEntry" Placeholder="VD: Phòng khép kín ban công thoáng cách ICTU 350m" Text="{Binding Title}" FontSize="13.5" />
+                                <Entry AutomationId="ListingTitleEntry" Placeholder="VD: Phòng khép kín ban công thoáng gần trường 350m" Text="{Binding Title}" FontSize="13.5" />
                             </Border>
                             <Label Text="{Binding TitleError}" IsVisible="{Binding HasTitleError}" FontSize="11.5" TextColor="#DC2626" />
                         </VerticalStackLayout>
@@ -207,7 +207,7 @@
                             </VerticalStackLayout>
 
                             <VerticalStackLayout Grid.Column="1" Spacing="4">
-                                <Label Text="Địa chỉ gần ICTU *" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                                <Label Text="Địa chỉ (Thái Nguyên) *" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
                                 <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
                                     <Entry AutomationId="AddressEntry" Placeholder="Ngõ 23 Z115, Quyết Thắng, Thái Nguyên" Text="{Binding Address}" FontSize="13.5" />
                                 </Border>

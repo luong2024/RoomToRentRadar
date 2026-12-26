@@ -48,7 +48,7 @@ public class SimilarRoomItemDto : ObservableObject
     public string PhotoBadgeText { get; set; } = "6 ảnh • 360°";
 
     public string FormattedRent => string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} đ/tháng", Rent);
-    public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • Cách ICTU {DistanceMeters}m";
+    public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • Cách trường {DistanceMeters}m";
 }
 
 public class HouseRulesDetailModel : ObservableObject

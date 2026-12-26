@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Refit;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Models.Contracts;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.Services;
 
@@ -49,6 +50,15 @@ public sealed class ListingsService : IListingsService
                 .Select(RoomListingItemModel.FromDto)
                 .ToList();
 
+            if (ThaiNguyenCampusCatalog.ShouldFallbackEmptyCampus(campusId, pageIndex, apiResult.TotalCount, mappedItems.Count))
+            {
+                _logger.LogWarning(
+                    "Backend chưa có dữ liệu cho cơ sở {CampusId}. Chuyển sang dữ liệu mẫu tại Thái Nguyên.",
+                    campusId);
+                return await _mockService.GetListingsAsync(
+                    campusId, pageIndex, pageSize, sortBy, cancellationToken);
+            }
+
             return new PagedResult<RoomListingItemModel>
             {
                 Items = mappedItems,
@@ -63,7 +73,7 @@ public sealed class ListingsService : IListingsService
                                  && ex is HttpRequestException or TaskCanceledException or ApiException)
         {
             _logger.LogWarning(ex,
-                "Không thể kết nối Backend API tại trang {PageIndex}. Chuyển sang dữ liệu mẫu quanh ICTU.",
+                "Không thể kết nối Backend API tại trang {PageIndex}. Chuyển sang dữ liệu mẫu tại Thái Nguyên.",
                 pageIndex);
 
             return await _mockService.GetListingsAsync(

@@ -168,7 +168,7 @@
                     <VerticalStackLayout Spacing="10">
                         <Grid ColumnDefinitions="*,Auto">
                             <Label Grid.Column="0"
-                                   Text="Chọn tối đa 3 phòng quanh ICTU"
+                                   Text="Chọn tối đa 3 phòng khu vực Thái Nguyên"
                                    FontSize="14"
                                    FontAttributes="Bold"
                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
@@ -208,7 +208,7 @@
                                                     <Label Text="{Binding FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" FontAttributes="Bold" TextColor="#1D4ED8" />
                                                     <Label FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" TextColor="#64748B">
                                                         <Label.Text>
-                                                            <MultiBinding StringFormat="{}{0} • Cách ICTU {1}">
+                                                            <MultiBinding StringFormat="{}{0} • Cách trường {1}">
                                                                 <Binding Path="FormattedArea" />
                                                                 <Binding Path="FormattedDistance" />
                                                             </MultiBinding>
@@ -413,10 +413,10 @@
                             </Grid>
                         </VerticalStackLayout>
 
-                        <!-- Axis 2: Gần ĐH CNTT&TT (ICTU) -->
+                        <!-- Axis 2: Gần trường học -->
                         <VerticalStackLayout Spacing="4">
                             <Grid ColumnDefinitions="*,Auto">
-                                <Label Grid.Column="0" Text="Gần ĐH CNTT&amp;TT (ICTU)" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                                <Label Grid.Column="0" Text="Gần trường học" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
                                 <Label Grid.Column="1" Text="{Binding DistanceScorePairText}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="#475569" />
                             </Grid>
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">

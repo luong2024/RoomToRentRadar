@@ -486,7 +486,7 @@
                                                Spacing="6">
                             <Button Text="Phòng &lt;= 1.5tr?"
                                     Command="{Binding SendQuickPromptCommand}"
-                                    CommandParameter="Phòng dưới 1.5tr gần ICTU?"
+                                    CommandParameter="Phòng dưới 1.5tr gần trường?"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SupportSurfaceLightBg}, Dark={StaticResource SupportSurfaceDarkBg}}"
                                     TextColor="{AppThemeBinding Light={StaticResource SupportTextSecondaryLight}, Dark={StaticResource SupportTextSecondaryDark}}"
                                     BorderColor="{AppThemeBinding Light={StaticResource SupportBorderLight}, Dark={StaticResource SupportBorderDark}}"
@@ -583,7 +583,7 @@
                                            SemanticProperties.Description="Nhập email liên hệ của bạn"
                                            Keyboard="Email"
                                            MaxLength="254"
-                                           Placeholder="sinhvien@ictu.edu.vn"
+                                           Placeholder="tenban@email.com"
                                            PlaceholderColor="{StaticResource SupportTextMutedDark}"
                                            Text="{Binding FeedbackEmail}"
                                            TextColor="{AppThemeBinding Light={StaticResource SupportTextPrimaryLight}, Dark={StaticResource SupportTextPrimaryDark}}"
@@ -653,7 +653,7 @@
                             Padding="14,9">
                         <Grid ColumnDefinitions="*,Auto">
                             <Label Grid.Column="0"
-                                   Text="RoomToRentRadar • ICTU"
+                                   Text="RoomToRentRadar • Thái Nguyên"
                                    FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                    FontSize="10.5"
                                    TextColor="{AppThemeBinding Light={StaticResource SupportTextMutedLight}, Dark={StaticResource SupportTextMutedDark}}" />

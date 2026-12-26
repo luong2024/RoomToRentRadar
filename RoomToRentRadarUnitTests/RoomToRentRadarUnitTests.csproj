@@ -93,6 +93,7 @@
     <Compile Include="..\RoomToRentRadar\Services\ISupportCenterService.cs" Link="Linked\Services\ISupportCenterService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockSupportCenterService.cs" Link="Linked\Services\MockSupportCenterService.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\SupportCenterViewModel.cs" Link="Linked\PageModels\SupportCenterViewModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\ThaiNguyenCampusCatalog.cs" Link="Linked\ThaiNguyenCampusCatalog.cs" />
   </ItemGroup>
 
 </Project>

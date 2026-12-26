@@ -347,7 +347,7 @@
                                    FontAttributes="Bold"
                                    HorizontalOptions="Center"
                                    TextColor="#92400E" />
-                            <Label Text="Hãy thử nới rộng khoảng giá, tăng bán kính quanh ICTU hoặc đặt lại bộ lọc mặc định."
+                            <Label Text="Hãy thử nới rộng khoảng giá, tăng bán kính quanh trường hoặc đặt lại bộ lọc mặc định."
                                    FontSize="12.5"
                                    HorizontalTextAlignment="Center"
                                    TextColor="#B45309" />
@@ -400,7 +400,7 @@
                                                       HeightRequest="28"
                                                       Aspect="Uniform"
                                                       HorizontalOptions="Center" />
-                                                <Label Text="RoomToRentRadar • ICTU"
+                                                <Label Text="RoomToRentRadar • Thái Nguyên"
                                                        FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                                        FontSize="10.5"
                                                        TextColor="White" />
@@ -718,7 +718,7 @@
                             <!-- 2. Distance Slider -->
                             <VerticalStackLayout Spacing="6">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <Label Grid.Column="0" Text="2. Khoảng cách tới ICTU" FontSize="13.5" FontAttributes="Bold" VerticalOptions="Center" />
+                                    <Label Grid.Column="0" Text="2. Khoảng cách tới trường" FontSize="13.5" FontAttributes="Bold" VerticalOptions="Center" />
                                     <Border Grid.Column="1" BackgroundColor="#047857" StrokeThickness="0" StrokeShape="RoundRectangle 4" Padding="8,3">
                                         <Label Text="{Binding FormattedMaxDistance}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="White" />
                                     </Border>
@@ -824,7 +824,7 @@
                             </Border>
                             <Border Grid.Row="1" Grid.Column="0" BackgroundColor="#F8FAFC" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="10,8">
                                 <VerticalStackLayout Spacing="2">
-                                    <Label Text="Khoảng cách tới ICTU" FontSize="11" TextColor="#64748B" />
+                                    <Label Text="Khoảng cách tới trường" FontSize="11" TextColor="#64748B" />
                                     <Label Text="{Binding SelectedQuickViewRoom.FormattedDistanceBadge}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12.5" FontAttributes="Bold" TextColor="#0F172A" />
                                 </VerticalStackLayout>
                             </Border>

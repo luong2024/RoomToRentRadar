@@ -82,10 +82,10 @@ public class FilteredRoomCardModel : ObservableObject
 
     public string FormattedRent => string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} đ/tháng", Rent);
     public string FormattedAreaBadge => $"{Area:0.#} m²";
-    public string FormattedDistanceBadge => $"{DistanceMeters} m tới ICTU";
-    public string FormattedSpecs => $"{Area:0.#} m²  •  Cách ICTU {DistanceMeters} m";
+    public string FormattedDistanceBadge => $"{DistanceMeters} m tới trường";
+    public string FormattedSpecs => $"{Area:0.#} m²  •  Cách trường {DistanceMeters} m";
     public string FormattedSecurity => $"{SecurityScore:0.0}";
-    public string CommuteEstimateText => DistanceMeters <= 500 ? "Đi bộ ~5 phút tới ICTU" : "Đi xe ~3 phút tới ICTU";
+    public string CommuteEstimateText => DistanceMeters <= 500 ? "Đi bộ ~5 phút tới trường" : "Đi xe ~3 phút tới trường";
     public string PrimaryAmenityTag => RoomType.Contains("Studio", StringComparison.OrdinalIgnoreCase)
         ? "Điều hòa • Vân tay"
         : "Wifi • Khép kín";
@@ -137,7 +137,7 @@ public static class SearchFilterLinqHelper
                 ? new ActiveFilterChipModel { Key = "roomType", Label = $"Loại: {selectedRoomType}" }
                 : null,
             maxDistanceMeters < defaultMaxDistanceMeters
-                ? new ActiveFilterChipModel { Key = "distance", Label = $"Cách ICTU ≤ {maxDistanceMeters:0}m" }
+                ? new ActiveFilterChipModel { Key = "distance", Label = $"Cách trường ≤ {maxDistanceMeters:0}m" }
                 : null
         ];
 

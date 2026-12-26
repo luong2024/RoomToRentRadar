@@ -49,7 +49,7 @@ public class MapPinItemModel : ObservableObject
 
     public string FormattedRent => string.Format(ViCulture, "{0:N0} đ/tháng", Rent);
 
-    public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • {DistanceMeters:0} m tới ICTU";
+    public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • {DistanceMeters:0} m tới trường";
 
     public string FormattedCoordinates => $"{Latitude:0.0000}, {Longitude:0.0000}";
 

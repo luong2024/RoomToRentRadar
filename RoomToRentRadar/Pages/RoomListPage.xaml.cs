@@ -44,18 +44,6 @@ public partial class RoomListPage : ContentPage
         }
     }
 
-    private async void OnSupermarketClicked(object? sender, EventArgs e)
-    {
-        try
-        {
-            await DisplayAlertAsync("Gần siêu thị", "Hiện chưa có dữ liệu khoảng cách từ phòng đến siêu thị để lọc.", "Đóng");
-        }
-        catch (Exception exception)
-        {
-            System.Diagnostics.Debug.WriteLine(exception);
-        }
-    }
-
     protected override async void OnAppearing()
     {
         base.OnAppearing();
