@@ -16,7 +16,10 @@ public interface IConversationRepository
         ConversationCursor? cursor,
         CancellationToken cancellationToken = default);
 
-    Task<Conversation> UpdateReadPositionAsync(
+    Task DeleteForParticipantAsync(
+        string conversationId, Guid userId, long sequence, CancellationToken cancellationToken = default);
+
+    Task<ConversationReadUpdateResult> UpdateReadPositionAsync(
         string conversationId,
         Guid userId,
         long sequence,
@@ -25,4 +28,5 @@ public interface IConversationRepository
 }
 
 public sealed record ConversationCreateResult(Conversation Conversation, bool WasCreated);
+public sealed record ConversationReadUpdateResult(Conversation Conversation, bool WasAdvanced);
 public sealed record ConversationCursor(DateTimeOffset UpdatedAt, string Id);

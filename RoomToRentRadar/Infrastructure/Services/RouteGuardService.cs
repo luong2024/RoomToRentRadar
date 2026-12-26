@@ -18,6 +18,7 @@ public class RouteGuardService : IRouteGuardService
         GuestOnly,
         Public,
         Authenticated,
+        VerifiedChatUser,
         Roles
     }
 
@@ -66,6 +67,12 @@ public class RouteGuardService : IRouteGuardService
             [AppRoutes.RoomDetail, AppRoutes.RoomDetails, AppRoutes.RoomComparison],
             [],
             RouteRequirement.Public,
+            [],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.Conversations, AppRoutes.Conversation],
+            [],
+            RouteRequirement.VerifiedChatUser,
             [],
             IsRelativeStackRoute: true),
         new(
@@ -184,6 +191,12 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Authenticated => currentUser is null
                 ? RouteAccessStatus.RequiresAuthentication
                 : RouteAccessStatus.Allowed,
+
+            RouteRequirement.VerifiedChatUser => currentUser is null
+                ? RouteAccessStatus.RequiresAuthentication
+                : currentUser.CanUseChat
+                    ? RouteAccessStatus.Allowed
+                    : RouteAccessStatus.AccessDeniedRoleMismatch,
 
             RouteRequirement.Roles => EvaluateRoleRequirement(currentUser, matchedRule.AllowedRoles),
 

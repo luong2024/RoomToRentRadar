@@ -28,7 +28,11 @@ public sealed record AuthUser(
     string Email,
     string Role,
     string Provider,
-    bool IsActive);
+    bool IsActive)
+{
+    public bool IsVerified { get; init; }
+    public bool CanUseChat => IsVerified && Role is UserRoleConstants.Student or UserRoleConstants.Landlord;
+}
 
 /// <summary>
 /// Categorizes the exact nature of an authentication failure to distinguish between

@@ -73,6 +73,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshSessionUseCase, RefreshSessionUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
         services.AddScoped<IAccountSecurityValidator, AccountSecurityValidator>();
+        services.AddScoped<DeleteConversationUseCase>();
         services.AddScoped<ICreateConversationUseCase, CreateConversationUseCase>();
         services.AddScoped<IGetConversationsUseCase, GetConversationsUseCase>();
         services.AddScoped<IGetConversationDetailUseCase, GetConversationDetailUseCase>();
@@ -203,6 +204,10 @@ public static class ServiceCollectionExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy =>
                 policy.RequireAuthenticatedUser())
+            .AddPolicy(AuthorizationPolicies.VerifiedChatUser, policy =>
+                policy.RequireAuthenticatedUser()
+                      .RequireRole(AuthorizationPolicies.Roles.Student, AuthorizationPolicies.Roles.Landlord)
+                      .RequireClaim(AuthClaimTypes.IsVerified, "true"))
             .AddPolicy(AuthorizationPolicies.StudentOnly, policy =>
                 policy.RequireAuthenticatedUser()
                       .RequireRole(AuthorizationPolicies.Roles.Student))

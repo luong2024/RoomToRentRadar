@@ -60,6 +60,7 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private string? _department;
     [ObservableProperty] private string? _jobTitle;
 
+    public bool CanUseChat => _sessionService.CurrentUser?.CanUseChat == true;
     public bool IsStudent => string.Equals(Role, "STUDENT", StringComparison.OrdinalIgnoreCase);
     public bool IsLandlord => string.Equals(Role, "LANDLORD", StringComparison.OrdinalIgnoreCase);
     public bool IsAdmin => string.Equals(Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
@@ -467,13 +468,16 @@ public partial class ProfileViewModel : ObservableObject
 
     private void OnCurrentUserChanged(object? sender, Core.Models.Authentication.AuthUser? user)
     {
-        if (_loadedProfileUserId == user?.Id)
+        if (_loadedProfileUserId != user?.Id)
         {
-            return;
+            Interlocked.Increment(ref _loadVersion);
         }
 
-        Interlocked.Increment(ref _loadVersion);
-        _uiThreadDispatcher.Dispatch(() => _ = HandleCurrentUserChangedAsync(user));
+        _uiThreadDispatcher.Dispatch(() =>
+        {
+            OnPropertyChanged(nameof(CanUseChat));
+            _ = HandleCurrentUserChangedAsync(user);
+        });
     }
 
     private async Task HandleCurrentUserChangedAsync(Core.Models.Authentication.AuthUser? user)

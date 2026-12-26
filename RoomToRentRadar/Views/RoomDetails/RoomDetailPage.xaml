@@ -1428,7 +1428,7 @@
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                         StrokeShape="RoundRectangle 18"
                         StrokeThickness="1">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" VerticalOptions="Center">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" VerticalOptions="Center">
                             <!-- Landlord Avatar -->
                             <Border
                                 Grid.Column="0"
@@ -1465,6 +1465,7 @@
                                 </HorizontalStackLayout>
                                 <Label
                                     FontSize="13"
+                                    IsVisible="{Binding HasLandlordContact}"
                                     Text="{Binding DisplayPhoneNumber}"
                                     TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                 <HorizontalStackLayout
@@ -1483,11 +1484,26 @@
                                         TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}"
                                         VerticalOptions="Center" />
                                 </HorizontalStackLayout>
+                                <Label
+                                    IsVisible="{Binding ShowContactVerificationHint}"
+                                    Style="{StaticResource Caption}"
+                                    Text="Verify your account to see contact options." />
                             </VerticalStackLayout>
 
-                            <!-- Call / Sign-in Action -->
-                            <Grid Grid.Column="2" VerticalOptions="Center">
+                            <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto" ColumnSpacing="8" HorizontalOptions="End">
                                 <Button
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                    Command="{Binding StartConversationCommand}"
+                                    CornerRadius="12"
+                                    FontAttributes="Bold"
+                                    FontSize="12.5"
+                                    HeightRequest="40"
+                                    IsVisible="{Binding CanMessageLandlord}"
+                                    Padding="14,0"
+                                    Text="Message"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                <Button
+                                    Grid.Column="1"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                     Command="{Binding CallLandlordCommand}"
                                     CornerRadius="12"
@@ -1500,6 +1516,7 @@
                                     TextColor="White"
                                     Text="{loc:Translate G4_Room_17}" />
                                 <Button
+                                    Grid.Column="1"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                     Command="{Binding SignInToViewContactCommand}"
                                     CornerRadius="12"

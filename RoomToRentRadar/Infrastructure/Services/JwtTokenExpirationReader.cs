@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace RoomToRentRadar.Infrastructure.Services;
 
 /// <summary>
-/// Stateless helper for inspecting JWT payload expiration claims without coupling to session state.
+/// Stateless helper for inspecting JWT payload claims without coupling to session state.
 /// </summary>
 internal static class JwtTokenExpirationReader
 {
@@ -15,28 +15,36 @@ internal static class JwtTokenExpirationReader
             return true;
         }
 
+        return ReadClaim(jwt, claims =>
+            !claims.TryGetProperty("exp", out var expiration) ||
+            !expiration.TryGetInt64(out var seconds) ||
+            DateTimeOffset.UtcNow.AddSeconds(clockSkewSeconds) >= DateTimeOffset.FromUnixTimeSeconds(seconds),
+            fallback: true);
+    }
+
+    // Used only to display client features. The API validates the signed token.
+    public static bool IsVerified(string jwt) => ReadClaim(jwt, claims =>
+        claims.TryGetProperty("IsVerified", out var value) &&
+        (value.ValueKind == JsonValueKind.True ||
+         value.ValueKind == JsonValueKind.String && value.GetString() == "true"),
+        fallback: false);
+
+    private static bool ReadClaim(string jwt, Func<JsonElement, bool> read, bool fallback)
+    {
         var parts = jwt.Split('.');
         if (parts.Length != 3)
         {
-            return true;
+            return fallback;
         }
 
         try
         {
-            var payloadJson = DecodeBase64Url(parts[1]);
-            using var doc = JsonDocument.Parse(payloadJson);
-            if (doc.RootElement.TryGetProperty("exp", out var expProp) &&
-                expProp.TryGetInt64(out var expSeconds))
-            {
-                var expiration = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
-                return DateTimeOffset.UtcNow.AddSeconds(clockSkewSeconds) >= expiration;
-            }
-
-            return true;
+            using var document = JsonDocument.Parse(DecodeBase64Url(parts[1]));
+            return read(document.RootElement);
         }
-        catch
+        catch (Exception exception) when (exception is FormatException or JsonException or InvalidOperationException or ArgumentOutOfRangeException)
         {
-            return true;
+            return fallback;
         }
     }
 

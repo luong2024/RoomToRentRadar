@@ -44,6 +44,12 @@ public sealed class ChatDocument
     [JsonProperty("landlordLastReadSequence", NullValueHandling = NullValueHandling.Ignore)]
     public long? LandlordLastReadSequence { get; set; }
 
+    [JsonProperty("tenantDeletedThrough", NullValueHandling = NullValueHandling.Ignore)]
+    public long? TenantDeletedThrough { get; set; }
+
+    [JsonProperty("landlordDeletedThrough", NullValueHandling = NullValueHandling.Ignore)]
+    public long? LandlordDeletedThrough { get; set; }
+
     [JsonProperty("clientMessageId", NullValueHandling = NullValueHandling.Ignore)]
     public string? ClientMessageId { get; set; }
 
@@ -82,6 +88,8 @@ public sealed class ChatDocument
         LastSequence = conversation.LastSequence,
         TenantLastReadSequence = conversation.TenantLastReadSequence,
         LandlordLastReadSequence = conversation.LandlordLastReadSequence,
+        TenantDeletedThrough = conversation.TenantDeletedThrough,
+        LandlordDeletedThrough = conversation.LandlordDeletedThrough,
         CreatedAt = conversation.CreatedAt,
         UpdatedAt = conversation.UpdatedAt
     };
@@ -113,7 +121,9 @@ public sealed class ChatDocument
             TenantLastReadSequence ?? 0,
             LandlordLastReadSequence ?? 0,
             CreatedAt ?? DateTimeOffset.MinValue,
-            UpdatedAt ?? DateTimeOffset.MinValue);
+            UpdatedAt ?? DateTimeOffset.MinValue,
+            TenantDeletedThrough,
+            LandlordDeletedThrough);
     }
 
     public Message ToMessage()

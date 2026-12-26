@@ -15,6 +15,14 @@ public sealed class ShellNavigationService : INavigationService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(route);
 
+        const string conversationPrefix = AppRoutes.Conversation + "?id=";
+        if (Shell.Current is AppShell appShell &&
+            route.StartsWith(conversationPrefix, StringComparison.Ordinal) &&
+            await appShell.TryOpenChatAsync(Uri.UnescapeDataString(route[conversationPrefix.Length..])))
+        {
+            return;
+        }
+
         if (Shell.Current is { } shell)
         {
             await NavigateAsync(shell, route);

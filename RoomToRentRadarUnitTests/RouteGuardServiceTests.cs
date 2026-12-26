@@ -18,6 +18,45 @@ public class RouteGuardServiceTests
         _guardService = new RouteGuardService();
     }
 
+    [TestCase(AppRoutes.Conversations)]
+    [TestCase("//" + AppRoutes.Conversation + "?id=conversation-1")]
+    public void EvaluateRouteAccess_ChatRoutesRequireVerifiedStudentOrLandlord(string route)
+    {
+        var guest = _guardService.EvaluateRouteAccess(route, null);
+        var unverified = _guardService.EvaluateRouteAccess(route,
+            new AuthUser(Guid.NewGuid(), "student@test.com", UserRoleConstants.Student, "LOCAL", true));
+        var wrongRole = _guardService.EvaluateRouteAccess(route,
+            new AuthUser(Guid.NewGuid(), "admin@test.com", UserRoleConstants.Admin, "LOCAL", true) { IsVerified = true });
+        var verifiedStudent = _guardService.EvaluateRouteAccess(route,
+            new AuthUser(Guid.NewGuid(), "student@test.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true });
+        var verifiedLandlord = _guardService.EvaluateRouteAccess(route,
+            new AuthUser(Guid.NewGuid(), "landlord@test.com", UserRoleConstants.Landlord, "LOCAL", true) { IsVerified = true });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guest, Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
+            Assert.That(unverified, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(wrongRole, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+            Assert.That(verifiedStudent, Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(verifiedLandlord, Is.EqualTo(RouteAccessStatus.Allowed));
+        });
+    }
+
+    [Test]
+    public async Task InterceptNavigationAsync_ChatRouteWithExpiredSessionRequiresSignIn()
+    {
+        var storage = new InMemoryStorage();
+        var session = new AuthenticationSessionService(storage, new StubAuthPort());
+        var user = new AuthUser(Guid.NewGuid(), "student@test.com", UserRoleConstants.Student, "LOCAL", true) { IsVerified = true };
+        await storage.SetAsync(AuthenticationSessionService.AccessTokenKey, CreateExpiredJwt());
+        await storage.SetAsync(AuthenticationSessionService.RefreshTokenKey, "expired-refresh");
+        await storage.SetAsync(AuthenticationSessionService.UserDataKey, JsonSerializer.Serialize(user));
+
+        var decision = await new RouteGuardService(session).InterceptNavigationAsync($"//{AppRoutes.Conversations}");
+
+        Assert.That(decision.IsAllowed, Is.False);
+    }
+
     [TestCase(null)]
     [TestCase("")]
     [TestCase("   ")]
@@ -390,6 +429,14 @@ public class RouteGuardServiceTests
     private static string CreateValidJwt()
     {
         var exp = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        var header = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""));
+        var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"sub":"123","exp":{{exp}}}"""));
+        return $"{header}.{payload}.sig";
+    }
+
+    private static string CreateExpiredJwt()
+    {
+        var exp = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeSeconds();
         var header = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""));
         var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"sub":"123","exp":{{exp}}}"""));
         return $"{header}.{payload}.sig";
