@@ -8,6 +8,55 @@ namespace RoomToRentRadarUnitTests.Features.Notifications;
 [TestFixture]
 public sealed class PushNotificationServiceTests
 {
+    [TestCase(null)]
+    [TestCase(-1L)]
+    [TestCase(0L)]
+    [TestCase(4L)]
+    public async Task NotificationPreferencesClient_RegisterDeviceAsync_RequiresFetchedOwnershipVersion(long? version)
+    {
+        var api = new Mock<RoomToRentRadar.Infrastructure.Api.IApiClient>();
+        api.Setup(x => x.GetAsync<PushDeviceOwnershipVersionModel>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(version.HasValue ? new PushDeviceOwnershipVersionModel(version.Value) : null);
+        var client = new NotificationPreferencesClient(api.Object, Mock.Of<RoomToRentRadar.Infrastructure.Api.IDeleteApiClient>());
+
+        if (version is null or < 0)
+        {
+            Assert.ThrowsAsync<ArgumentException>(() => client.RegisterDeviceAsync("client-token", PushPlatformModel.Android));
+            api.Verify(x => x.PostAsync<RegisterPushDeviceRequestModel, PushDeviceRegistrationModel>(
+                It.IsAny<string>(), It.IsAny<RegisterPushDeviceRequestModel>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+        else
+        {
+            await client.RegisterDeviceAsync("client-token", PushPlatformModel.Android);
+            api.Verify(x => x.PostAsync<RegisterPushDeviceRequestModel, PushDeviceRegistrationModel>(
+                "api/v1/notifications/devices",
+                It.Is<RegisterPushDeviceRequestModel>(x => x.ExpectedOwnershipVersion == version && x.Token == "client-token"),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase(-1L)]
+    public async Task RegisterIfPermissionGrantedAsync_WhenOwnershipVersionUnavailableOrInvalid_DoesNotPostOrPersistToken(long? version)
+    {
+        var preferences = new Mock<INotificationPreferencesClient>();
+        preferences.Setup(x => x.GetDeviceOwnershipVersionAsync("unfenced-token", It.IsAny<CancellationToken>())).ReturnsAsync(version);
+        var permission = new Mock<IPlatformNotificationPermissionService>();
+        permission.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(NotificationPermissionStatus.Granted);
+        var native = new Mock<INativePushTokenProvider>();
+        native.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(PushTokenResult.Real("unfenced-token"));
+        var auth = new Mock<IAuthSessionState>();
+        auth.SetupGet(x => x.IsAuthenticated).Returns(true);
+        var storage = new Mock<ISecureStorageService>();
+        using var service = new PushNotificationService(preferences.Object, permission.Object, native.Object, storage.Object, auth.Object);
+
+        await service.RegisterIfPermissionGrantedAsync();
+
+        preferences.Verify(x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        preferences.Verify(x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()), Times.Never);
+        storage.Verify(x => x.SetAsync(PushNotificationService.DevicePushTokenStorageKey, It.IsAny<string>()), Times.Never);
+    }
+
     [Test]
     public async Task SessionLoss_WhenNextAccountSignsIn_WaitsForOldTokenDeletionBeforeRegistering()
     {
@@ -35,6 +84,7 @@ public sealed class PushNotificationServiceTests
         var permission = new Mock<IPlatformNotificationPermissionService>();
         permission.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(NotificationPermissionStatus.Granted);
         var preferences = new Mock<INotificationPreferencesClient>();
+        preferences.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         using var service = new PushNotificationService(preferences.Object, permission.Object, native.Object, storage.Object, auth.Object);
 
         currentUser = null;
@@ -83,6 +133,7 @@ public sealed class PushNotificationServiceTests
         native.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
             .Returns(() => deleteFails ? Task.FromException(new HttpRequestException("Offline")) : Task.CompletedTask);
         var preferences = new Mock<INotificationPreferencesClient>();
+        preferences.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         using var service = new PushNotificationService(preferences.Object,
             Mock.Of<IPlatformNotificationPermissionService>(), native.Object, storage.Object, auth.Object);
 
@@ -114,6 +165,7 @@ public sealed class PushNotificationServiceTests
     public async Task EnsurePermissionAndRegisterAsync_WhenTokenUnavailable_DoesNotRegisterFakeDevice()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -132,7 +184,7 @@ public sealed class PushNotificationServiceTests
 
         Assert.That(status, Is.EqualTo(NotificationPermissionStatus.Granted));
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -140,6 +192,7 @@ public sealed class PushNotificationServiceTests
     public async Task EnsurePermissionAndRegisterAsync_WhenTokenIsSimulated_DoesNotRegisterAsRealFcmDevice()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -157,7 +210,7 @@ public sealed class PushNotificationServiceTests
         await service.EnsurePermissionAndRegisterAsync();
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -165,6 +218,7 @@ public sealed class PushNotificationServiceTests
     public async Task EnsurePermissionAndRegisterAsync_WhenRealNativeTokenAvailable_RegistersAndPersistsToken()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -184,7 +238,7 @@ public sealed class PushNotificationServiceTests
         await service.EnsurePermissionAndRegisterAsync();
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-real-token-xyz", PushPlatformModel.Android, "Pixel 8", It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-real-token-xyz", PushPlatformModel.Android, "Pixel 8", It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Once);
         storage.Verify(x => x.SetAsync("push_notification_device_token", "fcm-real-token-xyz"), Times.Once);
     }
@@ -193,6 +247,7 @@ public sealed class PushNotificationServiceTests
     public async Task UnregisterCurrentDeviceAsync_WhenTokenStored_UnregistersOnBackendAndClearsLocalStorage()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -214,6 +269,7 @@ public sealed class PushNotificationServiceTests
     public async Task UnregisterCurrentDeviceAsync_WhenOfflineFails_PreservesPendingUnregisterTokenAndFlushesLater()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -248,6 +304,7 @@ public sealed class PushNotificationServiceTests
     public async Task SyncRefreshedTokenAsync_WhenAuthenticated_RegistersRotatedToken()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -265,7 +322,7 @@ public sealed class PushNotificationServiceTests
         await service.SyncRefreshedTokenAsync("fcm-rotated-token-999");
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-rotated-token-999", PushPlatformModel.Android, "LG X6", It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-rotated-token-999", PushPlatformModel.Android, "LG X6", It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Once);
         storage.Verify(x => x.SetAsync(PushNotificationService.DevicePushTokenStorageKey, "fcm-rotated-token-999"), Times.Once);
     }
@@ -274,6 +331,7 @@ public sealed class PushNotificationServiceTests
     public async Task SyncRefreshedTokenAsync_WhenPermissionDenied_DoesNotRegisterOrPersistToken()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -290,7 +348,7 @@ public sealed class PushNotificationServiceTests
 
         permService.Verify(x => x.RequestPermissionAsync(It.IsAny<CancellationToken>()), Times.Never);
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         storage.Verify(
             x => x.SetAsync(PushNotificationService.DevicePushTokenStorageKey, It.IsAny<string>()),
@@ -303,6 +361,7 @@ public sealed class PushNotificationServiceTests
         NotificationPermissionStatus status)
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -318,7 +377,7 @@ public sealed class PushNotificationServiceTests
         await service.SyncRefreshedTokenAsync("fcm-ungranted-token");
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         storage.Verify(
             x => x.SetAsync(PushNotificationService.DevicePushTokenStorageKey, It.IsAny<string>()),
@@ -335,6 +394,7 @@ public sealed class PushNotificationServiceTests
         var permissionStatus = NotificationPermissionStatus.Granted;
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -368,7 +428,7 @@ public sealed class PushNotificationServiceTests
         await service.SyncRefreshedTokenAsync("fcm-rotated-after-revoke");
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-rotated-after-revoke", It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-rotated-after-revoke", It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         prefsClient.Verify(
             x => x.UnregisterDeviceAsync("fcm-initial-token", It.IsAny<CancellationToken>()),
@@ -386,6 +446,7 @@ public sealed class PushNotificationServiceTests
         };
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -408,7 +469,7 @@ public sealed class PushNotificationServiceTests
             x => x.UnregisterDeviceAsync("fcm-active-token", It.IsAny<CancellationToken>()),
             Times.Once);
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False);
     }
@@ -417,6 +478,7 @@ public sealed class PushNotificationServiceTests
     public async Task RegisterIfPermissionGrantedAsync_WhenDenied_DoesNotPromptOrRegister()
     {
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -433,7 +495,7 @@ public sealed class PushNotificationServiceTests
 
         permService.Verify(x => x.RequestPermissionAsync(It.IsAny<CancellationToken>()), Times.Never);
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -450,6 +512,7 @@ public sealed class PushNotificationServiceTests
         };
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -501,7 +564,7 @@ public sealed class PushNotificationServiceTests
 
         // Account B MUST NOT have called UnregisterDeviceAsync for Account A's token and MUST NOT have discarded A's pending state
         prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()), Times.Once); // only the failed attempt during A's logout
-        prefsClient.Verify(x => x.RegisterDeviceAsync("fcm-token-B", PushPlatformModel.Android, "Pixel", It.IsAny<CancellationToken>()), Times.Once);
+        prefsClient.Verify(x => x.RegisterDeviceAsync("fcm-token-B", PushPlatformModel.Android, "Pixel", It.IsAny<long?>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Multiple(() =>
         {
             Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.False);
@@ -580,6 +643,7 @@ public sealed class PushNotificationServiceTests
         };
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -651,6 +715,7 @@ public sealed class PushNotificationServiceTests
         var releaseRegister = new TaskCompletionSource<PushDeviceRegistrationModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -677,7 +742,7 @@ public sealed class PushNotificationServiceTests
 
         // Block RegisterDeviceAsync mid-flight and intentionally ignore CancellationToken to simulate
         // a response already returning from the backend when logout starts.
-        prefsClient.Setup(x => x.RegisterDeviceAsync("fcm-inflight-token", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()))
+        prefsClient.Setup(x => x.RegisterDeviceAsync("fcm-inflight-token", PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
                 registerStarted.TrySetResult();
@@ -724,6 +789,7 @@ public sealed class PushNotificationServiceTests
         var releaseRegister = new TaskCompletionSource<PushDeviceRegistrationModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -748,7 +814,7 @@ public sealed class PushNotificationServiceTests
         tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(PushTokenResult.Real("fcm-late-after-session-loss"));
 
-        prefsClient.Setup(x => x.RegisterDeviceAsync("fcm-late-after-session-loss", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()))
+        prefsClient.Setup(x => x.RegisterDeviceAsync("fcm-late-after-session-loss", PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
                 registerStarted.TrySetResult();
@@ -792,6 +858,7 @@ public sealed class PushNotificationServiceTests
         };
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -824,7 +891,7 @@ public sealed class PushNotificationServiceTests
         await service.RegisterIfPermissionGrantedAsync();
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         Assert.Multiple(() =>
         {
@@ -842,7 +909,7 @@ public sealed class PushNotificationServiceTests
         await service.ReconcilePendingLifecycleAsync();
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-fresh-post-delete", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-fresh-post-delete", PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Once);
         Assert.Multiple(() =>
         {
@@ -890,6 +957,7 @@ public sealed class PushNotificationServiceTests
         void ExitOp() => Interlocked.Decrement(ref activeOperations);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -928,8 +996,8 @@ public sealed class PushNotificationServiceTests
                 }
                 finally { ExitOp(); }
             });
-        prefsClient.Setup(x => x.RegisterDeviceAsync(It.IsAny<string>(), PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()))
-            .Returns(async (string token, PushPlatformModel _, string? _, CancellationToken _) =>
+        prefsClient.Setup(x => x.RegisterDeviceAsync(It.IsAny<string>(), PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string token, PushPlatformModel _, string? _, long? _, CancellationToken _) =>
             {
                 EnterOp($"register:{token}");
                 try
@@ -958,7 +1026,7 @@ public sealed class PushNotificationServiceTests
         });
         tokenProvider.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-serialized-fresh-token", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-serialized-fresh-token", PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
     }
 
@@ -974,6 +1042,7 @@ public sealed class PushNotificationServiceTests
         var neverCompletingGetToken = new TaskCompletionSource<PushTokenResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -1017,7 +1086,7 @@ public sealed class PushNotificationServiceTests
         await Task.WhenAll(registerTask, logoutTask).WaitAsync(TimeSpan.FromSeconds(2));
 
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         Assert.That(store.ContainsKey(PushNotificationService.DevicePushTokenStorageKey), Is.False);
     }
@@ -1036,6 +1105,7 @@ public sealed class PushNotificationServiceTests
         var neverCompletingDelete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -1086,6 +1156,7 @@ public sealed class PushNotificationServiceTests
         };
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -1124,7 +1195,7 @@ public sealed class PushNotificationServiceTests
         tokenProvider.Verify(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
         tokenProvider.Verify(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()), Times.Once);
         prefsClient.Verify(
-            x => x.RegisterDeviceAsync("fcm-post-timeout-fresh", PushPlatformModel.Android, "Pixel 9", It.IsAny<CancellationToken>()),
+            x => x.RegisterDeviceAsync("fcm-post-timeout-fresh", PushPlatformModel.Android, "Pixel 9", It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Once);
         Assert.Multiple(() =>
         {
@@ -1147,6 +1218,7 @@ public sealed class PushNotificationServiceTests
         var lateNativeToken = new TaskCompletionSource<PushTokenResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();
@@ -1216,6 +1288,7 @@ public sealed class PushNotificationServiceTests
         var store = new Dictionary<string, string?>();
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();

@@ -4,12 +4,92 @@ using System.Net.Http.Json;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Domain.Enums;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Application.Ports.Inbound;
+using RoomToRentRadar.Application.UseCases.Notifications;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
 namespace RoomToRentRadar.IntegrationTests;
 
 [TestFixture]
 public class NotificationsIntegrationTests
 {
+    [TestCase(null, HttpStatusCode.BadRequest)]
+    [TestCase(-1L, HttpStatusCode.BadRequest)]
+    [TestCase(0L, HttpStatusCode.Conflict)]
+    public async Task DeviceRegistration_WhenPostCompletesAfterDelete_RejectsStaleOrMissingVersion(
+        long? expectedVersion, HttpStatusCode expectedStatus)
+    {
+        var paused = new PausedRegisterUseCase(new RegisterPushDeviceUseCase(new CosmosPushDeviceRepository(_factory.CosmosDb)));
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IRegisterPushDeviceUseCase>();
+            services.AddSingleton<IRegisterPushDeviceUseCase>(paused);
+        }));
+        _client.Dispose();
+        _client = factory.CreateClient();
+        var bearer = await RegisterAndLoginStudentAsync("late.post@ictu.edu.vn");
+        const string deviceToken = "late-device-token";
+        var initialVersion = await ReadOwnershipVersionAsync(bearer, deviceToken);
+        Assert.That(initialVersion, Is.Zero);
+        using var staleRequest = CreateAuthorizedJsonRequest(HttpMethod.Post, "/api/v1/notifications/devices", bearer,
+            new RegisterPushDeviceRequest(deviceToken, PushPlatform.Android, "Pixel", expectedVersion));
+        var stalePost = _client.SendAsync(staleRequest);
+        try
+        {
+            await paused.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var delete = CreateAuthorizedRequest(HttpMethod.Delete, $"/api/v1/notifications/devices?token={deviceToken}", bearer);
+            using var deleted = await _client.SendAsync(delete);
+            Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+        finally
+        {
+            paused.Release.TrySetResult();
+        }
+        using var rejected = await stalePost.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(rejected.StatusCode, Is.EqualTo(expectedStatus));
+        using var settingsRequest = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/notifications/settings", bearer);
+        using var settingsResponse = await _client.SendAsync(settingsRequest);
+        var settings = await settingsResponse.Content.ReadFromJsonAsync<UserNotificationSettingsDto>();
+        Assert.That(settings!.ActiveDeviceCount, Is.Zero);
+
+        var freshVersion = await ReadOwnershipVersionAsync(bearer, deviceToken);
+        Assert.That(freshVersion, Is.GreaterThan(initialVersion));
+        using var freshRequest = CreateAuthorizedJsonRequest(HttpMethod.Post, "/api/v1/notifications/devices", bearer,
+            new RegisterPushDeviceRequest(deviceToken, PushPlatform.Android, "Pixel", freshVersion));
+        using var freshResponse = await _client.SendAsync(freshRequest);
+        Assert.That(freshResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await freshResponse.Content.ReadFromJsonAsync<PushDeviceDto>())!.IsActive, Is.True);
+    }
+
+    private async Task<long> ReadOwnershipVersionAsync(string bearer, string deviceToken)
+    {
+        using var request = CreateAuthorizedRequest(HttpMethod.Get,
+            $"/api/v1/notifications/devices/version?token={Uri.EscapeDataString(deviceToken)}", bearer);
+        using var response = await _client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        return (await response.Content.ReadFromJsonAsync<PushDeviceOwnershipVersionDto>())!.OwnershipVersion;
+    }
+
+    private sealed class PausedRegisterUseCase(IRegisterPushDeviceUseCase inner) : IRegisterPushDeviceUseCase
+    {
+        private int _calls;
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<PushDeviceDto> ExecuteAsync(Guid userId, RegisterPushDeviceCommand command, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                Started.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            return await inner.ExecuteAsync(userId, command, cancellationToken);
+        }
+    }
+
     private AuthWebApplicationFactory _factory = null!;
     private HttpClient _client = null!;
 
@@ -58,7 +138,7 @@ public class NotificationsIntegrationTests
             HttpMethod.Post,
             "/api/v1/notifications/devices",
             token,
-            new RegisterPushDeviceRequest("device-token-001", PushPlatform.Android, "Pixel 8"));
+            new RegisterPushDeviceRequest("device-token-001", PushPlatform.Android, "Pixel 8", 0L));
         var registerRes = await _client.SendAsync(registerReq);
         Assert.That(registerRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var registered = await registerRes.Content.ReadFromJsonAsync<PushDeviceDto>();

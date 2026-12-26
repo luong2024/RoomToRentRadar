@@ -43,7 +43,7 @@ public interface IPushDeviceRepository
 
     /// <summary>
     /// Atomically claims single-account ownership for <paramref name="registration"/>'s device token
-    /// with an optional optimistic ownership-version precondition (<paramref name="expectedOwnershipVersion"/>).
+    /// with a required non-negative ownership-version precondition (<paramref name="expectedOwnershipVersion"/>).
     /// </summary>
     Task<PushDeviceRegistration> ClaimAndUpsertAsync(
         PushDeviceRegistration registration,

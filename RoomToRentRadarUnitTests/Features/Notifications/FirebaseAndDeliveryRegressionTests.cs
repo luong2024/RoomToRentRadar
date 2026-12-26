@@ -196,6 +196,7 @@ public sealed class FirebaseAndDeliveryRegressionTests
         var permissionStatus = NotificationPermissionStatus.Granted;
 
         var prefsClient = new Mock<INotificationPreferencesClient>();
+        prefsClient.Setup(x => x.GetDeviceOwnershipVersionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0L);
         var permService = new Mock<IPlatformNotificationPermissionService>();
         var tokenProvider = new Mock<INativePushTokenProvider>();
         var storage = new Mock<ISecureStorageService>();

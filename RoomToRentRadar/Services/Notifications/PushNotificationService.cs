@@ -390,22 +390,13 @@ public sealed class PushNotificationService : IPushNotificationService, IDisposa
             {
                 // Session changed or logout began before POST was issued; fall through to invalidation handling.
             }
-            else if (expectedOwnershipVersion.HasValue)
+            else if (expectedOwnershipVersion is >= 0)
             {
                 await _preferencesClient.RegisterDeviceAsync(
                     trimmedToken,
                     _permissionService.CurrentPlatform,
                     _permissionService.DeviceDisplayName,
                     expectedOwnershipVersion,
-                    regCts.Token);
-                registrationCompleted = true;
-            }
-            else
-            {
-                await _preferencesClient.RegisterDeviceAsync(
-                    trimmedToken,
-                    _permissionService.CurrentPlatform,
-                    _permissionService.DeviceDisplayName,
                     regCts.Token);
                 registrationCompleted = true;
             }

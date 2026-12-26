@@ -19,6 +19,20 @@ namespace RoomToRentRadar.Adapters.Tests.Notifications;
 [TestFixture]
 public class AlertRecoveryAndClaimRegressionTests
 {
+    [TestCase(null)]
+    [TestCase(-1L)]
+    public async Task ClaimAndUpsertAsync_WhenOwnershipVersionMissingOrNegative_RejectsWithoutChangingLease(long? version)
+    {
+        using var context = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosPushDeviceRepository(context);
+        var userId = Guid.NewGuid();
+        var registration = PushDeviceRegistration.Create(userId, "unversioned-token", PushPlatform.Android, "Pixel", FixedNowUtc);
+        Assert.ThrowsAsync<RoomToRentRadar.Domain.Exceptions.InvalidPushDeviceException>(
+            () => repository.ClaimAndUpsertAsync(registration, version));
+        Assert.That(await repository.GetTokenOwnershipVersionAsync(registration.Token), Is.Zero);
+        Assert.That(await repository.GetByUserIdAsync(userId), Is.Empty);
+    }
+
     private static readonly DateTimeOffset FixedNowUtc = new(2026, 12, 6, 15, 0, 0, TimeSpan.Zero);
 
     [Test]
@@ -107,13 +121,13 @@ public class AlertRecoveryAndClaimRegressionTests
         const string sharedToken = "shared-device-fcm-token-001";
 
         // User A registers the phone
-        await registerUseCase.ExecuteAsync(userA, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8"));
+        await registerUseCase.ExecuteAsync(userA, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8", await deviceRepo.GetTokenOwnershipVersionAsync(sharedToken)));
         var activeA_Before = await deviceRepo.GetByUserIdAsync(userA, activeOnly: true);
         Assert.That(activeA_Before, Has.Count.EqualTo(1));
 
         // User B signs in on the same phone and registers the same FCM token (even if User A never logged out cleanly)
         time.UtcNow = FixedNowUtc.AddMinutes(10);
-        await registerUseCase.ExecuteAsync(userB, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8"));
+        await registerUseCase.ExecuteAsync(userB, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8", await deviceRepo.GetTokenOwnershipVersionAsync(sharedToken)));
 
         var activeA_After = await deviceRepo.GetByUserIdAsync(userA, activeOnly: true);
         var activeB_After = await deviceRepo.GetByUserIdAsync(userB, activeOnly: true);
@@ -256,7 +270,14 @@ public class AlertRecoveryAndClaimRegressionTests
                 PushPlatform.Android,
                 $"Device-{i}",
                 FixedNowUtc.AddMilliseconds(i));
-            await repo.ClaimAndUpsertAsync(reg);
+            try
+            {
+                await repo.ClaimAndUpsertAsync(reg, await repo.GetTokenOwnershipVersionAsync(sharedToken));
+            }
+            catch (RoomToRentRadar.Application.Exceptions.ConcurrencyConflictException)
+            {
+                // A competing registration changed the version after this request read it.
+            }
         }));
 
         await Task.WhenAll(tasks);
@@ -298,13 +319,13 @@ public class AlertRecoveryAndClaimRegressionTests
 
         // 1. Request A claims the lease, then pauses immediately before DeactivateOtherUsersOlderThanVersionAsync.
         var regA = PushDeviceRegistration.Create(userA, sharedToken, PushPlatform.Android, "Phone-A", FixedNowUtc);
-        var taskA = repo.ClaimAndUpsertAsync(regA);
+        var taskA = repo.ClaimAndUpsertAsync(regA, 0L);
 
         await requestAPausedBeforeDeactivateOthers.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // 2. While A is paused, Request B claims the lease (v2) and writes B's active registration to completion.
         var regB = PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B", FixedNowUtc.AddSeconds(1));
-        var savedB = await repo.ClaimAndUpsertAsync(regB);
+        var savedB = await repo.ClaimAndUpsertAsync(regB, 1L);
         Assert.That(savedB.IsActive, Is.True);
 
         // 3. Release Request A so it runs DeactivateOtherUsersOlderThanVersionAsync + its own lease check.
@@ -339,7 +360,7 @@ public class AlertRecoveryAndClaimRegressionTests
         var repoInitial = new CosmosPushDeviceRepository(innerContext);
         // 0. User B initially owns the token at version 1.
         await repoInitial.ClaimAndUpsertAsync(
-            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v1", FixedNowUtc));
+            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v1", FixedNowUtc), 0L);
 
         var requestAPausedBeforeReplaceB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseRequestA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -364,13 +385,13 @@ public class AlertRecoveryAndClaimRegressionTests
 
         // 1. Request A claims lease (v2, previousOwner = B), reads B's v1 user doc, and pauses right before ReplaceItemAsync.
         var taskA = repo.ClaimAndUpsertAsync(
-            PushDeviceRegistration.Create(userA, sharedToken, PushPlatform.Android, "Phone-A-v2", FixedNowUtc.AddSeconds(1)));
+            PushDeviceRegistration.Create(userA, sharedToken, PushPlatform.Android, "Phone-A-v2", FixedNowUtc.AddSeconds(1)), 1L);
 
         await requestAPausedBeforeReplaceB.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // 2. While A is paused with B's stale v1 ETag, User B re-claims lease (v3) and upgrades B's user doc to v3.
         var savedB = await repo.ClaimAndUpsertAsync(
-            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v3", FixedNowUtc.AddSeconds(2)));
+            PushDeviceRegistration.Create(userB, sharedToken, PushPlatform.Android, "Phone-B-v3", FixedNowUtc.AddSeconds(2)), 2L);
         Assert.That(savedB.IsActive, Is.True);
 
         // 3. Release A: A's ReplaceItemAsync hits 412 PreconditionFailed, re-reads B's v3 doc (3 >= 2), and aborts deactivating B.

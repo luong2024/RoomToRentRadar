@@ -29,8 +29,7 @@ public interface INotificationPreferencesClient
         PushPlatformModel platform,
         string? deviceName,
         long? expectedOwnershipVersion,
-        CancellationToken cancellationToken = default) =>
-        RegisterDeviceAsync(token, platform, deviceName, cancellationToken);
+        CancellationToken cancellationToken = default);
 
     Task UnregisterDeviceAsync(string token, CancellationToken cancellationToken = default);
 

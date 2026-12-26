@@ -5,6 +5,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
@@ -355,6 +356,11 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
+        if (expectedOwnershipVersion is null or < 0)
+        {
+            throw new InvalidPushDeviceException("A non-negative ownership version is required to claim a push token.");
+        }
+
         var (ownerId, ownerPartition) = BuildTokenOwnerKeys(token);
 
         for (var attempt = 1; ; attempt++)
@@ -363,7 +369,7 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
 
             var existing = await _dbContext.PushDevices.ReadItemAsync(ownerId, ownerPartition, cancellationToken);
             var currentVersion = existing?.OwnershipVersion ?? 0L;
-            if (expectedOwnershipVersion.HasValue && currentVersion != expectedOwnershipVersion.Value)
+            if (currentVersion != expectedOwnershipVersion.Value)
             {
                 throw new ConcurrencyConflictException(
                     $"Push device token ownership version mismatch. Expected {expectedOwnershipVersion.Value}, actual {currentVersion}.");

@@ -56,12 +56,15 @@ public sealed class NotificationPreferencesClient : INotificationPreferencesClie
         return result?.OwnershipVersion;
     }
 
-    public Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
+    public async Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
         string token,
         PushPlatformModel platform,
         string? deviceName = null,
-        CancellationToken cancellationToken = default) =>
-        RegisterDeviceAsync(token, platform, deviceName, expectedOwnershipVersion: null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var version = await GetDeviceOwnershipVersionAsync(token, cancellationToken);
+        return await RegisterDeviceAsync(token, platform, deviceName, version, cancellationToken);
+    }
 
     public Task<PushDeviceRegistrationModel?> RegisterDeviceAsync(
         string token,
@@ -70,6 +73,11 @@ public sealed class NotificationPreferencesClient : INotificationPreferencesClie
         long? expectedOwnershipVersion,
         CancellationToken cancellationToken = default)
     {
+        if (expectedOwnershipVersion is null or < 0)
+        {
+            throw new ArgumentException("A non-negative ownership version is required.", nameof(expectedOwnershipVersion));
+        }
+
         if (string.IsNullOrWhiteSpace(token))
         {
             throw new ArgumentException("Push device token is required.", nameof(token));

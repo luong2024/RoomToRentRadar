@@ -31,6 +31,11 @@ public sealed class RegisterPushDeviceUseCase : IRegisterPushDeviceUseCase
 
         ArgumentNullException.ThrowIfNull(command);
 
+        if (command.ExpectedOwnershipVersion is null or < 0)
+        {
+            throw new RequestValidationException("expectedOwnershipVersion", "A non-negative ownership version is required.");
+        }
+
         if (string.IsNullOrWhiteSpace(command.Token))
         {
             throw new RequestValidationException("token", "Push device token is required.");
