@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
@@ -28,6 +29,7 @@ public partial class ChatConversationPageModel : BasePageModel
     private readonly IChatRealtimeCoordinator _realtime;
     private readonly IChatUnreadState _unread;
     private readonly INavigationService _navigation;
+    private readonly ILogger<ChatConversationPageModel> _logger;
     private readonly ChatTimeline _timeline = new();
 
     private string? _nextBefore;
@@ -42,12 +44,14 @@ public partial class ChatConversationPageModel : BasePageModel
         IChatGateway gateway,
         IChatRealtimeCoordinator realtime,
         IChatUnreadState unread,
-        INavigationService navigation)
+        INavigationService navigation,
+        ILogger<ChatConversationPageModel>? logger = null)
     {
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _realtime = realtime ?? throw new ArgumentNullException(nameof(realtime));
         _unread = unread ?? throw new ArgumentNullException(nameof(unread));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _logger = logger ?? NullLogger<ChatConversationPageModel>.Instance;
     }
 
     public event Action<int>? OlderRowsInserted;
@@ -251,8 +255,9 @@ public partial class ChatConversationPageModel : BasePageModel
                 OlderRowsInserted?.Invoke(inserted);
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to load older messages for conversation {ConversationId}.", ConversationId);
             IsLoadOlderFailed = true;
         }
         finally
@@ -374,7 +379,7 @@ public partial class ChatConversationPageModel : BasePageModel
         _loadedOnce = true;
         _realtime.ActiveConversationId = ConversationId;
         ScrollToEndRequested?.Invoke(true);
-        _ = MarkReadAsync();
+        MarkReadInBackground();
         return true;
     }
 
@@ -398,11 +403,12 @@ public partial class ChatConversationPageModel : BasePageModel
             {
                 OnPropertyChanged(nameof(ShowEmptyHint));
                 ScrollToEndRequested?.Invoke(false);
-                _ = MarkReadAsync();
+                MarkReadInBackground();
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to refresh newest messages for conversation {ConversationId}.", ConversationId);
         }
     }
 
@@ -414,8 +420,9 @@ public partial class ChatConversationPageModel : BasePageModel
                 ConversationId, new SendMessageRequest(item.ClientMessageId, item.Body));
             _timeline.MarkSent(item.ClientMessageId, sent);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to send message {ClientMessageId} in conversation {ConversationId}.", item.ClientMessageId, ConversationId);
             _timeline.MarkNotSent(item.ClientMessageId);
             if (ex is ApiException { IsNetworkError: false } api)
             {
@@ -429,7 +436,10 @@ public partial class ChatConversationPageModel : BasePageModel
         }
     }
 
-    private async Task MarkReadAsync()
+    private void MarkReadInBackground() =>
+        _ = ChatBackgroundTask.ObserveAsync(MarkReadAsync(), _logger, nameof(MarkReadAsync));
+
+    internal async Task MarkReadAsync()
     {
         if (string.IsNullOrEmpty(ConversationId))
         {
@@ -441,8 +451,9 @@ public partial class ChatConversationPageModel : BasePageModel
             await _gateway.MarkConversationReadAsync(ConversationId);
             _unread.MarkRead(ConversationId);
         }
-        catch (Exception)
+        catch (Exception ex) when (IsExpectedGatewayError(ex))
         {
+            _logger.LogWarning(ex, "Failed to mark conversation {ConversationId} as read.", ConversationId);
         }
     }
 
@@ -489,7 +500,7 @@ public partial class ChatConversationPageModel : BasePageModel
         ScrollToEndRequested?.Invoke(e.IsMine);
         if (!e.IsMine)
         {
-            _ = MarkReadAsync();
+            MarkReadInBackground();
         }
     }
 
@@ -502,5 +513,9 @@ public partial class ChatConversationPageModel : BasePageModel
         }
     }
 
-    private void OnReconnected(object? sender, EventArgs e) => _ = RefreshNewestAsync();
+    private void OnReconnected(object? sender, EventArgs e) =>
+        _ = ChatBackgroundTask.ObserveAsync(RefreshNewestAsync(), _logger, nameof(RefreshNewestAsync));
+
+    private static bool IsExpectedGatewayError(Exception ex) =>
+        ex is ApiException or HttpRequestException or OperationCanceledException;
 }

@@ -12,11 +12,11 @@ using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadarUnitTests.Services.Chat;
 using static RoomToRentRadarUnitTests.Services.Chat.ChatTestData;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
-/// <summary>SCR-CHAT-02 — US14 AC1–AC4, UC-17 (E1 409, E2 404, A1 offline retry), BR-CHT-02..07.</summary>
 [TestFixture]
 public class ChatConversationPageModelTests
 {
@@ -26,6 +26,7 @@ public class ChatConversationPageModelTests
     private IChatRealtimeCoordinator _realtime = null!;
     private ChatUnreadState _unread = null!;
     private INavigationService _navigation = null!;
+    private RecordingLogger<ChatConversationPageModel> _logger = null!;
 
     [SetUp]
     public void SetUp()
@@ -36,6 +37,7 @@ public class ChatConversationPageModelTests
         _realtime.GetCurrentUserIdAsync(Arg.Any<CancellationToken>()).Returns(Me);
         _unread = new ChatUnreadState();
         _navigation = Substitute.For<INavigationService>();
+        _logger = new RecordingLogger<ChatConversationPageModel>();
 
         _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(Conversation());
         _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
@@ -46,7 +48,7 @@ public class ChatConversationPageModelTests
     public void TearDown() => LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
 
     private ChatConversationPageModel NewVm(string? id = "conv-1", string? roomId = null) =>
-        new(_gateway, _realtime, _unread, _navigation) { ConversationId = id ?? string.Empty, RoomId = roomId ?? string.Empty };
+        new(_gateway, _realtime, _unread, _navigation, _logger) { ConversationId = id ?? string.Empty, RoomId = roomId ?? string.Empty };
 
     private static Task<MessageDto> Echo(NSubstitute.Core.CallInfo call, string id = "srv-1")
     {
@@ -94,7 +96,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_RoomNotAvailable409_ShowsErrorWithoutCrash()
     {
-        // UC-17 E1
         _gateway.StartConversationAsync("room-9", Arg.Any<CancellationToken>())
             .Throws(new ApiException("gone", HttpStatusCode.Conflict, "LISTING_NOT_AVAILABLE"));
         var vm = NewVm(id: null, roomId: "room-9");
@@ -111,7 +112,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_ConversationNotMine404_ShowsError()
     {
-        // UC-17 E2 / anti-IDOR: the server answers 404.
         _gateway.GetConversationAsync("conv-x", Arg.Any<CancellationToken>())
             .Throws(new ApiException("nope", HttpStatusCode.NotFound, "NOT_FOUND"));
         var vm = NewVm(id: "conv-x");
@@ -189,7 +189,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task Send_Offline_MarksNotSentAndRetryReusesTheSameClientMessageId()
     {
-        // UC-17 A1 / BR-CHT-04
         var ids = new List<string>();
         var offline = true;
         _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
@@ -246,7 +245,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task Send_RateLimited429_ShowsBannerAndKeepsMessageForRetry()
     {
-        // UC-17 E3
         _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
             .Throws(new ApiException("slow down", HttpStatusCode.TooManyRequests, "RATE_LIMITED"));
         var vm = NewVm();
@@ -266,7 +264,6 @@ public class ChatConversationPageModelTests
     [Test]
     public async Task AppearAsync_CannotSendConversation_HidesComposerButKeepsHistory()
     {
-        // BR-CHT-07
         _gateway.GetConversationAsync("conv-1", Arg.Any<CancellationToken>()).Returns(Conversation(canSend: false));
         var vm = NewVm();
 
@@ -532,4 +529,172 @@ public class ChatConversationPageModelTests
     }
 
     #endregion
+
+    [Test]
+    public async Task Appear_MarkReadFailsUnexpectedly_LogsError()
+    {
+        var failure = new NullReferenceException("private read detail");
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>()).Throws(failure);
+        var vm = NewVm();
+
+        await vm.AppearAsync();
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatConversationPageModel.MarkReadAsync), failure);
+        Assert.That(vm.State, Is.EqualTo(ViewState.Content));
+        Assert.That(vm.Items.Count(i => i.IsMessage), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task MessageReceived_MarkReadFailsUnexpectedly_LogsError()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        var failure = new NullReferenceException("private incoming detail");
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>()).Throws(failure);
+        var message = Message("m3", Other, T0.AddMinutes(5));
+
+        _realtime.MessageReceived += Raise.Event<EventHandler<ChatMessageEvent>>(
+            _realtime, new ChatMessageEvent(message, false));
+
+        await _logger.AssertSingleSafeErrorAsync(nameof(ChatConversationPageModel.MarkReadAsync), failure);
+        Assert.That(vm.Items.Last().Key, Is.EqualTo("m3"));
+    }
+
+    [Test]
+    public async Task Reconnected_RefreshFailsUnexpectedly_LogsError()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        var failure = new NullReferenceException("private refresh detail");
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>()).Throws(failure);
+
+        _realtime.Reconnected += Raise.Event<EventHandler>(_realtime, EventArgs.Empty);
+
+        await _logger.AssertSingleSafeErrorAsync("RefreshNewestAsync", failure);
+        Assert.That(vm.Items.Count(i => i.IsMessage), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task LoadOlder_WhenGatewayFailsWithApiException_LogsWarningAndSetsFailedFlag()
+    {
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
+            .Returns(new MessagePage([Message("m2", Me, T0)], "cursor-1"));
+        _gateway.GetConversationMessagesAsync("conv-1", "cursor-1", 30, Arg.Any<CancellationToken>())
+            .Throws(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+        var vm = NewVm();
+        await vm.AppearAsync();
+
+        await vm.LoadOlderCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsLoadOlderFailed, Is.True);
+            Assert.That(vm.IsLoadingOlder, Is.False);
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<ApiException>());
+        });
+    }
+
+    [Test]
+    public async Task LoadOlder_WhenUnexpectedBugOccurs_PropagatesExceptionAndResetsLoadingFlag()
+    {
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
+            .Returns(new MessagePage([Message("m2", Me, T0)], "cursor-1"));
+        _gateway.GetConversationMessagesAsync("conv-1", "cursor-1", 30, Arg.Any<CancellationToken>())
+            .Throws(new NullReferenceException("bug"));
+        var vm = NewVm();
+        await vm.AppearAsync();
+
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.LoadOlderCommand.ExecuteAsync(null));
+        Assert.That(vm.IsLoadingOlder, Is.False);
+    }
+
+    [Test]
+    public async Task RefreshNewest_WhenGatewayFailsWithHttpError_LogsWarningQuietly()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
+            .Throws(new HttpRequestException("offline"));
+
+        await vm.AppearAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<HttpRequestException>());
+        });
+    }
+
+    [Test]
+    public async Task RefreshNewest_WhenUnexpectedBugOccurs_PropagatesException()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        _gateway.GetConversationMessagesAsync("conv-1", null, 30, Arg.Any<CancellationToken>())
+            .Throws(new NullReferenceException("bug"));
+
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.AppearAsync());
+    }
+
+    [Test]
+    public async Task MarkRead_WhenGatewayFailsWithApiException_LogsWarningQuietly()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        _logger.Entries.Clear();
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>())
+            .Throws(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        await vm.MarkReadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<ApiException>());
+        });
+    }
+
+    [Test]
+    public async Task MarkRead_WhenUnexpectedBugOccurs_PropagatesException()
+    {
+        var vm = NewVm();
+        await vm.AppearAsync();
+        _gateway.MarkConversationReadAsync("conv-1", Arg.Any<CancellationToken>())
+            .Throws(new NullReferenceException("bug"));
+
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.MarkReadAsync());
+    }
+
+    [Test]
+    public async Task Send_WhenGatewayFailsWithApiException_LogsWarningAndMarksNotSent()
+    {
+        _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+        var vm = NewVm();
+        await vm.AppearAsync();
+        _logger.Entries.Clear();
+
+        vm.DraftText = "Hello";
+        await vm.SendCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Items.Last(i => i.IsMineMessage).Status, Is.EqualTo(ChatMessageStatus.NotSent));
+            Assert.That(_logger.Warnings, Has.Count.EqualTo(1));
+            Assert.That(_logger.Warnings[0].Exception, Is.InstanceOf<ApiException>());
+        });
+    }
+
+    [Test]
+    public async Task Send_WhenUnexpectedBugOccurs_PropagatesException()
+    {
+        _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new NullReferenceException("bug"));
+        var vm = NewVm();
+        await vm.AppearAsync();
+
+        vm.DraftText = "Hello";
+        Assert.ThrowsAsync<NullReferenceException>(async () => await vm.SendCommand.ExecuteAsync(null));
+    }
 }
