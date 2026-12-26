@@ -82,6 +82,26 @@
                 ColumnDefinitions="52,*,52"
                 HeightRequest="60"
                 Padding="8,0">
+                <Button
+                    Grid.Column="0"
+                    BackgroundColor="#24FFFFFF"
+                    BorderColor="#73FFFFFF"
+                    BorderWidth="1"
+                    Clicked="OnOpenMessagesClicked"
+                    CornerRadius="14"
+                    HeightRequest="44"
+                    IsVisible="{Binding CanUseChat}"
+                    Padding="0"
+                    SemanticProperties.Description="Messages"
+                    WidthRequest="44">
+                    <Button.ImageSource>
+                        <FontImageSource
+                            Color="White"
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            Glyph="{x:Static f:FluentUI.chat_24_regular}"
+                            Size="22" />
+                    </Button.ImageSource>
+                </Button>
                 <VerticalStackLayout
                     Grid.Column="1"
                     HorizontalOptions="Center"
@@ -498,6 +518,17 @@
                                 Text="{loc:Translate Nav_AdminModeration}"
                                 TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                         </VerticalStackLayout>
+
+                        <Button
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                            BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            BorderWidth="1"
+                            Clicked="OnAlertSettingsClicked"
+                            CornerRadius="16"
+                            FontAttributes="Bold"
+                            MinimumHeightRequest="48"
+                            Text="{loc:Translate AlertSettings_Title}"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
 
                     </VerticalStackLayout>
                 </VerticalStackLayout>

@@ -8,6 +8,7 @@ public static class RateLimitingPolicies
     public const string ListingReports = "ListingReportsRateLimit";
     public const string ViewingAppointments = "ViewingAppointmentsRateLimit";
     public const string RentalConfirmations = "RentalConfirmationsRateLimit";
+    public const string HouseRules = "HouseRulesRateLimit";
 }
 
 public sealed class RateLimitingOptions
@@ -36,4 +37,8 @@ public sealed class RateLimitingOptions
     public int RentalConfirmationPermitLimit { get; init; } = 5;
 
     public int RentalConfirmationWindowSeconds { get; init; } = 60;
+
+    public int HouseRulesPermitLimit { get; init; } = 30;
+
+    public int HouseRulesWindowSeconds { get; init; } = 60;
 }

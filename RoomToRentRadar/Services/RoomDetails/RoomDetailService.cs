@@ -1,3 +1,4 @@
+using System.Net;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Infrastructure.Api;
 
@@ -23,8 +24,15 @@ public sealed class RoomDetailService : IRoomDetailService
         }
 
         var endpoint = $"api/rooms/{Uri.EscapeDataString(roomId.Trim())}";
-        var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
-        return dto is null ? null : MapDtoToModel(dto);
+        try
+        {
+            var dto = await _apiClient.GetAsync<RoomDetailApiDto>(endpoint, cancellationToken);
+            return dto is null ? null : MapDtoToModel(dto);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task<List<SimilarRoomModel>> GetSimilarRoomsAsync(string roomId, CancellationToken cancellationToken = default)
@@ -76,55 +84,62 @@ public sealed class RoomDetailService : IRoomDetailService
     private static RoomDetailModel MapDtoToModel(RoomDetailApiDto dto)
     {
         var status = ParseStatus(dto.Status, dto.IsAvailable);
+        var isAvailable = status == ListingStatus.Available;
+        var resolvedPhone = !string.IsNullOrWhiteSpace(dto.LandlordPhone)
+            ? dto.LandlordPhone
+            : dto.ContactInformation?.ContactPhone;
 
         return new RoomDetailModel
         {
-        Id = dto.Id,
-        Title = dto.Title,
-        UnitLabel = dto.UnitLabel,
-        Description = dto.Description,
-        Price = dto.Price,
-        Deposit = dto.Deposit,
-        AreaSquareMeters = dto.Area,
-        RoomType = dto.RoomType,
-        Bedrooms = dto.Bedrooms,
-        Bathrooms = dto.Bathrooms,
-        Address = dto.Address,
-        Latitude = dto.Latitude,
-        Longitude = dto.Longitude,
-        Status = status,
-        LastUpdated = dto.LastUpdatedDate,
-        IsVerified = dto.IsVerified,
-        IsAvailable = status == ListingStatus.Available,
-        UnavailableMessage = dto.UnavailableMessage,
-        ImageUrls = dto.ImageUrls ?? [],
-        LandlordPhone = dto.LandlordPhone,
-        LandlordName = string.IsNullOrWhiteSpace(dto.ContactInformation?.ContactName) ? "Landlord information unavailable" : dto.ContactInformation.ContactName,
-        AvailableRoomCount = dto.AvailableRoomCount,
-        MaxOccupants = dto.MaxOccupants,
-        AvailableFrom = dto.AvailableFrom,
-        RentalFees = dto.RentalFees,
-        ContactInformation = dto.ContactInformation,
-        Facilities = dto.Facilities,
-        RentalRules = dto.RentalRules,
-        HouseRules = dto.HouseRules ?? [],
-        StructuredHouseRules = dto.StructuredHouseRules is null ? null : MapHouseRulesDto(dto.StructuredHouseRules),
-        Amenities = (dto.Amenities ?? []).Select(amenity => new RoomAmenityModel
-        {
-            Name = amenity,
-            IconGlyph = ResolveAmenityGlyph(amenity)
-        }).ToList(),
-        SimilarRooms = (dto.SimilarRooms ?? []).Select(similar => new SimilarRoomModel
-        {
-            Id = similar.Id,
-            Title = similar.Title,
-            Price = similar.Price,
-            AreaSquareMeters = similar.Area,
-            Address = similar.Address,
-            ThumbnailUrl = similar.ThumbnailUrl,
-            RoomType = similar.RoomType,
-            IsVerified = similar.IsVerified
-        }).ToList()
+            Id = dto.Id,
+            Title = dto.Title,
+            UnitLabel = dto.UnitLabel,
+            Description = dto.Description,
+            Price = dto.Price,
+            Deposit = dto.Deposit,
+            AreaSquareMeters = dto.Area,
+            RoomType = dto.RoomType,
+            Bedrooms = dto.Bedrooms,
+            Bathrooms = dto.Bathrooms,
+            Address = isAvailable ? dto.Address : string.Empty,
+            Latitude = isAvailable ? dto.Latitude : null,
+            Longitude = isAvailable ? dto.Longitude : null,
+            Status = status,
+            LastUpdated = dto.LastUpdatedDate,
+            IsVerified = dto.IsVerified,
+            IsAvailable = isAvailable,
+            UnavailableMessage = dto.UnavailableMessage,
+            ImageUrls = dto.ImageUrls ?? [],
+            LandlordPhone = isAvailable ? resolvedPhone : null,
+            LandlordName = !isAvailable || string.IsNullOrWhiteSpace(dto.ContactInformation?.ContactName)
+                ? "Landlord information unavailable"
+                : dto.ContactInformation.ContactName,
+            AvailableRoomCount = dto.AvailableRoomCount,
+            MaxOccupants = dto.MaxOccupants,
+            AvailableFrom = dto.AvailableFrom,
+            RentalFees = dto.RentalFees,
+            AdministrativeAddress = isAvailable ? dto.AdministrativeAddress : null,
+            ContactInformation = isAvailable ? dto.ContactInformation : null,
+            Facilities = dto.Facilities,
+            RentalRules = dto.RentalRules,
+            HouseRules = dto.HouseRules ?? [],
+            StructuredHouseRules = dto.StructuredHouseRules is null ? null : MapHouseRulesDto(dto.StructuredHouseRules),
+            Amenities = (dto.Amenities ?? []).Select(amenity => new RoomAmenityModel
+            {
+                Name = amenity,
+                IconGlyph = ResolveAmenityGlyph(amenity)
+            }).ToList(),
+            SimilarRooms = (dto.SimilarRooms ?? []).Select(similar => new SimilarRoomModel
+            {
+                Id = similar.Id,
+                Title = similar.Title,
+                Price = similar.Price,
+                AreaSquareMeters = similar.Area,
+                Address = similar.Address,
+                ThumbnailUrl = similar.ThumbnailUrl,
+                RoomType = similar.RoomType,
+                IsVerified = similar.IsVerified
+            }).ToList()
         };
     }
 
@@ -177,7 +192,18 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             UpdatedAtUtc = dto.UpdatedAtUtc,
             UpdatedByUserId = dto.UpdatedByUserId,
-            IsLegacyFallback = dto.IsLegacyFallback
+            IsLegacyFallback = dto.IsLegacyFallback,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 
     private static HouseRulesVersionModel MapVersionDto(HouseRulesVersionApiDto dto) =>
@@ -192,6 +218,17 @@ public sealed class RoomDetailService : IRoomDetailService
             AdditionalRules = dto.AdditionalRules ?? [],
             ChangeNote = dto.ChangeNote,
             UpdatedAtUtc = dto.UpdatedAtUtc,
-            UpdatedByUserId = dto.UpdatedByUserId
+            UpdatedByUserId = dto.UpdatedByUserId,
+            AccessHoursType = dto.AccessHoursType,
+            CurfewTime = dto.CurfewTime,
+            LivesWithLandlord = dto.LivesWithLandlord,
+            AllowsPets = dto.AllowsPets,
+            AllowsCooking = dto.AllowsCooking,
+            VisitorPolicy = dto.VisitorPolicy,
+            VisitorConditions = dto.VisitorConditions,
+            TenantGenderPreference = dto.TenantGenderPreference,
+            MinimumLeaseMonths = dto.MinimumLeaseMonths,
+            PaymentCycleMonths = dto.PaymentCycleMonths,
+            HasRentalContract = dto.HasRentalContract
         };
 }

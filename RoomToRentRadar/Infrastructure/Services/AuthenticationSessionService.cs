@@ -74,6 +74,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
             Interlocked.Increment(ref _sessionEpoch);
         }
 
+        user = user with { IsVerified = JwtTokenExpirationReader.IsVerified(accessToken) };
         var prevAccessToken = _cachedAccessToken;
         var prevRefreshToken = _cachedRefreshToken;
         var prevUser = _currentUser;
@@ -175,7 +176,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
             {
                 _cachedAccessToken = accessToken;
                 _cachedRefreshToken = refreshToken;
-                _currentUser = user;
+                _currentUser = user with { IsVerified = JwtTokenExpirationReader.IsVerified(accessToken) };
                 CurrentUserChanged?.Invoke(this, _currentUser);
                 restored = true;
                 return true;

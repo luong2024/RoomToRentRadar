@@ -113,6 +113,29 @@ public class LocalizationResourceManagerTests
     }
 
     [Test]
+    public void RentalConfirmationUiResources_ExistInEachSupportedLanguage()
+    {
+        string[] keys =
+        [
+            "Comparison_Selected", "Comparison_ViewButton", "Rental_EntryHelp",
+            "Rental_RoomCode", "Rental_RoomUnit", "Rental_DateHelp", "Rental_FileSelected",
+            "Rental_ReplaceFile", "Rental_ChooseFileAction", "Rental_RemoveFileAction",
+            "Rental_SubmitConfirmation", "Rental_SubmissionHelp", "Rental_HistoryAction"
+        ];
+        var manager = new System.Resources.ResourceManager(AppResources.ResourceManager.BaseName, typeof(AppResources).Assembly);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var culture in new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo("en"), CultureInfo.GetCultureInfo("vi") })
+            {
+                var resources = manager.GetResourceSet(culture, createIfNotExists: true, tryParents: false);
+                foreach (var key in keys)
+                    Assert.That(resources?.GetString(key), Is.Not.Null.And.Not.Empty, $"{culture.Name}: {key}");
+            }
+        });
+    }
+
+    [Test]
     public void Indexer_WhenGivenNullOrWhitespace_ReturnsEmptyString()
     {
         var manager = LocalizationResourceManager.Instance;

@@ -63,6 +63,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public partial DepositAttemptRecord? ActiveAttempt { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveTransactionToResume), nameof(CanOpenExistingResult),
+        nameof(CanConfirmPayment), nameof(CanReopenSandboxPayment), nameof(ActiveAttemptStatusNotice))]
+    private partial DepositSummaryDto? ServerActiveDeposit { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(CanOpenExistingResult),
         nameof(CanReopenSandboxPayment),
@@ -74,7 +79,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent))]
+    [NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(CanConfirmPayment))]
     public partial string? LoadError { get; set; }
 
     [ObservableProperty]
@@ -154,7 +159,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public bool HasActiveTransactionToResume =>
         !RequiresAmountReconfirmation &&
         !HasPendingResultNavigation &&
-        ActiveAttempt is { HasTransactionId: true, IsActive: true };
+        (ActiveAttempt is { HasTransactionId: true, IsActive: true } || ServerActiveDeposit is not null);
 
     public bool HasPendingUnconfirmedAttempt =>
         ActiveAttempt is { HasTransactionId: false, IsActive: true };
@@ -193,8 +198,9 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         {
             if (HasActiveTransactionToResume)
             {
-                return !string.IsNullOrWhiteSpace(ActiveAttempt?.TransactionCode)
-                    ? FormatText("Deposit_Checkout_ExistingTransactionWithCode", ActiveAttempt.TransactionCode)
+                var transactionCode = ServerActiveDeposit?.TransactionCode ?? ActiveAttempt?.TransactionCode;
+                return !string.IsNullOrWhiteSpace(transactionCode)
+                    ? FormatText("Deposit_Checkout_ExistingTransactionWithCode", transactionCode)
                     : Text("Deposit_Checkout_ExistingTransactionNotice");
             }
 
@@ -279,7 +285,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     {
         get
         {
-            if (IsLoading || IsSubmitting || !HasSummary || !IsStudentSession)
+            if (IsLoading || IsSubmitting || HasLoadError || !HasSummary || !IsStudentSession)
             {
                 return false;
             }
@@ -304,6 +310,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
     public bool CanReopenSandboxPayment =>
         !IsSubmitting &&
         !RequiresAmountReconfirmation &&
+        ServerActiveDeposit is null &&
         ResolveExistingTransactionId().HasValue &&
         ResolveValidatedPaymentUri() is not null;
 
@@ -407,8 +414,17 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 RequiresAmountReconfirmation = true;
             }
 
+            var serverActive = existingAttempt is { IsActive: true }
+                ? null
+                : await _depositPaymentService.GetActiveDepositAsync(summary.RoomId, cts.Token);
+            if (!ReferenceEquals(_loadCts, cts) || !IsCurrentSession(stamp))
+            {
+                return;
+            }
+
             Summary = summary;
             ActiveAttempt = existingAttempt;
+            ServerActiveDeposit = serverActive;
 
             if (existingAttempt is { HasTransactionId: false, IsActive: true })
             {
@@ -484,7 +500,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
             // and the student has now explicitly confirmed the updated amount.
             if (RequiresAmountReconfirmation)
             {
-                await CompleteReconfirmedTransactionHandoffAsync(stamp, currentSummary, submitCts.Token);
+                await CompleteReconfirmedTransactionHandoffAsync(stamp, submitCts.Token);
                 return;
             }
 
@@ -562,7 +578,9 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
                 return;
             }
 
-            await HandOffCreatedTransactionAsync(stamp, transaction, updatedAttempt, createResponse.IsUncertainAccepted, submitCts.Token);
+            await NavigateToPaymentResultAsync(
+                transaction.TransactionId, transaction,
+                triggerReconcile: createResponse.IsUncertainAccepted);
         }
         catch (OperationCanceledException) when (submitCts is not null && submitCts.IsCancellationRequested)
         {
@@ -701,6 +719,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         CancelAllOperations();
         Summary = null;
         ActiveAttempt = null;
+        ServerActiveDeposit = null;
         CreatedTransaction = null;
         LoadError = null;
         SubmissionError = null;
@@ -725,7 +744,6 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
     private async Task CompleteReconfirmedTransactionHandoffAsync(
         (Guid? UserId, long Epoch) stamp,
-        DepositCheckoutSummary currentSummary,
         CancellationToken cancellationToken)
     {
         var transactionId = ResolveExistingTransactionId();
@@ -748,118 +766,7 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
         ActiveAttempt = cleared;
         RequiresAmountReconfirmation = false;
         PreviousDisplayedAmountVnd = null;
-
-        if (CreatedTransaction is { } tx)
-        {
-            await HandOffCreatedTransactionAsync(
-                stamp,
-                tx,
-                ActiveAttempt,
-                isUncertainAccepted: tx.ParsedStatus == DepositTransactionStatus.Unknown,
-                cancellationToken);
-            return;
-        }
-
-        var validatedUri = ResolveValidatedPaymentUri();
-        if (validatedUri is not null)
-        {
-            var txCode = ActiveAttempt?.TransactionCode;
-            if (ActiveAttempt is { } existing)
-            {
-                var marked = existing with { BrowserLaunched = true, UpdatedAtUtc = TimeProvider.GetUtcNow() };
-                ActiveAttempt = marked;
-                await _attemptStore.SaveAttemptAsync(marked, cancellationToken);
-            }
-
-            if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
-            {
-                return;
-            }
-
-            if (!CanContinueExistingPayment())
-            {
-                await NavigateToPaymentResultAsync(transactionId.Value, null, triggerReconcile: true);
-                return;
-            }
-
-            _callbackCoordinator.MarkBrowserPaymentLaunched(transactionId.Value, txCode, currentSummary.RoomId);
-            var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
-            if (!IsCurrentSession(stamp))
-            {
-                return;
-            }
-
-            if (!opened)
-            {
-                PendingNavigationTransactionId = transactionId.Value;
-                SubmissionError = Text("Deposit_Error_BrowserLaunchFailed");
-                return;
-            }
-        }
-
-        await NavigateToPaymentResultAsync(transactionId.Value, null, triggerReconcile: true);
-    }
-
-    private async Task HandOffCreatedTransactionAsync(
-        (Guid? UserId, long Epoch) stamp,
-        DepositTransactionDto transaction,
-        DepositAttemptRecord? attempt,
-        bool isUncertainAccepted,
-        CancellationToken cancellationToken)
-    {
-        // A transaction without a payable session can still be inspected in Payment Result.
-        if (isUncertainAccepted ||
-            !transaction.ParsedStatus.CanContinuePayment(transaction.ExpiresAtUtc, TimeProvider.GetUtcNow()) ||
-            string.IsNullOrWhiteSpace(transaction.PaymentUrl))
-        {
-            await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
-            return;
-        }
-
-        if (!_urlValidator.TryValidate(transaction.PaymentUrl, out var validatedUri, out _) || validatedUri is null)
-        {
-            PendingNavigationTransactionId = transaction.TransactionId;
-            SubmissionError = Text("Deposit_Error_InvalidPaymentUrl");
-            return;
-        }
-
-        if (attempt is not null)
-        {
-            var launchedAttempt = attempt with
-            {
-                BrowserLaunched = true,
-                UpdatedAtUtc = TimeProvider.GetUtcNow()
-            };
-            ActiveAttempt = launchedAttempt;
-            await _attemptStore.SaveAttemptAsync(launchedAttempt, cancellationToken);
-        }
-
-        if (cancellationToken.IsCancellationRequested || !IsCurrentSession(stamp))
-        {
-            return;
-        }
-
-        if (!CanContinueExistingPayment())
-        {
-            await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
-            return;
-        }
-
-        _callbackCoordinator.MarkBrowserPaymentLaunched(transaction.TransactionId, transaction.TransactionCode, transaction.RoomId);
-        var opened = await _browserLauncher.OpenSandboxPaymentAsync(validatedUri, cancellationToken);
-        if (!IsCurrentSession(stamp))
-        {
-            return;
-        }
-
-        if (!opened)
-        {
-            PendingNavigationTransactionId = transaction.TransactionId;
-            SubmissionError = Text("Deposit_Error_BrowserLaunchFailed");
-            return;
-        }
-
-        await NavigateToPaymentResultAsync(transaction.TransactionId, transaction, triggerReconcile: true);
+        await NavigateToPaymentResultAsync(transactionId.Value, CreatedTransaction, triggerReconcile: true);
     }
 
     private async Task NavigateToPaymentResultAsync(
@@ -952,6 +859,11 @@ public sealed partial class DepositCheckoutViewModel : DepositScreenViewModelBas
 
     private Guid? ResolveExistingTransactionId()
     {
+        if (ServerActiveDeposit is { } serverActive)
+        {
+            return serverActive.TransactionId;
+        }
+
         if (PendingNavigationTransactionId is { } pendingId && pendingId != Guid.Empty)
         {
             return pendingId;

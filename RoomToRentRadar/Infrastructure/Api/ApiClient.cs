@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient
+public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient, IMultipartPutApiClient
 {
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan DefaultMultipartTimeout = TimeSpan.FromSeconds(120);
@@ -36,6 +36,25 @@ public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
         using var response = await _httpClient.PutAsJsonAsync(endpoint, request, timeoutCts.Token);
         response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
+    }
+
+    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, timeoutCts.Token);
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            await ReadValidationFieldsAsync(response.Content, timeoutCts.Token) is { Length: > 0 } fields)
+        {
+            throw new ApiValidationException(fields);
+        }
+
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+        {
+            return default;
+        }
+
         return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 

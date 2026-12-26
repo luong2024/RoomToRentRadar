@@ -29,3 +29,10 @@ public interface IRemoveReportedListingUseCase
         RemoveReportedListingCommand command,
         CancellationToken cancellationToken = default);
 }
+
+public interface IGetAdminRoomDetailUseCase
+{
+    Task<AdminRoomDetailDto> ExecuteAsync(
+        string roomId,
+        CancellationToken cancellationToken = default);
+}

@@ -15,8 +15,14 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.Notifications;
+using RoomToRentRadar.ViewModels.Notifications;
+using RoomToRentRadar.Views.Notifications;
 using RoomToRentRadar.Services.RentalConfirmations;
 using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.ViewModels.Chat;
+using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.ViewModels.Viewings;
 using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
@@ -72,7 +78,12 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IConversationService, ConversationService>();
+        services.AddSingleton<IMessageService, MessageService>();
+        services.AddSingleton<IConversationMetadataResolver, ConversationMetadataResolver>();
+        services.AddTransient<IChatRealtimeClient, PollingChatRealtimeClient>();
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -87,12 +98,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRentalContractPicker, RentalContractPicker>();
         services.AddSingleton<PendingRentalSubmissions>();
-        services.AddSingleton<IRentalConfirmationService>(sp =>
+        services.AddSingleton<RentalConfirmationService>(sp =>
             new RentalConfirmationService(new HttpClient(sp.GetRequiredService<AuthenticationHeaderHandler>())
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
                 Timeout = ApiClient.DefaultMultipartTimeout
             }));
+        services.AddSingleton<IRentalConfirmationService>(sp => sp.GetRequiredService<RentalConfirmationService>());
+        services.AddSingleton<IRentalWorkspaceService>(sp => sp.GetRequiredService<RentalConfirmationService>());
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
         services.AddSingleton<IRoomMediaFilePicker, MauiRoomMediaFilePicker>();
@@ -116,6 +129,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
         services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
         services.AddDepositPaymentInfrastructure();
+        services.AddInspectionChecklistInfrastructure();
         return services;
     }
 
@@ -147,6 +161,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailsPage>();
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
+        services.AddTransient<RentalInboxViewModel>();
+        services.AddTransient<RentalInboxBadge>();
+        services.AddTransient<RentalInboxPage>();
+        services.AddTransient<RentalReviewDetailViewModel>();
+        services.AddTransient<RentalReviewDetailPage>();
         services.AddTransient<RentalConfirmationFormViewModel>();
         services.AddTransient<RentalConfirmationFormPage>();
         services.AddTransient<RentalConfirmationHistoryViewModel>();
@@ -170,6 +189,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonPage>();
         services.AddTransient<ViewingAppointmentsViewModel>();
         services.AddTransient<ViewingAppointmentsPage>();
+        services.AddTransient<ChatBubble>();
+        services.AddTransient<ConversationsViewModel>();
+        services.AddTransient<ConversationsPage>();
+        services.AddTransient<ConversationViewModel>();
+        services.AddTransient<ConversationPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
@@ -185,8 +209,22 @@ public static class ServiceCollectionExtensions
         services.AddTransient<EditListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
+        services.AddSingleton<IPlatformNotificationPermissionService, PlatformNotificationPermissionService>();
+#if ANDROID
+        services.AddSingleton<INativePushTokenProvider, RoomToRentRadar.Platforms.Android.FirebasePushTokenProvider>();
+#else
+        services.AddSingleton<INativePushTokenProvider, NativePushTokenProvider>();
+#endif
+        services.AddSingleton<ISavedSearchCriteriaSummaryFormatter, SavedSearchCriteriaSummaryFormatter>();
+        services.AddSingleton<ISavedSearchAlertsClient, SavedSearchAlertsClient>();
+        services.AddSingleton<INotificationPreferencesClient, NotificationPreferencesClient>();
+        services.AddSingleton<IPushNotificationService, PushNotificationService>();
+        services.AddSingleton<INotificationNavigationCoordinator, NotificationNavigationCoordinator>();
+        services.AddTransient<AlertSettingsViewModel>();
+        services.AddTransient<AlertSettingsPage>();
         services.AddAdminModerationFeature();
         services.AddDepositPaymentFeature();
+        services.AddInspectionChecklistFeature();
         return services;
     }
 

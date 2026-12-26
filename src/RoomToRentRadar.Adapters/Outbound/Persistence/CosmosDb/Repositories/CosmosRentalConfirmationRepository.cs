@@ -8,8 +8,8 @@ using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
-public sealed class CosmosRentalConfirmationRepository(
-    ICosmosDbContext context, TimeProvider clock) : IRentalConfirmationRepository
+public sealed partial class CosmosRentalConfirmationRepository(
+    ICosmosDbContext context, TimeProvider clock) : IRentalConfirmationRepository, IRentalReviewRepository
 {
     private const string RequestKind = "request";
     private const string ReservationKind = "reservation";
@@ -135,11 +135,7 @@ public sealed class CosmosRentalConfirmationRepository(
     {
         var partition = request.UserId.ToString("N");
         var id = request.RequestId.ToString("N");
-        var document = new RentalConfirmationDocument
-        {
-            Id = id, UserId = partition, Kind = RequestKind, Request = request,
-            SortKey = SortKey(request.CreatedAt.UtcTicks, id)
-        };
+        var document = RequestDocument(request);
         var receipt = new RentalConfirmationDocument
         {
             Id = submission.Id, UserId = partition, Kind = ReceiptKind,
@@ -153,6 +149,15 @@ public sealed class CosmosRentalConfirmationRepository(
                 ? CosmosBatchOperation<RentalConfirmationDocument>.Create(id, document)
                 : CosmosBatchOperation<RentalConfirmationDocument>.Replace(id, document, previous.ETag)
         };
+        if (previous?.Request.ReviewerId is not null)
+            operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Delete(
+                NotificationId(previous.Request, RentalInboxItem.ReviewRequested)));
+
+        if (request.ReviewerId is { } reviewer)
+        {
+            var notification = NotificationDocument(request, reviewer, RentalInboxItem.ReviewRequested, request.SubmittedAt);
+            operations.Add(CosmosBatchOperation<RentalConfirmationDocument>.Create(notification.Id, notification));
+        }
         if (previous is not null && previous.Request.Contract.BlobKey != request.Contract.BlobKey)
         {
             var cleanup = CreateCleanup(partition, previous.Request.Contract.BlobKey, clock.GetUtcNow().AddHours(24).UtcTicks);

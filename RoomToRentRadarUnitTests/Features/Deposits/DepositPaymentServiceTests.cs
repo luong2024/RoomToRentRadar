@@ -15,6 +15,93 @@ public sealed class DepositPaymentServiceTests
     private static readonly Guid SampleLandlordId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     [Test]
+    public async Task CancelDeposit_PostsWithoutBodyAndReadsAuthoritativeCancellation()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cancelled = new DepositSummaryDto(SampleTxId, "DEP123", "room-101", "Room 101", 1_500_000, "VND",
+            "Failed", DepositTransactionDto.StudentCancelledFailureCode, now, now.AddMinutes(15), null);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo($"/api/v1/deposits/{SampleTxId:D}/cancel"));
+            Assert.That(request.Content, Is.Null);
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, JsonSerializer.Serialize(cancelled)));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        var result = await service.CancelDepositAsync(SampleTxId);
+
+        Assert.That(result.IsConfirmedCancelled, Is.True);
+    }
+
+    [Test]
+    public async Task GetActiveDeposit_WhenNoContent_ReturnsNoExistingTransaction()
+    {
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/deposits/active?roomId=room%2F101"));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        Assert.That(await service.GetActiveDepositAsync("room/101"), Is.Null);
+    }
+
+    [Test]
+    public async Task Notifications_RequestsOnlyTheServerCursorAndReadsSettlement()
+    {
+        var notice = new DepositNotificationDto(SampleTxId, "DEP123", "Studio", "Succeeded", DateTimeOffset.UtcNow);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.PathAndQuery, Is.EqualTo("/api/v1/deposits/notifications?before=abc%2F123"));
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK,
+                JsonSerializer.Serialize(new DepositNotificationsPageDto([notice], "next"))));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var page = await new DepositPaymentService(client).GetNotificationsAsync("abc/123");
+        Assert.That(page.Items.Single(), Is.EqualTo(notice));
+        Assert.That(page.NextCursor, Is.EqualTo("next"));
+    }
+
+    [Test]
+    public void Notifications_RejectsNonSettlementInsteadOfDisplayingPaymentConfirmation()
+    {
+        var pending = new DepositNotificationDto(SampleTxId, "DEP123", "Studio", "Pending", DateTimeOffset.UtcNow);
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK,
+            JsonSerializer.Serialize(new DepositNotificationsPageDto([pending], null)))));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        Assert.ThrowsAsync<JsonException>(() => new DepositPaymentService(client).GetNotificationsAsync(null));
+    }
+
+    [Test]
+    public async Task GetHistory_SendsBothCursorFieldsAndParsesEmptyPage()
+    {
+        var cursor = new DepositHistoryCursor(new DateTimeOffset(2026, 12, 20, 8, 0, 0, TimeSpan.Zero), SampleTxId);
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/api/v1/deposits/history"));
+            Assert.That(request.RequestUri.Query, Is.EqualTo(
+                $"?beforeCreatedAtUtc={Uri.EscapeDataString(cursor.CreatedAtUtc.ToString("O"))}&beforeTransactionId={SampleTxId:D}"));
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, """{"items":[],"nextCursor":null}"""));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://sandbox.local/") };
+        var service = new DepositPaymentService(client);
+
+        var page = await service.GetHistoryAsync(cursor);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Items, Is.Empty);
+            Assert.That(page.NextCursor, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task CreateDepositTransactionAsync_WhenCreated201_SendsExactContractAndReturnsCreatedResponse()
     {
         HttpRequestMessage? captured = null;

@@ -7,6 +7,7 @@ public interface IApiClient
 {
     Task<TResponse?> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default);
     Task<TResponse?> PutAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
+    Task<TResponse?> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default) => Task.FromResult<TResponse?>(default);
     Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default) => Task.FromResult<TResponse?>(default);
     Task<TResponse?> PostJsonWithValidationAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default) =>
         PostAsync<TRequest, TResponse>(endpoint, request, cancellationToken);

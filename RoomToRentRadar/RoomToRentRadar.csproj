@@ -74,6 +74,10 @@
 
 		<!-- Images -->
 		<MauiImage Include="Resources\Images\*" />
+		<MauiImage Update="Resources\Images\inspection_*.png" Resize="True" BaseSize="48,48" />
+		<MauiImage Update="Resources\Images\inspection_checklist.png" BaseSize="96,76" />
+		<MauiImage Update="Resources\Images\inspection_edit.png;Resources\Images\inspection_location.png" BaseSize="18,18" />
+		<MauiImage Update="Resources\Images\inspection_save.png" BaseSize="24,24" />
 		<MauiImage Update="$(BrandLogo)" BaseSize="64,64" />
 		<!-- Custom Fonts -->
 		<MauiFont Include="Resources\Fonts\*" />
@@ -81,6 +85,15 @@
 		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
 		<EmbeddedResource Include="..\src\RoomToRentRadar.Adapters\Outbound\AdministrativeDivisions\vietnam-divisions-2025.json" Link="Resources\AdministrativeDivisions\vietnam-divisions-2025.json" LogicalName="RoomToRentRadar.Resources.AdministrativeDivisions.vietnam-divisions-2025.json" />
+	</ItemGroup>
+
+	<!-- Include gitignored google-services.json as an Android asset only when present locally (keeps CI builds green without secrets) -->
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and Exists('Platforms\Android\google-services.json')">
+		<AndroidAsset Include="Platforms\Android\google-services.json" Link="Assets\google-services.json" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="Xamarin.Firebase.Messaging" Version="124.1.1.2" />
 	</ItemGroup>
 
 	<ItemGroup>

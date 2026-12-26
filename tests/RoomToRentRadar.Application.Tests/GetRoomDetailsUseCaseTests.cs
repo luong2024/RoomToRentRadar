@@ -11,6 +11,62 @@ namespace RoomToRentRadar.Application.Tests;
 
 public class GetRoomDetailsUseCaseTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ExecuteAsync_WhenMaskingHouseRuleIdentifiers_PreservesExtendedRules(bool persisted)
+    {
+        var landlordId = Guid.NewGuid();
+        var policy = HouseRulesPolicy.Create("22:00 - 06:00", "Visitors allowed", "Cooking allowed", "One bike",
+            accessHoursType: AccessHoursType.Curfew, curfewTime: new TimeOnly(23, 0),
+            livesWithLandlord: false, allowsPets: false, allowsCooking: true,
+            visitorPolicy: VisitorPolicy.Conditional, visitorConditions: "Before 21:00",
+            tenantGenderPreference: TenantGenderPreference.Female,
+            minimumLeaseMonths: 6, paymentCycleMonths: 3, hasRentalContract: true);
+        var room = new Room
+        {
+            Id = "extended-rules-room", LandlordId = landlordId, Status = RoomStatus.Available,
+            RentalRules = policy.ToRentalRules(), LastUpdatedDate = new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Unspecified)
+        };
+        _roomRepository.Add(room);
+        if (persisted)
+        {
+            var (rules, revision) = RoomHouseRules.CreateInitial(room.Id, landlordId, policy, landlordId,
+                isAdmin: false, changeNote: "Initial", utcNow: DateTimeOffset.UtcNow);
+            await _houseRulesRepository.SaveAsync(rules, revision);
+        }
+
+        var hidden = await _useCase.ExecuteAsync(room.Id, isUserAuthenticated: true);
+        room.IsPublished = true;
+        var visible = await _useCase.ExecuteAsync(room.Id, isUserAuthenticated: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hidden.StructuredHouseRules!.LandlordId, Is.Null);
+            Assert.That(hidden.StructuredHouseRules.UpdatedByUserId, Is.Null);
+            Assert.That(visible.StructuredHouseRules!.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(visible.StructuredHouseRules.UpdatedByUserId, Is.EqualTo(landlordId));
+            foreach (var dto in new[] { hidden.StructuredHouseRules, visible.StructuredHouseRules })
+            {
+                Assert.That(dto.IsLegacyFallback, Is.EqualTo(!persisted));
+                Assert.That(dto.AccessHoursType, Is.EqualTo(AccessHoursType.Curfew));
+                Assert.That(dto.CurfewTime, Is.EqualTo("23:00"));
+                Assert.That(dto.LivesWithLandlord, Is.False);
+                Assert.That(dto.AllowsPets, Is.False);
+                Assert.That(dto.AllowsCooking, Is.True);
+                Assert.That(dto.VisitorPolicy, Is.EqualTo(VisitorPolicy.Conditional));
+                Assert.That(dto.VisitorConditions, Is.EqualTo("Before 21:00"));
+                Assert.That(dto.TenantGenderPreference, Is.EqualTo(TenantGenderPreference.Female));
+                Assert.That(dto.MinimumLeaseMonths, Is.EqualTo(6));
+                Assert.That(dto.PaymentCycleMonths, Is.EqualTo(3));
+                Assert.That(dto.HasRentalContract, Is.True);
+            }
+            if (!persisted)
+            {
+                Assert.That(hidden.StructuredHouseRules.UpdatedAtUtc!.Value.Offset, Is.EqualTo(TimeSpan.Zero));
+            }
+        });
+    }
+
     private FakeRoomRepository _roomRepository = null!;
     private FakeHouseRulesRepository _houseRulesRepository = null!;
     private GetRoomDetailsUseCase _useCase = null!;

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
@@ -104,6 +105,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services
                 .AddControllers()
                 .AddApplicationPart(typeof(RbacProbeController).Assembly);
+
+            services.AddLogging(logging =>
+                logging.ClearProviders().AddConsole());
         });
     }
 
@@ -372,11 +376,12 @@ public sealed class InMemoryRoomListingRepository :
         bool descending,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         List<RoomListing> snapshot;
         lock (_sync)
         {
             snapshot = _listings.Values
-                .Where(listing => listing.CampusId == campusId && listing.IsDisplayable)
+                .Where(listing => listing.CampusId == campusId && listing.IsDisplayable && !_removedRoomIds.Contains(listing.Id))
                 .ToList();
         }
 
@@ -414,7 +419,9 @@ public sealed class InMemoryRoomListingRepository :
         List<RoomListing> snapshot;
         lock (_sync)
         {
-            snapshot = _listings.Values.Where(l => l.IsDisplayable).ToList();
+            snapshot = _listings.Values
+                .Where(l => l.IsDisplayable && !_removedRoomIds.Contains(l.Id))
+                .ToList();
         }
 
         IEnumerable<RoomListing> query = snapshot.Where(l => IsPointWithinPolygon(l.Location, polygon));

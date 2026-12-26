@@ -37,21 +37,63 @@ public sealed record DepositTransactionDto(
     int ReconciliationAttempts)
 {
     public const string MoMoUserCancelledFailureCode = "momo_1006";
+    public const string StudentCancelledFailureCode = "deposit_cancelled_by_student";
     public const string SandboxEnvironmentValue = "Sandbox";
 
     public DepositTransactionStatus ParsedStatus =>
         DepositTransactionStatusExtensions.ParseStatus(Status);
 
-    /// <summary>
-    /// True only when Backend explicitly confirmed a Failed transaction caused by MoMo user cancellation (resultCode 1006).
-    /// </summary>
-    public bool IsConfirmedCancelled =>
-        ParsedStatus == DepositTransactionStatus.Failed &&
-        string.Equals(FailureCode, MoMoUserCancelledFailureCode, StringComparison.OrdinalIgnoreCase);
+    public bool IsConfirmedCancelled => IsCancelled(ParsedStatus, FailureCode);
+
+    internal static bool IsCancelled(DepositTransactionStatus status, string? failureCode) =>
+        status == DepositTransactionStatus.Failed &&
+        (string.Equals(failureCode, MoMoUserCancelledFailureCode, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(failureCode, StudentCancelledFailureCode, StringComparison.OrdinalIgnoreCase));
 
     public bool IsSandboxEnvironment =>
         string.Equals(Environment, SandboxEnvironmentValue, StringComparison.OrdinalIgnoreCase);
 }
+
+public sealed record DepositSummaryDto(
+    Guid TransactionId,
+    string TransactionCode,
+    string RoomId,
+    string RoomTitle,
+    decimal AmountVnd,
+    string Currency,
+    string Status,
+    string? FailureCode,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? PaidAtUtc)
+{
+    public DepositTransactionStatus ParsedStatus => DepositTransactionStatusExtensions.ParseStatus(Status);
+
+    public bool IsConfirmedCancelled => DepositTransactionDto.IsCancelled(ParsedStatus, FailureCode);
+}
+
+public sealed record DepositNotificationDto(
+    Guid TransactionId, string TransactionCode, string RoomTitle, string Status, DateTimeOffset CreatedAtUtc);
+
+public sealed record DepositNotificationsPageDto(IReadOnlyList<DepositNotificationDto> Items, string? NextCursor);
+
+public sealed record DepositHistoryCursor(DateTimeOffset CreatedAtUtc, Guid TransactionId);
+
+public sealed record DepositHistoryPageDto(IReadOnlyList<DepositSummaryDto> Items, DepositHistoryCursor? NextCursor);
+
+public sealed record SandboxBankDetailsDto(
+    string BankName, string AccountNumber, string AccountHolder, bool IsSimulated);
+
+public sealed record DepositPaymentDetailsDto(
+    Guid TransactionId,
+    string TransactionCode,
+    decimal AmountVnd,
+    string Currency,
+    string Environment,
+    DateTimeOffset ExpiresAtUtc,
+    string? PaymentUrl,
+    string? PaymentQrPayload,
+    SandboxBankDetailsDto? BankDetails);
 
 /// <summary>
 /// Result wrapper for <c>POST /api/v1/deposits</c>, preserving HTTP 201 Created, 200 OK replay,

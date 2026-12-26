@@ -79,6 +79,127 @@ public sealed class DepositPaymentResultViewModelTests
         });
     }
 
+    [TestCase("demo-marker", true, true, "Demo")]
+    [TestCase("https://demo.invalid/deposits/wrong", false, false, "Demo")]
+    [TestCase("https://test-payment.momo.vn/gw_payment/s/sandbox-order", true, true)]
+    [TestCase("https://payment.momo.vn/gw_payment/s/production-order", false, false)]
+    public async Task LoadPaymentDetails_OnlyDisplaysSandboxQrAndSimulatedBank(
+        string qrPayload, bool isSimulated, bool expectedVisible, string provider = "MoMo")
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var tx = BuildTx("Pending") with { Provider = provider };
+        if (qrPayload == "demo-marker") qrPayload = $"https://demo.invalid/deposits/{TxId:D}";
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>())).ReturnsAsync(tx);
+        ctx.PaymentService.Setup(s => s.GetPaymentDetailsAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DepositPaymentDetailsDto(TxId, tx.TransactionCode, tx.AmountVnd, tx.Currency,
+                tx.Environment, tx.ExpiresAtUtc, tx.PaymentUrl, qrPayload,
+                new SandboxBankDetailsDto("Test bank", "1234", "Sandbox", isSimulated)));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+        await ctx.ViewModel.LoadPaymentDetailsAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.PaymentQrPayload, Is.EqualTo(expectedVisible ? qrPayload : null));
+            Assert.That(ctx.ViewModel.ShowSimulatedBankDetails, Is.EqualTo(expectedVisible));
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.True);
+        });
+
+        ctx.ViewModel.Deactivate();
+        Assert.That(ctx.ViewModel.PaymentQrPayload, Is.Null);
+        Assert.That(ctx.ViewModel.SimulatedBankDetails, Is.Null);
+    }
+
+    [Test]
+    public async Task LoadPaymentDetails_DemoTransactionKeepsQrWhenPaymentDetailsEndpointIsUnavailable()
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var tx = BuildTx("Pending") with { Provider = "Demo" };
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tx);
+        ctx.PaymentService.Setup(s => s.GetPaymentDetailsAsync(TxId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Cosmos emulator unavailable"));
+
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+        await ctx.ViewModel.LoadPaymentDetailsAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.PaymentQrPayload,
+                Is.EqualTo($"https://demo.invalid/deposits/{TxId:D}"));
+            Assert.That(ctx.ViewModel.PaymentDetailsError, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task CancelPendingDeposit_DisablesPaymentAndCancelsOnlyOnceAfterServerConfirms()
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var pending = BuildTx("Pending");
+        var response = new TaskCompletionSource<DepositSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        ctx.PaymentService.Setup(s => s.CancelDepositAsync(TxId, It.IsAny<CancellationToken>()))
+            .Returns(response.Task);
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+
+        var first = ctx.ViewModel.CancelPendingDepositAsync(TxId, CancellationToken.None);
+        await ctx.ViewModel.CancelPendingDepositAsync(TxId, CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.IsCancelling, Is.True);
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.False);
+            Assert.That(ctx.ViewModel.ShowPaymentOptions, Is.False);
+            Assert.That(ctx.ViewModel.StatusSemanticKey, Is.EqualTo("Pending"));
+        });
+
+        response.SetResult(new DepositSummaryDto(TxId, pending.TransactionCode, pending.RoomId,
+            pending.RoomTitle, pending.AmountVnd, pending.Currency, "Failed",
+            DepositTransactionDto.StudentCancelledFailureCode, pending.CreatedAtUtc, pending.ExpiresAtUtc, null));
+        await first;
+
+        ctx.PaymentService.Verify(s => s.CancelDepositAsync(TxId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.StatusSemanticKey, Is.EqualTo("Cancelled"));
+            Assert.That(ctx.ViewModel.CanCancelDeposit, Is.False);
+            Assert.That(ctx.ViewModel.ShowContinuePaymentButton, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task CancelPendingDeposit_WhenPaymentWinsConflict_RefreshesAndShowsPaid()
+    {
+        var ctx = CreateContext(pollingIntervals: []);
+        var pending = BuildTx("Pending");
+        var paid = pending with { Status = "Succeeded", UpdatedAtUtc = pending.UpdatedAtUtc.AddSeconds(1) };
+        ctx.PaymentService.Setup(s => s.ReconcilePaymentAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        ctx.PaymentService.Setup(s => s.CancelDepositAsync(TxId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DepositApiException(HttpStatusCode.Conflict, "deposit_cancellation_unavailable"));
+        ctx.PaymentService.Setup(s => s.GetDepositTransactionAsync(TxId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paid);
+        ctx.ViewModel.ApplyQueryAttributes(new Dictionary<string, object> { ["transactionId"] = TxId });
+        ctx.ViewModel.Activate();
+        await ctx.ViewModel.InitializeAndVerifyAsync();
+
+        await ctx.ViewModel.CancelPendingDepositAsync(TxId, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.ViewModel.StatusSemanticKey, Is.EqualTo("Succeeded"));
+            Assert.That(ctx.ViewModel.CanCancelDeposit, Is.False);
+            Assert.That(ctx.ViewModel.HasError, Is.False);
+        });
+        ctx.PaymentService.Verify(s => s.GetDepositTransactionAsync(TxId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Test]
     public async Task BoundedPolling_PendingTransitionsToSucceededAndStopsLoop()
     {

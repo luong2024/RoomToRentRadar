@@ -12,9 +12,11 @@ using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Deposits;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.Chat;
 using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Services.Notifications;
 using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
@@ -24,9 +26,13 @@ namespace RoomToRentRadar
     {
         private IAuthenticationSessionService? _sessionService;
         private readonly IRouteGuardService? _routeGuardService;
+        private readonly IPushNotificationService? _pushNotificationService;
+        private Task? _activeSignInPushRegistrationTask;
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
         private volatile bool _isSigningOut;
+        private readonly ChatBubble? _chatBubble;
+        private Grid? _chatBubbleHost;
 
         public AppShell() : this(null, null)
         {
@@ -47,13 +53,16 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            Routing.RegisterRoute(AppRoutes.InspectionChecklist, typeof(Views.InspectionChecklists.InspectionChecklistPage));
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
+            Routing.RegisterRoute(AppRoutes.Conversation, typeof(ConversationPage));
 
             if (_sessionService != null)
             {
@@ -67,14 +76,18 @@ namespace RoomToRentRadar
             AuthPage authPage,
             ProfilePage profilePage,
             IAuthenticationSessionService sessionService,
-            IRouteGuardService routeGuardService)
+            IRouteGuardService routeGuardService,
+            ChatBubble chatBubble,
+            IPushNotificationService? pushNotificationService = null)
         {
             LocalizationResourceManager.Instance.SetCulture(new CultureInfo("en"));
             InitializeComponent();
             _sessionService = sessionService;
             _routeGuardService = routeGuardService;
+            _pushNotificationService = pushNotificationService;
             UpdateAuthVisibility();
 
+            _chatBubble = chatBubble;
             RoomListingsShellContent.Content = roomListingsPage;
             AuthShellContent.Content = authPage;
             ProfileShellContent.Content = profilePage;
@@ -85,13 +98,16 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
+            Routing.RegisterRoute(AppRoutes.InspectionChecklist, typeof(Views.InspectionChecklists.InspectionChecklistPage));
             RegisterRentalConfirmationRoutes();
             RegisterDepositPaymentRoutes();
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
             Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
+            Routing.RegisterRoute(AppRoutes.Conversation, typeof(ConversationPage));
 
             if (_sessionService != null)
             {
@@ -100,17 +116,143 @@ namespace RoomToRentRadar
             UpdateAuthVisibility();
         }
 
+        protected override void OnNavigated(ShellNavigatedEventArgs args)
+        {
+            base.OnNavigated(args);
+            UpdateChatBubble();
+        }
+
+        protected override bool OnBackButtonPressed()
+        {
+            if (Navigation.ModalStack.Count == 0 && _chatBubble?.IsOpen == true)
+            {
+                _ = _chatBubble.CloseAsync();
+                return true;
+            }
+
+            return base.OnBackButtonPressed();
+        }
+
+        internal async Task<bool> TryOpenChatAsync(string? conversationId)
+        {
+            UpdateChatBubble();
+            if (_chatBubble is null || _chatBubbleHost is null)
+            {
+                return false;
+            }
+
+            FlyoutIsPresented = false;
+            await _chatBubble.ShowAsync(conversationId);
+            return true;
+        }
+
+        private async void OnOpenMessagesClicked(object? sender, EventArgs args) =>
+            await TryOpenChatAsync(null);
+
+        private void UpdateChatBubble()
+        {
+            var user = _sessionService?.CurrentUser;
+            var canUseChat = user?.CanUseChat == true;
+            Shell.SetFlyoutItemIsVisible(OpenMessagesMenuItem, canUseChat);
+            if (_chatBubble is null)
+            {
+                return;
+            }
+
+            _chatBubble.SetUser(canUseChat ? user!.Id : null);
+            if (canUseChat && !_isLogoutInProgress && Navigation.ModalStack.Count == 0 &&
+                CurrentPage is ContentPage page && page is not ConversationPage &&
+                page is not ConversationsPage && page.Content is { } content)
+            {
+                if (ReferenceEquals(page.Content, _chatBubbleHost))
+                {
+                    return;
+                }
+
+                _chatBubbleHost?.Remove(_chatBubble);
+                if (content is not ChatBubbleHost host)
+                {
+                    page.Content = null;
+                    host = new ChatBubbleHost();
+                    host.Add(content);
+                    page.Content = host;
+                }
+
+                _chatBubbleHost = host;
+                host.Add(_chatBubble);
+                return;
+            }
+
+            _chatBubbleHost?.Remove(_chatBubble);
+            _chatBubbleHost = null;
+            _ = _chatBubble.CloseAsync();
+        }
+
+        private sealed class ChatBubbleHost : Grid
+        {
+        }
+
         private static void RegisterRentalConfirmationRoutes()
         {
+            Routing.RegisterRoute(AppRoutes.RentalInbox, typeof(RentalInboxPage));
+            Routing.RegisterRoute(AppRoutes.RentalReviewDetail, typeof(RentalReviewDetailPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationForm, typeof(RentalConfirmationFormPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationHistory, typeof(RentalConfirmationHistoryPage));
             Routing.RegisterRoute(AppRoutes.RentalConfirmationDetail, typeof(RentalConfirmationDetailPage));
         }
 
-        private static void RegisterDepositPaymentRoutes()
+        private void RegisterDepositPaymentRoutes()
         {
             Routing.RegisterRoute(AppRoutes.DepositCheckout, typeof(DepositCheckoutPage));
             Routing.RegisterRoute(AppRoutes.DepositPaymentResult, typeof(DepositPaymentResultPage));
+            Routing.RegisterRoute(AppRoutes.DepositHistory, typeof(DepositHistoryPage));
+            Routing.RegisterRoute(AppRoutes.DepositNotifications, typeof(DepositNotificationsPage));
+
+            var notificationsMenu = new MenuItem();
+            notificationsMenu.SetBinding(MenuItem.TextProperty, new Binding(
+                "[Deposit_NotificationsTitle]", source: LocalizationResourceManager.Instance));
+            ShellItem notificationsItem = notificationsMenu;
+
+            var historyMenu = new MenuItem();
+            historyMenu.SetBinding(MenuItem.TextProperty, new Binding(
+                "[Deposit_HistoryTitle]", source: LocalizationResourceManager.Instance));
+            ShellItem historyItem = historyMenu;
+
+            void UpdateVisibility()
+            {
+                var visible = _sessionService?.IsAuthenticated == true &&
+                    _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositHistory, _sessionService.CurrentUser)
+                        == RouteAccessStatus.Allowed;
+                Shell.SetFlyoutItemIsVisible(historyItem, visible);
+                Shell.SetFlyoutItemIsVisible(notificationsItem, _sessionService?.IsAuthenticated == true &&
+                    _routeGuardService?.EvaluateRouteAccess(AppRoutes.DepositNotifications, _sessionService.CurrentUser)
+                        == RouteAccessStatus.Allowed);
+            }
+
+            UpdateVisibility();
+            Items.Add(historyItem);
+            Items.Add(notificationsItem);
+            notificationsMenu.Clicked += async (_, _) =>
+            {
+                FlyoutIsPresented = false;
+                if (CurrentPage is not DepositNotificationsPage)
+                {
+                    await NavigateProtectedTabAsync(AppRoutes.DepositNotifications);
+                }
+            };
+            if (_sessionService is { } session)
+            {
+                session.CurrentUserChanged += (_, _) => Dispatcher.Dispatch(UpdateVisibility);
+            }
+
+            historyMenu.Clicked += async (_, _) =>
+            {
+                if (CurrentPage is not DepositHistoryPage)
+                {
+                    FlyoutIsPresented = false;
+                    await NavigateProtectedTabAsync(AppRoutes.DepositHistory);
+                }
+            };
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
@@ -218,7 +360,27 @@ namespace RoomToRentRadar
             {
                 UpdateAuthVisibility();
 
-                if (user != null || _isRedirecting || Current is not { } shell)
+                if (user != null)
+                {
+                    if (!wasSigningOut && !_isSigningOut && !_isLogoutInProgress && _pushNotificationService is not null)
+                    {
+                        _activeSignInPushRegistrationTask = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await _pushNotificationService.RegisterIfPermissionGrantedAsync();
+                            }
+                            catch
+                            {
+                                // Best-effort silent token ownership sync on sign-in / account switch.
+                            }
+                        });
+                    }
+
+                    return;
+                }
+
+                if (_isRedirecting || Current is not { } shell)
                 {
                     return;
                 }
@@ -383,6 +545,7 @@ namespace RoomToRentRadar
 
         private void UpdateAuthVisibility()
         {
+            UpdateChatBubble();
             var isAuthenticated = _sessionService?.IsAuthenticated == true;
             if (ProfileShellContent != null)
             {
@@ -404,6 +567,12 @@ namespace RoomToRentRadar
             if (LogoutMenuItem != null)
             {
                 Shell.SetFlyoutItemIsVisible(LogoutMenuItem, isAuthenticated);
+            }
+
+            if (AlertSettingsShellContent != null)
+            {
+                AlertSettingsShellContent.IsVisible = isAuthenticated;
+                Shell.SetFlyoutItemIsVisible(AlertSettingsShellContent, isAuthenticated);
             }
 
             if (CreateListingShellContent != null)
@@ -485,6 +654,7 @@ namespace RoomToRentRadar
             }
 
             _isLogoutInProgress = true;
+            UpdateChatBubble();
             try
             {
                 FlyoutIsPresented = false;
@@ -494,6 +664,36 @@ namespace RoomToRentRadar
                 }
 
                 _isSigningOut = true;
+                if (_pushNotificationService is not null)
+                {
+                    try
+                    {
+                        // Best-effort device unregistration before clearing auth credentials so the previous account
+                        // stops receiving push notifications on this device (P1).
+                        await _pushNotificationService.UnregisterCurrentDeviceAsync();
+                    }
+                    catch
+                    {
+                        // Never block user logout if offline or server unreachable; Backend also enforces single-owner on next login.
+                    }
+                }
+
+                if (_activeSignInPushRegistrationTask is { } signInPushTask)
+                {
+                    try
+                    {
+                        await signInPushTask;
+                    }
+                    catch
+                    {
+                        // Sign-in registration was cancelled or failed; continue logout cleanly.
+                    }
+                    finally
+                    {
+                        _activeSignInPushRegistrationTask = null;
+                    }
+                }
+
                 await session.LogoutAsync();
                 await ShellNavigationService.NavigateAsync(this, AppRoutes.Explore);
 
@@ -504,6 +704,7 @@ namespace RoomToRentRadar
             {
                 _isSigningOut = false;
                 _isLogoutInProgress = false;
+                UpdateChatBubble();
             }
         }
 

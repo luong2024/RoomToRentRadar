@@ -111,7 +111,8 @@ internal static class DepositErrorMapper
         var code = transaction.FailureCode?.Trim().ToLowerInvariant();
         return code switch
         {
-            "momo_1006" => Text("Deposit_FailureReason_CancelledByUser"),
+            DepositTransactionDto.MoMoUserCancelledFailureCode => Text("Deposit_FailureReason_CancelledByUser"),
+            DepositTransactionDto.StudentCancelledFailureCode => Text("Deposit_CancelledByStudent"),
             "momo_1001" => Text("Deposit_FailureReason_InsufficientFunds"),
             "momo_1005" => Text("Deposit_FailureReason_Expired"),
             "provider_order_not_found" => Text("Deposit_FailureReason_OrderNotFound"),

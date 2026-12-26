@@ -51,6 +51,7 @@ public sealed class ConversationTests
         {
             Assert.That(conversation.LastSequence, Is.EqualTo(1));
             Assert.That(conversation.LastMessageContent, Is.EqualTo("Hello"));
+            Assert.That(conversation.UpdatedAt, Is.EqualTo(FixedNow.AddMinutes(2)));
             Assert.That(conversation.GetLastReadSequence(landlordId), Is.EqualTo(1));
         });
     }

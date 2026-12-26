@@ -437,7 +437,10 @@ public sealed class RentalConfirmationUiTests
         {
             Status = "needsMoreInformation", NeedsMoreInformationReason = "Upload the signed page"
         };
-        var updated = request with { Status = "pendingConfirmation", SubmissionVersion = 2 };
+        var updated = request with
+        {
+            Status = "pendingConfirmation", SubmissionVersion = 2, NeedsMoreInformationReason = null
+        };
         var service = new Mock<IRentalConfirmationService>();
         service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
         var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
@@ -450,7 +453,198 @@ public sealed class RentalConfirmationUiTests
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.That(vm.Request, Is.EqualTo(updated));
         Assert.That(vm.CanResubmit, Is.False);
+        Assert.That(vm.HasReason, Is.False);
+        Assert.That(vm.HasStatusHelp, Is.True);
         service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase("awaitingAssignment", null, null, false, null, false, true)]
+    [TestCase("pendingConfirmation", null, null, false, null, false, true)]
+    [TestCase("confirmed", null, null, true, null, false, false)]
+    [TestCase("rejected", "Old supplement reason", "Room mismatch", true, "Room mismatch", false, false)]
+    [TestCase("rejected", "Old supplement reason", " ", false, null, false, false)]
+    [TestCase("needsMoreInformation", null, "Upload the signed page", true, "Upload the signed page", true, false)]
+    [TestCase("needsMoreInformation", "Old reason", "Update the move-in date", true, "Update the move-in date", true, false)]
+    [TestCase("needsMoreInformation", "Legacy reason", null, false, "Legacy reason", true, false)]
+    [TestCase("futureStatus", "Old reason", "Another reason", false, null, false, false)]
+    public async Task Detail_DisplaysOutcomeForTheCurrentRequest(string status, string? legacyReason,
+        string? decisionReason, bool decided, string? displayReason, bool canResubmit, bool hasStatusHelp)
+    {
+        var request = NewRequest() with
+        {
+            Status = status,
+            NeedsMoreInformationReason = legacyReason,
+            DecisionReason = decisionReason,
+            DecisionAt = decided ? new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero) : null
+        };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.StatusText, Is.EqualTo(RentalHistoryItem.StatusText(request.RequestStatus)));
+            Assert.That(vm.HasStatusHelp, Is.EqualTo(hasStatusHelp));
+            Assert.That(vm.ReasonText, Is.EqualTo(displayReason));
+            Assert.That(vm.HasReason, Is.EqualTo(displayReason is not null));
+            Assert.That(vm.HasDecision, Is.EqualTo(decided));
+            Assert.That(vm.DecisionAtText, Is.EqualTo(request.DecisionAt?.ToLocalTime().ToString("g")));
+            Assert.That(vm.CanResubmit, Is.EqualTo(canResubmit));
+        });
+    }
+
+    [TestCase("STUDENT", "rentalDecisionRecorded", AppRoutes.RentalConfirmationDetail)]
+    [TestCase("LANDLORD", "rentalReviewRequested", AppRoutes.RentalReviewDetail)]
+    public async Task Inbox_MarksReadAndOpensTheCorrectScreenForEachRole(string role, string kind, string route)
+    {
+        var user = new AuthUser(Guid.NewGuid(), "user@example.test", role, "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        session.SetupGet(s => s.SessionEpoch).Returns(4);
+        var stamp = ((Guid?)user.Id, 4L);
+        var item = new RentalInboxItem("notice", kind, Guid.NewGuid(), 2, DateTimeOffset.UtcNow, null);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        service.Setup(s => s.GetInboxAsync(null, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RentalWorkspacePage<RentalInboxItem>([item], null));
+        service.Setup(s => s.GetUnreadCountAsync(stamp, It.IsAny<CancellationToken>())).ReturnsAsync(new RentalUnreadCount(1));
+        service.Setup(s => s.MarkReadAsync(item.Id, stamp, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var navigation = new Mock<INavigationService>();
+        var vm = new RentalInboxViewModel(service.Object, navigation.Object, session.Object);
+
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.UnreadCount, Is.EqualTo(1));
+        await vm.OpenCommand.ExecuteAsync(vm.Items.Single());
+
+        service.Verify(s => s.MarkReadAsync(item.Id, stamp, It.IsAny<CancellationToken>()), Times.Once);
+        navigation.Verify(n => n.GoToAsync($"{route}?requestId={item.RequestId:D}&notificationVersion=2"), Times.Once);
+        var guard = new RouteGuardService();
+        Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalInbox, user), Is.EqualTo(RouteAccessStatus.Allowed));
+        Assert.That(guard.EvaluateRouteAccess(AppRoutes.RentalReviewDetail, user),
+            Is.EqualTo(role == "LANDLORD" ? RouteAccessStatus.Allowed : RouteAccessStatus.AccessDeniedRoleMismatch));
+    }
+
+    [Test]
+    public async Task Review_WhenDecisionConflicts_RefreshesVersionAndRequiresAnotherAction()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "owner@example.test", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        var stamp = ((Guid?)user.Id, 0L);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        var first = new RentalReview(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1), DateTimeOffset.UtcNow,
+            "pendingConfirmation", 4, "Tenant");
+        service.SetupSequence(s => s.GetReviewAsync(first.RequestId, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(first)
+            .ReturnsAsync(first with { SubmissionVersion = 5 });
+        service.Setup(s => s.DecideAsync(first.RequestId, new RentalDecision(4, "reject", "Wrong date"), stamp,
+            It.IsAny<CancellationToken>())).ThrowsAsync(new RentalRequestException(HttpStatusCode.Conflict, "stale_version"));
+        var vm = new RentalReviewDetailViewModel(service.Object, session.Object);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = first.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        await vm.DecideCommand.ExecuteAsync("reject");
+        Assert.That(vm.Review?.SubmissionVersion, Is.EqualTo(4));
+        vm.Reason = "Wrong date";
+        await vm.DecideCommand.ExecuteAsync("reject");
+
+        Assert.That(vm.Review?.SubmissionVersion, Is.EqualTo(5));
+        Assert.That(vm.DecisionError, Is.Not.Null);
+        service.Verify(s => s.DecideAsync(first.RequestId, It.IsAny<RentalDecision>(), stamp, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ReviewerPreview_UsesTheOpenedVersionAndClearsWhenLeavingTheScreen()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "reviewer@example.test", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        var stamp = ((Guid?)user.Id, 0L);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        var request = new RentalReview(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1), DateTimeOffset.UtcNow,
+            "pendingConfirmation", 4, "Tenant", new RentalContract("image/png", 3));
+        service.Setup(s => s.GetReviewAsync(request.RequestId, stamp, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        service.Setup(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([1, 2, 3]);
+        var vm = new RentalReviewDetailViewModel(service.Object, session.Object);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        await vm.OpenContractCommand.ExecuteAsync(null);
+        Assert.That(vm.HasContractPreview, Is.True);
+        vm.Deactivate();
+        Assert.That(vm.HasContractPreview, Is.False);
+        service.Verify(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ReviewerPreview_ReusesPdfBytesAndRetainsThePageAfterRenderFailure()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "reviewer@example.test", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(user);
+        var stamp = ((Guid?)user.Id, 0L);
+        var service = new Mock<IRentalWorkspaceService>(MockBehavior.Strict);
+        var request = new RentalReview(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1), DateTimeOffset.UtcNow,
+            "pendingConfirmation", 4, "Tenant", new RentalContract("application/pdf", 3));
+        byte[] bytes = [1, 2, 3];
+        service.Setup(s => s.GetReviewAsync(request.RequestId, stamp, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        service.Setup(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>())).ReturnsAsync(bytes);
+        var fail = true;
+        var vm = new RentalReviewDetailViewModel(service.Object, session.Object, (_, content, page, _) =>
+        {
+            Assert.That(content, Is.SameAs(bytes));
+            if (page == 1 && fail)
+                throw new InvalidDataException();
+            return Task.FromResult(new RentalContractPreview.Page([(byte)page], 2));
+        });
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        await vm.OpenContractCommand.ExecuteAsync(null);
+        var first = vm.ContractImage;
+        Assert.That(first, Is.Not.Null);
+        await vm.NextContractPageCommand.ExecuteAsync(null);
+        Assert.That(vm.ContractImage, Is.SameAs(first));
+        Assert.That(vm.HasNextContractPage, Is.True);
+        Assert.That(vm.PreviewError, Is.Not.Null);
+        fail = false;
+        await vm.NextContractPageCommand.ExecuteAsync(null);
+        Assert.That(vm.ContractImage, Is.Not.SameAs(first));
+        Assert.That(vm.HasPreviousContractPage, Is.True);
+        Assert.That(vm.PreviewError, Is.Null);
+        service.Verify(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()), Times.Once);
+
+        vm.CloseContractCommand.Execute(null);
+        await vm.OpenContractCommand.ExecuteAsync(null);
+        service.Verify(s => s.GetReviewContractAsync(request.RequestId, 4, stamp, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Test]
+    public async Task OldNotification_IdentifiesTheVersionWhenShowingTheLatestTenantRequest()
+    {
+        var current = NewRequest() with { SubmissionVersion = 2 };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(current.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(current);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            ["requestId"] = current.RequestId,
+            ["notificationVersion"] = "1"
+        });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.NoticeText, Does.Contain("1").And.Contain("2"));
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = current.RequestId });
+        Assert.That(vm.NoticeText, Is.Null);
     }
 
     private static RentalConfirmation NewRequest() => new(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1),

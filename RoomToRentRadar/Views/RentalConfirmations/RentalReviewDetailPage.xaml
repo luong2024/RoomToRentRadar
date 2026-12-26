@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:f="clr-namespace:Fonts"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RentalConfirmations"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+             x:Class="RoomToRentRadar.Views.RentalConfirmations.RentalReviewDetailPage"
+             x:DataType="vm:RentalReviewDetailViewModel"
+             Title="{loc:Translate Rental_DetailTitle}"
+             SafeAreaEdges="Container"
+             BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+    <ContentPage.Resources>
+        <Style x:Key="ReviewCard" TargetType="Border" BasedOn="{StaticResource DiscoveryCardBorder}">
+            <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style x:Key="ReviewLabel" TargetType="Label" BasedOn="{StaticResource Caption}">
+            <Setter Property="FontSize" Value="12" />
+            <Style.Triggers>
+                <Trigger TargetType="Label" Property="Text" Value="{x:Null}">
+                    <Setter Property="IsVisible" Value="False" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ReviewError" TargetType="Label" BasedOn="{StaticResource ReviewLabel}">
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Error}, Dark=#FCA5A5}" />
+        </Style>
+        <Style x:Key="ReviewDecision" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="ContentLayout" Value="Left,6" />
+        </Style>
+    </ContentPage.Resources>
+    <Grid>
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,20" Spacing="12">
+                <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" />
+                <Label Text="{Binding LoadError}" Style="{StaticResource ReviewError}" />
+                <Button Text="{loc:Translate Rental_Retry}" Command="{Binding RefreshCommand}" IsVisible="{Binding HasLoadError}" />
+                <VerticalStackLayout IsVisible="{Binding HasReview}" Spacing="12">
+                    <Border Style="{StaticResource ReviewCard}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource CardBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light=#BFDBFE, Dark={StaticResource PrimaryBrandSoftDark}}">
+                        <VerticalStackLayout Spacing="6">
+                            <Border HorizontalOptions="Start" Padding="8,4" StrokeThickness="0" StrokeShape="RoundRectangle 6"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding CanDecide}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FEF3C7, Dark=#422B12}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <HorizontalStackLayout Spacing="5">
+                                    <Label Text="{x:Static f:FluentUI.clock_20_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                           FontSize="14" VerticalOptions="Center" IsVisible="{Binding CanDecide}"
+                                           TextColor="{AppThemeBinding Light=#92400E, Dark=#FDE68A}"
+                                           AutomationProperties.IsInAccessibleTree="False" />
+                                    <Label Text="{Binding StatusText}" FontSize="12" FontAttributes="Bold" VerticalOptions="Center"
+                                           SemanticProperties.HeadingLevel="Level2">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding CanDecide}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#92400E, Dark=#FDE68A}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </HorizontalStackLayout>
+                            </Border>
+                            <Label Text="{Binding SubmittedText}" Style="{StaticResource ReviewLabel}" />
+                            <Label Text="{Binding NoticeText}" Style="{StaticResource ReviewLabel}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Border Style="{StaticResource ReviewCard}">
+                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" RowSpacing="6" ColumnSpacing="10">
+                            <Label Text="{x:Static f:FluentUI.home_20_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                   FontSize="23" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                            <VerticalStackLayout Grid.Column="1" Spacing="3">
+                                <Label Text="{Binding Review.Room.Title}" FontAttributes="Bold" FontSize="15"
+                                       SemanticProperties.HeadingLevel="Level2" />
+                                <Label Text="{Binding RoomMetadata}" Style="{StaticResource ReviewLabel}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Review.Room.DisplayAddress}"
+                                   Style="{StaticResource ReviewLabel}" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource ReviewCard}">
+                        <VerticalStackLayout Spacing="10">
+                            <VerticalStackLayout Spacing="3">
+                                <Label Text="{loc:Translate Rental_ReviewTenantInfo}" Style="{StaticResource ReviewLabel}" />
+                                <Label Text="{Binding TenantText}" FontSize="14" FontAttributes="Bold" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="3">
+                                <Label Text="{loc:Translate Rental_MoveInDate}" Style="{StaticResource ReviewLabel}" />
+                                <HorizontalStackLayout Spacing="6">
+                                    <Label Text="{x:Static f:FluentUI.calendar_ltr_20_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                           FontSize="16" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                                    <Label Text="{Binding MoveInDateText}" FontSize="14" FontAttributes="Bold" VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="3" IsVisible="{Binding CanPreviewContract}">
+                                <Label Text="{loc:Translate Rental_ContractLabel}" Style="{StaticResource ReviewLabel}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Label Text="{x:Static f:FluentUI.document_20_regular}" FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                               FontSize="16" AutomationProperties.IsInAccessibleTree="False" />
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding ContractTypeText}" Style="{StaticResource ReviewLabel}" />
+                                            <Label Text="{Binding ContractSizeText}" Style="{StaticResource ReviewLabel}" />
+                                        </VerticalStackLayout>
+                                    </HorizontalStackLayout>
+                                    <Button Grid.Column="1" Text="{loc:Translate Rental_ViewContract}" Command="{Binding OpenContractCommand}"
+                                            Style="{StaticResource ReviewDecision}" BorderWidth="1"
+                                            BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}">
+                                        <Button.ImageSource>
+                                            <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}" Glyph="{x:Static f:FluentUI.eye_20_regular}"
+                                                             Size="15" Color="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                        </Button.ImageSource>
+                                    </Button>
+                                </Grid>
+                                <Label Text="{Binding PreviewError}" Style="{StaticResource ReviewError}" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Label Text="{Binding DecisionError}" Style="{StaticResource ReviewError}" />
+                    <VerticalStackLayout IsVisible="{Binding CanDecide}" Spacing="9">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="{loc:Translate Rental_ReviewReasonLabel}" FontSize="13" FontAttributes="Bold" />
+                            <Border StrokeShape="RoundRectangle 8" Padding="8,2"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                                    Stroke="{AppThemeBinding Light=#CBD5E1, Dark={StaticResource BorderSubtleDark}}">
+                                <Editor Text="{Binding Reason}" Placeholder="{loc:Translate Rental_ReviewReasonPlaceholder}"
+                                        SemanticProperties.Description="{loc:Translate Rental_ReviewReasonLabel}"
+                                        MaxLength="500" FontSize="13" MinimumHeightRequest="62" AutoSize="TextChanges" />
+                            </Border>
+                        </VerticalStackLayout>
+                        <Button Text="{loc:Translate Rental_Confirm}" Command="{Binding DecideCommand}" CommandParameter="confirm"
+                                Style="{StaticResource ReviewDecision}" TextColor="White"
+                                BackgroundColor="{StaticResource PrimaryBrand}">
+                            <Button.ImageSource>
+                                <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}" Glyph="{x:Static f:FluentUI.checkmark_20_regular}"
+                                                 Size="16" Color="White" />
+                            </Button.ImageSource>
+                        </Button>
+                        <Button Text="{loc:Translate Rental_RequestInformation}" Command="{Binding DecideCommand}" CommandParameter="requestMoreInformation"
+                                Style="{StaticResource ReviewDecision}" BorderWidth="1" BackgroundColor="Transparent"
+                                BorderColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                TextColor="{AppThemeBinding Light=#1D4ED8, Dark={StaticResource PrimaryBrandDark}}">
+                            <Button.ImageSource>
+                                <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}" Glyph="{x:Static f:FluentUI.info_20_regular}"
+                                                 Size="16" Color="{AppThemeBinding Light=#1D4ED8, Dark={StaticResource PrimaryBrandDark}}" />
+                            </Button.ImageSource>
+                        </Button>
+                        <Button Text="{loc:Translate Rental_Reject}" Command="{Binding DecideCommand}" CommandParameter="reject"
+                                Style="{StaticResource ReviewDecision}" BorderWidth="1"
+                                BorderColor="{AppThemeBinding Light=#EF4444, Dark=#FCA5A5}"
+                                BackgroundColor="{AppThemeBinding Light=#FEF2F2, Dark=#450A0A}"
+                                TextColor="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}">
+                            <Button.ImageSource>
+                                <FontImageSource FontFamily="{x:Static f:FluentUI.FontFamily}" Glyph="{x:Static f:FluentUI.dismiss_circle_20_regular}"
+                                                 Size="16" Color="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}" />
+                            </Button.ImageSource>
+                        </Button>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Grid IsVisible="{Binding HasContractPreview}" Padding="16" RowDefinitions="Auto,*,Auto" RowSpacing="8"
+              BackgroundColor="{AppThemeBinding Light=White, Dark=#181818}">
+            <Label Text="{Binding PreviewError}" />
+            <Grid x:Name="ContractViewport" Grid.Row="1" IsClippedToBounds="True">
+                <Image x:Name="ContractPageImage" Source="{Binding ContractImage}" Aspect="AspectFit"
+                       SemanticProperties.Description="{loc:Translate Rental_ViewContract}" />
+                <Grid.GestureRecognizers>
+                    <PinchGestureRecognizer PinchUpdated="OnContractPinch" />
+                    <PanGestureRecognizer PanUpdated="OnContractPan" />
+                </Grid.GestureRecognizers>
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <Button Text="{loc:Translate Rental_PreviousContractPage}" Command="{Binding PreviousContractPageCommand}"
+                        IsVisible="{Binding HasPreviousContractPage}" />
+                <Button Grid.Column="1" Text="{loc:Translate Rental_CloseContract}" Command="{Binding CloseContractCommand}" />
+                <Button Grid.Column="2" Text="{loc:Translate Rental_NextContractPage}" Command="{Binding NextContractPageCommand}"
+                        IsVisible="{Binding HasNextContractPage}" />
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

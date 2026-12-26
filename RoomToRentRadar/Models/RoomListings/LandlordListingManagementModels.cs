@@ -47,6 +47,19 @@ public sealed record LandlordListingSummaryModel(
         _ => string.IsNullOrWhiteSpace(RoomType) ? "Room" : RoomType
     };
 
+    private static readonly HashSet<string> NegativeModerationStates = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Rejected",
+        "Removed"
+    };
+
+    private static readonly HashSet<string> NonPublishableModerationStates = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Rejected",
+        "PendingReview",
+        "Removed"
+    };
+
     public string StatusDisplayText => ModerationState switch
     {
         "Verified" when IsPubliclyVisible => "Published & Verified",
@@ -54,6 +67,7 @@ public sealed record LandlordListingSummaryModel(
         "Unpublished" => "Hidden / Draft",
         "PendingReview" => "Pending Review / Hidden",
         "Rejected" => "Rejected",
+        "Removed" => "Removed",
         "Rented" => "Rented",
         "UnderMaintenance" => "Under Maintenance",
         _ => Status
@@ -61,13 +75,13 @@ public sealed record LandlordListingSummaryModel(
 
     public string StatusBadgeBackgroundHex => IsPubliclyVisible
         ? "#DCFCE7"
-        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+        : ModerationState is not null && NegativeModerationStates.Contains(ModerationState)
             ? "#FEE2E2"
             : "#FEF3C7";
 
     public string StatusBadgeTextHex => IsPubliclyVisible
         ? "#166534"
-        : string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase)
+        : ModerationState is not null && NegativeModerationStates.Contains(ModerationState)
             ? "#B91C1C"
             : "#92400E";
 
@@ -77,8 +91,7 @@ public sealed record LandlordListingSummaryModel(
     public bool CanPublish =>
         ServerCanPublish ?? (
             !CanUnpublish &&
-            !string.Equals(ModerationState, "Rejected", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(ModerationState, "PendingReview", StringComparison.OrdinalIgnoreCase));
+            !(ModerationState is not null && NonPublishableModerationStates.Contains(ModerationState)));
 
     public string LastUpdatedDisplay =>
         $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Services.Deposits;
+using RoomToRentRadar.Services.Notifications;
 using RoomToRentRadar.ViewModels.Deposits;
 
 namespace RoomToRentRadar
@@ -11,6 +12,9 @@ namespace RoomToRentRadar
         private readonly IAuthenticationSessionService? _sessionService;
         private readonly IServiceProvider? _services;
         private IDepositPaymentCallbackCoordinator? _depositCallbackCoordinator;
+        private INotificationNavigationCoordinator? _notificationNavigationCoordinator;
+        private IPushNotificationService? _pushNotificationService;
+        private AppShell? _attachedShell;
         private Task<bool>? _startupRestoreTask;
         private bool _startupAdminRedirectCompleted;
         private bool _isNavigatingToDepositResult;
@@ -39,7 +43,11 @@ namespace RoomToRentRadar
                 ? _services.GetRequiredService<AppShell>()
                 : new AppShell();
             AttachDepositCallbackCoordinator();
+            AttachNotificationCoordinators();
+            _attachedShell = appShell;
+            appShell.Loaded += OnAppShellLoaded;
             _ = TriggerSessionRestoreSafeAsync();
+            _ = ReconcilePushLifecycleSafeAsync();
 #if WINDOWS
             Window window = new MainWindow(appShell);
 #else
@@ -47,6 +55,7 @@ namespace RoomToRentRadar
 #endif
             window.Resumed += OnWindowForegrounded;
             window.Activated += OnWindowForegrounded;
+            window.Stopped += OnWindowStopped;
             window.Destroying += OnWindowDestroying;
             return window;
         }
@@ -75,19 +84,110 @@ namespace RoomToRentRadar
             _depositCallbackCoordinator.ReturnSignalReceived += OnDepositReturnSignalReceived;
         }
 
+        private void AttachNotificationCoordinators()
+        {
+            if (_services is null)
+            {
+                return;
+            }
+
+            _notificationNavigationCoordinator ??= _services.GetService<INotificationNavigationCoordinator>();
+            _pushNotificationService ??= _services.GetService<IPushNotificationService>();
+        }
+
+        private void OnAppShellLoaded(object? sender, EventArgs e)
+        {
+            AttachNotificationCoordinators();
+            _notificationNavigationCoordinator?.MarkNavigationReady();
+            _ = DrainPendingNotificationNavigationSafeAsync();
+        }
+
         private void OnWindowForegrounded(object? sender, EventArgs e)
         {
             AttachDepositCallbackCoordinator();
+            AttachNotificationCoordinators();
             _depositCallbackCoordinator?.NotifyAppResumed();
+            _notificationNavigationCoordinator?.MarkNavigationReady();
+            _ = DrainPendingNotificationNavigationSafeAsync();
+            _ = ReconcilePushLifecycleSafeAsync();
+        }
+
+        private void OnWindowStopped(object? sender, EventArgs e)
+        {
+            _notificationNavigationCoordinator?.MarkNavigationNotReady();
         }
 
         private void OnWindowDestroying(object? sender, EventArgs e)
         {
+            _notificationNavigationCoordinator?.MarkNavigationNotReady();
+            if (_attachedShell is not null)
+            {
+                _attachedShell.Loaded -= OnAppShellLoaded;
+                _attachedShell = null;
+            }
+
             if (sender is Window window)
             {
                 window.Resumed -= OnWindowForegrounded;
                 window.Activated -= OnWindowForegrounded;
+                window.Stopped -= OnWindowStopped;
                 window.Destroying -= OnWindowDestroying;
+            }
+        }
+
+        private async Task DrainPendingNotificationNavigationSafeAsync()
+        {
+            var coordinator = _notificationNavigationCoordinator;
+            if (coordinator is null || string.IsNullOrWhiteSpace(coordinator.PendingRoomId))
+            {
+                return;
+            }
+
+            try
+            {
+                if (_startupRestoreTask is { IsCompleted: false } restoreTask)
+                {
+                    try
+                    {
+                        await restoreTask;
+                    }
+                    catch
+                    {
+                        // Continue with public room detail navigation even if session restore fails.
+                    }
+                }
+
+                var navigated = await coordinator.TryProcessPendingNavigationAsync();
+                if (!navigated && !string.IsNullOrWhiteSpace(coordinator.PendingRoomId))
+                {
+                    await Task.Delay(250);
+                    if (coordinator.IsNavigationReady && !string.IsNullOrWhiteSpace(coordinator.PendingRoomId))
+                    {
+                        await coordinator.TryProcessPendingNavigationAsync();
+                    }
+                }
+            }
+            catch
+            {
+                // Keep pending roomId buffered in coordinator for the next lifecycle trigger.
+            }
+        }
+
+        private async Task ReconcilePushLifecycleSafeAsync()
+        {
+            var pushService = _pushNotificationService;
+            if (pushService is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await pushService.ReconcilePendingLifecycleAsync();
+            }
+            catch
+            {
+                // Best-effort retry of pending native FCM token deletion and backend unregistration.
             }
         }
 

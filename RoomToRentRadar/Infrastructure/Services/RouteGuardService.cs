@@ -18,6 +18,7 @@ public class RouteGuardService : IRouteGuardService
         GuestOnly,
         Public,
         Authenticated,
+        VerifiedChatUser,
         Roles
     }
 
@@ -69,13 +70,32 @@ public class RouteGuardService : IRouteGuardService
             [],
             IsRelativeStackRoute: true),
         new(
-            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail],
+            [AppRoutes.Conversations, AppRoutes.Conversation],
+            [],
+            RouteRequirement.VerifiedChatUser,
+            [],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.RentalConfirmationForm, AppRoutes.RentalConfirmationHistory, AppRoutes.RentalConfirmationDetail,
+                AppRoutes.InspectionChecklist],
             [],
             RouteRequirement.Roles,
             [UserRoleConstants.Student],
             IsRelativeStackRoute: true),
         new(
-            [AppRoutes.DepositCheckout, AppRoutes.DepositPaymentResult],
+            [AppRoutes.RentalInbox, AppRoutes.DepositNotifications],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.RentalReviewDetail],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.DepositCheckout, AppRoutes.DepositPaymentResult, AppRoutes.DepositHistory],
             [],
             RouteRequirement.Roles,
             [UserRoleConstants.Student],
@@ -119,8 +139,8 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Roles,
             [UserRoleConstants.Admin]),
         new(
-            [AppRoutes.Booking, AppRoutes.Profile],
-            ["booking/", "profile/"],
+            [AppRoutes.Booking, AppRoutes.Profile, AppRoutes.AlertSettings],
+            ["booking/", "profile/", "alert-settings/"],
             RouteRequirement.Authenticated,
             []),
         new(
@@ -171,6 +191,12 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Authenticated => currentUser is null
                 ? RouteAccessStatus.RequiresAuthentication
                 : RouteAccessStatus.Allowed,
+
+            RouteRequirement.VerifiedChatUser => currentUser is null
+                ? RouteAccessStatus.RequiresAuthentication
+                : currentUser.CanUseChat
+                    ? RouteAccessStatus.Allowed
+                    : RouteAccessStatus.AccessDeniedRoleMismatch,
 
             RouteRequirement.Roles => EvaluateRoleRequirement(currentUser, matchedRule.AllowedRoles),
 

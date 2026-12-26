@@ -247,8 +247,11 @@ public partial class FavouritesIntegrationTests
 
         public ICosmosContainer<SavedSearchDocument> SavedSearches => inner.SavedSearches;
         public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => inner.SavedSearchAlerts;
+        public ICosmosContainer<PushDeviceDocument> PushDevices => inner.PushDevices;
+        public ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings => inner.UserNotificationSettings;
         public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
         public ICosmosContainer<ListingReportDocument> ListingReports => inner.ListingReports;
+        public ICosmosContainer<InspectionChecklistDocument> InspectionChecklists => inner.InspectionChecklists;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public ICosmosContainer<RentalConfirmationDocument> RentalConfirmations => inner.RentalConfirmations;
@@ -256,6 +259,7 @@ public partial class FavouritesIntegrationTests
         public Task EnsureChatContainerAsync(CancellationToken token = default) => inner.EnsureChatContainerAsync(token);
         public Task EnsureRoomPhotosContainerAsync(CancellationToken token = default) => inner.EnsureRoomPhotosContainerAsync(token);
         public Task EnsureSavedSearchesContainersAsync(CancellationToken token = default) => inner.EnsureSavedSearchesContainersAsync(token);
+        public Task EnsureNotificationsContainersAsync(CancellationToken token = default) => inner.EnsureNotificationsContainersAsync(token);
         public void Dispose() { }
     }
 

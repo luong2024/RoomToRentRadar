@@ -36,6 +36,15 @@ public sealed class SavedSearchAlertRecordDocument
     [JsonProperty("failureReason", NullValueHandling = NullValueHandling.Ignore)]
     public string? FailureReason { get; set; }
 
+    [JsonProperty("retryCount")]
+    public int RetryCount { get; set; }
+
+    [JsonProperty("nextRetryAtUtc", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTimeOffset? NextRetryAtUtc { get; set; }
+
+    [JsonProperty("isTransientFailure")]
+    public bool IsTransientFailure { get; set; }
+
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)]
     public string? ETag { get; set; }
 
@@ -55,6 +64,9 @@ public sealed class SavedSearchAlertRecordDocument
             QuotaConsumed = record.QuotaConsumed,
             DispatchedAtUtc = record.DispatchedAtUtc,
             FailureReason = record.FailureReason,
+            RetryCount = record.RetryCount,
+            NextRetryAtUtc = record.NextRetryAtUtc,
+            IsTransientFailure = record.IsTransientFailure,
             ETag = record.ConcurrencyToken
         };
     }
@@ -87,6 +99,9 @@ public sealed class SavedSearchAlertRecordDocument
             dispatchedAtUtc: DispatchedAtUtc,
             failureReason: FailureReason,
             quotaConsumed: QuotaConsumed,
-            concurrencyToken: ETag);
+            concurrencyToken: ETag,
+            retryCount: RetryCount,
+            nextRetryAtUtc: NextRetryAtUtc,
+            isTransientFailure: IsTransientFailure);
     }
 }

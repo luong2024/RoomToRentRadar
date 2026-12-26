@@ -55,6 +55,10 @@ public static class DepositPaymentMobileServiceRegistration
         services.TryAddTransient<DepositCheckoutPage>();
         services.TryAddTransient<DepositPaymentResultViewModel>();
         services.TryAddTransient<DepositPaymentResultPage>();
+        services.TryAddTransient<DepositHistoryViewModel>();
+        services.TryAddTransient<DepositHistoryPage>();
+        services.TryAddTransient<DepositNotificationsViewModel>();
+        services.TryAddTransient<DepositNotificationsPage>();
 
         return services;
     }

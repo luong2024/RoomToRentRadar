@@ -41,7 +41,7 @@ public sealed class CreateConversationUseCase : ICreateConversationUseCase
 
         var conversation = Conversation.Create(room.Id, tenantId, landlordId, _timeProvider.GetUtcNow());
         var creation = await _conversationRepository.CreateIfNotExistsAsync(conversation, cancellationToken);
-        var response = ChatDtoMapper.ToResponse(creation.Conversation);
+        var response = ChatDtoMapper.ToResponse(creation.Conversation, tenantId);
         if (creation.WasCreated)
         {
             await _realtimeService.NotifyConversationCreatedAsync(

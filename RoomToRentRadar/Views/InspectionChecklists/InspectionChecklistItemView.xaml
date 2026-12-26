@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.InspectionChecklists"
+             x:Class="RoomToRentRadar.Views.InspectionChecklists.InspectionChecklistItemView"
+             x:DataType="vm:InspectionChecklistItemViewModel">
+    <Border Padding="18" StrokeShape="RoundRectangle 24" StrokeThickness="1"
+            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}">
+        <Border.Shadow>
+            <Shadow Brush="{StaticResource PrimaryBrand}" Offset="0,4" Radius="14" Opacity="0.07" />
+        </Border.Shadow>
+        <VerticalStackLayout Spacing="12">
+            <Grid ColumnDefinitions="48,*,48" ColumnSpacing="12">
+                <Image Source="{Binding IconSource}" WidthRequest="48" HeightRequest="48" Aspect="AspectFit" />
+                <VerticalStackLayout Grid.Column="1" Spacing="5" VerticalOptions="Center">
+                    <VerticalStackLayout.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ToggleCommand}" />
+                    </VerticalStackLayout.GestureRecognizers>
+                    <Label Text="{Binding Title}" FontFamily="OpenSansSemibold" FontSize="18"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    <Border Padding="9,2" StrokeThickness="0" StrokeShape="RoundRectangle 10" HorizontalOptions="Start"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsCompleted}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Label Text="{Binding StatusText}" FontFamily="OpenSansSemibold" FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsCompleted}" Value="True">
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </Border>
+                </VerticalStackLayout>
+                <CheckBox Grid.Column="2" IsChecked="{Binding IsCompleted}" IsEnabled="{Binding IsEditable}"
+                          MinimumWidthRequest="48" MinimumHeightRequest="48" VerticalOptions="Start"
+                          Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                          SemanticProperties.Description="{Binding Title}" SemanticProperties.Hint="{Binding StatusText}" />
+            </Grid>
+            <Label Text="{Binding Hint}" Style="{StaticResource Body}" FontSize="14" />
+            <Border x:Name="NoteBorder" Padding="12,10" StrokeShape="RoundRectangle 14" StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="NoteFocusStates">
+                        <VisualState x:Name="Normal">
+                            <VisualState.Setters>
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Focused">
+                            <VisualState.Setters>
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="20,*,Auto" RowSpacing="4" ColumnSpacing="6">
+                    <Image Source="inspection_edit.png" WidthRequest="18" HeightRequest="18" Aspect="AspectFit" />
+                    <Label Grid.Column="1" Text="{loc:Translate Inspection_Note}" Style="{StaticResource Caption}" FontSize="12" />
+                    <Label Grid.Column="2" Text="{Binding NoteCounter}" Style="{StaticResource Caption}" FontSize="12" />
+                    <Editor Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Note}"
+                            Placeholder="{loc:Translate Inspection_NotePlaceholder}" MaxLength="{Binding NoteLimit}"
+                            AutoSize="TextChanges" MinimumHeightRequest="52" MaximumHeightRequest="180" FontSize="15"
+                            Focused="OnNoteFocused" Unfocused="OnNoteUnfocused"
+                            PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                            SemanticProperties.Description="{Binding Title}" SemanticProperties.Hint="{loc:Translate Inspection_Note}" />
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+    </Border>
+</ContentView>

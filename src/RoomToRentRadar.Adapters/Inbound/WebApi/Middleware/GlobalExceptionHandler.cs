@@ -256,6 +256,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 houseRulesDomainEx.Message,
                 null),
 
+            InspectionChecklistDomainException inspectionChecklistDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Inspection Checklist Validation Error",
+                inspectionChecklistDomainEx.Message,
+                null),
+
             ReportDomainException reportDomainEx => (
                 StatusCodes.Status400BadRequest,
                 "Listing Report Validation Error",
@@ -350,6 +356,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 StatusCodes.Status429TooManyRequests,
                 "Daily Alert Limit Exceeded",
                 alertDailyLimitEx.Message,
+                null),
+
+            NotificationDomainException notificationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Notification Request",
+                notificationEx.Message,
                 null),
 
             ViewingPastTimeException viewingPastEx => (

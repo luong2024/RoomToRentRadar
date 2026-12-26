@@ -64,12 +64,16 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<RentalConfirmationService>();
+        services.AddScoped<RentalReviewerResolver>();
+        services.AddScoped<RentalAssignmentReconciler>();
+        services.AddScoped<RentalReviewService>();
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
         services.AddScoped<IRefreshSessionUseCase, RefreshSessionUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
         services.AddScoped<IAccountSecurityValidator, AccountSecurityValidator>();
+        services.AddScoped<DeleteConversationUseCase>();
         services.AddScoped<ICreateConversationUseCase, CreateConversationUseCase>();
         services.AddScoped<IGetConversationsUseCase, GetConversationsUseCase>();
         services.AddScoped<IGetConversationDetailUseCase, GetConversationDetailUseCase>();
@@ -142,8 +146,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
         services.AddScoped<CosmosRentalConfirmationRepository>();
         services.AddScoped<IRentalConfirmationRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddScoped<IRentalReviewRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddOptions<RentalConfirmationRoutingOptions>()
+            .Bind(configuration.GetSection(RentalConfirmationRoutingOptions.SectionName));
+        services.AddSingleton<IRentalProviderContactDirectory, ConfiguredRentalProviderContactDirectory>();
         services.AddSingleton<IRentalContractStorage, AzureRentalContractStorage>();
         services.AddHostedService<RentalContractCleanupService>();
+        services.AddHostedService<RentalAssignmentReconciliationService>();
         services.AddScoped<CosmosChatRepository>();
         services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
@@ -195,6 +204,10 @@ public static class ServiceCollectionExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy =>
                 policy.RequireAuthenticatedUser())
+            .AddPolicy(AuthorizationPolicies.VerifiedChatUser, policy =>
+                policy.RequireAuthenticatedUser()
+                      .RequireRole(AuthorizationPolicies.Roles.Student, AuthorizationPolicies.Roles.Landlord)
+                      .RequireClaim(AuthClaimTypes.IsVerified, "true"))
             .AddPolicy(AuthorizationPolicies.StudentOnly, policy =>
                 policy.RequireAuthenticatedUser()
                       .RequireRole(AuthorizationPolicies.Roles.Student))
@@ -267,6 +280,19 @@ public static class ServiceCollectionExtensions
                 limiterOptions,
                 RateLimitingPolicies.RentalConfirmations,
                 options => (options.RentalConfirmationPermitLimit, options.RentalConfirmationWindowSeconds, 5, 60),
+                httpContext =>
+                {
+                    var claim = httpContext.User.FindFirst("sub")?.Value
+                        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    return Guid.TryParse(claim, out var userId) && userId != Guid.Empty
+                        ? $"user:{userId:N}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client"}";
+                });
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.HouseRules,
+                options => (options.HouseRulesPermitLimit, options.HouseRulesWindowSeconds, 30, 60),
                 httpContext =>
                 {
                     var claim = httpContext.User.FindFirst("sub")?.Value
