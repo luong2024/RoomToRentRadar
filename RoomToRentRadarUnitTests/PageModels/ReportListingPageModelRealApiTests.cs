@@ -35,8 +35,11 @@ public class ReportListingPageModelRealApiTests
     public void SetUp()
     {
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+        // Use a temp file-backed SQLite DB so background hosted services (e.g. PaymentReconciliationService)
+        // never share a single in-memory SqliteConnection concurrently with HTTP requests in CI.
         _factory = new TestApiFactory(new TestApiHostOptions
         {
+            UseFileDatabase = true,
             SeedDemoRooms = false,
             SeedExtendedDemoData = false,
             SeedDemoPhotos = false,
