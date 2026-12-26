@@ -159,6 +159,8 @@ public class MyReportsAndReportPageStyleTests
             "ReportUser_InvalidTarget_Message",
             "ReportUser_SelfReport_Title",
             "ReportUser_SelfReport_Message",
+            "Report_OwnListing_Title",
+            "Report_OwnListing_Message",
             "ReportUser_Error_AlreadyReported",
             "ReportUser_Error_NotFound",
             "ReportUser_TargetCard_Accessibility",

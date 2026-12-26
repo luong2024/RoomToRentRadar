@@ -100,6 +100,40 @@ public sealed class TestSettings
         return new DemoCredentials(email, password);
     }
 
+    public DemoCredentials LoadDemoAdminCredentials()
+    {
+        var rootDir = FindRepositoryRoot();
+        var devSettingsPath = Path.Combine(rootDir, "RoomToRentRadar.Api", "appsettings.Development.json");
+        if (!File.Exists(devSettingsPath))
+        {
+            throw new FileNotFoundException(
+                $"Could not find '{devSettingsPath}' to load demo admin credentials.",
+                devSettingsPath);
+        }
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(devSettingsPath));
+        if (!doc.RootElement.TryGetProperty("Admin", out var adminSection) ||
+            !adminSection.TryGetProperty("SeedAccounts", out var accounts) ||
+            accounts.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException(
+                "appsettings.Development.json does not contain Admin:SeedAccounts.");
+        }
+
+        foreach (var account in accounts.EnumerateArray())
+        {
+            var email = account.TryGetProperty("Email", out var emailProp) ? emailProp.GetString() : null;
+            var password = account.TryGetProperty("Password", out var passProp) ? passProp.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
+            {
+                return new DemoCredentials(email, password);
+            }
+        }
+
+        throw new InvalidOperationException(
+            "Could not find a valid Admin seed account with Email and Password in appsettings.Development.json.");
+    }
+
     public static string ResolveAdbExecutable()
     {
         var androidHome = Environment.GetEnvironmentVariable("ANDROID_HOME");

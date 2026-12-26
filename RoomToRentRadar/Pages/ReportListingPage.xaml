@@ -22,6 +22,7 @@
               ColumnDefinitions="*, 48"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
             <Label Grid.Column="0"
+                   AutomationId="ReportPageTitle"
                    Text="{Binding PageTitle}"
                    Style="{StaticResource TextH2}"
                    VerticalTextAlignment="Center"
@@ -29,6 +30,7 @@
                    SemanticProperties.HeadingLevel="Level1" />
 
             <Grid Grid.Column="1"
+                  AutomationId="ReportCloseButton"
                   WidthRequest="48"
                   HeightRequest="48"
                   SemanticProperties.Description="{loc:LocalizedStrings Key=Report_Close_Description}">
@@ -146,7 +148,8 @@
                                          Spacing="0">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:ReportReasonOption">
-                                <Grid MinimumHeightRequest="52"
+                                <Grid AutomationId="ReportReasonRow"
+                                      MinimumHeightRequest="52"
                                       SemanticProperties.Description="{Binding AccessibilityText}">
                                     <Grid.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ReportListingPageModel}}, Path=SelectReasonCommand, x:DataType=vm:ReportListingPageModel}"
@@ -222,6 +225,7 @@
                             </Border.Triggers>
 
                             <Editor x:Name="NoteEditor"
+                                    AutomationId="ReportNoteEditor"
                                     Text="{Binding Note, Mode=TwoWay}"
                                     Placeholder="{Binding NotePlaceholderText}"
                                     SemanticProperties.Description="{Binding NoteLabelText}"
@@ -237,7 +241,8 @@
                         </Border>
 
                         <!-- Inline Note Validation Error (UC-15 E2) -->
-                        <Label IsVisible="{Binding HasNoteError}"
+                        <Label AutomationId="ReportNoteErrorLabel"
+                               IsVisible="{Binding HasNoteError}"
                                Text="{Binding NoteErrorMessage}"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                FontSize="{StaticResource FontSizeCaption}"
@@ -256,7 +261,8 @@
                                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
                 <!-- Inline API Error Card (UC-15 E1 ALREADY_REPORTED, E3 RATE_LIMITED, 404, Offline) -->
-                <Border IsVisible="{Binding HasSubmitError}"
+                <Border AutomationId="ReportSubmitErrorBanner"
+                        IsVisible="{Binding HasSubmitError}"
                         StrokeThickness="1"
                         Padding="{StaticResource PaddingMd}"
                         Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
@@ -272,6 +278,7 @@
                                AutomationProperties.IsInAccessibleTree="False"
                                TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
                         <Label Grid.Column="1"
+                               AutomationId="ReportSubmitErrorMessage"
                                Text="{Binding SubmitErrorMessage}"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                FontSize="{StaticResource FontSizeBodyMedium}"
@@ -283,7 +290,8 @@
 
                 <!-- Primary Send Report Button with Loading Overlay -->
                 <Grid>
-                    <Button Style="{StaticResource PrimaryButton}"
+                    <Button AutomationId="ReportSubmitButton"
+                            Style="{StaticResource PrimaryButton}"
                             HeightRequest="52"
                             CornerRadius="{StaticResource RadiusLg}"
                             FontSize="{StaticResource FontSizeBodyLarge}"
@@ -344,7 +352,8 @@
                     </Image>
                 </Border>
 
-                <Label Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
+                <Label AutomationId="ReportConfirmationTitle"
+                       Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
                        Style="{StaticResource TextH2}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
@@ -385,7 +394,8 @@
                         Text="{loc:LocalizedStrings Key=Report_Confirmation_ViewMyReports}"
                         Command="{Binding ViewMyReportsCommand}" />
 
-                <Button Style="{StaticResource PrimaryButton}"
+                <Button AutomationId="ReportConfirmationDoneButton"
+                        Style="{StaticResource PrimaryButton}"
                         HeightRequest="52"
                         CornerRadius="{StaticResource RadiusLg}"
                         FontSize="{StaticResource FontSizeBodyLarge}"
@@ -423,7 +433,8 @@
                     </Image>
                 </Border>
 
-                <Label Text="{Binding GuestTitleText}"
+                <Label AutomationId="ReportGuestPrompt"
+                       Text="{Binding GuestTitleText}"
                        Style="{StaticResource TextH2}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
@@ -436,7 +447,8 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
                 <VerticalStackLayout Spacing="10" Margin="0,8,0,0">
-                    <Button Style="{StaticResource PrimaryButton}"
+                    <Button AutomationId="ReportGuestSignInButton"
+                            Style="{StaticResource PrimaryButton}"
                             HeightRequest="52"
                             CornerRadius="{StaticResource RadiusLg}"
                             FontSize="{StaticResource FontSizeBodyLarge}"
@@ -452,7 +464,8 @@
                             Text="{loc:LocalizedStrings Key=Report_Guest_CreateAccount}"
                             Command="{Binding CreateAccountCommand}" />
 
-                    <Button Style="{StaticResource GhostButton}"
+                    <Button AutomationId="ReportGuestNotNowButton"
+                            Style="{StaticResource GhostButton}"
                             HeightRequest="48"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                             Text="{loc:LocalizedStrings Key=Prompt_SignIn_NotNow}"

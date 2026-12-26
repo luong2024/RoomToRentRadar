@@ -7,9 +7,11 @@
              x:Class="RoomToRentRadar.Pages.Controls.RoomDetail.ReportListingActionControl"
              x:DataType="vm:RoomDetailPageModel">
 
-    <!-- US12 AC1 + US18 AC1: Report listing on every viewable listing; fallback Report landlord when LandlordBlockControl is hidden (Rented/Unpublished). -->
+    <!-- US12 AC1 + US18 AC1: Report listing on every viewable listing (hidden for own landlord, BR-RPT-02); fallback Report landlord when LandlordBlockControl is hidden (Rented/Unpublished). -->
     <VerticalStackLayout Spacing="0">
-        <Border StrokeThickness="0"
+        <Border AutomationId="RoomDetailReportListingButton"
+                IsVisible="{Binding CanReportListing}"
+                StrokeThickness="0"
                 BackgroundColor="Transparent"
                 MinimumHeightRequest="48"
                 HeightRequest="48"
