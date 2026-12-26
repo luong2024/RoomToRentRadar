@@ -9,6 +9,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using RoomToRentRadar.Api.BackgroundJobs;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -1050,6 +1052,313 @@ public class PaymentsEndpointsIntegrationTests
 
 
     [Test]
+    public async Task Webhook_RealParser_ChangedEvidenceSameIds_StoresContradictionAndReplayRemainsIdempotent()
+    {
+        using var realFactory = CreateRealSepayFactory(_clock, _pushCapture);
+        SeedUser(realFactory, "landlord-1", "Landlord", isVerified: true);
+        SeedUser(realFactory, "payer-1", "Student");
+        SeedUser(realFactory, "admin-1", "Admin");
+        SeedRoom(realFactory, "room-1", "landlord-1", depositVnd: 500_000);
+
+        using var payer = realFactory.CreateAuthenticatedClient("payer-1", "Student");
+        var order = await CreateOrderOkAsync(payer, "real-parser-contradiction", "room-1");
+        var orderId = order.PaymentOrderId;
+        var attemptRef = $"RTR-{orderId[..12]}-A1";
+
+        var firstJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "499999",
+            "VND",
+            "CAPTURED",
+            "TX-REAL-CONTRA",
+            "APPROVED",
+            "499999",
+            "VND");
+        using (var firstResponse = await PostWebhookAsync(realFactory, Encoding.UTF8.GetBytes(firstJson), IpnSecret))
+        {
+            var firstRaw = await firstResponse.Content.ReadAsStringAsync();
+            Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), firstRaw);
+            var firstAck = Deserialize<SepayIpnAckDto>(firstRaw);
+            Assert.Multiple(() =>
+            {
+                Assert.That(firstAck.Received, Is.True);
+                Assert.That(firstAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.NeedsReview));
+                Assert.That(firstAck.PaymentOrderId, Is.EqualTo(orderId));
+            });
+        }
+
+        var orderFlagged = SingleRow(
+            realFactory,
+            "SELECT * FROM PaymentOrders WHERE Id = @id;",
+            ("@id", orderId));
+        var firstEvents = Query(
+            realFactory,
+            "SELECT * FROM PaymentWebhookEvents WHERE PaymentOrderId = @id ORDER BY ReceivedAtUtc ASC, Id ASC;",
+            ("@id", orderId));
+        Assert.Multiple(() =>
+        {
+            Assert.That(orderFlagged["Status"], Is.EqualTo("RequiresReview"));
+            Assert.That(orderFlagged["ReviewReasonCode"], Is.EqualTo("AmountMismatch"));
+            Assert.That(ToLong(orderFlagged["Version"]), Is.EqualTo(2L));
+            Assert.That(firstEvents, Has.Count.EqualTo(1));
+            Assert.That(firstEvents[0]["ProcessingStatus"], Is.EqualTo("NeedsReview"));
+            Assert.That(firstEvents[0]["NoteCode"], Is.EqualTo("AmountMismatch"));
+            Assert.That(firstEvents[0]["ReportedAmountRaw"], Is.EqualTo("499999"));
+            Assert.That(firstEvents[0]["ProviderEventKey"], Does.Match("^[0-9a-f]{64}$"));
+        });
+
+        var secondJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "499998",
+            "VND",
+            "CAPTURED",
+            "TX-REAL-CONTRA",
+            "APPROVED",
+            "499998",
+            "VND");
+        using (var secondResponse = await PostWebhookAsync(realFactory, Encoding.UTF8.GetBytes(secondJson), IpnSecret))
+        {
+            var secondRaw = await secondResponse.Content.ReadAsStringAsync();
+            Assert.That(secondResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), secondRaw);
+            var secondAck = Deserialize<SepayIpnAckDto>(secondRaw);
+            Assert.Multiple(() =>
+            {
+                Assert.That(secondAck.Received, Is.True);
+                Assert.That(secondAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.NeedsReview));
+                Assert.That(secondAck.PaymentOrderId, Is.EqualTo(orderId));
+            });
+        }
+
+        var eventsAfterContradiction = Query(
+            realFactory,
+            "SELECT * FROM PaymentWebhookEvents WHERE PaymentOrderId = @id;",
+            ("@id", orderId));
+        var initialEvent = eventsAfterContradiction.Single(row => Equals(row["ReportedAmountRaw"], "499999"));
+        var contradictionEvent = eventsAfterContradiction.Single(row => Equals(row["ReportedAmountRaw"], "499998"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(eventsAfterContradiction, Has.Count.EqualTo(2));
+            Assert.That(
+                initialEvent["ProviderEventKey"],
+                Is.Not.EqualTo(contradictionEvent["ProviderEventKey"]));
+            Assert.That(contradictionEvent["ProcessingStatus"], Is.EqualTo("NeedsReview"));
+        });
+
+        using (var replayResponse = await PostWebhookAsync(realFactory, Encoding.UTF8.GetBytes(firstJson), IpnSecret))
+        {
+            var replayRaw = await replayResponse.Content.ReadAsStringAsync();
+            Assert.That(replayResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), replayRaw);
+            var replayAck = Deserialize<SepayIpnAckDto>(replayRaw);
+            Assert.Multiple(() =>
+            {
+                Assert.That(replayAck.Received, Is.True);
+                Assert.That(replayAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.DuplicateIgnored));
+                Assert.That(replayAck.PaymentOrderId, Is.EqualTo(orderId));
+            });
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ScalarLong(realFactory, "SELECT COUNT(1) FROM PaymentWebhookEvents WHERE PaymentOrderId = @id;", ("@id", orderId)),
+                Is.EqualTo(2L));
+            Assert.That(
+                ToLong(SingleRow(realFactory, "SELECT * FROM PaymentOrders WHERE Id = @id;", ("@id", orderId))["Version"]),
+                Is.EqualTo(2L));
+        });
+    }
+
+    [Test]
+    public async Task Webhook_RealParser_ContradictoryAmountAfterSucceeded_IsStoredInsteadOfDuplicateIgnored()
+    {
+        using var realFactory = CreateRealSepayFactory(_clock, _pushCapture);
+        SeedUser(realFactory, "landlord-1", "Landlord", isVerified: true);
+        SeedUser(realFactory, "payer-1", "Student");
+        SeedUser(realFactory, "admin-1", "Admin");
+        SeedRoom(realFactory, "room-1", "landlord-1", depositVnd: 500_000);
+
+        using var payer = realFactory.CreateAuthenticatedClient("payer-1", "Student");
+        var order = await CreateOrderOkAsync(payer, "real-parser-succeeded-conflict", "room-1");
+        var orderId = order.PaymentOrderId;
+        var attemptRef = $"RTR-{orderId[..12]}-A1";
+
+        var validJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "500000",
+            "VND",
+            "CAPTURED",
+            "TX-REAL-SUCCEEDED",
+            "APPROVED",
+            "500000",
+            "VND");
+        using (var successResponse = await PostWebhookAsync(realFactory, Encoding.UTF8.GetBytes(validJson), IpnSecret))
+        {
+            var successRaw = await successResponse.Content.ReadAsStringAsync();
+            Assert.That(successResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), successRaw);
+            var successAck = Deserialize<SepayIpnAckDto>(successRaw);
+            Assert.Multiple(() =>
+            {
+                Assert.That(successAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.Applied));
+                Assert.That(successAck.PaymentOrderId, Is.EqualTo(orderId));
+            });
+        }
+
+        var changedAmountJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "500001",
+            "VND",
+            "CAPTURED",
+            "TX-REAL-SUCCEEDED",
+            "APPROVED",
+            "500001",
+            "VND");
+        using (var conflictResponse = await PostWebhookAsync(
+                   realFactory,
+                   Encoding.UTF8.GetBytes(changedAmountJson),
+                   IpnSecret))
+        {
+            var conflictRaw = await conflictResponse.Content.ReadAsStringAsync();
+            Assert.That(conflictResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), conflictRaw);
+            var conflictAck = Deserialize<SepayIpnAckDto>(conflictRaw);
+            Assert.Multiple(() =>
+            {
+                Assert.That(conflictAck.Received, Is.True);
+                Assert.That(conflictAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.NeedsReview));
+                Assert.That(conflictAck.PaymentOrderId, Is.EqualTo(orderId));
+            });
+        }
+
+        var eventsAfterConflict = Query(
+            realFactory,
+            "SELECT * FROM PaymentWebhookEvents WHERE PaymentOrderId = @id;",
+            ("@id", orderId));
+        var appliedEvent = eventsAfterConflict.Single(row => Equals(row["ReportedAmountRaw"], "500000"));
+        var conflictEvent = eventsAfterConflict.Single(row => Equals(row["ReportedAmountRaw"], "500001"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(eventsAfterConflict, Has.Count.EqualTo(2));
+            Assert.That(
+                appliedEvent["ProviderEventKey"],
+                Is.Not.EqualTo(conflictEvent["ProviderEventKey"]));
+            Assert.That(conflictEvent["ProcessingStatus"], Is.EqualTo("NeedsReview"));
+            Assert.That(conflictEvent["NoteCode"], Is.EqualTo("ContradictoryEvidence"));
+            Assert.That(
+                ScalarLong(realFactory, "SELECT COUNT(1) FROM Notifications WHERE UserId = 'admin-1';"),
+                Is.EqualTo(1L));
+        });
+
+        using (var replayResponse = await PostWebhookAsync(
+                   realFactory,
+                   Encoding.UTF8.GetBytes(changedAmountJson),
+                   IpnSecret))
+        {
+            var replayRaw = await replayResponse.Content.ReadAsStringAsync();
+            var replayAck = Deserialize<SepayIpnAckDto>(replayRaw);
+            Assert.That(replayAck.ProcessingStatus, Is.EqualTo(PaymentWebhookProcessingStatus.DuplicateIgnored));
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ScalarLong(realFactory, "SELECT COUNT(1) FROM PaymentWebhookEvents WHERE PaymentOrderId = @id;", ("@id", orderId)),
+                Is.EqualTo(2L));
+            Assert.That(
+                SingleRow(realFactory, "SELECT * FROM PaymentOrders WHERE Id = @id;", ("@id", orderId))["Status"],
+                Is.EqualTo("Succeeded"));
+            Assert.That(
+                SingleRow(realFactory, "SELECT * FROM Rooms WHERE Id = 'room-1';")["Status"],
+                Is.EqualTo("Rented"));
+        });
+    }
+
+    [Test]
+    [CancelAfter(30000)]
+    public async Task Webhook_TwoConcurrentIpnSameOrder_AppliesVerifiedSuccessExactlyOnce()
+    {
+        SeedUser(_factory, "landlord-1", "Landlord", isVerified: true);
+        SeedUser(_factory, "payer-1", "Student");
+        SeedRoom(_factory, "room-1", "landlord-1", depositVnd: 500_000);
+        SeedDevice(_factory, Guid.NewGuid().ToString("D"), "payer-1", "push-payer-1");
+        SeedDevice(_factory, Guid.NewGuid().ToString("D"), "landlord-1", "push-landlord-1");
+
+        using var payer = _factory.CreateAuthenticatedClient("payer-1", "Student");
+        var order = await CreateOrderOkAsync(payer, "webhook-race-key", "room-1");
+        var orderId = order.PaymentOrderId;
+        var attemptRef = $"RTR-{orderId[..12]}-A1";
+        var rawJson = BuildIpnJson(
+            "ORDER_PAID",
+            attemptRef,
+            "500000",
+            "VND",
+            "CAPTURED",
+            "TX-RACE",
+            "APPROVED",
+            "500000",
+            "VND");
+        var rawBytes = Encoding.UTF8.GetBytes(rawJson);
+        using var clientA = _factory.CreateClient();
+        using var clientB = _factory.CreateClient();
+
+        var responses = await Task.WhenAll(
+            PostWebhookAsync(clientA, rawBytes, IpnSecret),
+            PostWebhookAsync(clientB, rawBytes, IpnSecret));
+        try
+        {
+            var acknowledgements = new List<SepayIpnAckDto>();
+            foreach (var response in responses)
+            {
+                var payload = await response.Content.ReadAsStringAsync();
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), payload);
+                acknowledgements.Add(Deserialize<SepayIpnAckDto>(payload));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    acknowledgements.Select(ack => ack.ProcessingStatus),
+                    Is.EquivalentTo(new[]
+                    {
+                        PaymentWebhookProcessingStatus.Applied,
+                        PaymentWebhookProcessingStatus.DuplicateIgnored
+                    }));
+                Assert.That(
+                    acknowledgements.All(ack => ack.Received && ack.PaymentOrderId == orderId),
+                    Is.True);
+            });
+
+            var orderRow = SingleRow(_factory, "SELECT * FROM PaymentOrders WHERE Id = @id;", ("@id", orderId));
+            var attemptRow = SingleRow(
+                _factory,
+                "SELECT * FROM PaymentAttempts WHERE PaymentOrderId = @id;",
+                ("@id", orderId));
+            var roomRow = SingleRow(_factory, "SELECT * FROM Rooms WHERE Id = 'room-1';");
+            Assert.Multiple(() =>
+            {
+                Assert.That(orderRow["Status"], Is.EqualTo("Succeeded"));
+                Assert.That(ToLong(orderRow["Version"]), Is.EqualTo(2L));
+                Assert.That(attemptRow["Status"], Is.EqualTo("Succeeded"));
+                Assert.That(attemptRow["ProviderTransactionRef"], Is.EqualTo("TX-RACE"));
+                Assert.That(roomRow["Status"], Is.EqualTo("Rented"));
+                Assert.That(ToLong(roomRow["Version"]), Is.EqualTo(2L));
+                Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM PaymentWebhookEvents;"), Is.EqualTo(1L));
+                Assert.That(ScalarLong(_factory, "SELECT COUNT(1) FROM Notifications;"), Is.EqualTo(2L));
+                Assert.That(_pushCapture.Drain(), Has.Count.EqualTo(2));
+            });
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [Test]
     public async Task Webhook_MismatchAndRoomUnavailable_NeedsReview_AndAdminListDetailResolveFlow()
     {
         SeedUser(_factory, "landlord-1", "Landlord", isVerified: true);
@@ -1618,6 +1927,50 @@ public class PaymentsEndpointsIntegrationTests
         });
     }
 
+    private static TestApiFactory CreateRealSepayFactory(
+        FakeClock clock,
+        CapturingPushPort pushCapture)
+    {
+        var settings = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Payments:UseMockProvider"] = "false",
+            ["Payments:MerchantId"] = "merchant-test",
+            ["Payments:CheckoutSecretKey"] = "checkout-secret-test",
+            ["Payments:IpnSecretKey"] = IpnSecret,
+            ["Payments:CheckoutInitUrl"] = CheckoutInitUrl,
+            ["Payments:OrderApiBaseUrl"] = "https://pgapi-sandbox.sepay.vn",
+            ["Payments:PublicBaseUrl"] = PublicBaseUrl
+        };
+
+        return new TestApiFactory(new TestApiHostOptions
+        {
+            Environment = "Development",
+            UseFileDatabase = false,
+            SeedDemoRooms = false,
+            SeedExtendedDemoData = false,
+            SeedDemoPhotos = false,
+            UseMockSso = true,
+            UseMockPush = true,
+            DisableMediaBackgroundJobs = true,
+            ExtraSettings = settings,
+            ConfigureWebHost = webHost => webHost.ConfigureServices(services =>
+            {
+                services.RemoveAll<IClock>();
+                services.AddSingleton<IClock>(clock);
+                services.RemoveAll<IPushNotificationPort>();
+                services.AddSingleton<IPushNotificationPort>(pushCapture);
+                foreach (var descriptor in services
+                             .Where(item =>
+                                 item.ServiceType == typeof(IHostedService) &&
+                                 item.ImplementationType == typeof(PaymentReconciliationService))
+                             .ToList())
+                {
+                    services.Remove(descriptor);
+                }
+            })
+        });
+    }
+
     private static async Task<HttpResponseMessage> SendCreateOrderAsync(
         HttpClient client,
         string? idempotencyKey,
@@ -1672,8 +2025,14 @@ public class PaymentsEndpointsIntegrationTests
         return await client.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> PostWebhookAsync(
+    private static Task<HttpResponseMessage> PostWebhookAsync(
         TestApiFactory factory,
+        byte[] rawBytes,
+        string? secretKey) =>
+        PostWebhookAsync(factory.Client, rawBytes, secretKey);
+
+    private static async Task<HttpResponseMessage> PostWebhookAsync(
+        HttpClient client,
         byte[] rawBytes,
         string? secretKey)
     {
@@ -1687,7 +2046,7 @@ public class PaymentsEndpointsIntegrationTests
             request.Headers.TryAddWithoutValidation("X-Secret-Key", secretKey);
         }
 
-        return await factory.Client.SendAsync(request);
+        return await client.SendAsync(request);
     }
 
     private static async Task PostAppliedIpnAsync(

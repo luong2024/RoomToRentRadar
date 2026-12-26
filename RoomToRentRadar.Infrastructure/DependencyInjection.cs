@@ -23,6 +23,15 @@ public static class DependencyInjection
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     });
 
+    private static readonly HttpClient SharedSepayHttpClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(10)
+    };
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         JwtSettings? jwtSettings = null,
@@ -133,8 +142,28 @@ public static class DependencyInjection
 
         var effectivePaymentSettings = paymentSettings ?? new PaymentSettings();
         services.AddSingleton(effectivePaymentSettings);
-        services.TryAddSingleton<IPaymentProviderPort, UnconfiguredPaymentProviderAdapter>();
+        if (effectivePaymentSettings.UseMockProvider)
+        {
+            services.TryAddSingleton<MockPaymentScenarioStore>();
+        }
 
+        services.TryAddSingleton<IPaymentProviderPort>(sp =>
+        {
+            var settings = sp.GetRequiredService<PaymentSettings>();
+            if (settings.UseMockProvider)
+            {
+                return new MockPaymentProviderAdapter(
+                    settings,
+                    sp.GetRequiredService<MockPaymentScenarioStore>());
+            }
+
+            if (settings.IsConfigured)
+            {
+                return new SepayPaymentGatewayAdapter(SharedSepayHttpClient, settings);
+            }
+
+            return new UnconfiguredPaymentProviderAdapter();
+        });
 
         return services;
     }

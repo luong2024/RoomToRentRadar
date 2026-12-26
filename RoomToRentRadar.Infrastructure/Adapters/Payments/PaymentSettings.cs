@@ -4,6 +4,9 @@ public sealed class PaymentSettings
 {
     public const string SectionName = "Payments";
 
+    private const string ApprovedCheckoutHost = "pay-sandbox.sepay.vn";
+    private const string ApprovedOrderApiHost = "pgapi-sandbox.sepay.vn";
+
     public bool UseMockProvider { get; set; }
 
     public string MerchantId { get; set; } = string.Empty;
@@ -51,6 +54,47 @@ public sealed class PaymentSettings
                     $"CRITICAL: Payment provider configuration is incomplete. Missing required configuration keys: {string.Join(", ", missingKeys)}.");
             }
         }
+
+        if (!UseMockProvider && IsConfigured)
+        {
+            ValidateApprovedSandboxUrl(CheckoutInitUrl, ApprovedCheckoutHost, "Payments:CheckoutInitUrl");
+            ValidateApprovedSandboxUrl(OrderApiBaseUrl, ApprovedOrderApiHost, "Payments:OrderApiBaseUrl");
+            ValidatePublicBaseUrl(PublicBaseUrl);
+        }
+    }
+
+    private static void ValidateApprovedSandboxUrl(string value, string approvedHost, string keyName)
+    {
+        if (!TryParseAbsoluteHttpsUri(value, out var uri) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            !uri.IsDefaultPort ||
+            !string.Equals(uri.Host, approvedHost, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"{keyName} must be an absolute HTTPS URL on the approved SePay sandbox host.");
+        }
+    }
+
+    private static void ValidatePublicBaseUrl(string value)
+    {
+        if (!TryParseAbsoluteHttpsUri(value, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            throw new InvalidOperationException("Payments:PublicBaseUrl must be an absolute HTTPS URL.");
+        }
+    }
+
+    private static bool TryParseAbsoluteHttpsUri(string? value, out Uri uri)
+    {
+        if (string.IsNullOrWhiteSpace(value) ||
+            !Uri.TryCreate(value.Trim(), UriKind.Absolute, out var parsed) ||
+            !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            uri = null!;
+            return false;
+        }
+
+        uri = parsed;
+        return true;
     }
 
     private IEnumerable<string> GetMissingRequiredKeys()

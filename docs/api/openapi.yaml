@@ -2225,8 +2225,12 @@ paths:
         unauthenticated payload has no parseable event id.
         Step 2 runs only after successful authentication: SepayPaymentGatewayAdapter parses the snake_case
         body and normalizes whitelisted fields into the internal camelCase SepayIpnRequest (never the wire
-        format; notificationId is the adapter-derived stable provider event key because the wire payload has
-        no top-level event id). Non-whitelisted wire fields (card_number, card_holder_name, card_expiry,
+        format; notificationId is the adapter-derived stable provider event key — a SHA-256 fingerprint of the
+        notification type, invoice, transaction ID and normalized order/transaction amounts, currencies and
+        statuses (timestamps and non-whitelisted fields excluded) because the wire payload has no top-level
+        event id; identical semantic replay shares the key while changed evidence yields a distinct key so
+        contradictions are evaluated instead of being hidden as duplicates). Non-whitelisted wire fields
+        (card_number, card_holder_name, card_expiry,
         card_brand, customer, user_agent, ip_address, order_description, custom_data, ...) are discarded
         immediately and never stored or logged. The rest of this description describes the normalized event
         once authentication and normalization have succeeded.
@@ -4166,10 +4170,10 @@ components:
         card_holder_name: { type: string, description: Card holder name sent by SePay; discarded immediately during normalization, never stored or logged }
     SepayIpnRequest:
       type: object
-      description: Internal normalized (camelCase) whitelisted projection produced by SepayPaymentGatewayAdapter after the raw SePay snake_case wire payload (SepayIpnWirePayload) is authenticated (X-Secret-Key, BR-PAY-09) and parsed. It is NOT the HTTP wire format and is never model-bound from the request; it is the normalized projection passed to IProcessSepayWebhookUseCase and matches the Ports contract record checked by ContractsOpenApiSyncTests. notificationId is the adapter-derived stable provider event key (the wire payload has no top-level event id). The server stores only these normalized fields plus PayloadSha256; raw JSON, HTTP headers, secrets, card_number and card_holder_name are never stored.
+      description: Internal normalized (camelCase) whitelisted projection produced by SepayPaymentGatewayAdapter after the raw SePay snake_case wire payload (SepayIpnWirePayload) is authenticated (X-Secret-Key, BR-PAY-09) and parsed. It is NOT the HTTP wire format and is never model-bound from the request; it is the normalized projection passed to IProcessSepayWebhookUseCase and matches the Ports contract record checked by ContractsOpenApiSyncTests. notificationId is the adapter-derived stable provider event key — a SHA-256 fingerprint of notification type, invoice, transaction ID and normalized order/transaction amounts, currencies and statuses (timestamps and non-whitelisted fields excluded) because the wire payload has no top-level event id; identical semantic replay shares the key while changed evidence yields a distinct key for contradiction evaluation. The server stores only these normalized fields plus PayloadSha256; raw JSON, HTTP headers, secrets, card_number and card_holder_name are never stored.
       required: [notificationId, notificationType, order, transaction]
       properties:
-        notificationId: { type: string, description: Adapter-derived stable provider event identity used for ProviderEventKey dedupe (derived from whitelisted wire identifiers; not a top-level wire field) }
+        notificationId: { type: string, description: 'Adapter-derived stable provider event identity used for ProviderEventKey dedupe (SHA-256 fingerprint of notification type, invoice, transaction ID and normalized order/transaction amounts, currencies and statuses; timestamps and non-whitelisted fields excluded; not a top-level wire field)' }
         notificationType: { type: string, enum: [ORDER_PAID, TRANSACTION_VOID], description: Whitelisted provider notification type (normalized from wire notification_type) }
         order: { $ref: '#/components/schemas/SepayIpnOrderDto' }
         transaction: { $ref: '#/components/schemas/SepayIpnTransactionDto' }

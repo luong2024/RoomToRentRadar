@@ -22,5 +22,14 @@
     "FromAddress": "<YOUR_SMTP_EMAIL@gmail.com>",
     "FromName": "RoomToRentRadar",
     "TimeoutSeconds": 15
+  },
+  "Payments": {
+    "UseMockProvider": false,
+    "MerchantId": "<YOUR_SEPAY_SANDBOX_MERCHANT_ID>",
+    "CheckoutSecretKey": "<YOUR_SEPAY_SANDBOX_CHECKOUT_SECRET_KEY>",
+    "IpnSecretKey": "<YOUR_SEPAY_SANDBOX_IPN_SECRET_KEY>",
+    "CheckoutInitUrl": "https://pay-sandbox.sepay.vn/v1/checkout/init",
+    "OrderApiBaseUrl": "https://pgapi-sandbox.sepay.vn",
+    "PublicBaseUrl": "https://<YOUR_DEV_TUNNEL_HOST>"
   }
 }

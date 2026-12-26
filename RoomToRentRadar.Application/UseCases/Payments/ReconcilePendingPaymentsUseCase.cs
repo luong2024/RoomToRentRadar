@@ -1,11 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Payments;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Payments;
+using RoomToRentRadar.Ports.Contracts.Responses.Payments;
 using RoomToRentRadar.Ports.Inbound.UseCases.Payments;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -24,6 +27,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
     private readonly PaymentEvidenceNotifier _notifier;
+    private readonly ILogger<ReconcilePendingPaymentsUseCase> _logger;
 
     public ReconcilePendingPaymentsUseCase(
         IPaymentProviderPort paymentProvider,
@@ -32,7 +36,8 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         IRoomRepository roomRepository,
         IUnitOfWork unitOfWork,
         IClock clock,
-        PaymentEvidenceNotifier notifier)
+        PaymentEvidenceNotifier notifier,
+        ILogger<ReconcilePendingPaymentsUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(paymentProvider);
         ArgumentNullException.ThrowIfNull(paymentWebhookEventRepository);
@@ -41,6 +46,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(notifier);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _paymentProvider = paymentProvider;
         _paymentWebhookEventRepository = paymentWebhookEventRepository;
@@ -49,26 +55,48 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         _unitOfWork = unitOfWork;
         _clock = clock;
         _notifier = notifier;
+        _logger = logger;
     }
 
-    public async Task ExecuteAsync(
+    public async Task<ReconcilePendingPaymentsResult> ExecuteAsync(
         ReconcilePendingPaymentsCommand command,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         var now = _clock.UtcNow;
+        var correlationId = string.IsNullOrWhiteSpace(command.CorrelationId)
+            ? Guid.NewGuid().ToString("N")
+            : command.CorrelationId.Trim();
         var orders = await _paymentOrderRepository
-            .ListActiveAsync(maxCount: 100, ct)
+            .ListActiveAsync(
+                maxCount: ReconcilePendingPaymentsCommand.MaxOrdersPerSweep + 1,
+                after: command.After,
+                provider: _paymentProvider.Provider,
+                ct: ct)
             .ConfigureAwait(false);
-
-        foreach (var order in orders)
+        var processedCount = Math.Min(orders.Count, ReconcilePendingPaymentsCommand.MaxOrdersPerSweep);
+        for (var index = 0; index < processedCount; index++)
         {
             ct.ThrowIfCancellationRequested();
-            await ReconcileOrderAsync(order, now, ct).ConfigureAwait(false);
+            await ReconcileOrderAsync(orders[index], now, correlationId, ct).ConfigureAwait(false);
         }
+
+        var lastProcessed = processedCount == 0
+            ? null
+            : new PaymentReconciliationCursor(
+                orders[processedCount - 1].ExpiresAtUtc,
+                orders[processedCount - 1].Id);
+        return new ReconcilePendingPaymentsResult(
+            processedCount,
+            HasMore: orders.Count > processedCount,
+            lastProcessed);
     }
 
-    private async Task ReconcileOrderAsync(PaymentOrder order, DateTime now, CancellationToken ct)
+    private async Task ReconcileOrderAsync(
+        PaymentOrder order,
+        DateTime now,
+        string correlationId,
+        CancellationToken ct)
     {
         var lookups = new List<ReconciliationLookup>();
         var providerUnavailable = false;
@@ -94,30 +122,81 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         var decision = SelectReconciliationDecision(lookups);
         if (decision.Decisive is null && !HasReachedExpiryThreshold(order, now, providerUnavailable))
         {
+            LogOrderOutcome(
+                order.Id,
+                correlationId,
+                new ReconciliationOrderOutcome(
+                    providerUnavailable ? "ProviderUnavailable" : "Pending",
+                    ReviewReason: null,
+                    ProviderEventKey: null));
             return;
         }
 
         var pendingPushes = new List<PendingPush>();
+        ReconciliationOrderOutcome? outcome = null;
         try
         {
             await _unitOfWork.ExecuteAsync(
                 async innerCt =>
                 {
-                    await ApplyReconciliationAsync(order.Id, decision, now, pendingPushes, innerCt)
+                    outcome = await ApplyReconciliationAsync(order.Id, decision, now, pendingPushes, innerCt)
                         .ConfigureAwait(false);
                 },
                 ct).ConfigureAwait(false);
         }
-        catch (PaymentConflictException)
+        catch (PaymentConflictException exception)
         {
+            LogOrderOutcome(
+                order.Id,
+                correlationId,
+                new ReconciliationOrderOutcome(
+                    "ConflictSkipped",
+                    ReviewReason: null,
+                    ProviderEventKey: null,
+                    ExceptionType: exception.GetType().Name));
             return;
         }
-        catch (ConcurrencyConflictException)
+        catch (ConcurrencyConflictException exception)
         {
+            LogOrderOutcome(
+                order.Id,
+                correlationId,
+                new ReconciliationOrderOutcome(
+                    "ConcurrencyConflictSkipped",
+                    ReviewReason: null,
+                    ProviderEventKey: null,
+                    ExceptionType: exception.GetType().Name));
             return;
         }
 
+        LogOrderOutcome(
+            order.Id,
+            correlationId,
+            outcome ?? new ReconciliationOrderOutcome("SkippedInactive", null, null));
+
         await _notifier.DispatchPendingPushesAsync(pendingPushes, ct).ConfigureAwait(false);
+    }
+
+    private void LogOrderOutcome(
+        string paymentOrderId,
+        string correlationId,
+        ReconciliationOrderOutcome outcome)
+    {
+        var level = outcome.Outcome switch
+        {
+            "Applied" or "Expired" or "ExistingEvidence" => LogLevel.Information,
+            "NeedsReview" or "ConflictSkipped" or "ConcurrencyConflictSkipped" => LogLevel.Warning,
+            _ => LogLevel.Debug
+        };
+        _logger.Log(
+            level,
+            "Payment reconciliation order result: order {PaymentOrderId}, correlation {CorrelationId}, outcome {Outcome}, review reason {ReviewReason}, provider event key {ProviderEventKey}, exception type {ExceptionType}.",
+            paymentOrderId,
+            correlationId,
+            outcome.Outcome,
+            outcome.ReviewReason?.ToString(),
+            outcome.ProviderEventKey,
+            outcome.ExceptionType);
     }
 
     private static bool HasReachedExpiryThreshold(
@@ -181,7 +260,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
     private static bool LooksDecisive(PaymentProviderLookupOutcome outcome) =>
         outcome is not (PaymentProviderLookupOutcome.Pending or PaymentProviderLookupOutcome.NotFoundAtProvider);
 
-    private async Task ApplyReconciliationAsync(
+    private async Task<ReconciliationOrderOutcome> ApplyReconciliationAsync(
         string paymentOrderId,
         ReconciliationDecision decision,
         DateTime now,
@@ -190,24 +269,22 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
     {
         var provider = _paymentProvider.Provider;
         var decisive = decision.Decisive;
-        if (decisive is not null)
+        var eventKey = decisive is null ? null : BuildReconciliationEventKey(paymentOrderId, decisive);
+        if (eventKey is not null)
         {
             var existing = await _paymentWebhookEventRepository
-                .GetByProviderEventKeyAsync(
-                    provider,
-                    BuildReconciliationEventKey(paymentOrderId, decisive),
-                    ct)
+                .GetByProviderEventKeyAsync(provider, eventKey, ct)
                 .ConfigureAwait(false);
             if (existing is not null)
             {
-                return;
+                return new ReconciliationOrderOutcome("ExistingEvidence", null, eventKey);
             }
         }
 
         var order = await _paymentOrderRepository.GetByIdAsync(paymentOrderId, ct).ConfigureAwait(false);
         if (order is null || !PaymentEvidenceRules.IsActiveOrder(order.Status))
         {
-            return;
+            return new ReconciliationOrderOutcome("SkippedInactive", null, eventKey);
         }
 
         if (decisive is null)
@@ -216,9 +293,10 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             {
                 order.Expire(now);
                 await _paymentOrderRepository.UpdateAsync(order, ct).ConfigureAwait(false);
+                return new ReconciliationOrderOutcome("Expired", null, null);
             }
 
-            return;
+            return new ReconciliationOrderOutcome("NoChange", null, null);
         }
 
         var matchedAttempt = order.Attempts
@@ -227,35 +305,41 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         {
             await FlagReconciledForReviewAsync(
                 order, matchedAttempt, forcedReason, decisive, now, pendingPushes, ct).ConfigureAwait(false);
-            return;
+            return new ReconciliationOrderOutcome("NeedsReview", forcedReason, eventKey);
         }
 
         var lookup = decisive.Lookup;
         switch (lookup.Outcome)
         {
             case PaymentProviderLookupOutcome.Captured:
-                await ApplyReconciledCaptureAsync(
+                var captureReviewReason = await ApplyReconciledCaptureAsync(
                     order, matchedAttempt, lookup, decisive, now, pendingPushes, ct).ConfigureAwait(false);
-                break;
+                return captureReviewReason is null
+                    ? new ReconciliationOrderOutcome("Applied", null, eventKey)
+                    : new ReconciliationOrderOutcome("NeedsReview", captureReviewReason, eventKey);
             case PaymentProviderLookupOutcome.TerminalAttemptFailed:
-                await ApplyReconciledAttemptFailureAsync(
+                var attemptFailureRecorded = await ApplyReconciledAttemptFailureAsync(
                     order, matchedAttempt, lookup, decisive, now, ct).ConfigureAwait(false);
-                break;
+                return attemptFailureRecorded
+                    ? new ReconciliationOrderOutcome("Applied", null, eventKey)
+                    : new ReconciliationOrderOutcome("SkippedAttemptMissing", null, eventKey);
             case PaymentProviderLookupOutcome.TerminalOrderFailed:
                 await ApplyReconciledOrderFailureAsync(
                     order, matchedAttempt, lookup, decisive, now, ct).ConfigureAwait(false);
-                break;
+                return new ReconciliationOrderOutcome("Applied", null, eventKey);
             case PaymentProviderLookupOutcome.Voided:
                 await FlagReconciledForReviewAsync(
                     order, matchedAttempt, PaymentReviewReasonCode.TransactionVoid,
                     decisive, now, pendingPushes, ct).ConfigureAwait(false);
-                break;
+                return new ReconciliationOrderOutcome(
+                    "NeedsReview", PaymentReviewReasonCode.TransactionVoid, eventKey);
             case PaymentProviderLookupOutcome.Contradictory:
             default:
                 await FlagReconciledForReviewAsync(
                     order, matchedAttempt, PaymentReviewReasonCode.ContradictoryEvidence,
                     decisive, now, pendingPushes, ct).ConfigureAwait(false);
-                break;
+                return new ReconciliationOrderOutcome(
+                    "NeedsReview", PaymentReviewReasonCode.ContradictoryEvidence, eventKey);
         }
     }
 
@@ -324,7 +408,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             string.Equals(attempt.ProviderTransactionRef.Trim(), txRef, StringComparison.Ordinal));
     }
 
-    private async Task ApplyReconciledCaptureAsync(
+    private async Task<PaymentReviewReasonCode?> ApplyReconciledCaptureAsync(
         PaymentOrder order,
         PaymentAttempt? matchedAttempt,
         PaymentProviderOrderLookupResult lookup,
@@ -338,7 +422,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             await FlagReconciledForReviewAsync(
                 order, matchedAttempt, PaymentReviewReasonCode.ContradictoryEvidence,
                 decisive, now, pendingPushes, ct).ConfigureAwait(false);
-            return;
+            return PaymentReviewReasonCode.ContradictoryEvidence;
         }
 
         var reviewReason = await FindCaptureReviewReasonAsync(order, matchedAttempt, lookup, ct)
@@ -348,7 +432,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             await FlagReconciledForReviewAsync(
                 order, matchedAttempt, reviewReason.Value,
                 decisive, now, pendingPushes, ct).ConfigureAwait(false);
-            return;
+            return reviewReason;
         }
 
         var room = await _roomRepository.GetByIdAsync(order.RoomId, ct).ConfigureAwait(false);
@@ -357,7 +441,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             await FlagReconciledForReviewAsync(
                 order, matchedAttempt, PaymentReviewReasonCode.RoomUnavailable,
                 decisive, now, pendingPushes, ct).ConfigureAwait(false);
-            return;
+            return PaymentReviewReasonCode.RoomUnavailable;
         }
 
         var txRef = lookup.ProviderTransactionRef!.Trim();
@@ -374,6 +458,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             decisive,
             now,
             ct).ConfigureAwait(false);
+        return null;
     }
 
     private async Task FlagReconciledForReviewAsync(
@@ -398,7 +483,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             ct).ConfigureAwait(false);
     }
 
-    private async Task ApplyReconciledAttemptFailureAsync(
+    private async Task<bool> ApplyReconciledAttemptFailureAsync(
         PaymentOrder order,
         PaymentAttempt? matchedAttempt,
         PaymentProviderOrderLookupResult lookup,
@@ -408,7 +493,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
     {
         if (matchedAttempt is null)
         {
-            return;
+            return false;
         }
 
         var versionBefore = order.Version;
@@ -431,6 +516,7 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
             decisive,
             now,
             ct).ConfigureAwait(false);
+        return true;
     }
 
     private async Task ApplyReconciledOrderFailureAsync(
@@ -524,4 +610,10 @@ public sealed class ReconcilePendingPaymentsUseCase : IReconcilePendingPaymentsU
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
+
+    private readonly record struct ReconciliationOrderOutcome(
+        string Outcome,
+        PaymentReviewReasonCode? ReviewReason,
+        string? ProviderEventKey,
+        string? ExceptionType = null);
 }
