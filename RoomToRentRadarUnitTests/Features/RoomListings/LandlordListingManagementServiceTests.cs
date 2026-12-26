@@ -377,6 +377,31 @@ public sealed class LandlordListingManagementServiceTests
         });
     }
 
+    [Test]
+    public async Task PublishListingAsync_WhenBackendReturns409ForRemovedListing_MapsToConflictFailureWithRefreshGuidance()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"title":"Invalid Moderation Transition","detail":"Removed listings cannot be published by the landlord."}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var result = await service.PublishListingAsync("removed-listing-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.HasConflictError, Is.True);
+            Assert.That(result.ErrorMessage, Does.Contain("cannot be published"));
+            Assert.That(result.ErrorMessage, Does.Contain("Refresh My Listings"));
+        });
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

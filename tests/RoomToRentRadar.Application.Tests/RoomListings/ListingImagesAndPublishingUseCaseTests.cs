@@ -121,6 +121,32 @@ public sealed class ListingImagesAndPublishingUseCaseTests
     }
 
     [Test]
+    public async Task PublishListing_WhenRemovedByAdmin_ThrowsInvalidRoomModerationTransitionAndDoesNotPublish()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.PublishDirectly(DateTimeOffset.UtcNow.AddHours(-2));
+        room.RemoveByAdmin(Guid.NewGuid(), "Tin đăng vi phạm quy định cộng đồng", DateTimeOffset.UtcNow.AddHours(-1));
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+
+        var publishUseCase = CreatePublishUseCase();
+
+        Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(
+            () => publishUseCase.ExecuteAsync(OwnerId, room.Id));
+
+        var stored = await _roomRepo.GetByIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
+            Assert.That(stored.IsPublished, Is.False);
+            Assert.That(stored.IsDisplayable, Is.False);
+            Assert.That(_visibilityWriter.PublishedRooms, Is.Empty);
+            Assert.That(_cacheInvalidator.InvalidatedCampuses, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task UpdateListing_VerificationResetSemantics_ClearsOnContentChangeAndPreservesOnNonContentOrCoverChange()
     {
         var room = CreateDraftRoom(withCoordinates: true);
