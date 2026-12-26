@@ -553,13 +553,22 @@ public class RoomDetailServiceTests
     [Test]
     public async Task GetRoomDetailAsync_WhenApiReturns404NotFound_ReturnsNull()
     {
-        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        Uri? requestedUri = null;
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            requestedUri = req.RequestUri;
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
         var service = new RoomDetailService(new ApiClient(httpClient));
 
         var result = await service.GetRoomDetailAsync("room-removed-404");
 
-        Assert.That(result, Is.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(requestedUri?.AbsolutePath, Does.EndWith("/api/rooms/room-removed-404"));
+        });
     }
 
     [Test]

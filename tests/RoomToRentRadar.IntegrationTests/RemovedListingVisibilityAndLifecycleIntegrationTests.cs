@@ -34,8 +34,15 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
         _factory.Dispose();
     }
 
-    [TestCase(ListingPublicationMode.DirectPublish, TestName = "RemovedListing_DirectPublished_DisappearsFromExploreSearchMapAndDirectLink")]
-    [TestCase(ListingPublicationMode.AdminApproved, TestName = "RemovedListing_AdminApproved_DisappearsFromExploreSearchMapAndDirectLink")]
+    [TestCase(
+        ListingPublicationMode.DirectPublishedFromDraft,
+        TestName = "RemovedListing_DirectPublishedFromDraft_DisappearsFromExploreSearchMapGalleryAndDirectLink")]
+    [TestCase(
+        ListingPublicationMode.PendingModerationThenAdminApproved,
+        TestName = "RemovedListing_PendingModerationThenAdminApproved_DisappearsFromExploreSearchMapGalleryAndDirectLink")]
+    [TestCase(
+        ListingPublicationMode.DirectPublishedThenAdminVerified,
+        TestName = "RemovedListing_DirectPublishedThenAdminVerified_DisappearsFromExploreSearchMapGalleryAndDirectLink")]
     public async Task RemovedListing_DisappearsFromAllPublicSurfaces_AfterAdminRemoval(ListingPublicationMode publicationMode)
     {
         var suffix = publicationMode.ToString().ToLowerInvariant();
@@ -43,7 +50,7 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
         var student = await _driver.RegisterAndLoginAsync($"student.t145.{suffix}@ictu.edu.vn", "STUDENT");
         var (_, adminToken) = await _driver.CreateAdminSessionAsync($"admin.t145.{suffix}@ictu.edu.vn");
 
-        var uniqueKeyword = $"T145Target{suffix}";
+        var uniqueKeyword = $"T145Token{suffix}";
         var target = await _driver.CreateAndPublishListingAsync(
             landlord.AccessToken,
             adminToken,
@@ -52,14 +59,16 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
         var control = await _driver.CreateAndPublishListingAsync(
             landlord.AccessToken,
             adminToken,
-            $"Phòng trọ đối chứng T145Control{suffix}",
-            publicationMode);
+            $"Phòng trọ đối chứng {uniqueKeyword} đang hoạt động",
+            ListingPublicationMode.DirectPublishedFromDraft);
 
         var visibilityTarget = new VisibilityTarget(
             target.ListingId,
             control.ListingId,
             uniqueKeyword,
-            RemovedListingApiDriver.EnclosingIctuPolygon());
+            RemovedListingApiDriver.EnclosingIctuPolygon(),
+            ExpectedLiveCountBeforeRemoval: 2,
+            ExpectedLiveCountAfterRemoval: 1);
         var probes = RemovedListingApiDriver.CreateAllPublicVisibilityProbes();
 
         foreach (var probe in probes)
@@ -81,6 +90,12 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
         {
             await probe.AssertHiddenAsync(_driver, visibilityTarget);
         }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_factory.RoomListingRepository.IsRemovedTombstone(target.ListingId), Is.True);
+            Assert.That(_factory.RoomListingRepository.GetById(target.ListingId)?.IsDisplayable, Is.False);
+        });
     }
 
     [Test]
@@ -94,7 +109,7 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             landlord.AccessToken,
             adminToken,
             "Phòng bị gỡ kiểm tra direct link",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
         await _driver.RemoveListingAsync(
             removedListing.ListingId,
             adminToken,
@@ -105,7 +120,9 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
         using var studentV1 = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/rooms/{removedListing.ListingId}", student.AccessToken);
         using var studentLegacy = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/rooms/{removedListing.ListingId}", student.AccessToken);
         using var landlordV1 = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/rooms/{removedListing.ListingId}", landlord.AccessToken);
+        using var landlordLegacy = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/rooms/{removedListing.ListingId}", landlord.AccessToken);
         using var adminPublicV1 = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/v1/rooms/{removedListing.ListingId}", adminToken);
+        using var adminPublicLegacy = await _driver.SendAuthorizedAsync(HttpMethod.Get, $"/api/rooms/{removedListing.ListingId}", adminToken);
 
         Assert.Multiple(() =>
         {
@@ -114,7 +131,9 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             Assert.That(studentV1.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(studentLegacy.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(landlordV1.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(landlordLegacy.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(adminPublicV1.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(adminPublicLegacy.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         });
     }
 
@@ -128,12 +147,12 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             landlord.AccessToken,
             adminToken,
             "Phòng bị gỡ không xuất hiện ở SimilarRooms",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
         var controlListing = await _driver.CreateAndPublishListingAsync(
             landlord.AccessToken,
             adminToken,
             "Phòng đối chứng cho SimilarRooms",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
 
         var unavailableRoom = new Room
         {
@@ -184,7 +203,7 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             landlord.AccessToken,
             adminToken,
             "Phòng bị gỡ kiểm tra quyền audit",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
 
         const string removalReason = "Tin đăng không đúng thực tế theo xác minh của quản trị viên";
         await _driver.RemoveListingAsync(removedListing.ListingId, adminToken, removalReason);
@@ -214,7 +233,7 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             landlord.AccessToken,
             adminToken,
             "Phòng trọ kiểm tra summary sau khi bị gỡ",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
         await _driver.RemoveListingAsync(listing.ListingId, adminToken, "Vi phạm quy định đăng tin nghiêm trọng");
 
         using var myListingsRes = await _driver.SendAuthorizedAsync(HttpMethod.Get, "/api/v1/landlord/listings", landlord.AccessToken);
@@ -234,21 +253,23 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
     [Test]
     public async Task RemovedListing_LandlordMutations_AllReturn409ConflictAndPreserveRemovedState()
     {
-        var landlord = await _driver.RegisterAndLoginAsync("landlord.t145.republish@ictu.edu.vn", "LANDLORD");
-        var (_, adminToken) = await _driver.CreateAdminSessionAsync("admin.t145.republish@ictu.edu.vn");
-
         const string uniqueKeyword = "T145NoRepublish";
+        const string removalReason = "Vi phạm quy định đăng tin nghiêm trọng";
+
+        var landlord = await _driver.RegisterAndLoginAsync("landlord.t145.republish@ictu.edu.vn", "LANDLORD");
+        var (adminId, adminToken) = await _driver.CreateAdminSessionAsync("admin.t145.republish@ictu.edu.vn");
+
         var listing = await _driver.CreateAndPublishListingAsync(
             landlord.AccessToken,
             adminToken,
             $"Phòng trọ {uniqueKeyword} bị cấm đăng lại",
-            ListingPublicationMode.DirectPublish);
+            ListingPublicationMode.DirectPublishedFromDraft);
 
         var coverImageId = listing.Images?.FirstOrDefault(i => !i.Is360)?.Id
             ?? listing.CoverImageId
             ?? RoomPhoto.CreateDeterministicLegacyId(listing.ImageUrls[0]);
 
-        await _driver.RemoveListingAsync(listing.ListingId, adminToken, "Vi phạm quy định đăng tin nghiêm trọng");
+        await _driver.RemoveListingAsync(listing.ListingId, adminToken, removalReason);
 
         foreach (var mutation in RemovedListingApiDriver.CreateBlockedLandlordMutations())
         {
@@ -260,7 +281,9 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             listing.ListingId,
             ControlListingId: null,
             uniqueKeyword,
-            RemovedListingApiDriver.EnclosingIctuPolygon());
+            RemovedListingApiDriver.EnclosingIctuPolygon(),
+            ExpectedLiveCountBeforeRemoval: 1,
+            ExpectedLiveCountAfterRemoval: 0);
         foreach (var probe in RemovedListingApiDriver.CreateAllPublicVisibilityProbes())
         {
             await probe.AssertHiddenAsync(_driver, visibilityTarget);
@@ -274,7 +297,11 @@ public class RemovedListingVisibilityAndLifecycleIntegrationTests
             Assert.That(storedRoom, Is.Not.Null);
             Assert.That(storedRoom!.ModerationStatus, Is.EqualTo(ModerationStatus.Removed));
             Assert.That(storedRoom.IsPublished, Is.False);
+            Assert.That(storedRoom.IsVerified, Is.False);
             Assert.That(storedRoom.IsDisplayable, Is.False);
+            Assert.That(storedRoom.RemovalReason, Is.EqualTo(removalReason));
+            Assert.That(storedRoom.RemovedByAdminId, Is.EqualTo(adminId));
+            Assert.That(storedRoom.RemovedAtUtc, Is.Not.Null);
             Assert.That(projected?.IsDisplayable, Is.False);
             Assert.That(_factory.RoomListingRepository.IsRemovedTombstone(listing.ListingId), Is.True);
         });

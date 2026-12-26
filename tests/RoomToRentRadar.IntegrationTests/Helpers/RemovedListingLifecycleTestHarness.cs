@@ -13,62 +13,156 @@ namespace RoomToRentRadar.IntegrationTests.Helpers;
 
 public enum ListingPublicationMode
 {
-    DirectPublish,
-    AdminApproved
+    DirectPublishedFromDraft,
+    PendingModerationThenAdminApproved,
+    DirectPublishedThenAdminVerified
 }
 
 internal sealed record ListingFormOptions(
     string Title,
     bool IncludeNewPhotos = true,
+    bool PublishImmediately = false,
     string? CampusId = "campus-ictu");
 
 internal sealed record VisibilityTarget(
     string TargetListingId,
     string? ControlListingId,
     string UniqueKeyword,
-    List<CoordinateDto> Polygon);
+    List<CoordinateDto> Polygon,
+    int ExpectedLiveCountBeforeRemoval,
+    int ExpectedLiveCountAfterRemoval);
 
 internal interface IListingPublicationStrategy
 {
-    Task<ListingWriteResponse> PublishCreatedListingAsync(
+    Task<ListingWriteResponse> CreateAndPublishAsync(
         RemovedListingApiDriver driver,
-        ListingWriteResponse created,
         string landlordToken,
-        string adminToken);
+        string adminToken,
+        string title);
 }
 
-internal sealed class DirectPublishListingStrategy : IListingPublicationStrategy
+internal sealed class DirectPublishedFromDraftStrategy : IListingPublicationStrategy
 {
-    public async Task<ListingWriteResponse> PublishCreatedListingAsync(
+    public async Task<ListingWriteResponse> CreateAndPublishAsync(
         RemovedListingApiDriver driver,
-        ListingWriteResponse created,
         string landlordToken,
-        string adminToken)
+        string adminToken,
+        string title)
     {
+        var draft = await driver.CreateListingAsync(
+            landlordToken,
+            new ListingFormOptions(title, IncludeNewPhotos: true, PublishImmediately: false));
+
+        using var draftDirectLink = await driver.GetAsync($"/api/v1/rooms/{draft.ListingId}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(draft.IsPublished, Is.False);
+            Assert.That(draft.IsVerified, Is.False);
+            Assert.That(draft.IsPubliclyVisible, Is.False);
+            Assert.That(draftDirectLink.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        });
+
         using var publishRes = await driver.SendAuthorizedAsync(
             HttpMethod.Post,
-            $"/api/v1/landlord/listings/{created.ListingId}/publish",
+            $"/api/v1/landlord/listings/{draft.ListingId}/publish",
             landlordToken,
             new { });
         Assert.That(publishRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        return (await publishRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        var published = (await publishRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(published.IsPublished, Is.True);
+            Assert.That(published.IsVerified, Is.False);
+            Assert.That(published.IsPubliclyVisible, Is.True);
+        });
+
+        return published;
     }
 }
 
-internal sealed class AdminApproveListingStrategy : IListingPublicationStrategy
+internal sealed class PendingModerationThenAdminApprovedStrategy : IListingPublicationStrategy
 {
-    public async Task<ListingWriteResponse> PublishCreatedListingAsync(
+    public async Task<ListingWriteResponse> CreateAndPublishAsync(
         RemovedListingApiDriver driver,
-        ListingWriteResponse created,
         string landlordToken,
-        string adminToken)
+        string adminToken,
+        string title)
     {
+        var initial = await driver.CreateListingAsync(
+            landlordToken,
+            new ListingFormOptions(title, IncludeNewPhotos: true, PublishImmediately: true));
+
+        using var rejectRes = await driver.SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{initial.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("Thông tin mô tả cần bổ sung chi tiết trước khi duyệt"));
+        Assert.That(rejectRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var resubmitForm = RemovedListingApiDriver.CreateMultipartListingForm(
+            new ListingFormOptions(title, IncludeNewPhotos: false, PublishImmediately: false));
+        using var resubmitRes = await driver.SendMultipartAuthorizedAsync(
+            HttpMethod.Put,
+            $"/api/v1/landlord/listings/{initial.ListingId}",
+            landlordToken,
+            resubmitForm);
+        Assert.That(resubmitRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var resubmitted = (await resubmitRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        using var pendingDirectLink = await driver.GetAsync($"/api/v1/rooms/{initial.ListingId}");
+        using var pendingQueueRes = await driver.SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?campusId=campus-ictu",
+            adminToken);
+        Assert.That(pendingQueueRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var pendingQueue = (await pendingQueueRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resubmitted.IsPublished, Is.False);
+            Assert.That(resubmitted.IsVerified, Is.False);
+            Assert.That(resubmitted.IsPubliclyVisible, Is.False);
+            Assert.That(pendingDirectLink.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(pendingQueue.Items.Select(x => x.Id), Does.Contain(initial.ListingId));
+        });
+
         using var approveRes = await driver.SendAuthorizedAsync(
             HttpMethod.Post,
-            $"/api/v1/admin/rooms/{created.ListingId}/approve",
+            $"/api/v1/admin/rooms/{initial.ListingId}/approve",
             adminToken);
         Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        return created;
+
+        return resubmitted;
+    }
+}
+
+internal sealed class DirectPublishedThenAdminVerifiedStrategy : IListingPublicationStrategy
+{
+    public async Task<ListingWriteResponse> CreateAndPublishAsync(
+        RemovedListingApiDriver driver,
+        string landlordToken,
+        string adminToken,
+        string title)
+    {
+        var published = await driver.CreateListingAsync(
+            landlordToken,
+            new ListingFormOptions(title, IncludeNewPhotos: true, PublishImmediately: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(published.IsPublished, Is.True);
+            Assert.That(published.IsVerified, Is.False);
+            Assert.That(published.IsPubliclyVisible, Is.True);
+        });
+
+        using var approveRes = await driver.SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{published.ListingId}/approve",
+            adminToken);
+        Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        return published;
     }
 }
 
@@ -81,36 +175,36 @@ internal interface IPublicVisibilityProbe
 
 internal sealed class ExploreVisibilityProbe : IPublicVisibilityProbe
 {
-    private int? _totalCountBefore;
-
     public string SurfaceName => "Explore (/api/v1/rooms?campusId=campus-ictu)";
 
     public async Task AssertVisibleAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?campusId=campus-ictu");
-        _totalCountBefore = page.TotalCount;
 
-        Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
-        if (target.ControlListingId is not null)
+        Assert.Multiple(() =>
         {
-            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
-        }
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountBeforeRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 
     public async Task AssertHiddenAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?campusId=campus-ictu");
 
-        Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
-        if (target.ControlListingId is not null)
+        Assert.Multiple(() =>
         {
-            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
-        }
-
-        if (_totalCountBefore.HasValue)
-        {
-            Assert.That(page.TotalCount, Is.EqualTo(_totalCountBefore.Value - 1), SurfaceName);
-        }
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountAfterRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 }
 
@@ -126,15 +220,31 @@ internal sealed class FilteredSearchVisibilityProbe : IPublicVisibilityProbe
     public async Task AssertVisibleAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<PagedResult<RoomListingDto>>(BuildUrl(target.UniqueKeyword));
-        Assert.That(page.Items.Select(x => x.Id), Is.EqualTo(new[] { target.TargetListingId }), SurfaceName);
-        Assert.That(page.TotalCount, Is.EqualTo(1), SurfaceName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountBeforeRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 
     public async Task AssertHiddenAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<PagedResult<RoomListingDto>>(BuildUrl(target.UniqueKeyword));
-        Assert.That(page.Items, Is.Empty, SurfaceName);
-        Assert.That(page.TotalCount, Is.EqualTo(0), SurfaceName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountAfterRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 }
 
@@ -148,50 +258,66 @@ internal sealed class LegacySearchVisibilityProbe : IPublicVisibilityProbe
     public async Task AssertVisibleAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<SearchRoomsResult>(BuildUrl(target.UniqueKeyword));
-        Assert.That(page.Items.Select(x => x.Id), Is.EqualTo(new[] { target.TargetListingId }), SurfaceName);
-        Assert.That(page.TotalCount, Is.EqualTo(1), SurfaceName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountBeforeRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 
     public async Task AssertHiddenAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.GetJsonAsync<SearchRoomsResult>(BuildUrl(target.UniqueKeyword));
-        Assert.That(page.Items, Is.Empty, SurfaceName);
-        Assert.That(page.TotalCount, Is.EqualTo(0), SurfaceName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountAfterRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 }
 
 internal sealed class SpatialMapVisibilityProbe : IPublicVisibilityProbe
 {
-    private int? _totalCountBefore;
-
     public string SurfaceName => "Map Spatial Search (/api/v1/rooms/spatial-search)";
 
     public async Task AssertVisibleAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.PostSpatialSearchAsync(target.Polygon);
-        _totalCountBefore = page.TotalCount;
 
-        Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
-        if (target.ControlListingId is not null)
+        Assert.Multiple(() =>
         {
-            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
-        }
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountBeforeRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 
     public async Task AssertHiddenAsync(RemovedListingApiDriver driver, VisibilityTarget target)
     {
         var page = await driver.PostSpatialSearchAsync(target.Polygon);
 
-        Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
-        if (target.ControlListingId is not null)
+        Assert.Multiple(() =>
         {
-            Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
-        }
-
-        if (_totalCountBefore.HasValue)
-        {
-            Assert.That(page.TotalCount, Is.EqualTo(_totalCountBefore.Value - 1), SurfaceName);
-        }
+            Assert.That(page.TotalCount, Is.EqualTo(target.ExpectedLiveCountAfterRemoval), SurfaceName);
+            Assert.That(page.Items.Select(x => x.Id), Does.Not.Contain(target.TargetListingId), SurfaceName);
+            if (target.ControlListingId is not null)
+            {
+                Assert.That(page.Items.Select(x => x.Id), Does.Contain(target.ControlListingId), SurfaceName);
+            }
+        });
     }
 }
 
@@ -209,6 +335,31 @@ internal sealed class DirectLinkVisibilityProbe(string surfaceName, string route
     {
         using var response = await driver.GetAsync(string.Format(routeTemplate, target.TargetListingId));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), SurfaceName);
+    }
+}
+
+internal sealed class PublicGalleryVisibilityProbe : IPublicVisibilityProbe
+{
+    public string SurfaceName => "Public Gallery (/api/v1/rooms/{id}/gallery)";
+
+    public async Task AssertVisibleAsync(RemovedListingApiDriver driver, VisibilityTarget target)
+    {
+        var gallery = await driver.GetJsonAsync<RoomGalleryResponse>($"/api/v1/rooms/{target.TargetListingId}/gallery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(gallery.TotalCount, Is.GreaterThanOrEqualTo(3), SurfaceName);
+            Assert.That(gallery.Photos.Count, Is.GreaterThanOrEqualTo(3), SurfaceName);
+        });
+    }
+
+    public async Task AssertHiddenAsync(RemovedListingApiDriver driver, VisibilityTarget target)
+    {
+        var gallery = await driver.GetJsonAsync<RoomGalleryResponse>($"/api/v1/rooms/{target.TargetListingId}/gallery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(gallery.TotalCount, Is.EqualTo(0), SurfaceName);
+            Assert.That(gallery.Photos, Is.Empty, SurfaceName);
+        });
     }
 }
 
@@ -265,7 +416,7 @@ internal sealed class EditListingMutation : ILandlordMutationOperation
         string coverImageId)
     {
         using var updateForm = RemovedListingApiDriver.CreateMultipartListingForm(
-            new ListingFormOptions("Chủ trọ cố gắng sửa để đăng lại", IncludeNewPhotos: false));
+            new ListingFormOptions("Chủ trọ cố gắng sửa để đăng lại", IncludeNewPhotos: false, PublishImmediately: true));
         return await driver.SendMultipartAuthorizedAsync(
             HttpMethod.Put,
             $"/api/v1/landlord/listings/{listing.ListingId}",
@@ -313,8 +464,9 @@ internal sealed class RemovedListingApiDriver
     private static readonly IReadOnlyDictionary<ListingPublicationMode, IListingPublicationStrategy> PublicationStrategies =
         new Dictionary<ListingPublicationMode, IListingPublicationStrategy>
         {
-            [ListingPublicationMode.DirectPublish] = new DirectPublishListingStrategy(),
-            [ListingPublicationMode.AdminApproved] = new AdminApproveListingStrategy()
+            [ListingPublicationMode.DirectPublishedFromDraft] = new DirectPublishedFromDraftStrategy(),
+            [ListingPublicationMode.PendingModerationThenAdminApproved] = new PendingModerationThenAdminApprovedStrategy(),
+            [ListingPublicationMode.DirectPublishedThenAdminVerified] = new DirectPublishedThenAdminVerifiedStrategy()
         };
 
     private readonly AuthWebApplicationFactory _factory;
@@ -333,7 +485,8 @@ internal sealed class RemovedListingApiDriver
         new LegacySearchVisibilityProbe(),
         new SpatialMapVisibilityProbe(),
         new DirectLinkVisibilityProbe("Direct Link v1 (/api/v1/rooms/{id})", "/api/v1/rooms/{0}"),
-        new DirectLinkVisibilityProbe("Direct Link Legacy (/api/rooms/{id})", "/api/rooms/{0}")
+        new DirectLinkVisibilityProbe("Direct Link Legacy (/api/rooms/{id})", "/api/rooms/{0}"),
+        new PublicGalleryVisibilityProbe()
     ];
 
     public static IReadOnlyList<ILandlordMutationOperation> CreateBlockedLandlordMutations() =>
@@ -392,15 +545,14 @@ internal sealed class RemovedListingApiDriver
         return (await createRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
     }
 
-    public async Task<ListingWriteResponse> CreateAndPublishListingAsync(
+    public Task<ListingWriteResponse> CreateAndPublishListingAsync(
         string landlordToken,
         string adminToken,
         string title,
         ListingPublicationMode publicationMode)
     {
-        var created = await CreateListingAsync(landlordToken, new ListingFormOptions(title));
         var strategy = PublicationStrategies[publicationMode];
-        return await strategy.PublishCreatedListingAsync(this, created, landlordToken, adminToken);
+        return strategy.CreateAndPublishAsync(this, landlordToken, adminToken, title);
     }
 
     public async Task SubmitReportAsync(string listingId, string studentToken, ReportReason reason, string details)
@@ -495,7 +647,8 @@ internal sealed class RemovedListingApiDriver
             { new StringContent("""["Wifi","AirConditioner"]"""), "amenities" },
             { new StringContent("""{"contactName":"Owner T145","contactPhone":"0901234567","landlordType":"Owner"}"""), "contactInformation" },
             { new StringContent("""{"washingMachineType":"Shared","bathroomType":"Private","kitchenType":"Private","parkingType":"Shared"}"""), "facilities" },
-            { new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules" }
+            { new StringContent("""{"accessHoursType":"Unrestricted","livesWithLandlord":false,"allowsPets":false,"allowsCooking":true,"visitorPolicy":"Allowed","tenantGenderPreference":"Any","minimumLeaseMonths":3,"paymentCycleMonths":1,"hasRentalContract":true}"""), "rentalRules" },
+            { new StringContent(options.PublishImmediately ? "true" : "false"), "publishImmediately" }
         };
 
         if (!string.IsNullOrWhiteSpace(options.CampusId))

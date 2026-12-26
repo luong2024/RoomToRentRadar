@@ -374,6 +374,7 @@ public sealed class MyListingsViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.CanUnpublish, Is.False);
             Assert.That(removed.StatusDisplayText, Is.EqualTo("Removed"));
             Assert.That(removed.StatusBadgeBackgroundHex, Is.EqualTo("#FEE2E2"));
             Assert.That(removed.StatusBadgeTextHex, Is.EqualTo("#B91C1C"));
@@ -391,7 +392,11 @@ public sealed class MyListingsViewModelTests
         };
         _viewModel.Listings.Add(removed);
 
-        Assert.That(removed.CanPublish, Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.CanPublish, Is.False);
+            Assert.That(removed.CanUnpublish, Is.False);
+        });
         await _viewModel.PublishListingAsync(removed);
 
         _mockService.Verify(

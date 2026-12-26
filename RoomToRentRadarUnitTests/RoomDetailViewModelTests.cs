@@ -804,6 +804,9 @@ public class RoomDetailViewModelTests
     public async Task ApplyQueryAttributes_WhenDirectLinkTargetsRemovedListing_ShowsNotFoundAndDisablesActions()
     {
         const string removedRoomId = "room-removed-direct-link";
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true));
         _serviceMock
             .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((RoomDetailModel?)null);
@@ -820,7 +823,7 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.IsNotFound, Is.True);
             Assert.That(_viewModel.HasLoadError, Is.False);
             Assert.That(_viewModel.IsLoadStateVisible, Is.True);
-            Assert.That(_viewModel.StatusMessage, Is.Not.Empty);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
             Assert.That(_viewModel.SimilarRooms, Is.Empty);
             Assert.That(_viewModel.CanBookOrContact, Is.False);
             Assert.That(_viewModel.CanToggleFavorite, Is.False);
@@ -828,12 +831,16 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.CanAddToComparison, Is.False);
             Assert.That(_viewModel.CanStartDeposit, Is.False);
         });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
     }
 
     [Test]
     public async Task ApplyQueryAttributes_WhenDirectLinkReceivesHttp404Exception_ShowsNotFoundAndDisablesActions()
     {
         const string removedRoomId = "room-removed-direct-link-404";
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(
+            new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true));
         _serviceMock
             .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Room not found", null, HttpStatusCode.NotFound));
@@ -850,7 +857,7 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.IsNotFound, Is.True);
             Assert.That(_viewModel.HasLoadError, Is.False);
             Assert.That(_viewModel.IsLoadStateVisible, Is.True);
-            Assert.That(_viewModel.StatusMessage, Is.Not.Empty);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
             Assert.That(_viewModel.SimilarRooms, Is.Empty);
             Assert.That(_viewModel.CanBookOrContact, Is.False);
             Assert.That(_viewModel.CanToggleFavorite, Is.False);
@@ -858,6 +865,54 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.CanAddToComparison, Is.False);
             Assert.That(_viewModel.CanStartDeposit, Is.False);
         });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenExpiredSessionRetriesAnonymouslyAndReceivesHttp404_ShowsNotFoundWithoutLoadError()
+    {
+        const string removedRoomId = "room-removed-retry-404";
+        var isAuthenticated = true;
+        var callCount = 0;
+
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(() =>
+            isAuthenticated ? new AuthUser(Guid.NewGuid(), "student.t145@ictu.edu.vn", "STUDENT", "email", true) : null);
+        _serviceMock
+            .Setup(service => service.GetRoomDetailAsync(removedRoomId, It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, _) =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    isAuthenticated = false;
+                    return Task.FromException<RoomDetailModel?>(
+                        new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized));
+                }
+
+                return Task.FromException<RoomDetailModel?>(
+                    new HttpRequestException("Room not found", null, HttpStatusCode.NotFound));
+            });
+
+        _viewModel.RoomId = removedRoomId;
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callCount, Is.EqualTo(2));
+            Assert.That(_viewModel.Room, Is.Null);
+            Assert.That(_viewModel.HasRoom, Is.False);
+            Assert.That(_viewModel.IsNotFound, Is.True);
+            Assert.That(_viewModel.HasLoadError, Is.False);
+            Assert.That(_viewModel.IsLoadStateVisible, Is.True);
+            Assert.That(_viewModel.StatusMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(_viewModel.CanBookOrContact, Is.False);
+            Assert.That(_viewModel.CanToggleFavorite, Is.False);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.CanAddToComparison, Is.False);
+            Assert.That(_viewModel.CanStartDeposit, Is.False);
+        });
+        _errorHandlerMock.Verify(handler => handler.HandleError(It.IsAny<Exception>()), Times.Never);
     }
 
     [Test]
