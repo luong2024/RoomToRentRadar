@@ -103,6 +103,8 @@ public partial class SavedSearchesPageModel : BasePageModel
 
     private SearchCriteriaDto? _sheetCriteria;
     private string? _renamingSavedSearchId;
+    private int _sessionGeneration;
+    private CancellationTokenSource? _loadCts;
 
     public ObservableCollection<SavedSearchRowItem> Items { get; } = [];
 
@@ -158,6 +160,7 @@ public partial class SavedSearchesPageModel : BasePageModel
     public string SheetNamePlaceholderText => AppResources.GetString("SavedSearches_Sheet_NamePlaceholder");
     public string SheetGetAlertsText => AppResources.GetString("SavedSearches_Sheet_GetAlerts");
     public string SheetAlertCapHintText => AppResources.GetString("SavedSearches_Sheet_AlertCapHint");
+    public string AlertCapHintText => AppResources.GetString("SavedSearches_Sheet_AlertCapHint");
     public string SheetSaveActionText => AppResources.GetString("SavedSearches_Sheet_SaveAction");
     public string SheetCancelActionText => AppResources.GetString("SavedSearches_Sheet_CancelAction");
 
@@ -186,6 +189,26 @@ public partial class SavedSearchesPageModel : BasePageModel
         }
 
         return LoadAsync(isRefresh: false);
+    }
+
+    public void ResetForSignedOut()
+    {
+        Interlocked.Increment(ref _sessionGeneration);
+        var cts = Interlocked.Exchange(ref _loadCts, null);
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        CancelSheet();
+        BannerMessage = string.Empty;
+        ErrorMessage = string.Empty;
+        Items.Clear();
+        HasContent = false;
+        IsLoading = false;
+        IsRefreshing = false;
+        State = ViewState.Empty;
     }
 
     [RelayCommand]
@@ -242,6 +265,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         IsSavingSheet = true;
         SheetError = string.Empty;
         BannerMessage = string.Empty;
+        var generation = Volatile.Read(ref _sessionGeneration);
 
         try
         {
@@ -250,6 +274,10 @@ public partial class SavedSearchesPageModel : BasePageModel
                 var updated = await _gateway.UpdateSavedSearchAsync(
                     _renamingSavedSearchId,
                     new UpdateSavedSearchRequest(trimmedName, _sheetCriteria));
+                if (generation != Volatile.Read(ref _sessionGeneration))
+                {
+                    return;
+                }
 
                 var existing = Items.FirstOrDefault(i => i.Id == updated.Id);
                 existing?.UpdateFrom(updated);
@@ -259,6 +287,10 @@ public partial class SavedSearchesPageModel : BasePageModel
                 var alertState = SheetAlertsEnabled ? AlertState.Active : AlertState.Off;
                 var created = await _gateway.CreateSavedSearchAsync(
                     new CreateSavedSearchRequest(trimmedName, _sheetCriteria, alertState));
+                if (generation != Volatile.Read(ref _sessionGeneration))
+                {
+                    return;
+                }
 
                 Items.Insert(0, CreateRowItem(created));
                 HasContent = Items.Count > 0;
@@ -273,11 +305,17 @@ public partial class SavedSearchesPageModel : BasePageModel
         }
         catch (ApiException ex)
         {
-            SheetError = ErrorMessageMapper.Map(ex, null);
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                SheetError = ErrorMessageMapper.Map(ex, null);
+            }
         }
         catch (Exception ex)
         {
-            SheetError = ErrorMessageMapper.Map(ex, null);
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                SheetError = ErrorMessageMapper.Map(ex, null);
+            }
         }
         finally
         {
@@ -395,6 +433,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         OnPropertyChanged(nameof(SheetNamePlaceholderText));
         OnPropertyChanged(nameof(SheetGetAlertsText));
         OnPropertyChanged(nameof(SheetAlertCapHintText));
+        OnPropertyChanged(nameof(AlertCapHintText));
         OnPropertyChanged(nameof(SheetSaveActionText));
         OnPropertyChanged(nameof(SheetCancelActionText));
 
@@ -404,18 +443,50 @@ public partial class SavedSearchesPageModel : BasePageModel
         }
     }
 
-    private Task LoadAsync(bool isRefresh) =>
-        RunAsync(async () =>
+    private Task LoadAsync(bool isRefresh)
+    {
+        var generation = Volatile.Read(ref _sessionGeneration);
+        var nextCts = new CancellationTokenSource();
+        var previousCts = Interlocked.Exchange(ref _loadCts, nextCts);
+        if (previousCts is not null)
         {
-            var list = await _gateway.ListMySavedSearchesAsync();
-            Items.Clear();
-            foreach (var dto in list)
-            {
-                Items.Add(CreateRowItem(dto));
-            }
+            previousCts.Cancel();
+            previousCts.Dispose();
+        }
 
-            return Items.Count > 0;
+        var token = nextCts.Token;
+
+        return RunAsync(async () =>
+        {
+            try
+            {
+                var list = await _gateway.ListMySavedSearchesAsync(token);
+                if (generation != Volatile.Read(ref _sessionGeneration) || token.IsCancellationRequested)
+                {
+                    Items.Clear();
+                    return false;
+                }
+
+                Items.Clear();
+                foreach (var dto in list)
+                {
+                    Items.Add(CreateRowItem(dto));
+                }
+
+                return Items.Count > 0;
+            }
+            catch (OperationCanceledException) when (generation != Volatile.Read(ref _sessionGeneration) || token.IsCancellationRequested)
+            {
+                Items.Clear();
+                return false;
+            }
+            catch when (generation != Volatile.Read(ref _sessionGeneration))
+            {
+                Items.Clear();
+                return false;
+            }
         }, isRefresh);
+    }
 
     private SavedSearchRowItem CreateRowItem(SavedSearchDto dto) =>
         new(dto, ResolveCampusDisplayName(dto.Criteria.CampusId));
@@ -448,11 +519,17 @@ public partial class SavedSearchesPageModel : BasePageModel
     private async Task SetAlertStateAsync(SavedSearchRowItem row, AlertState targetState)
     {
         BannerMessage = string.Empty;
+        var generation = Volatile.Read(ref _sessionGeneration);
         try
         {
             var updated = await _gateway.SetSavedSearchAlertAsync(
                 row.Id,
                 new SetAlertStateRequest(targetState));
+            if (generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
             row.UpdateFrom(updated);
             if (targetState == AlertState.Active)
             {
@@ -461,11 +538,17 @@ public partial class SavedSearchesPageModel : BasePageModel
         }
         catch (ApiException ex) when (ex.IsNetworkError)
         {
-            BannerMessage = AppResources.GetString("SavedSearches_OfflineNotice");
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                BannerMessage = AppResources.GetString("SavedSearches_OfflineNotice");
+            }
         }
         catch (Exception ex)
         {
-            BannerMessage = ErrorMessageMapper.Map(ex, null);
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                BannerMessage = ErrorMessageMapper.Map(ex, null);
+            }
         }
     }
 
@@ -498,8 +581,9 @@ public partial class SavedSearchesPageModel : BasePageModel
         var deleteText = AppResources.GetString("SavedSearches_Action_Delete");
         var cancelText = AppResources.GetString("SavedSearches_Sheet_CancelAction");
 
+        var generation = Volatile.Read(ref _sessionGeneration);
         var confirmed = await ConfirmDialogRequested(confirmTitle, confirmMessage, deleteText, cancelText);
-        if (!confirmed)
+        if (!confirmed || generation != Volatile.Read(ref _sessionGeneration))
         {
             return;
         }
@@ -508,17 +592,28 @@ public partial class SavedSearchesPageModel : BasePageModel
         try
         {
             await _gateway.DeleteSavedSearchAsync(row.Id);
+            if (generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
             Items.Remove(row);
             HasContent = Items.Count > 0;
             State = HasContent ? ViewState.Content : ViewState.Empty;
         }
         catch (ApiException ex) when (ex.IsNetworkError)
         {
-            BannerMessage = AppResources.GetString("SavedSearches_OfflineNotice");
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                BannerMessage = AppResources.GetString("SavedSearches_OfflineNotice");
+            }
         }
         catch (Exception ex)
         {
-            BannerMessage = ErrorMessageMapper.Map(ex, null);
+            if (generation == Volatile.Read(ref _sessionGeneration))
+            {
+                BannerMessage = ErrorMessageMapper.Map(ex, null);
+            }
         }
     }
 }

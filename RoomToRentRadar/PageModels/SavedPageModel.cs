@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Fonts;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.PageModels.Base;
@@ -31,6 +32,8 @@ public partial class SavedPageModel : BasePageModel
     private readonly IPendingOperationQueue? _pendingOperationQueue;
     private readonly IPendingOperationReplayer? _replayer;
 
+    public SavedSearchesPageModel? SavedSearches { get; }
+
     private readonly List<FavouriteDto> _loadedDtos = [];
     private readonly Dictionary<string, (FavouriteRoomItemModel Item, FavouriteDto Dto, int Index)> _recentlyRemoved = new(StringComparer.Ordinal);
     private int _loadedPage;
@@ -45,11 +48,13 @@ public partial class SavedPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPromptVisible))]
     [NotifyPropertyChangedFor(nameof(IsContentVisible))]
+    [NotifyPropertyChangedFor(nameof(HeaderActionIcon))]
     public partial bool IsGuest { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPromptVisible))]
     [NotifyPropertyChangedFor(nameof(IsContentVisible))]
+    [NotifyPropertyChangedFor(nameof(HeaderActionIcon))]
     public partial bool IsPromptDismissed { get; set; }
 
     [ObservableProperty]
@@ -60,10 +65,24 @@ public partial class SavedPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCompareSelection))]
+    [NotifyPropertyChangedFor(nameof(IsCompareTrayVisible))]
     [NotifyPropertyChangedFor(nameof(CompareCountText))]
     public partial int CompareCount { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRoomsTab))]
+    [NotifyPropertyChangedFor(nameof(IsCompareTrayVisible))]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    [NotifyPropertyChangedFor(nameof(PageSubtitle))]
+    [NotifyPropertyChangedFor(nameof(HeaderActionIcon))]
+    public partial bool IsSearchesTab { get; set; }
+
+    public bool IsRoomsTab => !IsSearchesTab;
     public bool HasCompareSelection => CompareCount > 0;
+    public bool IsCompareTrayVisible => IsRoomsTab && HasCompareSelection;
+    public string HeaderActionIcon => IsSearchesTab && IsContentVisible && SavedSearches is not null
+        ? FluentUI.add_24_regular
+        : string.Empty;
 
     public string CompareCountText => string.Format(
         AppCulture.Current,
@@ -75,8 +94,8 @@ public partial class SavedPageModel : BasePageModel
     public bool IsPromptVisible => IsGuest && !IsPromptDismissed;
     public bool IsContentVisible => !IsPromptVisible;
 
-    public string PageTitle => AppResources.GetString("Saved_Title");
-    public string PageSubtitle => AppResources.GetString("Saved_Subtitle");
+    public string PageTitle => AppResources.GetString(IsSearchesTab ? "SavedSearches_Title" : "Saved_Title");
+    public string PageSubtitle => AppResources.GetString(IsSearchesTab ? "SavedSearches_Subtitle" : "Saved_Subtitle");
     public string RoomsTabText => AppResources.GetString("Saved_Tab_Rooms");
     public string SearchesTabText => AppResources.GetString("Saved_Tab_Searches");
     public string EmptyTitle => AppResources.GetString("Saved_EmptyTitle");
@@ -99,7 +118,8 @@ public partial class SavedPageModel : BasePageModel
         IDeviceActions? deviceActions = null,
         ICachedFavouritesReader? cachedFavouritesReader = null,
         IPendingOperationQueue? pendingOperationQueue = null,
-        IPendingOperationReplayer? replayer = null)
+        IPendingOperationReplayer? replayer = null,
+        SavedSearchesPageModel? savedSearches = null)
     {
         _appSession = appSession ?? throw new ArgumentNullException(nameof(appSession));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
@@ -111,6 +131,7 @@ public partial class SavedPageModel : BasePageModel
         _cachedFavouritesReader = cachedFavouritesReader;
         _pendingOperationQueue = pendingOperationQueue;
         _replayer = replayer;
+        SavedSearches = savedSearches;
 
         _ = new WeakFavouriteChangedSubscription<SavedPageModel>(
             this,
@@ -144,9 +165,17 @@ public partial class SavedPageModel : BasePageModel
             if (!wasGuest)
             {
                 ClearLoadedItems();
+                SavedSearches?.ResetForSignedOut();
             }
 
+            IsSearchesTab = false;
             State = ViewState.Empty;
+            return;
+        }
+
+        if (IsSearchesTab && SavedSearches is not null)
+        {
+            _ = SavedSearches.AppearAsync();
             return;
         }
 
@@ -311,8 +340,49 @@ public partial class SavedPageModel : BasePageModel
     }
 
     [RelayCommand]
-    private Task OpenSavedSearchesAsync() =>
-        _navigation.GoToAsync(AppRoutes.SavedSearches);
+    private async Task SelectRoomsTabAsync()
+    {
+        if (SavedSearches?.IsSheetOpen == true)
+        {
+            SavedSearches.CancelSheetCommand.Execute(null);
+        }
+
+        IsSearchesTab = false;
+        if (!IsGuest && (!_hasLoadedOnce || _isDirty || State == ViewState.Offline))
+        {
+            await InitializeAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SelectSearchesTabAsync()
+    {
+        if (IsGuest)
+        {
+            IsPromptDismissed = false;
+            IsSearchesTab = false;
+            return;
+        }
+
+        if (SavedSearches is null)
+        {
+            await _navigation.GoToAsync(AppRoutes.SavedSearches);
+            return;
+        }
+
+        await FlushPendingRemovalsAsync();
+        IsSearchesTab = true;
+        await SavedSearches.AppearAsync();
+    }
+
+    [RelayCommand]
+    private void HeaderAction()
+    {
+        if (IsSearchesTab && !IsGuest)
+        {
+            SavedSearches?.OpenSaveCurrentSheetCommand.Execute(null);
+        }
+    }
 
     [RelayCommand]
     private async Task ToggleCompareAsync(string? roomId)
@@ -362,6 +432,7 @@ public partial class SavedPageModel : BasePageModel
     {
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageSubtitle));
+        OnPropertyChanged(nameof(HeaderActionIcon));
         OnPropertyChanged(nameof(RoomsTabText));
         OnPropertyChanged(nameof(SearchesTabText));
         OnPropertyChanged(nameof(EmptyTitle));
@@ -623,6 +694,8 @@ public partial class SavedPageModel : BasePageModel
         if (_appSession.CurrentRole is null)
         {
             ClearLoadedItems();
+            SavedSearches?.ResetForSignedOut();
+            IsSearchesTab = false;
             IsGuest = true;
             State = ViewState.Empty;
             return;

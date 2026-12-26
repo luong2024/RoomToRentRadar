@@ -369,4 +369,118 @@ public class SavedSearchesPageModelTests
         await model.CycleAlertStateCommand.ExecuteAsync(model.Items[0]);
         await _notificationPermission.Received(1).RequestAsync();
     }
+
+    [Test]
+    public void AlertCapHintText_ReturnsLocalizedThreeAlertsPerDayHint_InEnglishAndVietnamese()
+    {
+        var model = CreateModel();
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.AlertCapHintText, Is.EqualTo(AppResources.GetString("SavedSearches_Sheet_AlertCapHint")));
+            Assert.That(model.AlertCapHintText, Does.Contain("3"));
+        });
+
+        changed.Clear();
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.AlertCapHintText, Is.EqualTo(AppResources.GetString("SavedSearches_Sheet_AlertCapHint")));
+            Assert.That(model.AlertCapHintText, Does.Contain("3"));
+            Assert.That(changed, Does.Contain(nameof(SavedSearchesPageModel.AlertCapHintText)));
+        });
+    }
+
+    [Test]
+    public async Task ResetForSignedOut_ClearsItemsClosesSheetAndResetsBanner()
+    {
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns([SampleDto("ss-1", "Near ICTU")]);
+        var model = CreateModel();
+        await model.AppearAsync();
+        model.OpenSaveCurrentSheetCommand.Execute(null);
+        model.BannerMessage = "Offline";
+
+        model.ResetForSignedOut();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Items, Is.Empty);
+            Assert.That(model.IsSheetOpen, Is.False);
+            Assert.That(model.BannerMessage, Is.Empty);
+            Assert.That(model.HasContent, Is.False);
+            Assert.That(model.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task AppearAsync_WhenResetForSignedOutCalledBeforeSlowResponseCompletes_IgnoresStaleItemsAndStaysEmpty()
+    {
+        var tcs = new TaskCompletionSource<IReadOnlyList<SavedSearchDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => tcs.Task);
+        var model = CreateModel();
+
+        var appearTask = model.AppearAsync();
+        model.ResetForSignedOut();
+        tcs.SetResult([SampleDto("ss-old", "Old User Search")]);
+        await appearTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Items, Is.Empty);
+            Assert.That(model.HasContent, Is.False);
+            Assert.That(model.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task AppearAsync_WhenResetForSignedOutCalledBeforeSlowFailure_IgnoresStaleErrorAndStaysEmpty()
+    {
+        var tcs = new TaskCompletionSource<IReadOnlyList<SavedSearchDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => tcs.Task);
+        var model = CreateModel();
+
+        var appearTask = model.AppearAsync();
+        model.ResetForSignedOut();
+        tcs.SetException(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+        await appearTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Items, Is.Empty);
+            Assert.That(model.HasContent, Is.False);
+            Assert.That(model.ErrorMessage, Is.Empty);
+            Assert.That(model.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task CycleAlertStateAsync_WhenResetForSignedOutCalledMidFlight_DoesNotMutateBannerOrRow()
+    {
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns([SampleDto("ss-1", "Old Search", alertState: AlertState.Active)]);
+        var mutationTcs = new TaskCompletionSource<SavedSearchDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.SetSavedSearchAlertAsync("ss-1", Arg.Any<SetAlertStateRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ => mutationTcs.Task);
+        var model = CreateModel();
+        await model.AppearAsync();
+        var row = model.Items[0];
+
+        var cycleTask = model.CycleAlertStateCommand.ExecuteAsync(row);
+        model.ResetForSignedOut();
+        mutationTcs.SetException(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+        await cycleTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.Items, Is.Empty);
+            Assert.That(model.BannerMessage, Is.Empty);
+            Assert.That(model.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
 }
