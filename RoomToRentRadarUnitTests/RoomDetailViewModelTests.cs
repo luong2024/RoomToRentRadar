@@ -145,6 +145,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    [SetCulture("en-US")]
     public async Task SelectDestinationAsync_UsesRoomAsOriginAndDisplaysSelectedCoordinates()
     {
         var travel = new Mock<ITravelTimeService>();
@@ -164,6 +165,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    [SetCulture("en-US")]
     public async Task SelectDestinationAsync_OlderRequestCompletesLast_KeepsNewestResult()
     {
         var first = new TaskCompletionSource<TravelInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);

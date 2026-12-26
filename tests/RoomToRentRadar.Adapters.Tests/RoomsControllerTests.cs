@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Moq;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using Xunit;
 using Assert = Xunit.Assert;
@@ -29,7 +30,7 @@ public class RoomsControllerTests
     [Fact]
     public async Task GetById_Case1_Anonymous_ShouldHideLandlordPhone()
     {
-        // Case 1: Anonymous (Không đăng nhập) -> isUserVerified = false -> Số điện thoại bị ẩn.
+        // Case 1: Anonymous (Không đăng nhập) -> isUserAuthenticated = false -> Số điện thoại bị ẩn.
         var httpContext = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity())
@@ -53,9 +54,9 @@ public class RoomsControllerTests
     }
 
     [Fact]
-    public async Task GetById_Case2_AuthenticatedWithoutIsVerifiedClaim_ShouldReturnLandlordPhone()
+    public async Task GetById_Case2_SignedInUserWithUnverifiedClaim_ShouldReturnLandlordPhone()
     {
-        // Case 2: Authenticated user (US02 AC4: any signed-in user can view landlord phone even when IsVerified is false).
+        // Case 2: US02 AC4 - Signed-in user (kể cả khi claim IsVerified = false) -> isUserAuthenticated = true -> Trả về đúng số điện thoại.
         var identity = new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.Name, "testuser"),
@@ -87,7 +88,7 @@ public class RoomsControllerTests
     [Fact]
     public async Task GetById_Case3_AuthenticatedAndVerified_ShouldReturnCorrectLandlordPhone()
     {
-        // Case 3: Authenticated and Verified (Đăng nhập và có claim "IsVerified" = true) -> isUserVerified = true -> Trả về đúng số điện thoại.
+        // Case 3: Authenticated and Verified -> isUserAuthenticated = true -> Trả về đúng số điện thoại.
         var identity = new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.Name, "verifieduser"),
@@ -114,6 +115,56 @@ public class RoomsControllerTests
         var dto = Assert.IsType<RoomDetailsDto>(okResult.Value);
         Assert.Equal("0901234567", dto.LandlordPhone);
         _mockUseCase.Verify(u => u.ExecuteAsync("room-01", true, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetById_WhenExpiredOrInvalidAuthorizationHeaderPresent_ShouldReturn401UnauthorizedWithoutCallingUseCase()
+    {
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        httpContext.Request.Headers.Authorization = "Bearer expired.or.invalid.token";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var result = await _controller.GetById("room-01", CancellationToken.None);
+
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(unauthorized.Value);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.Status);
+        _mockUseCase.Verify(
+            u => u.ExecuteAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetById_WhenArgumentException_ShouldReturn400BadRequest()
+    {
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        _mockUseCase
+            .Setup(u => u.ExecuteAsync(" ", false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("Mã phòng không được để trống.", "roomId"));
+
+        var result = await _controller.GetById(" ", CancellationToken.None);
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(badRequest.Value);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.Status);
+    }
+
+    [Fact]
+    public async Task GetById_WhenNotFoundException_ShouldReturn404NotFound()
+    {
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        _mockUseCase
+            .Setup(u => u.ExecuteAsync("missing", false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new NotFoundException("Không tìm thấy phòng."));
+
+        var result = await _controller.GetById("missing", CancellationToken.None);
+
+        var notFound = Assert.IsType<NotFoundObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(notFound.Value);
+        Assert.Equal(StatusCodes.Status404NotFound, problem.Status);
     }
 
     [Fact]

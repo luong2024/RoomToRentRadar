@@ -1121,10 +1121,10 @@ public sealed class ListingImagesAndPublishingUseCaseTests
             new RoomToRentRadar.Application.UseCases.RoomDetailsQueryValidator(),
             _gallerySync);
 
-        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(unpublished.Id, isUserVerified: true));
-        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(rejected.Id, isUserVerified: true));
+        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(unpublished.Id, isUserAuthenticated: true));
+        Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(rejected.Id, isUserAuthenticated: true));
 
-        var rentedDto = await useCase.ExecuteAsync(rented.Id, isUserVerified: true);
+        var rentedDto = await useCase.ExecuteAsync(rented.Id, isUserAuthenticated: true);
         Assert.Multiple(() =>
         {
             Assert.That(rentedDto.IsAvailable, Is.False);
