@@ -5,10 +5,6 @@ using RoomToRentRadarUIAppiumTests.Support;
 
 namespace RoomToRentRadarUIAppiumTests.Journeys;
 
-/// <summary>
-/// US12 / T12.2 — End-to-end Android UI journeys connecting <c>ReportListingPage</c> (SCR-ROOM-04)
-/// to the real <c>POST /api/rooms/{roomId}/reports</c> endpoint (T12.1, UC-15, BR-RPT-01..04, BR-AUTH-07).
-/// </summary>
 [TestFixture]
 public sealed class US12_ReportListingJourney : JourneyBase
 {
@@ -47,7 +43,6 @@ public sealed class US12_ReportListingJourney : JourneyBase
 
         using var http = CreateApiClient(App.Settings.ApiBaseUrl);
 
-        // Snapshot pre-existing Open reports without modifying them (GUARDRAILS §1.5.6, BR-RPT-04/08, UC-42).
         var studentToken = await SignInViaApiAsync(http, studentCreds);
         var preExistingReports = await ListAllMyOpenListingReportsAsync(http, studentToken);
         var preExistingReportIds = preExistingReports.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
@@ -81,13 +76,11 @@ public sealed class US12_ReportListingJourney : JourneyBase
                 ? AlreadyReportedMessageVi
                 : AlreadyReportedMessageEn;
 
-            // 1. BR-RPT-01 / UC-15 E2: Selecting "Other" (6th row) without a note triggers inline error.
             var reasonRows = WaitForReasonRows(expectedMinimum: 6);
             reasonRows[^1].Click();
             App.Tap(Locators.ReportSubmitButton);
             Assert.That(App.ScrollToVisible(Locators.ReportNoteErrorLabel, maxSwipes: 3).Displayed, Is.True);
 
-            // 2. US12 AC2-AC3 / UC-15 Main: Adding a note and submitting hits POST /api/rooms/{roomId}/reports -> 201.
             App.ScrollToVisible(Locators.ReportNoteEditor, maxSwipes: 4);
             App.EnterText(Locators.ReportNoteEditor, submittedNote);
             App.Tap(Locators.ReportSubmitButton);
@@ -98,32 +91,17 @@ public sealed class US12_ReportListingJourney : JourneyBase
                 Assert.That(App.WaitForVisible(Locators.ReportConfirmationDoneButton).Displayed, Is.True);
             });
 
-            // Capture the exact report ID created by this run so cleanup only touches this run's data.
             var openAfterFirstSubmit = await ListAllMyOpenListingReportsAsync(http, studentToken);
-            var newlyCreatedReports = openAfterFirstSubmit
-                .Where(r => !preExistingReportIds.Contains(r.Id))
-                .ToList();
-
-            Assert.That(
-                newlyCreatedReports,
-                Has.Count.EqualTo(1),
-                "Expected exactly one new Open listing report to be created by this test run.");
-
-            var createdReport = newlyCreatedReports[0];
-            createdReportId = createdReport.Id;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(createdReport.TargetId, Is.EqualTo(targetRoom.Id));
-                Assert.That(createdReport.Note, Is.EqualTo(submittedNote));
-                Assert.That(createdReport.Status, Is.EqualTo("Open"));
-            });
+            createdReportId = ReportRunCleanupMatcher.CaptureVerifiedCreatedReportId(
+                openAfterFirstSubmit,
+                preExistingReportIds,
+                targetRoom.Id,
+                submittedNote,
+                runMarker);
 
             App.Tap(Locators.ReportConfirmationDoneButton);
             App.WaitForVisible(Locators.RoomDetailContent);
 
-            // 3. BR-RPT-02 / UC-15 E1: Reporting the same room again while Open surfaces 409 ALREADY_REPORTED
-            //    with the exact localized message and creates no additional report.
             App.ScrollToAndTap(Locators.RoomDetailReportListingButton, maxSwipes: 14);
             App.WaitForVisible(Locators.ReportPageTitle);
 
@@ -141,15 +119,25 @@ public sealed class US12_ReportListingJourney : JourneyBase
             });
 
             var openAfterDuplicateAttempt = await ListAllMyOpenListingReportsAsync(http, studentToken);
-            var newlyCreatedAfterDuplicate = openAfterDuplicateAttempt
-                .Where(r => !preExistingReportIds.Contains(r.Id))
+            var matchingAfterDuplicate = ReportRunCleanupMatcher.FilterMatchingRunReports(
+                openAfterDuplicateAttempt,
+                preExistingReportIds,
+                targetRoom.Id,
+                submittedNote,
+                runMarker);
+            var newOpenForTargetRoom = openAfterDuplicateAttempt
+                .Where(r => !preExistingReportIds.Contains(r.Id)
+                    && string.Equals(r.TargetId, targetRoom.Id, StringComparison.Ordinal))
                 .ToList();
 
             Assert.Multiple(() =>
             {
                 Assert.That(openAfterDuplicateAttempt.Count, Is.EqualTo(openAfterFirstSubmit.Count));
                 Assert.That(
-                    newlyCreatedAfterDuplicate.Select(r => r.Id).ToArray(),
+                    matchingAfterDuplicate.Select(r => r.Id).ToArray(),
+                    Is.EqualTo(new[] { createdReportId }));
+                Assert.That(
+                    newOpenForTargetRoom.Select(r => r.Id).ToArray(),
                     Is.EqualTo(new[] { createdReportId }));
             });
 
@@ -165,21 +153,14 @@ public sealed class US12_ReportListingJourney : JourneyBase
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(createdReportId))
-                {
-                    var openOnTeardown = await ListAllMyOpenListingReportsAsync(http, studentToken);
-                    createdReportId = openOnTeardown
-                        .FirstOrDefault(r =>
-                            !preExistingReportIds.Contains(r.Id)
-                            && string.Equals(r.TargetId, targetRoom!.Id, StringComparison.Ordinal)
-                            && string.Equals(r.Note, submittedNote, StringComparison.Ordinal))
-                        ?.Id;
-                }
-
-                if (!string.IsNullOrWhiteSpace(createdReportId))
-                {
-                    await DismissCreatedReportAsync(http, adminCreds, createdReportId);
-                }
+                await ReportRunCleanupMatcher.ResolveAndDismissCreatedReportAsync(
+                    createdReportId,
+                    () => ListAllMyOpenListingReportsAsync(http, studentToken),
+                    preExistingReportIds,
+                    targetRoom!.Id,
+                    submittedNote,
+                    runMarker,
+                    id => DismissCreatedReportAsync(http, adminCreds, id));
             }
             catch (Exception cleanupEx) when (testFailure is not null)
             {
@@ -419,6 +400,4 @@ public sealed class US12_ReportListingJourney : JourneyBase
     }
 
     private sealed record AvailableRoomSummary(string Id, string Title);
-
-    private sealed record MyOpenReportSummary(string Id, string TargetId, string? Note, string Status);
 }
