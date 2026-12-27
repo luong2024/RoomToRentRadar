@@ -12,9 +12,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
-/// <summary>
-/// T12.2 / US12 — Unit tests for <see cref="ReportListingPageModel"/> (SCR-ROOM-04, UC-15, BR-RPT-01..03, BR-AUTH-07, US15).
-/// </summary>
 [TestFixture]
 public class ReportListingPageModelTests
 {
@@ -143,7 +140,6 @@ public class ReportListingPageModelTests
         await _sut.InitializeAsync();
         Assert.That(_sut.IsGuest, Is.True);
 
-        // Session became valid before tapping Sign in again (e.g. token refreshed or returned from login).
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
 
         await _sut.SignInAsync();
@@ -231,7 +227,7 @@ public class ReportListingPageModelTests
     {
         await _sut.InitializeAsync();
 
-        _sut.SelectReason(_sut.Reasons[1]); // IncorrectInformation
+        _sut.SelectReason(_sut.Reasons[1]);
 
         Assert.Multiple(() =>
         {
@@ -412,7 +408,7 @@ public class ReportListingPageModelTests
             Assert.That(_sut.CanSubmit, Is.False);
         });
 
-        await _sut.SubmitAsync(); // Second tap while first is in-flight must be ignored.
+        await _sut.SubmitAsync();
         tcs.SetResult(new ReportCreatedDto("rpt-once", ReportStatus.Open, FixedCreatedAt));
         await first;
 
@@ -549,14 +545,13 @@ public class ReportListingPageModelTests
 
         await _sut.InitializeAsync();
         _sut.SelectReason(_sut.Reasons.Single(r => r.Reason == ReportReason.Other));
-        await _sut.SubmitAsync(); // triggers inline NoteRequiredError
+        await _sut.SubmitAsync();
         Assert.That(_sut.NoteErrorMessage, Is.EqualTo("Please add a note explaining the issue."));
 
         _sut.Note = "Chi tiết";
-        await _sut.SubmitAsync(); // triggers 409 ALREADY_REPORTED
+        await _sut.SubmitAsync();
         Assert.That(_sut.SubmitErrorMessage, Is.EqualTo("You have already reported this listing."));
 
-        // Switch culture live to Vietnamese.
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
 
         Assert.Multiple(() =>
@@ -627,7 +622,6 @@ public class ReportListingPageModelTests
         _sut.Dispose();
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
 
-        // Label stays at its last value because the disposed PageModel no longer receives culture events.
         Assert.That(_sut.Reasons[0].Label, Is.EqualTo("Scam or fraud"));
     }
 
@@ -655,7 +649,7 @@ public class ReportListingPageModelTests
     public async Task SelectReason_UpdatesAccessibilityTextWithSelectedState_AndUpdatesOnCultureChange()
     {
         await _sut.InitializeAsync();
-        var option = _sut.Reasons[1]; // IncorrectInformation
+        var option = _sut.Reasons[1];
         Assert.That(option.AccessibilityText, Is.EqualTo("Incorrect information"));
 
         _sut.SelectReason(option);
@@ -1128,7 +1122,6 @@ public class ReportListingPageModelTests
             Assert.That(restoredVm.CanSubmit, Is.True);
         });
 
-        // Consumed once; a subsequent fresh visit starts clean.
         using var thirdVm = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
         {
             RoomId = "room-draft-1",
@@ -1156,7 +1149,6 @@ public class ReportListingPageModelTests
         _reportGateway.ReportRoomAsync(Arg.Any<string>(), Arg.Any<CreateReportRequest>(), Arg.Any<CancellationToken>())
             .Returns<ReportCreatedDto>(_ =>
             {
-                // Real TokenRefreshCoordinator clears session on definitive 401 before the exception reaches the PageModel.
                 _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
                 _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns((UserProfileDto?)null);
                 throw new ApiException("expired", HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized);
@@ -1174,7 +1166,6 @@ public class ReportListingPageModelTests
         await vmA.SubmitAsync();
         Assert.That(vmA.IsGuest, Is.True);
 
-        // Even though cached profile is now null after 401, vmA captured student-a before session loss.
         await vmA.SignInAsync();
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
@@ -1226,7 +1217,6 @@ public class ReportListingPageModelTests
         await vmA.SubmitAsync();
         await vmA.SignInAsync();
 
-        // Account B signs in on the shared device and lands on the same room report screen.
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
         _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userB);
         using var vmB = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
@@ -1245,7 +1235,6 @@ public class ReportListingPageModelTests
             Assert.That(vmB.CanSubmit, Is.False);
         });
 
-        // Account switch purged A's draft; even if A signs back in later, nothing remains in the store.
         _sessionStore.GetCachedUserProfileAsync(Arg.Any<CancellationToken>()).Returns(userA);
         using var vmALater = new ReportListingPageModel(_reportGateway, _sessionStore, _navigation, draftStore)
         {

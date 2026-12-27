@@ -16,7 +16,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Selectable reason row rendered in SCR-ROOM-04 (US12 / T12.2, BR-RPT-01).</summary>
 public sealed partial class ReportReasonOption : ObservableObject
 {
     public ReportReason Reason { get; }
@@ -44,9 +43,6 @@ public sealed partial class ReportReasonOption : ObservableObject
     public void RefreshLocalizedText() => OnPropertyChanged(nameof(AccessibilityText));
 }
 
-/// <summary>
-/// Presentation PageModel for SCR-ROOM-04 (Report Listing &amp; User — US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15).
-/// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(RoomId), "roomId")]
 [QueryProperty(nameof(LandlordId), "landlordId")]
@@ -362,7 +358,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-AUTH-07 / UC-15 A1 / UC-19: reporting requires a signed-in user.
         var hasValidToken = await _sessionStore.HasValidTokenAsync();
         IsGuest = !hasValidToken;
         if (!hasValidToken)
@@ -371,8 +366,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-RPT-02 / BR-RPT-06 / US12 / US18 AC2 / GUARDRAILS §1.5.6: capture signed-in author before any
-        // session loss, purge draft on account switch, and block self/own-listing reports.
         var profile = await _sessionStore.GetCachedUserProfileAsync();
         var currentUserId = profile?.Id?.Trim();
         if (!string.IsNullOrWhiteSpace(_draftAuthorUserId)
@@ -454,7 +447,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         var reason = SelectedReason!.Value;
         var trimmedNote = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
 
-        // BR-RPT-01 / UC-15 E2: note is required when reason is Other.
         if (reason == ReportReason.Other && trimmedNote is null)
         {
             _noteErrorKey = "Report_NoteRequiredError";
@@ -462,7 +454,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-RPT-01: note max 500 characters.
         if (trimmedNote is not null && trimmedNote.Length > MaxNoteLength)
         {
             _noteErrorKey = "Report_NoteTooLongError";
@@ -473,7 +464,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         try
         {
             IsSubmitting = true;
-            // US20 AC2, BR-RPT-06, BR-CHT-02: attach conversationId only for user reports opened from chat.
             var conversationId = IsUserTarget && !string.IsNullOrWhiteSpace(ConversationId)
                 ? ConversationId.Trim()
                 : null;
@@ -490,13 +480,11 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             apiEx.StatusCode == HttpStatusCode.Unauthorized
             || apiEx.ErrorCode is ProblemCodes.Unauthorized or ProblemCodes.InvalidToken)
         {
-            // Session expired mid-flow: prompt sign-in while keeping the user's selected reason and note intact.
             ClearErrors();
             IsGuest = true;
         }
         catch (Exception ex)
         {
-            // UC-15 E1/E3 & UC-19 E1-E4 (ALREADY_REPORTED, RATE_LIMITED, NOT_FOUND, VALIDATION_FAILED, offline, fallback).
             _lastSubmitException = ex;
             SubmitErrorMessage = MapSubmitError(ex);
         }
@@ -509,8 +497,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [RelayCommand]
     public async Task SignInAsync()
     {
-        // If the session is already valid (e.g. restored or refreshed), switch straight to the form
-        // instead of leaving the Sign in CTA unresponsive.
         if (await _sessionStore.HasValidTokenAsync())
         {
             await InitializeAsync();
@@ -561,9 +547,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
         SavePendingDraftIfPresent();
 
-        // Pop this guest ReportListingPage off the current tab stack before navigating to //login so
-        // CompleteSignInAsync pushes a fresh authenticated page on Android Shell instead of reusing
-        // the stale guest Fragment (which kept IsGuest=true and dropped top status-bar insets).
         await _navigation.GoBackAsync();
 
         if (await _navigation.RequireSignInAsync(returnRoute))
@@ -601,7 +584,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         return _navigation.GoToAsync(route);
     }
 
-    /// <summary>Subscribes to live language changes while the page is visible and refreshes displayed strings.</summary>
     public void ResumeCultureUpdates()
     {
         if (_disposed)
@@ -617,7 +599,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         }
     }
 
-    /// <summary>Detaches from language change notifications while the page is hidden to avoid memory leaks.</summary>
     public void PauseCultureUpdates()
     {
         if (!_cultureSubscribed)

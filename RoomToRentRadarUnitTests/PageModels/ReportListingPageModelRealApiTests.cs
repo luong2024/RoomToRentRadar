@@ -15,11 +15,6 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
-/// <summary>
-/// US12 / T12.2 — End-to-end integration tests wiring <see cref="ReportListingPageModel"/> directly to the
-/// real <c>HttpReportGateway</c> (<c>AddClientAdapters</c> HTTP pipeline) and real ASP.NET Core T12.1 API
-/// (<c>POST /api/rooms/{roomId}/reports</c>) backed by SQLite (UC-15, BR-RPT-01..03, BR-LST-04a, BR-AUTH-07, US15).
-/// </summary>
 [TestFixture]
 public class ReportListingPageModelRealApiTests
 {
@@ -35,8 +30,6 @@ public class ReportListingPageModelRealApiTests
     public void SetUp()
     {
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
-        // Use a temp file-backed SQLite DB so background hosted services (e.g. PaymentReconciliationService)
-        // never share a single in-memory SqliteConnection concurrently with HTTP requests in CI.
         _factory = new TestApiFactory(new TestApiHostOptions
         {
             UseFileDatabase = true,
@@ -182,7 +175,6 @@ public class ReportListingPageModelRealApiTests
         await firstVm.SubmitAsync();
         Assert.That(firstVm.IsSubmitted, Is.True);
 
-        // Second submission while first report is still Open -> real 409 ALREADY_REPORTED
         using var secondVm = new ReportListingPageModel(student.Reports, student.Session, navigation)
         {
             RoomId = roomId,
@@ -204,7 +196,6 @@ public class ReportListingPageModelRealApiTests
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
         Assert.That(secondVm.SubmitErrorMessage, Is.EqualTo("Bạn đã báo cáo tin đăng này."));
 
-        // Admin dismisses first report -> student can report again cleanly.
         await admin.Admin.ResolveReportAsync(
             firstVm.CreatedReport!.Id,
             new ResolveReportRequest(ReportResolution.Dismissed, null, "Reviewed."),
@@ -227,7 +218,6 @@ public class ReportListingPageModelRealApiTests
         var suspendedId = SeedRoom("room-pm-suspended", landlord.User.Id, "Suspended room", ListingStatus.Suspended);
         var navigation = Substitute.For<INavigationService>();
 
-        // 1. Suspended room -> real 404 ROOM_NOT_FOUND
         using (var hiddenVm = new ReportListingPageModel(student.Reports, student.Session, navigation)
         {
             RoomId = suspendedId
@@ -245,7 +235,6 @@ public class ReportListingPageModelRealApiTests
             });
         }
 
-        // 2. 10 reports today -> 11th report through PageModel hits real 429 RATE_LIMITED
         for (var i = 1; i <= 10; i++)
         {
             var roomId = SeedRoom($"room-pm-quota-{i}", landlord.User.Id, $"Quota room {i}", ListingStatus.Available);
@@ -278,7 +267,6 @@ public class ReportListingPageModelRealApiTests
         var roomId = SeedRoom("room-pm-own", landlord.User.Id, "Phong cua toi", ListingStatus.Available);
         var navigation = Substitute.For<INavigationService>();
 
-        // 1. With LandlordId passed from RoomDetail / returnRoute -> blocked immediately with localized own-listing guard.
         using (var guardedVm = new ReportListingPageModel(landlord.Reports, landlord.Session, navigation)
         {
             RoomId = roomId,
@@ -305,7 +293,6 @@ public class ReportListingPageModelRealApiTests
             LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
         }
 
-        // 2. Deep-link without LandlordId -> server T12.1 still enforces anti-self-report (400 VALIDATION_FAILED).
         using var deepLinkVm = new ReportListingPageModel(landlord.Reports, landlord.Session, navigation)
         {
             RoomId = roomId
@@ -345,7 +332,6 @@ public class ReportListingPageModelRealApiTests
         firstVm.SelectReason(firstVm.Reasons.Single(r => r.Reason == ReportReason.IncorrectInformation));
         firstVm.Note = "Actual rent is 3M, not 2M.";
 
-        // Simulate expired/invalid access + revoked refresh token so the real ASP.NET Core API returns 401.
         await student.Session.SaveSessionAsync(new AuthTokensDto(
             AccessToken: "invalid.jwt.token",
             AccessTokenExpiresAtUtc: DateTime.UtcNow.AddMinutes(10),
@@ -355,7 +341,6 @@ public class ReportListingPageModelRealApiTests
 
         await firstVm.SubmitAsync();
 
-        // Confirm the real HTTP TokenRefreshCoordinator cleared the cached session on 401 before SignInAsync runs.
         var cachedAfter401 = await student.Session.GetCachedUserProfileAsync();
         Assert.Multiple(() =>
         {
@@ -373,7 +358,6 @@ public class ReportListingPageModelRealApiTests
         await navigation.Received(1).RequireSignInAsync(
             $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={roomId}&landlordId={landlord.User.Id}");
 
-        // User signs back in through real /api/auth/login, then Shell pushes a fresh ReportListingPageModel.
         var freshTokens = await student.Auth.LoginAsync(new LoginRequest("pm-401-stu@example.com", Password));
         await student.Session.SaveSessionAsync(freshTokens);
 
@@ -416,7 +400,6 @@ public class ReportListingPageModelRealApiTests
         var navigation = Substitute.For<INavigationService>();
         navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
 
-        // 1. Account A starts reporting on the shared device and hits real 401.
         using var vmA = new ReportListingPageModel(studentA.Reports, studentA.Session, navigation, draftStore)
         {
             RoomId = roomId,
@@ -438,7 +421,6 @@ public class ReportListingPageModelRealApiTests
 
         await vmA.SignInAsync();
 
-        // 2. Account B signs in on the SAME device/session store through real /api/auth/login.
         var tokensB = await studentA.Auth.LoginAsync(new LoginRequest("pm-401-switch-b@example.com", Password));
         await studentA.Session.SaveSessionAsync(tokensB);
 
@@ -459,7 +441,6 @@ public class ReportListingPageModelRealApiTests
             Assert.That(vmB.CanSubmit, Is.False);
         });
 
-        // 3. Even if Account A signs back in afterwards, switching to Account B already purged A's draft.
         var tokensA = await studentA.Auth.LoginAsync(new LoginRequest("pm-401-switch-a@example.com", Password));
         await studentA.Session.SaveSessionAsync(tokensA);
 
@@ -477,8 +458,6 @@ public class ReportListingPageModelRealApiTests
             Assert.That(vmALater.CanSubmit, Is.False);
         });
     }
-
-    // ----------------------------------------------------------------- helpers
 
     private ClientBundle CreateClientBundle()
     {

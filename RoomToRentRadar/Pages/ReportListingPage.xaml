@@ -12,10 +12,8 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
-    <!-- SCR-ROOM-04: Report Listing & User + Confirmation (US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15) -->
     <Grid x:Name="RootGrid" RowDefinitions="Auto, *">
 
-        <!-- Shared Header: Title + Close (48dp touch target) -->
         <Grid x:Name="HeaderGrid"
               Grid.Row="0"
               Padding="20,10,8,10"
@@ -47,13 +45,11 @@
             </Grid>
         </Grid>
 
-        <!-- Header Bottom Divider -->
         <BoxView Grid.Row="0"
                  VerticalOptions="End"
                  HeightRequest="1"
                  Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
-        <!-- 1. REPORT FORM STATE (Authenticated, not yet submitted) -->
         <Grid Grid.Row="1"
               RowDefinitions="*, Auto"
               IsVisible="{Binding IsFormVisible}">
@@ -64,7 +60,6 @@
                                      MaximumWidthRequest="640"
                                      HorizontalOptions="Fill">
 
-                    <!-- Target User Context Summary Card (US18 / T18.2 — visible in User mode when TargetName is supplied) -->
                     <Border IsVisible="{Binding HasTargetSummary}"
                             StrokeThickness="1"
                             Padding="12,10"
@@ -115,7 +110,6 @@
                         </Grid>
                     </Border>
 
-                    <!-- Chat Evidence Transparency Notice (US20 AC2, BR-CHT-02 — shown only when reporting from chat) -->
                     <Border IsVisible="{Binding HasChatContext}"
                             StrokeThickness="1"
                             Padding="12,10"
@@ -143,7 +137,6 @@
                         </Grid>
                     </Border>
 
-                    <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons per target type) -->
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Reasons}"
                                          Spacing="0">
                         <BindableLayout.ItemTemplate>
@@ -186,7 +179,6 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
 
-                    <!-- Note Field (Optional by default; Required when Other is selected — BR-RPT-01, UC-15 E2) -->
                     <VerticalStackLayout Spacing="8">
                         <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
                             <Label Grid.Column="0"
@@ -240,7 +232,6 @@
                                     PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
                         </Border>
 
-                        <!-- Inline Note Validation Error (UC-15 E2) -->
                         <Label AutomationId="ReportNoteErrorLabel"
                                IsVisible="{Binding HasNoteError}"
                                Text="{Binding NoteErrorMessage}"
@@ -252,7 +243,6 @@
                 </VerticalStackLayout>
             </ScrollView>
 
-            <!-- Sticky Footer: API Error Banner + Send Report CTA + 24h Review Promise -->
             <VerticalStackLayout Grid.Row="1"
                                  Padding="20,12,20,20"
                                  Spacing="10"
@@ -260,7 +250,6 @@
                                  HorizontalOptions="Fill"
                                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
-                <!-- Inline API Error Card (UC-15 E1 ALREADY_REPORTED, E3 RATE_LIMITED, 404, Offline) -->
                 <Border AutomationId="ReportSubmitErrorBanner"
                         IsVisible="{Binding HasSubmitError}"
                         StrokeThickness="1"
@@ -288,7 +277,6 @@
                     </Grid>
                 </Border>
 
-                <!-- Primary Send Report Button with Loading Overlay -->
                 <Grid>
                     <Button AutomationId="ReportSubmitButton"
                             Style="{StaticResource PrimaryButton}"
@@ -319,7 +307,6 @@
             </VerticalStackLayout>
         </Grid>
 
-        <!-- 2. CONFIRMATION STATE (US12 AC3, UC-15 step 4) -->
         <Grid Grid.Row="1"
               RowDefinitions="*, Auto"
               Padding="24,32,24,24"
@@ -404,7 +391,6 @@
             </VerticalStackLayout>
         </Grid>
 
-        <!-- 3. GUEST SIGN-IN PROMPT STATE (BR-AUTH-07, UC-15 A1) -->
         <ScrollView Grid.Row="1" IsVisible="{Binding IsGuest}">
             <VerticalStackLayout Padding="24,32,24,24"
                                  Spacing="16"
@@ -474,7 +460,6 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- 4. INVALID TARGET STATE (Defensive empty-route guard) -->
         <feedback:EmptyStateView Grid.Row="1"
                                  IsVisible="{Binding IsInvalidRoom}"
                                  IconGlyph="{x:Static fonts:FluentUI.warning_24_regular}"
@@ -485,7 +470,6 @@
                                  VerticalOptions="Center"
                                  HorizontalOptions="Center" />
 
-        <!-- 5. SELF-REPORT GUARD STATE (US18 AC2, BR-RPT-06) -->
         <feedback:EmptyStateView Grid.Row="1"
                                  IsVisible="{Binding IsSelfReport}"
                                  IconGlyph="{x:Static fonts:FluentUI.person_prohibited_24_regular}"

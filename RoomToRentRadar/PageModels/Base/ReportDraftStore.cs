@@ -2,11 +2,6 @@ using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.PageModels.Base;
 
-/// <summary>
-/// In-memory draft snapshot preserved across the sign-in round-trip when a user's session
-/// expires mid-report (US12 / T12.2, US18, BR-AUTH-07, GUARDRAILS §1.5.6).
-/// Bound to <see cref="AuthorUserId"/> so a different account signing in after 401 never sees it.
-/// </summary>
 public sealed record ReportDraft(
     string AuthorUserId,
     ReportTargetType TargetType,
@@ -14,10 +9,6 @@ public sealed record ReportDraft(
     ReportReason? SelectedReason,
     string Note);
 
-/// <summary>
-/// Holds at most one pending report draft across <c>//login</c> navigation so Android Shell
-/// can safely replace a stale guest Fragment without losing the same user's selected reason and note.
-/// </summary>
 public interface IReportDraftStore
 {
     void Save(ReportDraft draft);
@@ -70,7 +61,6 @@ public sealed class ReportDraftStore : IReportDraftStore
                 return false;
             }
 
-            // GUARDRAILS §1.5.6 / BR-AUTH-07: never restore another account's draft; purge it on account switch.
             if (!string.Equals(_pending.AuthorUserId, normalizedUserId, StringComparison.Ordinal))
             {
                 _pending = null;
