@@ -89,9 +89,11 @@ public class ProfileViewModelTests
             Assert.That(viewModel.BusinessInfoRows, Is.Empty);
             Assert.That(viewModel.TotalListings, Is.Zero);
             Assert.That(viewModel.MenuSectionTitle, Is.EqualTo("Tiện ích của bạn"));
-            Assert.That(viewModel.MenuItems, Has.Count.EqualTo(6));
+            Assert.That(viewModel.MenuItems, Has.Count.EqualTo(7));
             Assert.That(viewModel.MenuItems[0].AutomationId, Is.EqualTo("ProfileMenuFavourites"));
             Assert.That(viewModel.MenuItems[0].IsComingSoon, Is.False);
+            Assert.That(viewModel.MenuItems[1].AutomationId, Is.EqualTo("ProfileMenuMyBookings"));
+            Assert.That(viewModel.MenuItems[1].IsComingSoon, Is.False);
             Assert.That(viewModel.MenuItems.Single(item => item.AutomationId == "ProfileMenuMessages").IsComingSoon, Is.False);
             Assert.That(viewModel.MenuItems.Count(item => item.IsComingSoon), Is.EqualTo(4));
             Assert.That(authService.CurrentDisplayName, Is.EqualTo("Minh Anh"));
@@ -304,6 +306,22 @@ public class ProfileViewModelTests
         await ((IAsyncRelayCommand)favourites.Command).ExecuteAsync(null);
 
         Assert.That(navigation.FavouritesCalls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task MenuMyBookings_NavigatesToMyBookings()
+    {
+        var navigation = new FakeNavigationService();
+        var viewModel = CreateViewModel(
+            new FakeProfileClient(),
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
+            navigation: navigation);
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        var bookings = viewModel.MenuItems.Single(item => item.AutomationId == "ProfileMenuMyBookings");
+        await ((IAsyncRelayCommand)bookings.Command).ExecuteAsync(null);
+
+        Assert.That(navigation.MyBookingsCalls, Is.EqualTo(1));
     }
 
     [Test]
@@ -623,6 +641,8 @@ public class ProfileViewModelTests
 
         public int FavouritesCalls { get; private set; }
 
+        public int MyBookingsCalls { get; private set; }
+
         public int MyListingsCalls { get; private set; }
 
         public List<AppUserRole?> RoleRootRoles { get; } = [];
@@ -648,6 +668,12 @@ public class ProfileViewModelTests
         public Task GoToFavouritesAsync()
         {
             FavouritesCalls++;
+            return Task.CompletedTask;
+        }
+
+        public Task GoToMyBookingsAsync()
+        {
+            MyBookingsCalls++;
             return Task.CompletedTask;
         }
 

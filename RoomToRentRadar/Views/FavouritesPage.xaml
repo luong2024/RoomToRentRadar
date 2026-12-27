@@ -3,9 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
              xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
              x:Class="RoomToRentRadar.Views.FavouritesPage"
              x:DataType="vm:FavouritesViewModel"
              Title="Đã lưu"
+             Shell.TabBarIsVisible="False"
+             Shell.NavBarIsVisible="False"
              SafeAreaEdges="Container">
 
     <Grid>
@@ -16,13 +19,26 @@
 
             <!-- Floating Liquid Glass Header -->
             <VerticalStackLayout Grid.Row="0" Padding="16,10,16,8">
-                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="18,14">
-                    <VerticalStackLayout Spacing="2">
-                        <Label Text="BỘ SƯU TẬP YÊU THÍCH" Style="{StaticResource Eyebrow}" />
-                        <Label Text="Phòng đã lưu" Style="{StaticResource PageTitle}" />
-                        <Label Text="Theo dõi nhanh giá thuê &amp; tình trạng phòng bạn quan tâm"
-                               Style="{StaticResource Caption}" />
-                    </VerticalStackLayout>
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="14,12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalOptions="Center">
+                        <buttons:SfButton Grid.Column="0"
+                                          Text="‹"
+                                          Command="{Binding GoBackCommand}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          WidthRequest="38"
+                                          HeightRequest="38"
+                                          Padding="0"
+                                          FontSize="20"
+                                          VerticalOptions="Center"
+                                          AutomationId="FavouritesBackButton"
+                                          SemanticProperties.Description="Quay lại" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="BỘ SƯU TẬP YÊU THÍCH" Style="{StaticResource Eyebrow}" />
+                            <Label Text="Phòng đã lưu" Style="{StaticResource PageTitle}" />
+                            <Label Text="Theo dõi nhanh giá thuê &amp; tình trạng phòng bạn quan tâm"
+                                   Style="{StaticResource Caption}" />
+                        </VerticalStackLayout>
+                    </Grid>
                 </Border>
             </VerticalStackLayout>
 

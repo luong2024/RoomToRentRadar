@@ -16,18 +16,10 @@
                       Title="Khám phá"
                       Icon="explore_tab.png"
                       Route="home" />
-        <ShellContent x:Name="FavouritesTab"
-                      Title="Đã lưu"
-                      Icon="favourites_tab.png"
-                      Route="favourites" />
         <ShellContent x:Name="MapTab"
                       Title="Bản đồ"
                       Icon="map_tab.png"
                       Route="map" />
-        <ShellContent x:Name="MyBookingsTab"
-                      Title="{OnPlatform Android='Đã đặt cọc', Default='Phòng đã đặt cọc'}"
-                      Icon="listings_tab.png"
-                      Route="my-bookings" />
         <ShellContent x:Name="MyListingsTab"
                       Title="Tin của tôi"
                       Icon="listings_tab.png"
