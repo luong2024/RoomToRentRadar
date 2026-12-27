@@ -313,6 +313,12 @@ public partial class ProfileViewModel : ObservableObject
                     "icon_chat.png",
                     "ProfileMenuLandlordMessages",
                     () => _navigationService.GoToChatInboxAsync()),
+                CreateMenuItem(
+                    "Phòng đã đặt cọc",
+                    "Quản lý giữ chỗ và lịch sử đặt cọc",
+                    "listings_tab.png",
+                    "ProfileMenuMyBookings",
+                    () => _navigationService.GoToMyBookingsAsync()),
                 CreateComingSoonItem(
                     "Quản lý phòng",
                     "Tình trạng các phòng đang cho thuê",
@@ -341,11 +347,17 @@ public partial class ProfileViewModel : ObservableObject
             return
             [
                 CreateMenuItem(
-                    "Phòng yêu thích",
+                    "Phòng đã lưu",
                     "Danh sách phòng bạn đã lưu",
                     "favourites_tab.png",
                     "ProfileMenuFavourites",
                     () => _navigationService.GoToFavouritesAsync()),
+                CreateMenuItem(
+                    "Phòng đã đặt cọc",
+                    "Quản lý giữ chỗ và lịch sử đặt cọc",
+                    "listings_tab.png",
+                    "ProfileMenuMyBookings",
+                    () => _navigationService.GoToMyBookingsAsync()),
                 CreateComingSoonItem(
                     "Lịch sử tìm kiếm",
                     "Các tìm kiếm gần đây của bạn",

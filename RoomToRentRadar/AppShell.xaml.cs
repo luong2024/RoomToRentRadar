@@ -19,13 +19,13 @@ public partial class AppShell : Shell
         _services = services;
         _authService = authService;
         ExploreTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<HomePage>());
-        FavouritesTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<FavouritesPage>());
         MapTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<MapSearchPage>());
         MyListingsTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<MyListingsPage>());
-        MyBookingsTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<MyBookingsPage>());
         ModerationTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ModerationQueuePage>());
         ReportsTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ModerationReportsPage>());
         ProfileTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ProfilePage>());
+        Routing.RegisterRoute(AppRoutes.Favourites, typeof(FavouritesPage));
+        Routing.RegisterRoute(AppRoutes.MyBookings, typeof(MyBookingsPage));
         Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(ListingEditorPage));
         Routing.RegisterRoute(AppRoutes.ListingPhotoManager, typeof(ListingPhotoManagerPage));
         Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomDetailPage));
@@ -69,12 +69,6 @@ public partial class AppShell : Shell
         {
             if (!ExploreTab.IsVisible) ExploreTab.IsVisible = true;
             if (!MapTab.IsVisible) MapTab.IsVisible = true;
-            if (!MyBookingsTab.IsVisible) MyBookingsTab.IsVisible = true;
-        }
-
-        if (!isLandlord && !isModeratorOrAdmin)
-        {
-            if (!FavouritesTab.IsVisible) FavouritesTab.IsVisible = true;
         }
 
         if (isLandlord && !MyListingsTab.IsVisible)
@@ -110,12 +104,6 @@ public partial class AppShell : Shell
         {
             if (ExploreTab.IsVisible) ExploreTab.IsVisible = false;
             if (MapTab.IsVisible) MapTab.IsVisible = false;
-            if (MyBookingsTab.IsVisible) MyBookingsTab.IsVisible = false;
-        }
-
-        if (isLandlord || isModeratorOrAdmin)
-        {
-            if (FavouritesTab.IsVisible) FavouritesTab.IsVisible = false;
         }
 
         if (!isLandlord && MyListingsTab.IsVisible)
@@ -202,15 +190,9 @@ public partial class AppShell : Shell
         var isLandlord = role == AppUserRole.Landlord;
         var isModeratorOrAdmin = role is AppUserRole.Moderator or AppUserRole.Admin;
 
-        if (ReferenceEquals(activeContent, ExploreTab) || ReferenceEquals(activeContent, MapTab)
-            || ReferenceEquals(activeContent, MyBookingsTab))
+        if (ReferenceEquals(activeContent, ExploreTab) || ReferenceEquals(activeContent, MapTab))
         {
             return !isModeratorOrAdmin;
-        }
-
-        if (ReferenceEquals(activeContent, FavouritesTab))
-        {
-            return !isLandlord && !isModeratorOrAdmin;
         }
 
         if (ReferenceEquals(activeContent, MyListingsTab))

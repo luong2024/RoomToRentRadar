@@ -54,6 +54,9 @@ public partial class MyBookingsViewModel : ObservableObject
         _uiContext = SynchronizationContext.Current;
     }
 
+    [RelayCommand]
+    private Task GoBackAsync() => _navigation.GoBackAsync();
+
     public ObservableCollection<MyBookingItem> Bookings { get; } = [];
 
     public ObservableCollection<MyBookingItem> FilteredBookings { get; } = [];

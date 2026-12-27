@@ -128,13 +128,13 @@ public sealed class ShellNavigationService : INavigationService
         => GetShell().GoToAsync(AppRoutes.AccountSettings);
 
     public Task GoToFavouritesAsync()
-        => GetShell().GoToAsync($"//{AppRoutes.Favourites}");
+        => NavigateAsync(AppRoutes.Favourites, DefaultAnimate);
 
     public Task GoToMyListingsAsync()
         => GetShell().GoToAsync($"//{AppRoutes.MyListings}");
 
     public Task GoToMyBookingsAsync()
-        => NavigateAsync($"//{AppRoutes.MyBookings}", DefaultAnimate);
+        => NavigateAsync(AppRoutes.MyBookings, DefaultAnimate);
 
     public Task GoToListingEditorAsync(Guid? listingId = null)
         => NavigateAsync(

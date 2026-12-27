@@ -7,6 +7,7 @@
              x:Class="RoomToRentRadar.Views.MyBookingsPage"
              x:DataType="vm:MyBookingsViewModel"
              Title="Phòng đã đặt cọc"
+             Shell.TabBarIsVisible="False"
              Shell.NavBarIsVisible="False"
              SafeAreaEdges="Container">
     <Grid>
@@ -14,15 +15,26 @@
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0" MaximumWidthRequest="960" HorizontalOptions="Fill">
             <!-- Floating Glass Header -->
             <ContentView x:Name="HeaderPanel" Padding="16,10,16,6">
-                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="16,12">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="14,12">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <buttons:SfButton Grid.Column="0"
+                                          Text="‹"
+                                          Command="{Binding GoBackCommand}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          WidthRequest="38"
+                                          HeightRequest="38"
+                                          Padding="0"
+                                          FontSize="20"
+                                          VerticalOptions="Center"
+                                          AutomationId="MyBookingsBackButton"
+                                          SemanticProperties.Description="Quay lại" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <Label Text="Phòng đã đặt cọc" Style="{StaticResource ScreenTitle}" FontSize="20"
                                    SemanticProperties.HeadingLevel="Level1" />
                             <Label Text="Quản lý giữ chỗ và lịch sử đặt cọc"
                                    Style="{StaticResource Caption}" FontSize="12" />
                         </VerticalStackLayout>
-                        <buttons:SfButton Grid.Column="1" Text="Làm mới" Command="{Binding LoadCommand}"
+                        <buttons:SfButton Grid.Column="2" Text="Làm mới" Command="{Binding LoadCommand}"
                                           Style="{StaticResource GhostSfButton}" HeightRequest="40" MinimumHeightRequest="40"
                                           Padding="12,0" VerticalOptions="Center" AutomationId="MyBookingsRefresh" />
                     </Grid>

@@ -134,6 +134,9 @@ public partial class FavouritesViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private Task GoBackAsync() => _navigationService.GoBackAsync();
+
+    [RelayCommand]
     private async Task ShowLoginAsync()
     {
         try
