@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Chat;
@@ -45,7 +46,6 @@ namespace RoomToRentRadar
                 {
 #if ANDROID
                     handlers.AddHandler<Microsoft.Maui.Controls.Border, SafeBorderHandler>();
-                    // Inputs render inside rounded <Border> containers, so strip Android's native EditText underline and 9-patch padding.
                     Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("BorderlessInput", (handler, _) =>
                     {
                         handler.PlatformView.Background = null;
@@ -77,7 +77,6 @@ namespace RoomToRentRadar
     		builder.Services.AddLogging(configure => configure.AddDebug());
 #endif
 
-            // Register Client Gateways (ADR-003 Decision 5 & NFR-05) and Offline Cache (ADR-004)
             SQLitePCL.Batteries_V2.Init();
             var apiOptions = ApiOptionsFactory.Create();
             var cacheOptions = new CacheOptions(Path.Combine(FileSystem.AppDataDirectory, "roomtorentradar-cache.db3"));
@@ -85,14 +84,12 @@ namespace RoomToRentRadar
             builder.Services.AddClientAdapters(apiOptions);
             builder.Services.AddOfflineCache(apiOptions, cacheOptions);
 
-            // Core UI & Device Services
             builder.Services.AddSingleton<MauiSecureSessionStore>();
             builder.Services.AddSingleton<ISessionStore>(sp => new CacheClearingSessionStore(
                 sp.GetRequiredService<MauiSecureSessionStore>(),
                 sp.GetRequiredService<ICacheStore>()));
             builder.Services.AddSingleton<IAppSession, AppSession>();
             builder.Services.AddSingleton<INavigationService, NavigationService>();
-            // Google Sign-In (US13 / T13.6, ADR-005): out-of-git OAuth client config + WebAuthenticator PKCE + transient Step 1->2 store.
             builder.Services.AddSingleton(_ => GoogleAuthOptionsFactory.Create());
             builder.Services.AddSingleton<IGoogleAuthClient, MauiGoogleAuthClient>();
             builder.Services.AddSingleton<IGooglePendingRegistrationStore, GooglePendingRegistrationStore>();
@@ -100,6 +97,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
             builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();
+            builder.Services.AddSingleton<IReportDraftStore, ReportDraftStore>();
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<IHouseRulesAcknowledgement, HouseRulesAcknowledgement>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
@@ -110,7 +108,6 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IThemeApplier, MauiThemeApplier>();
             builder.Services.AddSingleton<IThemeService, ThemeService>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
-            // One tile cache and one download client for every map (ADR-014).
             builder.Services.AddSingleton(_ => MapTileOptions.ForAppCache(FileSystem.CacheDirectory));
             builder.Services.AddSingleton(sp =>
             {
@@ -129,17 +126,14 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
 
-            // In-app chat (US14 / T14.2): one realtime connection + the Messages tab badge state.
             builder.Services.AddSingleton<IUiDispatcher, MauiUiDispatcher>();
             builder.Services.AddSingleton<IChatUnreadState, ChatUnreadState>();
             builder.Services.AddSingleton<IChatRealtimeCoordinator, ChatRealtimeCoordinator>();
 
-            // Listing editor (US08 / T08.1): per-user draft files + device photo picker.
             builder.Services.AddSingleton<IListingDraftStore>(_ =>
                 new FileListingDraftStore(FileSystem.AppDataDirectory));
             builder.Services.AddSingleton<IListingPhotoPickerService, MauiListingPhotoPickerService>();
 
-            // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
             builder.Services.AddSingleton<ICompareTrayStore>(sp => new SqliteCompareTrayStore(
                 cacheOptions.DatabasePath,
                 sp.GetService<ILogger<SqliteCompareTrayStore>>()));
@@ -147,7 +141,6 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IComparisonImageRenderer, SkiaComparisonImageRenderer>();
             builder.Services.AddSingleton<IComparisonExportFileService, MauiComparisonExportFileService>();
 
-            // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
             builder.Services.AddSingleton<IPhotoContentCache>(_ =>
                 new DiskPhotoContentCache(
                     new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
@@ -162,14 +155,11 @@ namespace RoomToRentRadar
 
             var app = builder.Build();
 
-            // Apply saved/device language before any page or bridge constructs localized text (US15, BR-I18N-01).
             app.Services.GetRequiredService<ILanguageService>().ApplyStartupLanguage();
             app.Services.GetRequiredService<LanguageSessionBridge>();
 
-            // Created eagerly: the stored campus must apply before the first search, and sign-in/connectivity must be observed.
             app.Services.GetRequiredService<CampusSearchBridge>();
             app.Services.GetRequiredService<IPendingOperationReplayer>();
-            // Created eagerly so chat starts listening as soon as the user is signed in (ADR-009).
             app.Services.GetRequiredService<IChatRealtimeCoordinator>().Start();
 
             return app;

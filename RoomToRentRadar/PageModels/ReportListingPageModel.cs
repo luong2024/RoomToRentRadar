@@ -16,7 +16,6 @@ using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>Selectable reason row rendered in SCR-ROOM-04 (US12 / T12.2, BR-RPT-01).</summary>
 public sealed partial class ReportReasonOption : ObservableObject
 {
     public ReportReason Reason { get; }
@@ -44,11 +43,9 @@ public sealed partial class ReportReasonOption : ObservableObject
     public void RefreshLocalizedText() => OnPropertyChanged(nameof(AccessibilityText));
 }
 
-/// <summary>
-/// Presentation PageModel for SCR-ROOM-04 (Report Listing &amp; User — US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15).
-/// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(RoomId), "roomId")]
+[QueryProperty(nameof(LandlordId), "landlordId")]
 [QueryProperty(nameof(UserId), "userId")]
 [QueryProperty(nameof(TargetName), "targetName")]
 [QueryProperty(nameof(TargetRole), "targetRole")]
@@ -82,9 +79,11 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     private readonly IReportGateway _reportGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
+    private readonly IReportDraftStore? _draftStore;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
 
     private ReportTargetType _populatedTargetType = ReportTargetType.Listing;
+    private string? _draftAuthorUserId;
     private string? _noteErrorKey;
     private Exception? _lastSubmitException;
     private bool _cultureSubscribed;
@@ -92,6 +91,9 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     [ObservableProperty]
     public partial string RoomId { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string LandlordId { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TargetType))]
@@ -250,8 +252,8 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public string GuestMessageText => AppResources.GetString(IsUserTarget ? "ReportUser_Guest_Message" : "Report_Guest_Message");
     public string InvalidTargetTitle => AppResources.GetString(IsUserTarget ? "ReportUser_InvalidTarget_Title" : "Report_InvalidRoom_Title");
     public string InvalidTargetMessage => AppResources.GetString(IsUserTarget ? "ReportUser_InvalidTarget_Message" : "Report_InvalidRoom_Message");
-    public string SelfReportTitleText => AppResources.GetString("ReportUser_SelfReport_Title");
-    public string SelfReportMessageText => AppResources.GetString("ReportUser_SelfReport_Message");
+    public string SelfReportTitleText => AppResources.GetString(IsUserTarget ? "ReportUser_SelfReport_Title" : "Report_OwnListing_Title");
+    public string SelfReportMessageText => AppResources.GetString(IsUserTarget ? "ReportUser_SelfReport_Message" : "Report_OwnListing_Message");
     public string SubmitButtonText => IsSubmitting ? string.Empty : AppResources.GetString("Report_SendButton");
 
     public string SubmittedReasonText => SelectedReason.HasValue
@@ -264,11 +266,13 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public ReportListingPageModel(
         IReportGateway reportGateway,
         ISessionStore sessionStore,
-        INavigationService navigation)
+        INavigationService navigation,
+        IReportDraftStore? draftStore = null)
     {
         _reportGateway = reportGateway ?? throw new ArgumentNullException(nameof(reportGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _draftStore = draftStore;
 
         PopulateReasons();
 
@@ -281,6 +285,14 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         if (!string.IsNullOrWhiteSpace(value) && !IsUserTarget && IsInvalidRoom)
         {
             IsInvalidRoom = false;
+        }
+    }
+
+    partial void OnLandlordIdChanged(string value)
+    {
+        if (!IsUserTarget && IsSelfReport)
+        {
+            IsSelfReport = false;
         }
     }
 
@@ -346,7 +358,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-AUTH-07 / UC-15 A1 / UC-19: reporting requires a signed-in user.
         var hasValidToken = await _sessionStore.HasValidTokenAsync();
         IsGuest = !hasValidToken;
         if (!hasValidToken)
@@ -355,8 +366,26 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-RPT-06 / US18 AC2: users cannot report themselves (covers guest -> sign-in-as-self and deep-links).
-        IsSelfReport = IsUserTarget && await IsReportingSelfAsync();
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        var currentUserId = profile?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(_draftAuthorUserId)
+            && !string.Equals(_draftAuthorUserId, currentUserId, StringComparison.Ordinal))
+        {
+            ResetDraftInputs();
+            _draftStore?.ClearAll();
+        }
+
+        _draftAuthorUserId = string.IsNullOrWhiteSpace(currentUserId) ? null : currentUserId;
+
+        IsSelfReport = IsReportingSelf(profile);
+        if (IsSelfReport)
+        {
+            _draftStore?.ClearForOtherUser(currentUserId);
+            ClearPendingDraft();
+            return;
+        }
+
+        TryRestorePendingDraft(currentUserId, activeTargetId.Trim());
     }
 
     [RelayCommand]
@@ -398,9 +427,17 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        if (IsUserTarget && await IsReportingSelfAsync())
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        var currentUserId = profile?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(currentUserId))
+        {
+            _draftAuthorUserId = currentUserId;
+        }
+
+        if (IsReportingSelf(profile))
         {
             ClearErrors();
+            ClearPendingDraft();
             IsSelfReport = true;
             return;
         }
@@ -410,7 +447,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         var reason = SelectedReason!.Value;
         var trimmedNote = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
 
-        // BR-RPT-01 / UC-15 E2: note is required when reason is Other.
         if (reason == ReportReason.Other && trimmedNote is null)
         {
             _noteErrorKey = "Report_NoteRequiredError";
@@ -418,7 +454,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-RPT-01: note max 500 characters.
         if (trimmedNote is not null && trimmedNote.Length > MaxNoteLength)
         {
             _noteErrorKey = "Report_NoteTooLongError";
@@ -429,7 +464,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         try
         {
             IsSubmitting = true;
-            // US20 AC2, BR-RPT-06, BR-CHT-02: attach conversationId only for user reports opened from chat.
             var conversationId = IsUserTarget && !string.IsNullOrWhiteSpace(ConversationId)
                 ? ConversationId.Trim()
                 : null;
@@ -439,19 +473,18 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
                 : await _reportGateway.ReportRoomAsync(RoomId.Trim(), request);
 
             CreatedReport = created;
+            ClearPendingDraft();
             IsSubmitted = true;
         }
         catch (ApiException apiEx) when (
             apiEx.StatusCode == HttpStatusCode.Unauthorized
             || apiEx.ErrorCode is ProblemCodes.Unauthorized or ProblemCodes.InvalidToken)
         {
-            // Session expired mid-flow: prompt sign-in while keeping the user's selected reason and note intact.
             ClearErrors();
             IsGuest = true;
         }
         catch (Exception ex)
         {
-            // UC-15 E1/E3 & UC-19 E1-E4 (ALREADY_REPORTED, RATE_LIMITED, NOT_FOUND, VALIDATION_FAILED, offline, fallback).
             _lastSubmitException = ex;
             SubmitErrorMessage = MapSubmitError(ex);
         }
@@ -464,8 +497,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [RelayCommand]
     public async Task SignInAsync()
     {
-        // If the session is already valid (e.g. restored or refreshed), switch straight to the form
-        // instead of leaving the Sign in CTA unresponsive.
         if (await _sessionStore.HasValidTokenAsync())
         {
             await InitializeAsync();
@@ -500,19 +531,28 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         }
         else
         {
-            returnRoute = string.IsNullOrWhiteSpace(RoomId)
-                ? "//" + AppRoutes.Explore
-                : $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(RoomId.Trim())}";
+            if (string.IsNullOrWhiteSpace(RoomId))
+            {
+                returnRoute = "//" + AppRoutes.Explore;
+            }
+            else
+            {
+                returnRoute = $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(RoomId.Trim())}";
+                if (!string.IsNullOrWhiteSpace(LandlordId))
+                {
+                    returnRoute += $"&landlordId={Uri.EscapeDataString(LandlordId.Trim())}";
+                }
+            }
         }
 
-        // Pop this guest ReportListingPage off the current tab stack before navigating to //login so
-        // CompleteSignInAsync pushes a fresh authenticated page on Android Shell instead of reusing
-        // the stale guest Fragment (which kept IsGuest=true and dropped top status-bar insets).
+        SavePendingDraftIfPresent();
+
         await _navigation.GoBackAsync();
 
         if (await _navigation.RequireSignInAsync(returnRoute))
         {
             await InitializeAsync();
+            ClearPendingDraft();
         }
     }
 
@@ -520,10 +560,18 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public Task CreateAccountAsync() => _navigation.GoToAsync(AppRoutes.RoleSelection);
 
     [RelayCommand]
-    public Task CloseAsync() => _navigation.GoBackAsync();
+    public Task CloseAsync()
+    {
+        ClearPendingDraft();
+        return _navigation.GoBackAsync();
+    }
 
     [RelayCommand]
-    public Task DoneAsync() => _navigation.GoBackAsync();
+    public Task DoneAsync()
+    {
+        ClearPendingDraft();
+        return _navigation.GoBackAsync();
+    }
 
     [RelayCommand]
     public Task ViewMyReportsAsync()
@@ -536,7 +584,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         return _navigation.GoToAsync(route);
     }
 
-    /// <summary>Subscribes to live language changes while the page is visible and refreshes displayed strings.</summary>
     public void ResumeCultureUpdates()
     {
         if (_disposed)
@@ -552,7 +599,6 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         }
     }
 
-    /// <summary>Detaches from language change notifications while the page is hidden to avoid memory leaks.</summary>
     public void PauseCultureUpdates()
     {
         if (!_cultureSubscribed)
@@ -610,16 +656,109 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         NotifyTargetContextTextChanged();
     }
 
-    private async Task<bool> IsReportingSelfAsync()
+    private bool IsReportingSelf(RoomToRentRadar.Ports.Contracts.Responses.Auth.UserProfileDto? profile)
     {
-        if (string.IsNullOrWhiteSpace(UserId))
+        var ownerOrSelfId = IsUserTarget ? UserId : LandlordId;
+        if (string.IsNullOrWhiteSpace(ownerOrSelfId))
         {
             return false;
         }
 
-        var profile = await _sessionStore.GetCachedUserProfileAsync();
         return profile is not null
-            && string.Equals(profile.Id, UserId.Trim(), StringComparison.Ordinal);
+            && string.Equals(profile.Id, ownerOrSelfId.Trim(), StringComparison.Ordinal);
+    }
+
+    private void SavePendingDraftIfPresent()
+    {
+        if (_draftStore is null || string.IsNullOrWhiteSpace(_draftAuthorUserId))
+        {
+            return;
+        }
+
+        var activeTargetId = IsUserTarget ? UserId : RoomId;
+        if (string.IsNullOrWhiteSpace(activeTargetId))
+        {
+            return;
+        }
+
+        if (!SelectedReason.HasValue && string.IsNullOrWhiteSpace(Note))
+        {
+            return;
+        }
+
+        _draftStore.Save(new ReportDraft(
+            _draftAuthorUserId,
+            TargetType,
+            activeTargetId.Trim(),
+            SelectedReason,
+            Note ?? string.Empty));
+    }
+
+    private void TryRestorePendingDraft(string? currentUserId, string activeTargetId)
+    {
+        if (_draftStore is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(currentUserId))
+        {
+            _draftStore.ClearAll();
+            return;
+        }
+
+        if (SelectedReason.HasValue || !string.IsNullOrEmpty(Note))
+        {
+            _draftStore.ClearForOtherUser(currentUserId);
+            return;
+        }
+
+        if (!_draftStore.TryConsume(currentUserId, TargetType, activeTargetId, out var draft) || draft is null)
+        {
+            return;
+        }
+
+        if (draft.SelectedReason.HasValue)
+        {
+            var match = Reasons.FirstOrDefault(r => r.Reason == draft.SelectedReason.Value);
+            if (match is not null)
+            {
+                SelectReason(match);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(draft.Note))
+        {
+            Note = draft.Note;
+        }
+    }
+
+    private void ResetDraftInputs()
+    {
+        SelectedReason = null;
+        foreach (var item in Reasons)
+        {
+            item.IsSelected = false;
+        }
+
+        Note = string.Empty;
+        ClearErrors();
+    }
+
+    private void ClearPendingDraft()
+    {
+        if (_draftStore is null)
+        {
+            return;
+        }
+
+        var activeTargetId = IsUserTarget ? UserId : RoomId;
+        if (string.IsNullOrWhiteSpace(activeTargetId))
+        {
+            return;
+        }
+
+        _draftStore.Clear(TargetType, activeTargetId);
     }
 
     private string MapSubmitError(Exception ex)

@@ -146,6 +146,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
     public partial bool CanReportLandlord { get; set; } = false;
 
+    [ObservableProperty]
+    public partial bool CanReportListing { get; set; } = true;
+
     public bool ShowUnavailableReportLandlord => IsUnavailable && CanReportLandlord;
 
     [ObservableProperty]
@@ -1335,7 +1338,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task ReportListingAsync()
     {
-        if (_isNavigatingToReport || Room == null)
+        if (_isNavigatingToReport || !CanReportListing || Room == null)
         {
             return;
         }
@@ -1351,6 +1354,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
 
         var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        var landlordId = Room.Landlord?.Id?.Trim();
+        if (!string.IsNullOrWhiteSpace(landlordId))
+        {
+            route += $"&landlordId={Uri.EscapeDataString(landlordId)}";
+        }
         _isNavigatingToReport = true;
         try
         {
@@ -1549,6 +1557,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(landlordId))
         {
             CanReportLandlord = false;
+            CanReportListing = true;
             return;
         }
 
@@ -1556,6 +1565,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             && _cachedUserProfile is not null
             && string.Equals(_cachedUserProfile.Id, landlordId, StringComparison.Ordinal);
         CanReportLandlord = !isOwnListing;
+        CanReportListing = !isOwnListing;
     }
 
     #region Review Operations (US16 T16.2)

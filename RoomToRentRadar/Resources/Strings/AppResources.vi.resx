@@ -2069,6 +2069,12 @@
   <data name="ReportUser_SelfReport_Message" xml:space="preserve">
     <value>Bạn không thể gửi báo cáo đối với tài khoản của chính mình.</value>
   </data>
+  <data name="Report_OwnListing_Title" xml:space="preserve">
+    <value>Không thể tự báo cáo tin đăng</value>
+  </data>
+  <data name="Report_OwnListing_Message" xml:space="preserve">
+    <value>Bạn không thể gửi báo cáo đối với tin đăng của chính mình.</value>
+  </data>
   <data name="ReportUser_Error_AlreadyReported" xml:space="preserve">
     <value>Bạn đã báo cáo người dùng này.</value>
   </data>

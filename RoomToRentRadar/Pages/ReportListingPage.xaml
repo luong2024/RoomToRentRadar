@@ -12,16 +12,15 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
-    <!-- SCR-ROOM-04: Report Listing & User + Confirmation (US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15) -->
     <Grid x:Name="RootGrid" RowDefinitions="Auto, *">
 
-        <!-- Shared Header: Title + Close (48dp touch target) -->
         <Grid x:Name="HeaderGrid"
               Grid.Row="0"
               Padding="20,10,8,10"
               ColumnDefinitions="*, 48"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
             <Label Grid.Column="0"
+                   AutomationId="ReportPageTitle"
                    Text="{Binding PageTitle}"
                    Style="{StaticResource TextH2}"
                    VerticalTextAlignment="Center"
@@ -29,6 +28,7 @@
                    SemanticProperties.HeadingLevel="Level1" />
 
             <Grid Grid.Column="1"
+                  AutomationId="ReportCloseButton"
                   WidthRequest="48"
                   HeightRequest="48"
                   SemanticProperties.Description="{loc:LocalizedStrings Key=Report_Close_Description}">
@@ -45,13 +45,11 @@
             </Grid>
         </Grid>
 
-        <!-- Header Bottom Divider -->
         <BoxView Grid.Row="0"
                  VerticalOptions="End"
                  HeightRequest="1"
                  Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
-        <!-- 1. REPORT FORM STATE (Authenticated, not yet submitted) -->
         <Grid Grid.Row="1"
               RowDefinitions="*, Auto"
               IsVisible="{Binding IsFormVisible}">
@@ -62,7 +60,6 @@
                                      MaximumWidthRequest="640"
                                      HorizontalOptions="Fill">
 
-                    <!-- Target User Context Summary Card (US18 / T18.2 — visible in User mode when TargetName is supplied) -->
                     <Border IsVisible="{Binding HasTargetSummary}"
                             StrokeThickness="1"
                             Padding="12,10"
@@ -113,7 +110,6 @@
                         </Grid>
                     </Border>
 
-                    <!-- Chat Evidence Transparency Notice (US20 AC2, BR-CHT-02 — shown only when reporting from chat) -->
                     <Border IsVisible="{Binding HasChatContext}"
                             StrokeThickness="1"
                             Padding="12,10"
@@ -141,12 +137,12 @@
                         </Grid>
                     </Border>
 
-                    <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons per target type) -->
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Reasons}"
                                          Spacing="0">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:ReportReasonOption">
-                                <Grid MinimumHeightRequest="52"
+                                <Grid AutomationId="ReportReasonRow"
+                                      MinimumHeightRequest="52"
                                       SemanticProperties.Description="{Binding AccessibilityText}">
                                     <Grid.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ReportListingPageModel}}, Path=SelectReasonCommand, x:DataType=vm:ReportListingPageModel}"
@@ -183,7 +179,6 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
 
-                    <!-- Note Field (Optional by default; Required when Other is selected — BR-RPT-01, UC-15 E2) -->
                     <VerticalStackLayout Spacing="8">
                         <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
                             <Label Grid.Column="0"
@@ -222,6 +217,7 @@
                             </Border.Triggers>
 
                             <Editor x:Name="NoteEditor"
+                                    AutomationId="ReportNoteEditor"
                                     Text="{Binding Note, Mode=TwoWay}"
                                     Placeholder="{Binding NotePlaceholderText}"
                                     SemanticProperties.Description="{Binding NoteLabelText}"
@@ -236,8 +232,8 @@
                                     PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
                         </Border>
 
-                        <!-- Inline Note Validation Error (UC-15 E2) -->
-                        <Label IsVisible="{Binding HasNoteError}"
+                        <Label AutomationId="ReportNoteErrorLabel"
+                               IsVisible="{Binding HasNoteError}"
                                Text="{Binding NoteErrorMessage}"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                FontSize="{StaticResource FontSizeCaption}"
@@ -247,7 +243,6 @@
                 </VerticalStackLayout>
             </ScrollView>
 
-            <!-- Sticky Footer: API Error Banner + Send Report CTA + 24h Review Promise -->
             <VerticalStackLayout Grid.Row="1"
                                  Padding="20,12,20,20"
                                  Spacing="10"
@@ -255,8 +250,8 @@
                                  HorizontalOptions="Fill"
                                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
-                <!-- Inline API Error Card (UC-15 E1 ALREADY_REPORTED, E3 RATE_LIMITED, 404, Offline) -->
-                <Border IsVisible="{Binding HasSubmitError}"
+                <Border AutomationId="ReportSubmitErrorBanner"
+                        IsVisible="{Binding HasSubmitError}"
                         StrokeThickness="1"
                         Padding="{StaticResource PaddingMd}"
                         Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
@@ -272,6 +267,7 @@
                                AutomationProperties.IsInAccessibleTree="False"
                                TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
                         <Label Grid.Column="1"
+                               AutomationId="ReportSubmitErrorMessage"
                                Text="{Binding SubmitErrorMessage}"
                                FontFamily="{StaticResource FontFamilyRegular}"
                                FontSize="{StaticResource FontSizeBodyMedium}"
@@ -281,9 +277,9 @@
                     </Grid>
                 </Border>
 
-                <!-- Primary Send Report Button with Loading Overlay -->
                 <Grid>
-                    <Button Style="{StaticResource PrimaryButton}"
+                    <Button AutomationId="ReportSubmitButton"
+                            Style="{StaticResource PrimaryButton}"
                             HeightRequest="52"
                             CornerRadius="{StaticResource RadiusLg}"
                             FontSize="{StaticResource FontSizeBodyLarge}"
@@ -311,7 +307,6 @@
             </VerticalStackLayout>
         </Grid>
 
-        <!-- 2. CONFIRMATION STATE (US12 AC3, UC-15 step 4) -->
         <Grid Grid.Row="1"
               RowDefinitions="*, Auto"
               Padding="24,32,24,24"
@@ -344,7 +339,8 @@
                     </Image>
                 </Border>
 
-                <Label Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
+                <Label AutomationId="ReportConfirmationTitle"
+                       Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
                        Style="{StaticResource TextH2}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
@@ -385,7 +381,8 @@
                         Text="{loc:LocalizedStrings Key=Report_Confirmation_ViewMyReports}"
                         Command="{Binding ViewMyReportsCommand}" />
 
-                <Button Style="{StaticResource PrimaryButton}"
+                <Button AutomationId="ReportConfirmationDoneButton"
+                        Style="{StaticResource PrimaryButton}"
                         HeightRequest="52"
                         CornerRadius="{StaticResource RadiusLg}"
                         FontSize="{StaticResource FontSizeBodyLarge}"
@@ -394,7 +391,6 @@
             </VerticalStackLayout>
         </Grid>
 
-        <!-- 3. GUEST SIGN-IN PROMPT STATE (BR-AUTH-07, UC-15 A1) -->
         <ScrollView Grid.Row="1" IsVisible="{Binding IsGuest}">
             <VerticalStackLayout Padding="24,32,24,24"
                                  Spacing="16"
@@ -423,7 +419,8 @@
                     </Image>
                 </Border>
 
-                <Label Text="{Binding GuestTitleText}"
+                <Label AutomationId="ReportGuestPrompt"
+                       Text="{Binding GuestTitleText}"
                        Style="{StaticResource TextH2}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
@@ -436,7 +433,8 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
                 <VerticalStackLayout Spacing="10" Margin="0,8,0,0">
-                    <Button Style="{StaticResource PrimaryButton}"
+                    <Button AutomationId="ReportGuestSignInButton"
+                            Style="{StaticResource PrimaryButton}"
                             HeightRequest="52"
                             CornerRadius="{StaticResource RadiusLg}"
                             FontSize="{StaticResource FontSizeBodyLarge}"
@@ -452,7 +450,8 @@
                             Text="{loc:LocalizedStrings Key=Report_Guest_CreateAccount}"
                             Command="{Binding CreateAccountCommand}" />
 
-                    <Button Style="{StaticResource GhostButton}"
+                    <Button AutomationId="ReportGuestNotNowButton"
+                            Style="{StaticResource GhostButton}"
                             HeightRequest="48"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                             Text="{loc:LocalizedStrings Key=Prompt_SignIn_NotNow}"
@@ -461,7 +460,6 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- 4. INVALID TARGET STATE (Defensive empty-route guard) -->
         <feedback:EmptyStateView Grid.Row="1"
                                  IsVisible="{Binding IsInvalidRoom}"
                                  IconGlyph="{x:Static fonts:FluentUI.warning_24_regular}"
@@ -472,7 +470,6 @@
                                  VerticalOptions="Center"
                                  HorizontalOptions="Center" />
 
-        <!-- 5. SELF-REPORT GUARD STATE (US18 AC2, BR-RPT-06) -->
         <feedback:EmptyStateView Grid.Row="1"
                                  IsVisible="{Binding IsSelfReport}"
                                  IconGlyph="{x:Static fonts:FluentUI.person_prohibited_24_regular}"

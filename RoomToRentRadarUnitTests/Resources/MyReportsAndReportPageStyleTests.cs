@@ -3,11 +3,6 @@ using System.Xml.Linq;
 
 namespace RoomToRentRadarUnitTests.Resources;
 
-/// <summary>
-/// T18.4 / US18 — Static XAML, compiled-binding (<c>x:DataType</c>), zero-emoji icon,
-/// 48dp touch-target, design-token, and EN/VI localization completeness guards for
-/// <c>SCR-ACC-04</c> (<c>MyReportsPage.xaml</c>) and <c>SCR-ROOM-04</c> (<c>ReportListingPage.xaml</c>).
-/// </summary>
 [TestFixture]
 public class MyReportsAndReportPageStyleTests
 {
@@ -24,7 +19,6 @@ public class MyReportsAndReportPageStyleTests
         var doc = LoadXml("RoomToRentRadar", "Pages", pageFileName);
         var root = doc.Root!;
 
-        // 1. Root ContentPage and every DataTemplate must declare x:DataType (AGENTS.md §6).
         var dataTemplates = doc.Descendants(MauiNs + "DataTemplate").ToList();
         Assert.Multiple(() =>
         {
@@ -39,7 +33,6 @@ public class MyReportsAndReportPageStyleTests
             }
         });
 
-        // 2. Zero hard-coded hex colors in XAML attributes (tokens only — AGENTS.md §6).
         var hexMatches = doc.Descendants()
             .SelectMany(el => el.Attributes())
             .Where(attr => HexColorRegex.IsMatch(attr.Value))
@@ -47,7 +40,6 @@ public class MyReportsAndReportPageStyleTests
             .ToList();
         Assert.That(hexMatches, Is.Empty, $"Found hard-coded hex colors in {pageFileName}: {string.Join(", ", hexMatches)}");
 
-        // 3. Zero Unicode emoji/pictograph icons (GUARDRAILS §1.4; FluentUI glyphs only).
         var rawText = doc.ToString();
         Assert.That(ContainsEmoji(rawText), Is.False, $"{pageFileName} must not use emoji characters as icons.");
     }
@@ -159,6 +151,8 @@ public class MyReportsAndReportPageStyleTests
             "ReportUser_InvalidTarget_Message",
             "ReportUser_SelfReport_Title",
             "ReportUser_SelfReport_Message",
+            "Report_OwnListing_Title",
+            "Report_OwnListing_Message",
             "ReportUser_Error_AlreadyReported",
             "ReportUser_Error_NotFound",
             "ReportUser_TargetCard_Accessibility",
